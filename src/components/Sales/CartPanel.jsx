@@ -288,7 +288,7 @@ export default function CartPanel({
                                                 : 'bg-slate-50 dark:bg-slate-950'
                                         }`}>
                                             {isCashAdvance ? (
-                                                <DollarSign size={18} className="animate-pulse" />
+                                                <DollarSign size={18} />
                                             ) : (
                                                 <SmartImage
                                                     src={item.image}

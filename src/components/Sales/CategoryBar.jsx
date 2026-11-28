@@ -109,7 +109,7 @@ export default function CategoryBar({
     // El grid usa EXACTAMENTE el mismo motor de matching (matchesSearch) que el
     // desplegable del SearchBar: ignora tildes/mayúsculas y cada palabra de la
     // consulta debe aparecer en nombre, código de barras o id.
-    const activeSearchTerm = (deferredSearchTerm || searchTerm || '').trim();
+    const activeSearchTerm = (searchTerm.trim() === '' ? '' : (deferredSearchTerm || searchTerm)).trim();
     const hasSearchTerm = activeSearchTerm.length > 0;
     // En modo lista el grid se oculta mientras se busca (solo desplegable);
     // en híbrido/galería el grid permanece visible y se filtra en vivo.
@@ -271,7 +271,7 @@ export default function CategoryBar({
                     {pendingCartsCount > 0 && (
                         <button
                             onClick={() => { triggerHaptic && triggerHaptic(); onOpenHolds && onOpenHolds(); }}
-                            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-brand/20 bg-brand-light dark:bg-brand/10 text-brand-dark dark:text-brand text-[10px] font-black uppercase tracking-wide hover:bg-brand/20 transition-all active:scale-95 animate-pulse"
+                            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-brand/20 bg-brand-light dark:bg-brand/10 text-brand-dark dark:text-brand text-[10px] font-black uppercase tracking-wide hover:bg-brand/20 transition-colors active:scale-95"
                         >
                             <Clock size={11} className="text-brand" /> EN ESPERA ({pendingCartsCount})
                         </button>
@@ -334,7 +334,7 @@ export default function CategoryBar({
 
             {/* Product Grid */}
             {showGrid && (
-                <div className="flex-1 overflow-y-auto min-h-0 pb-2">
+                <div className="flex-1 overflow-y-auto scroll-pane-stable min-h-0 pb-2">
                     {/* En escritorio caben las tarjetas que entren (mín. 170 px), no 5 fijas */}
                     <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-2 lg:gap-3 short:gap-2">
                         {visibleProducts.map(p => {
@@ -372,7 +372,7 @@ export default function CategoryBar({
                                             handleAdd(p);
                                         }
                                     }}
-                                    className={`group relative isolate flex flex-col justify-between p-2.5 sm:p-3 lg:p-3.5 bg-white dark:bg-slate-900 rounded-3xl border ${noPrice ? 'border-rose-300 dark:border-rose-800' : 'border-slate-100 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'} hover:shadow-md transition-all text-left cursor-pointer active:scale-[0.98] select-none ${isDisabled ? 'opacity-40 pointer-events-none' : ''}`}
+                                    className={`group relative isolate flex flex-col justify-between p-2.5 sm:p-3 lg:p-3.5 bg-white dark:bg-slate-900 rounded-3xl border ${noPrice ? 'border-rose-300 dark:border-rose-800' : 'border-slate-100 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'} hover:shadow-md transition-[border-color,box-shadow] duration-150 text-left cursor-pointer active:scale-[0.98] select-none ${isDisabled ? 'opacity-40 pointer-events-none' : ''}`}
                                 >
                                     {/* Stock Badge flotante en la esquina superior derecha */}
                                     <span className={`absolute top-2.5 right-2.5 text-[8.5px] sm:text-[9px] lg:text-[10.5px] font-extrabold px-1.5 sm:px-2 py-0.5 rounded-full z-10 border shadow-2xs ${
@@ -387,7 +387,7 @@ export default function CategoryBar({
 
                                     {/* Badge Superior Izquierdo: Icono Vectorial SVG nítido */}
                                     {(hasDualPrice || isThreePlus) && (
-                                        <span className="absolute top-2.5 left-2.5 flex items-center gap-1 text-[8.5px] sm:text-[9px] font-black px-1.5 py-0.5 rounded-lg bg-amber-50/90 dark:bg-amber-950/70 text-amber-900 dark:text-amber-300 border border-amber-200/80 dark:border-amber-800/60 z-10 shadow-2xs backdrop-blur-xs font-mono">
+                                        <span className="absolute top-2.5 left-2.5 flex items-center gap-1 text-[8.5px] sm:text-[9px] font-black px-1.5 py-0.5 rounded-lg bg-amber-50/95 dark:bg-amber-950/90 text-amber-900 dark:text-amber-300 border border-amber-200/80 dark:border-amber-800/60 z-10 shadow-2xs font-mono">
                                             <Package size={11} strokeWidth={2.4} className="text-amber-600 dark:text-amber-400 shrink-0" />
                                             <span>×{upperLvl.factorToBase}</span>
                                         </span>
@@ -395,7 +395,7 @@ export default function CategoryBar({
 
                                     {/* Imagen: recuadro de alto fijo en TODAS las fichas, para que las filas queden parejas.
                                         Sin foto (o si la foto no carga) salen las iniciales del producto. */}
-                                    <div className="mt-6 mb-1.5 h-[76px] short:h-16 w-full rounded-2xl bg-slate-50 dark:bg-slate-800/40 flex items-center justify-center overflow-hidden relative group-hover:scale-[1.02] transition-transform">
+                                    <div className="mt-6 mb-1.5 h-[76px] short:h-16 w-full rounded-2xl bg-slate-50 dark:bg-slate-800/40 flex items-center justify-center overflow-hidden relative">
                                         <SmartImage
                                             src={p.image}
                                             product={p}

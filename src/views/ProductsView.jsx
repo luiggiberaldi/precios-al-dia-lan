@@ -222,11 +222,14 @@ export const ProductsView = ({ rates, triggerHaptic }) => {
     const [activeCategory, setActiveCategory] = useState('todos');
     const [currentPage, setCurrentPage] = useState(1);
     const productsScrollRef = useRef(null);
+    const prevPageRef = useRef(currentPage);
 
     useEffect(() => {
-        productsScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+        if (prevPageRef.current === currentPage) return;
+        prevPageRef.current = currentPage;
+        productsScrollRef.current?.scrollTo({ top: 0 });
         if (revealRef && revealRef.current) {
-            revealRef.current.scrollTo({ top: 0, behavior: 'smooth' });
+            revealRef.current.scrollTo({ top: 0 });
         }
     }, [currentPage]);
 
@@ -1027,11 +1030,10 @@ export const ProductsView = ({ rates, triggerHaptic }) => {
                             </button>
                         </div>
                     )}
-                    <div ref={productsScrollRef} className="flex-1 overflow-y-auto pb-28 sm:pb-32 lg:pb-0 scrollbar-hide">
+                    <div ref={productsScrollRef} className="flex-1 overflow-y-auto scroll-pane-stable pb-28 sm:pb-32 lg:pb-0 scrollbar-hide">
                         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-6 gap-3">
                             {paginatedProducts.map(p => (
-                                // v1.2.0: hover lift wrapper para ProductCard (design system hover state).
-                                <div key={p.id} className="transition-transform duration-200 hover:-translate-y-1">
+                                <div key={p.id}>
                                 <SwipeableItem
                                     onEdit={canEditProducts ? () => handleEdit(p) : undefined}
                                     onDelete={canDeleteProducts ? () => handleDelete(p.id) : undefined}

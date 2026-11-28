@@ -277,7 +277,7 @@ ${showSecondary ? `[PRECIO SECUNDARIO]
             {/* Image */}
             <div className="w-full h-24 lg:h-20 bg-white dark:bg-slate-900 overflow-hidden relative shrink-0">
                 {/* Select Checkbox */}
-                <div className="absolute top-1 left-1 z-10 w-6 h-6 flex items-center justify-center bg-white/80 dark:bg-slate-900/80 rounded backdrop-blur-sm">
+                <div className="absolute top-1 left-1 z-10 w-6 h-6 flex items-center justify-center bg-white/95 dark:bg-slate-900/95 rounded">
                     <input type="checkbox" checked={isSelected} onChange={onToggleSelect} className="w-4 h-4 rounded border-slate-300 text-brand focus:ring-brand cursor-pointer shadow-sm" />
                 </div>
                 <SmartImage
@@ -299,7 +299,7 @@ ${showSecondary ? `[PRECIO SECUNDARIO]
                 )}
                 {/* Low stock alert */}
                 {isLowStock && (
-                    <div className="absolute top-1 right-1 bg-amber-500/90 backdrop-blur-sm text-white text-[9px] font-black px-1.5 py-0.5 rounded flex items-center gap-0.5">
+                    <div className="absolute top-1 right-1 bg-amber-500 text-white text-[9px] font-black px-1.5 py-0.5 rounded flex items-center gap-0.5">
                         <AlertTriangle size={9} /> Bajo
                     </div>
                 )}
@@ -393,7 +393,7 @@ ${showSecondary ? `[PRECIO SECUNDARIO]
                 <div className="mt-auto pt-2 border-t border-slate-100 dark:border-slate-800">
                     <div className="flex items-center justify-between bg-slate-50 dark:bg-slate-800/50 rounded-xl p-1">
                         {!readOnly && (
-                        <button onClick={() => tapStock(-1)} disabled={confirming} aria-label={`Restar 1 a ${p.name}`} className="w-10 h-10 rounded-lg bg-white dark:bg-slate-700 flex items-center justify-center text-slate-500 hover:text-red-500 shadow-sm active:scale-95 transition-all">
+                        <button onClick={() => tapStock(-1)} disabled={confirming} aria-label={`Restar 1 a ${p.name}`} className="w-10 h-10 rounded-lg bg-white dark:bg-slate-700 flex items-center justify-center text-slate-500 hover:text-red-500 shadow-sm active:scale-95 transition-colors">
                             <Minus size={18} strokeWidth={2.5} />
                         </button>
                         )}
@@ -433,7 +433,7 @@ ${showSecondary ? `[PRECIO SECUNDARIO]
                             )}
                         </div>
                         {!readOnly && (
-                        <button onClick={() => tapStock(1)} disabled={confirming} aria-label={`Sumar 1 a ${p.name}`} className="w-10 h-10 rounded-lg bg-white dark:bg-slate-700 flex items-center justify-center text-slate-500 hover:text-emerald-500 shadow-sm active:scale-95 transition-all">
+                        <button onClick={() => tapStock(1)} disabled={confirming} aria-label={`Sumar 1 a ${p.name}`} className="w-10 h-10 rounded-lg bg-white dark:bg-slate-700 flex items-center justify-center text-slate-500 hover:text-emerald-500 shadow-sm active:scale-95 transition-colors">
                             <Plus size={18} strokeWidth={2.5} />
                         </button>
                         )}

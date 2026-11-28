@@ -166,12 +166,12 @@ const SearchBar = forwardRef(function SearchBar({
                                     type="button"
                                     onClick={() => addToCart(p)}
                                     onMouseEnter={() => setSelectedIndex(index)}
-                                    className={`w-full flex items-center gap-3 px-3 py-2.5 transition-all active:scale-[0.98]
-                                        ${isSelected
-                                            ? 'bg-emerald-50 dark:bg-emerald-900/20 border-l-4 border-l-emerald-500'
-                                            : 'bg-transparent border-l-4 border-l-transparent hover:bg-slate-50 dark:hover:bg-slate-800/50'
-                                        }
-                                        ${isOutOfStock ? 'opacity-50' : ''}`}
+                                className={`w-full flex items-center gap-3 px-3 py-2.5 transition-colors
+                                    ${isSelected
+                                        ? 'bg-emerald-50 dark:bg-emerald-900/20 border-l-4 border-l-emerald-500'
+                                        : 'bg-transparent border-l-4 border-l-transparent hover:bg-slate-50 dark:hover:bg-slate-800/50'
+                                    }
+                                    ${isOutOfStock ? 'opacity-50' : ''}`}
                                 >
                                     <div className="w-10 h-10 rounded-lg bg-slate-50 dark:bg-slate-800 flex items-center justify-center shrink-0 overflow-hidden">
                                         <SmartImage

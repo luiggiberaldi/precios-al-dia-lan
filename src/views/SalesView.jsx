@@ -412,11 +412,11 @@ export default function SalesView({ triggerHaptic, isActive }) {
     // nombre, código de barras e id.
     const POS_SEARCH_MAX_RESULTS = 50;
     const searchResults = useMemo(() => {
-        if (deferredSearchTerm.length < 1) return [];
+        if (searchTerm.trim().length < 1 || deferredSearchTerm.length < 1) return [];
         return products
             .filter(p => productMatchesSearch(p, deferredSearchTerm))
             .slice(0, POS_SEARCH_MAX_RESULTS);
-    }, [deferredSearchTerm, products]);
+    }, [searchTerm, deferredSearchTerm, products]);
 
     // `searchResults` va un render detrás de lo que se escribe (useDeferredValue).
     // Con un lector de códigos o un tecleo rápido, Enter llega antes de que la

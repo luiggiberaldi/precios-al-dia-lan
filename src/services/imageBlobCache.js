@@ -68,6 +68,17 @@ export async function purgeForeignImageCache() {
 }
 
 /**
+ * Lectura síncrona O(1) de la caché en memoria para evitar parpadeo en primer render.
+ * @param {string} url
+ * @returns {string|null}
+ */
+export function getMemoryCachedImage(url) {
+    if (!url || typeof url !== 'string') return null;
+    if (url.startsWith('data:')) return url;
+    return memoryCache.get(url) || null;
+}
+
+/**
  * Obtiene la URL cifrada/almacenada en IndexedDB para una imagen.
  * @param {string} url - URL remota o relativa de la imagen.
  * @returns {Promise<string|null>} Data URI guardado localmente o null.

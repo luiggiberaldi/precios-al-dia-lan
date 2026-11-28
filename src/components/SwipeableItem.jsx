@@ -41,7 +41,7 @@ export default function SwipeableItem({ children, onEdit, onDelete, triggerHapti
     };
 
     return (
-        <div className="relative w-full rounded-2xl md:rounded-3xl hover:z-20 transition-all">
+        <div className="relative w-full rounded-2xl md:rounded-3xl">
             {/* Background Actions Layer */}
             <div className="absolute inset-0 flex items-center justify-between px-4 sm:px-6 rounded-2xl md:rounded-3xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 overflow-hidden">
                 {/* Left Action (Edit) */}

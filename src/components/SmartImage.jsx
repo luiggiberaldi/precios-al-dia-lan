@@ -1,45 +1,54 @@
 import { useMemo, useState, useEffect } from 'react';
-import { getProductImageCandidates } from '../utils/imageFallback';
-import { getCachedImage, saveImageToCache } from '../services/imageBlobCache';
+import { extractLanImagePath, getProductImageCandidates } from '../utils/imageFallback';
+import { getCachedImage, getMemoryCachedImage, saveImageToCache } from '../services/imageBlobCache';
 
 const isLocalCatalogCandidate = (value) => (
     typeof value === 'string' && value.startsWith('/images/catalog/')
 );
+
+// Caché en memoria a nivel de módulo para que al paginar, buscar o agregar al carrito
+// una foto ya validada aparezca en el primer render (0 ms) sin parpadear al fallback.
+const resolvedSrcCache = new Map();
+const failedKeySet = new Set();
+const headProbeCache = new Map();
+
+function probeLocalCandidate(candidate) {
+    if (headProbeCache.has(candidate)) {
+        return headProbeCache.get(candidate);
+    }
+    const req = fetch(candidate, {
+        method: 'HEAD',
+        cache: 'force-cache',
+        credentials: 'same-origin',
+    })
+        .then((res) => Boolean(res?.ok))
+        .catch(() => false);
+    headProbeCache.set(candidate, req);
+    return req;
+}
 
 async function findLoadableCandidate(candidates, startIndex = 0) {
     for (let index = startIndex; index < candidates.length; index += 1) {
         const candidate = candidates[index];
         if (candidate.startsWith('data:')) return { index, url: candidate };
 
-        // Si es una URL remota (http/https) o blob, los navegadores permiten que <img>
-        // la cargue de forma segura, mientras que fetch(HEAD) falla por política CORS
-        // entre dominios. La entregamos directamente a <img> y su onError manejará fallos.
+        // Si es una URL remota (http/https) o blob o archivo relativo, la entregamos directamente
+        // a <img> y su onError manejará fallos sin bloquear por CORS.
         if (!isLocalCatalogCandidate(candidate)) {
             return { index, url: candidate };
         }
 
-        try {
-            // Validar antes de asignar `src` evita que un 404 local llegue al elemento
-            // <img> y ensucie la consola con errores repetidos.
-            const response = await fetch(candidate, {
-                method: 'HEAD',
-                cache: 'force-cache',
-                credentials: 'same-origin',
-            });
-            if (response.ok) return { index, url: candidate };
-        } catch {
-            // Imagen ausente o fuera de línea: probar el siguiente candidato local.
-        }
+        // Validar antes de asignar `src` evita que un 404 local llegue al elemento
+        // <img> y ensucie la consola con errores repetidos.
+        const ok = await probeLocalCandidate(candidate);
+        if (ok) return { index, url: candidate };
     }
     return null;
 }
 
 /**
- * SmartImage — Componente de imagen resiliente con doble capa de caché (IndexedDB + SW + Fallbacks).
- *
- * Las rutas locales se validan antes de asignarse al elemento <img>; así una
- * imagen ausente termina en el icono de fallback sin ensuciar la consola con
- * una cascada de errores 404.
+ * SmartImage — Componente de imagen resiliente con resolución síncrona para fotos
+ * ya en memoria/locales y doble capa de caché (IndexedDB + SW + Fallbacks).
  */
 export default function SmartImage({
     src,
@@ -48,87 +57,95 @@ export default function SmartImage({
     fallbackIcon = null,
     product = null
 }) {
-    const rawSrc = src || product?.image;
-    const productImagePath = product?.image_path;
+    const rawSrc = src || product?.image || '';
+    const productImagePath = product?.image_path || '';
+    const cacheKey = rawSrc ? `${rawSrc}|${productImagePath}` : '';
+
     const candidates = useMemo(
         () => getProductImageCandidates({ image: rawSrc, image_path: productImagePath }),
         [rawSrc, productImagePath]
     );
 
-    const [cachedUrl, setCachedUrl] = useState(null);
-    const [resolvedUrl, setResolvedUrl] = useState(null);
-    const [candidateIndex, setCandidateIndex] = useState(0);
-    const [isResolving, setIsResolving] = useState(false);
-    const [failed, setFailed] = useState(false);
-
-    // Intentar primero una copia local y después resolver solo una URL válida.
-    useEffect(() => {
-        let isMounted = true;
-        setCandidateIndex(0);
-        setCachedUrl(null);
-        setResolvedUrl(null);
-        setFailed(false);
-        setIsResolving(Boolean(rawSrc));
-
-        if (!rawSrc) {
-            setIsResolving(false);
-            return () => { isMounted = false; };
+    // Resolución síncrona instantánea: evita el parpadeo fallback -> foto al cambiar
+    // de página, filtrar en el buscador, cambiar categoría o abrir la cesta.
+    const syncSource = useMemo(() => {
+        if (!rawSrc || candidates.length === 0) return null;
+        if (rawSrc.startsWith('data:')) return rawSrc;
+        const mem = getMemoryCachedImage(rawSrc);
+        if (mem) return mem;
+        if (cacheKey && resolvedSrcCache.has(cacheKey)) {
+            return resolvedSrcCache.get(cacheKey);
         }
+        if (extractLanImagePath(rawSrc) && !failedKeySet.has(cacheKey)) {
+            return candidates[0] || rawSrc;
+        }
+        return null;
+    }, [rawSrc, cacheKey, candidates]);
+
+    const [asyncState, setAsyncState] = useState({ key: '', url: null, candidateIndex: 0, failed: false });
+
+    useEffect(() => {
+        if (!rawSrc || syncSource || failedKeySet.has(cacheKey) || candidates.length === 0) {
+            return undefined;
+        }
+        let isMounted = true;
 
         (async () => {
             const localDataUrl = await getCachedImage(rawSrc);
             if (!isMounted) return;
             if (localDataUrl) {
-                setCachedUrl(localDataUrl);
-                setIsResolving(false);
+                resolvedSrcCache.set(cacheKey, localDataUrl);
+                setAsyncState({ key: cacheKey, url: localDataUrl, candidateIndex: 0, failed: false });
                 return;
             }
 
             const match = await findLoadableCandidate(candidates, 0);
             if (!isMounted) return;
             if (match) {
-                setCandidateIndex(match.index);
-                setResolvedUrl(match.url);
+                resolvedSrcCache.set(cacheKey, match.url);
+                setAsyncState({ key: cacheKey, url: match.url, candidateIndex: match.index, failed: false });
             } else {
-                setFailed(true);
+                failedKeySet.add(cacheKey);
+                setAsyncState({ key: cacheKey, url: null, candidateIndex: 0, failed: true });
             }
-            setIsResolving(false);
         })();
 
         return () => { isMounted = false; };
-    }, [rawSrc, candidates]);
+    }, [rawSrc, cacheKey, candidates, syncSource]);
+
+    const currentForKey = asyncState.key === cacheKey ? asyncState : null;
+    const isKnownFailed = Boolean(cacheKey && failedKeySet.has(cacheKey)) || Boolean(currentForKey?.failed);
+    const currentSource = isKnownFailed ? null : (syncSource || currentForKey?.url || null);
+    const activeIndex = currentForKey?.candidateIndex ?? 0;
 
     const handleLoadSuccess = () => {
-        // Guardar la URL que realmente cargó, no el candidato remoto que pudo fallar.
-        const sourceToCache = resolvedUrl || rawSrc;
+        if (cacheKey && currentSource) {
+            resolvedSrcCache.set(cacheKey, currentSource);
+        }
+        const sourceToCache = currentSource || rawSrc;
         if (navigator.onLine && sourceToCache && !sourceToCache.startsWith('data:')) {
             saveImageToCache(sourceToCache);
         }
     };
 
     const handleError = async () => {
-        setCachedUrl(null);
-        setResolvedUrl(null);
-        setIsResolving(true);
-
-        const startIndex = candidateIndex + 1;
+        if (cacheKey) resolvedSrcCache.delete(cacheKey);
+        const startIndex = activeIndex + 1;
         const match = await findLoadableCandidate(candidates, startIndex);
         if (match) {
-            setCandidateIndex(match.index);
-            setResolvedUrl(match.url);
-            setIsResolving(false);
+            if (cacheKey) resolvedSrcCache.set(cacheKey, match.url);
+            setAsyncState({ key: cacheKey, url: match.url, candidateIndex: match.index, failed: false });
         } else {
-            setFailed(true);
-            setIsResolving(false);
+            if (cacheKey) failedKeySet.add(cacheKey);
+            setAsyncState({ key: cacheKey, url: null, candidateIndex: startIndex, failed: true });
         }
     };
 
-    if (failed || isResolving || candidates.length === 0) {
+    if (!currentSource || isKnownFailed || candidates.length === 0) {
         return fallbackIcon;
     }
 
-    const currentSource = cachedUrl || resolvedUrl;
-    if (!currentSource) return fallbackIcon;
+    const isInstantLocal = currentSource.startsWith('data:') || currentSource.startsWith('/');
 
     return (
         <img
@@ -137,7 +154,8 @@ export default function SmartImage({
             className={className}
             onLoad={handleLoadSuccess}
             onError={handleError}
-            loading="lazy"
+            loading={isInstantLocal ? 'eager' : 'lazy'}
+            decoding="async"
         />
     );
 }

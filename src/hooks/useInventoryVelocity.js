@@ -2,8 +2,12 @@ import { useState, useEffect } from 'react';
 import { storageService } from '../utils/storageService';
 import { calculateItemStockDeduction } from '../utils/granel'; // BULTOS-001
 
+// Último mapa calculado en sesión para evitar que las fichas de Inventario salten
+// al aparecer ~50 ms después el badge "~X días de stock".
+let cachedVelocityMap = {};
+
 export function useInventoryVelocity(productsTrigger) {
-    const [salesVelocityMap, setSalesVelocityMap] = useState({});
+    const [salesVelocityMap, setSalesVelocityMap] = useState(cachedVelocityMap);
 
     // HOOK-030: Extraer un primitivo estable del trigger para que el `useEffect`
     // no se re-corra por cambios de referencia del objeto/array original.
@@ -49,7 +53,10 @@ export function useInventoryVelocity(productsTrigger) {
                     velocityMap[k] = velocityMap[k] / 14;
                 });
 
-                setSalesVelocityMap(velocityMap);
+                if (JSON.stringify(cachedVelocityMap) !== JSON.stringify(velocityMap)) {
+                    cachedVelocityMap = velocityMap;
+                    setSalesVelocityMap(velocityMap);
+                }
             } catch (e) {
                 // HOOK-022: no silenciar completamente; loguear en dev.
                 console.warn('[useInventoryVelocity] Error computing sales velocity:', e);
