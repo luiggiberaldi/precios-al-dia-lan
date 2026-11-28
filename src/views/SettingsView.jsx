@@ -68,6 +68,11 @@ export default function SettingsView({ onClose, theme, toggleTheme, triggerHapti
     const { log: auditLog } = useAudit();
     const fileInputRef = useRef(null);
     const [activeTab, setActiveTab] = useState('negocio');
+    const [mountedTabs, setMountedTabs] = useState({ negocio: true });
+    const selectSettingsTab = (nextTab) => {
+        setMountedTabs((prev) => (prev[nextTab] ? prev : { ...prev, [nextTab]: true }));
+        setActiveTab(nextTab);
+    };
     const [idCopied, setIdCopied] = useState(false);
     const [isShareOpen, setIsShareOpen] = useState(false);
 
@@ -286,8 +291,8 @@ export default function SettingsView({ onClose, theme, toggleTheme, triggerHapti
                                 role="tab"
                                 aria-selected={isActive}
                                 data-testid={`settings-tab-${tab.id}`}
-                                onClick={() => { setActiveTab(tab.id); triggerHaptic?.(); }}
-                                className={`flex-1 md:flex-none min-w-0 flex flex-col md:flex-row items-center justify-center gap-1 md:gap-2 px-1 md:px-4 py-2 md:py-2.5 min-h-[52px] md:min-h-[48px] text-[11px] md:text-sm font-bold rounded-t-xl transition-all border-b-2 ${
+                                onClick={() => { selectSettingsTab(tab.id); triggerHaptic?.(); }}
+                                className={`flex-1 md:flex-none min-w-0 flex flex-col md:flex-row items-center justify-center gap-1 md:gap-2 px-1 md:px-4 py-2 md:py-2.5 min-h-[52px] md:min-h-[48px] text-[11px] md:text-sm font-bold rounded-t-xl transition-colors duration-150 border-b-2 ${
                                     isActive
                                         ? 'text-brand-dark dark:text-brand border-strong-token bg-brand-light/50 dark:bg-surface-800/10'
                                         : 'text-surface-400 border-transparent hover:text-surface-600 dark:hover:text-surface-300'
@@ -302,98 +307,110 @@ export default function SettingsView({ onClose, theme, toggleTheme, triggerHapti
             </div>
 
             {/* Main content area */}
-            <div className="flex-1 flex flex-col overflow-hidden bg-surface-50 dark:bg-surface-950">
+            <div className="flex-1 min-h-0 flex flex-col overflow-hidden bg-surface-50 dark:bg-surface-950">
                 {/* Scrollable Content Pane */}
-                <div className="settings-pane flex-1 overflow-y-auto pb-[calc(3rem+env(safe-area-inset-bottom))] md:pb-6 md:p-6">
+                <div className="settings-pane flex-1 min-h-0 overflow-y-auto pb-[calc(3rem+env(safe-area-inset-bottom))] md:pb-6 md:p-6">
                     <div className="w-full space-y-4 md:mt-2">
                         {/* ═══ TAB: NEGOCIO ═══ */}
-                        {activeTab === 'negocio' && (
-                            <SettingsTabNegocio
-                                businessName={businessName} setBusinessName={setBusinessName}
-                                businessRif={businessRif} setBusinessRif={setBusinessRif}
-                                businessPhone={businessPhone} setBusinessPhone={setBusinessPhone}
-                                paperWidth={paperWidth}
-                                labelCurrencyMode={labelCurrencyMode} setLabelCurrencyMode={setLabelCurrencyMode}
-                                labelOffsetNameX={labelOffsetNameX} setLabelOffsetNameX={setLabelOffsetNameX}
-                                labelOffsetNameY={labelOffsetNameY} setLabelOffsetNameY={setLabelOffsetNameY}
-                                labelOffsetPriceX={labelOffsetPriceX} setLabelOffsetPriceX={setLabelOffsetPriceX}
-                                labelOffsetPriceY={labelOffsetPriceY} setLabelOffsetPriceY={setLabelOffsetPriceY}
-                                labelOffsetSecPriceX={labelOffsetSecPriceX} setLabelOffsetSecPriceX={setLabelOffsetSecPriceX}
-                                labelOffsetSecPriceY={labelOffsetSecPriceY} setLabelOffsetSecPriceY={setLabelOffsetSecPriceY}
-                                labelOffsetFooterX={labelOffsetFooterX} setLabelOffsetFooterX={setLabelOffsetFooterX}
-                                labelOffsetFooterY={labelOffsetFooterY} setLabelOffsetFooterY={setLabelOffsetFooterY}
-                                labelOffsetFontName={labelOffsetFontName} setLabelOffsetFontName={setLabelOffsetFontName}
-                                labelOffsetFontPrice={labelOffsetFontPrice} setLabelOffsetFontPrice={setLabelOffsetFontPrice}
-                                labelOffsetFontSecPrice={labelOffsetFontSecPrice} setLabelOffsetFontSecPrice={setLabelOffsetFontSecPrice}
-                                labelOffsetFontFooter={labelOffsetFontFooter} setLabelOffsetFontFooter={setLabelOffsetFontFooter}
-                                copEnabled={copEnabled} setCopEnabled={setCopEnabled}
-                                autoCopEnabled={autoCopEnabled} setAutoCopEnabled={setAutoCopEnabled}
-                                tasaCopManual={tasaCopManual} setTasaCopManual={setTasaCopManual}
-                                copPrimary={copPrimary} setCopPrimary={setCopPrimary}
-                                calculatedTasaCop={calculatedTasaCop}
-                                effectiveRate={effectiveRate}
-                                handleSaveBusinessData={handleSaveBusinessData}
-                                forceHeartbeat={forceHeartbeat}
-                                showToast={showToast}
-                                triggerHaptic={triggerHaptic}
-                            />
+                        {(activeTab === 'negocio' || mountedTabs.negocio) && (
+                            <div className={activeTab === 'negocio' ? '' : 'hidden'}>
+                                <SettingsTabNegocio
+                                    businessName={businessName} setBusinessName={setBusinessName}
+                                    businessRif={businessRif} setBusinessRif={setBusinessRif}
+                                    businessPhone={businessPhone} setBusinessPhone={setBusinessPhone}
+                                    paperWidth={paperWidth}
+                                    labelCurrencyMode={labelCurrencyMode} setLabelCurrencyMode={setLabelCurrencyMode}
+                                    labelOffsetNameX={labelOffsetNameX} setLabelOffsetNameX={setLabelOffsetNameX}
+                                    labelOffsetNameY={labelOffsetNameY} setLabelOffsetNameY={setLabelOffsetNameY}
+                                    labelOffsetPriceX={labelOffsetPriceX} setLabelOffsetPriceX={setLabelOffsetPriceX}
+                                    labelOffsetPriceY={labelOffsetPriceY} setLabelOffsetPriceY={setLabelOffsetPriceY}
+                                    labelOffsetSecPriceX={labelOffsetSecPriceX} setLabelOffsetSecPriceX={setLabelOffsetSecPriceX}
+                                    labelOffsetSecPriceY={labelOffsetSecPriceY} setLabelOffsetSecPriceY={setLabelOffsetSecPriceY}
+                                    labelOffsetFooterX={labelOffsetFooterX} setLabelOffsetFooterX={setLabelOffsetFooterX}
+                                    labelOffsetFooterY={labelOffsetFooterY} setLabelOffsetFooterY={setLabelOffsetFooterY}
+                                    labelOffsetFontName={labelOffsetFontName} setLabelOffsetFontName={setLabelOffsetFontName}
+                                    labelOffsetFontPrice={labelOffsetFontPrice} setLabelOffsetFontPrice={setLabelOffsetFontPrice}
+                                    labelOffsetFontSecPrice={labelOffsetFontSecPrice} setLabelOffsetFontSecPrice={setLabelOffsetFontSecPrice}
+                                    labelOffsetFontFooter={labelOffsetFontFooter} setLabelOffsetFontFooter={setLabelOffsetFontFooter}
+                                    copEnabled={copEnabled} setCopEnabled={setCopEnabled}
+                                    autoCopEnabled={autoCopEnabled} setAutoCopEnabled={setAutoCopEnabled}
+                                    tasaCopManual={tasaCopManual} setTasaCopManual={setTasaCopManual}
+                                    copPrimary={copPrimary} setCopPrimary={setCopPrimary}
+                                    calculatedTasaCop={calculatedTasaCop}
+                                    effectiveRate={effectiveRate}
+                                    handleSaveBusinessData={handleSaveBusinessData}
+                                    forceHeartbeat={forceHeartbeat}
+                                    showToast={showToast}
+                                    triggerHaptic={triggerHaptic}
+                                />
+                            </div>
                         )}
 
                         {/* ═══ TAB: VENTAS ═══ */}
-                        {activeTab === 'ventas' && (
-                            <SettingsTabVentas
-                                allowNegativeStock={allowNegativeStock} setAllowNegativeStock={setAllowNegativeStock}
-                                forceHeartbeat={forceHeartbeat}
-                                showToast={showToast}
-                                triggerHaptic={triggerHaptic}
-                                paperWidth={paperWidth}
-                                setPaperWidth={setPaperWidth}
-                            />
+                        {(activeTab === 'ventas' || mountedTabs.ventas) && (
+                            <div className={activeTab === 'ventas' ? '' : 'hidden'}>
+                                <SettingsTabVentas
+                                    allowNegativeStock={allowNegativeStock} setAllowNegativeStock={setAllowNegativeStock}
+                                    forceHeartbeat={forceHeartbeat}
+                                    showToast={showToast}
+                                    triggerHaptic={triggerHaptic}
+                                    paperWidth={paperWidth}
+                                    setPaperWidth={setPaperWidth}
+                                />
+                            </div>
                         )}
 
                         {/* ═══ TAB: USUARIOS ═══ */}
-                        {activeTab === 'usuarios' && (
-                            <SettingsTabUsuarios
-                                requireLogin={requireLogin}
-                                setRequireLogin={setRequireLogin}
-                                autoLockMinutes={autoLockMinutes}
-                                setAutoLockMinutes={setAutoLockMinutes}
-                                showToast={showToast}
-                                triggerHaptic={triggerHaptic}
-                            />
+                        {(activeTab === 'usuarios' || mountedTabs.usuarios) && (
+                            <div className={activeTab === 'usuarios' ? '' : 'hidden'}>
+                                <SettingsTabUsuarios
+                                    requireLogin={requireLogin}
+                                    setRequireLogin={setRequireLogin}
+                                    autoLockMinutes={autoLockMinutes}
+                                    setAutoLockMinutes={setAutoLockMinutes}
+                                    showToast={showToast}
+                                    triggerHaptic={triggerHaptic}
+                                />
+                            </div>
                         )}
 
                         {/* ═══ TAB: SISTEMA ═══ */}
-                        {activeTab === 'sistema' && (
-                            <SettingsTabSistema
-                                deviceId={deviceId} idCopied={idCopied} setIdCopied={setIdCopied}
-                                isAdmin={isAdmin}
-                                importStatus={importStatus} statusMessage={statusMessage}
-                                handleExport={handleExport}
-                                handleImportClick={handleImportClick}
-                                handleSyncCloud={handleSyncCloud}
-                                dataConflictPending={dataConflictPending}
-                                handleDataConflictChoice={handleDataConflictChoice}
-                                lastError={lastError}
-                                onDismissError={() => setLastError(null)}
-                                setIsShareOpen={setIsShareOpen}
-                                setShowDeleteConfirm={setShowDeleteConfirm}
-                                isLicensedCloud={isLicensedCloud}
-                                triggerHaptic={triggerHaptic}
-                            />
+                        {(activeTab === 'sistema' || mountedTabs.sistema) && (
+                            <div className={activeTab === 'sistema' ? '' : 'hidden'}>
+                                <SettingsTabSistema
+                                    deviceId={deviceId} idCopied={idCopied} setIdCopied={setIdCopied}
+                                    isAdmin={isAdmin}
+                                    importStatus={importStatus} statusMessage={statusMessage}
+                                    handleExport={handleExport}
+                                    handleImportClick={handleImportClick}
+                                    handleSyncCloud={handleSyncCloud}
+                                    dataConflictPending={dataConflictPending}
+                                    handleDataConflictChoice={handleDataConflictChoice}
+                                    lastError={lastError}
+                                    onDismissError={() => setLastError(null)}
+                                    setIsShareOpen={setIsShareOpen}
+                                    setShowDeleteConfirm={setShowDeleteConfirm}
+                                    isLicensedCloud={isLicensedCloud}
+                                    triggerHaptic={triggerHaptic}
+                                />
+                            </div>
                         )}
 
                         {/* ═══ TAB: LICENCIA ═══ */}
-                        {activeTab === 'licencia' && (
-                            <SettingsTabLicencia
-                                deviceId={deviceId}
-                                triggerHaptic={triggerHaptic}
-                            />
+                        {(activeTab === 'licencia' || mountedTabs.licencia) && (
+                            <div className={activeTab === 'licencia' ? '' : 'hidden'}>
+                                <SettingsTabLicencia
+                                    deviceId={deviceId}
+                                    triggerHaptic={triggerHaptic}
+                                />
+                            </div>
                         )}
 
                         {/* ═══ TAB: CUENTAS ═══ */}
-                        {activeTab === 'cuentas' && (
-                            <WalletView rates={rates} />
+                        {(activeTab === 'cuentas' || mountedTabs.cuentas) && (
+                            <div className={activeTab === 'cuentas' ? '' : 'hidden'}>
+                                <WalletView rates={rates} />
+                            </div>
                         )}
 
                         {/* Version footer */}

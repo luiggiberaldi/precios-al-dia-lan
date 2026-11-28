@@ -6,7 +6,8 @@ import { formatBs } from '../../utils/calculatorUtils';
  * Nube (dueño / administrador): lo que lleva hoy cada caja de la cuenta.
  * Solo lectura; cerrar caja se hace en cada caja.
  */
-export default function DashboardPorCaja({ cajas = [], loading = false, error = null, onRefresh }) {
+export default function DashboardPorCaja({ cajas = [], loading = false, loadedAt = null, error = null, onRefresh }) {
+    const showInitialLoading = loading && !loadedAt && cajas.length === 0;
     return (
         <section data-testid="dashboard-por-caja" className="mb-5 bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-100 dark:border-slate-800 shadow-sm">
             <div className="flex items-center justify-between gap-2 mb-3">
@@ -21,7 +22,7 @@ export default function DashboardPorCaja({ cajas = [], loading = false, error = 
                 )}
             </div>
             {error && <p className="text-[11px] text-red-500 mb-2">No se pudo leer las otras cajas: {error}</p>}
-            {loading && cajas.length <= 1 && <p className="text-[11px] text-slate-400 mb-2">Leyendo las ventas de todas las cajas…</p>}
+            {showInitialLoading && <p className="text-[11px] text-slate-400 mb-2">Leyendo las ventas de todas las cajas…</p>}
             <div className="divide-y divide-slate-100 dark:divide-slate-800">
                 {cajas.map((c) => (
                     <div key={c.key} data-testid="por-caja-fila" className="py-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">

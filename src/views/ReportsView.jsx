@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 // v1.2.0: useReveal hook para animaciones reveal-on-scroll (design system "Precios al Día")
 import { useReveal } from '../hooks/useReveal';
 import { BarChart3, Download, LockIcon, Recycle, ShoppingBag, TrendingDown } from 'lucide-react';
@@ -76,6 +76,7 @@ export default function ReportsView({ rates, triggerHaptic, onNavigate, isActive
     const [reportsScope, setReportsScope] = useState('all'); // 'all' | 'local'
     const [remoteCajasState, setRemoteCajasState] = useState({ sales: [], labels: {}, localDeviceId: null, loading: false, error: null });
     const [remoteRefreshTick, setRemoteRefreshTick] = useState(0);
+    const lastLoadedRemoteKeyRef = useRef('');
     // F3: cómo queda la cuenta del cliente si se anula (se muestra en la confirmación).
     const voidImpactLines = useVoidImpact(voidSaleTarget, bcvRate);
     const [recycleOffer, setRecycleOffer] = useState(null);
@@ -151,6 +152,8 @@ export default function ReportsView({ rates, triggerHaptic, onNavigate, isActive
 
     useEffect(() => {
         if (isActive === false || !isNubeManager || reportsScope !== 'all') return undefined;
+        const queryKey = `${from}|${to}|${remoteRefreshTick}`;
+        if (lastLoadedRemoteKeyRef.current === queryKey) return undefined;
         let alive = true;
         setRemoteCajasState((prev) => ({ ...prev, loading: true, error: null }));
         (async () => {
@@ -165,6 +168,7 @@ export default function ReportsView({ rates, triggerHaptic, onNavigate, isActive
                     readDeviceMeta(client),
                 ]);
                 if (alive) {
+                    lastLoadedRemoteKeyRef.current = queryKey;
                     setRemoteCajasState({
                         sales: remoteSales,
                         labels: meta.labels || {},
@@ -320,31 +324,31 @@ export default function ReportsView({ rates, triggerHaptic, onNavigate, isActive
 
     return (
         // v1.2.0: revealRef en contenedor raíz + bg-surface-50 (warm cream).
-        <div className="flex-1 overflow-y-auto p-3 sm:p-4 md:p-6 space-y-4 md:space-y-5 pb-32 lg:pb-8">
-            {/* Header */}
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div className="flex-1 min-h-0 overflow-y-auto scroll-pane-stable p-3 sm:p-4 md:p-6 space-y-4 md:space-y-5 pb-32 lg:pb-8">
+            {/* Header con min-h-[48px] fijo para que las pestañas no salten al ocultar el botón PDF en Gastos/Compras */}
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 min-h-[48px]">
                 <h2 className="display text-2xl md:text-3xl text-slate-800 dark:text-white flex items-center gap-2">
                     <div className="bg-brand text-white p-1.5 md:p-2 rounded-xl shadow-primary-tone">
                         <BarChart3 size={20} aria-hidden="true" />
                     </div>
                     Reportes
                 </h2>
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2 min-h-[48px]">
                     {isNubeManager && (
                         <div className="inline-flex bg-slate-200 dark:bg-surface-800 p-1 rounded-xl gap-1" role="group" aria-label="Alcance de cajas">
                             <button
                                 type="button"
                                 data-testid="reports-scope-all"
                                 onClick={() => { triggerHaptic && triggerHaptic(); setReportsScope('all'); setRemoteRefreshTick((n) => n + 1); }}
-                                className={`px-3 py-2 text-xs font-bold rounded-lg transition-all ${reportsScope === 'all' ? 'bg-white dark:bg-surface-900 text-brand-dark dark:text-brand shadow-tone-sm' : 'text-slate-600 dark:text-surface-400'}`}
+                                className={`px-3 py-2 text-xs font-bold rounded-lg transition-colors duration-150 ${reportsScope === 'all' ? 'bg-white dark:bg-surface-900 text-brand-dark dark:text-brand shadow-tone-sm' : 'text-slate-600 dark:text-surface-400'}`}
                             >
-                                {remoteCajasState.loading ? 'Todas las cajas…' : 'Todas las cajas'}
+                                Todas las cajas
                             </button>
                             <button
                                 type="button"
                                 data-testid="reports-scope-local"
                                 onClick={() => { triggerHaptic && triggerHaptic(); setReportsScope('local'); }}
-                                className={`px-3 py-2 text-xs font-bold rounded-lg transition-all ${reportsScope === 'local' ? 'bg-white dark:bg-surface-900 text-brand-dark dark:text-brand shadow-tone-sm' : 'text-slate-600 dark:text-surface-400'}`}
+                                className={`px-3 py-2 text-xs font-bold rounded-lg transition-colors duration-150 ${reportsScope === 'local' ? 'bg-white dark:bg-surface-900 text-brand-dark dark:text-brand shadow-tone-sm' : 'text-slate-600 dark:text-surface-400'}`}
                             >
                                 Esta caja
                             </button>
@@ -354,7 +358,7 @@ export default function ReportsView({ rates, triggerHaptic, onNavigate, isActive
                         <button
                             onClick={onExportPDF}
                             disabled={salesForStats.length === 0 && salesForCashFlow.length === 0}
-                            className="flex items-center gap-2 px-4 py-2.5 min-h-[48px] bg-brand hover:bg-brand-dark disabled:bg-slate-300 dark:disabled:bg-surface-700 text-white font-bold rounded-xl text-sm shadow-primary-tone active:scale-95 transition-all"
+                            className="flex items-center gap-2 px-4 py-2.5 min-h-[48px] bg-brand hover:bg-brand-dark disabled:bg-slate-300 dark:disabled:bg-surface-700 text-white font-bold rounded-xl text-sm shadow-primary-tone active:scale-95 transition-colors duration-150"
                         >
                             <Download size={16} aria-hidden="true" /> PDF de ventas y caja
                         </button>
@@ -366,31 +370,31 @@ export default function ReportsView({ rates, triggerHaptic, onNavigate, isActive
             <div className="flex bg-slate-200 dark:bg-surface-800 p-1 rounded-xl gap-1 overflow-x-auto scrollbar-hide">
                 <button
                     onClick={() => { triggerHaptic && triggerHaptic(); setActiveTab('metrics'); }}
-                    className={`flex-1 py-2.5 min-h-[40px] text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1 ${activeTab === 'metrics' ? 'bg-white dark:bg-surface-900 text-brand-dark dark:text-brand shadow-tone-sm' : 'text-slate-600 hover:text-slate-800 dark:text-surface-400'}`}
+                    className={`flex-1 py-2.5 min-h-[40px] text-xs font-bold rounded-lg transition-colors duration-150 flex items-center justify-center gap-1 ${activeTab === 'metrics' ? 'bg-white dark:bg-surface-900 text-brand-dark dark:text-brand shadow-tone-sm' : 'text-slate-600 hover:text-slate-800 dark:text-surface-400'}`}
                 >
                     <BarChart3 size={14} aria-hidden="true"/> Métricas
                 </button>
                 <button
                     onClick={() => { triggerHaptic && triggerHaptic(); setActiveTab('sales_history'); }}
-                    className={`flex-1 py-2.5 min-h-[40px] text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1 ${activeTab === 'sales_history' ? 'bg-white dark:bg-surface-900 text-brand-dark dark:text-brand shadow-tone-sm' : 'text-slate-600 hover:text-slate-800 dark:text-surface-400'}`}
+                    className={`flex-1 py-2.5 min-h-[40px] text-xs font-bold rounded-lg transition-colors duration-150 flex items-center justify-center gap-1 ${activeTab === 'sales_history' ? 'bg-white dark:bg-surface-900 text-brand-dark dark:text-brand shadow-tone-sm' : 'text-slate-600 hover:text-slate-800 dark:text-surface-400'}`}
                 >
                     <Download size={14} aria-hidden="true"/> Ventas
                 </button>
                 <button
                     onClick={() => { triggerHaptic && triggerHaptic(); setActiveTab('expenses'); }}
-                    className={`flex-1 py-2.5 min-h-[40px] text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1 ${activeTab === 'expenses' ? 'bg-white dark:bg-surface-900 text-brand-dark dark:text-brand shadow-tone-sm' : 'text-slate-600 hover:text-slate-800 dark:text-surface-400'}`}
+                    className={`flex-1 py-2.5 min-h-[40px] text-xs font-bold rounded-lg transition-colors duration-150 flex items-center justify-center gap-1 ${activeTab === 'expenses' ? 'bg-white dark:bg-surface-900 text-brand-dark dark:text-brand shadow-tone-sm' : 'text-slate-600 hover:text-slate-800 dark:text-surface-400'}`}
                 >
                     <TrendingDown size={14} aria-hidden="true"/> Gastos
                 </button>
                 <button
                     onClick={() => { triggerHaptic && triggerHaptic(); setActiveTab('purchases'); }}
-                    className={`flex-1 px-2 py-2.5 min-h-[40px] text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1 whitespace-nowrap ${activeTab === 'purchases' ? 'bg-white dark:bg-surface-900 text-brand-dark dark:text-brand shadow-tone-sm' : 'text-slate-600 hover:text-slate-800 dark:text-surface-400'}`}
+                    className={`flex-1 px-2 py-2.5 min-h-[40px] text-xs font-bold rounded-lg transition-colors duration-150 flex items-center justify-center gap-1 whitespace-nowrap ${activeTab === 'purchases' ? 'bg-white dark:bg-surface-900 text-brand-dark dark:text-brand shadow-tone-sm' : 'text-slate-600 hover:text-slate-800 dark:text-surface-400'}`}
                 >
                     <ShoppingBag size={14} aria-hidden="true"/> Compras
                 </button>
                 <button
                     onClick={() => { triggerHaptic && triggerHaptic(); setActiveTab('history'); }}
-                    className={`flex-1 py-2.5 min-h-[40px] text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1 ${activeTab === 'history' ? 'bg-white dark:bg-surface-900 text-brand-dark dark:text-brand shadow-tone-sm' : 'text-slate-600 hover:text-slate-800 dark:text-surface-400'}`}
+                    className={`flex-1 py-2.5 min-h-[40px] text-xs font-bold rounded-lg transition-colors duration-150 flex items-center justify-center gap-1 ${activeTab === 'history' ? 'bg-white dark:bg-surface-900 text-brand-dark dark:text-brand shadow-tone-sm' : 'text-slate-600 hover:text-slate-800 dark:text-surface-400'}`}
                 >
                     <LockIcon size={14} aria-hidden="true"/> Cierres
                 </button>

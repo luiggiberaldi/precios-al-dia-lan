@@ -105,11 +105,16 @@ export default function CustomersView({ triggerHaptic, isActive }) {
         ? 'clientes'
         : (canOpenGestionTab('proveedores', usuarioActivo, { requireLogin }) ? 'proveedores' : 'clientes');
     const [activeTab, setActiveTab] = useState(defaultGestionTab); // 'clientes' | 'proveedores' | 'nomina'
+    const [mountedSubTabs, setMountedSubTabs] = useState(() => ({ [defaultGestionTab]: true }));
+    const selectGestionTab = (nextTab) => {
+        setMountedSubTabs((prev) => (prev[nextTab] ? prev : { ...prev, [nextTab]: true }));
+        setActiveTab(nextTab);
+    };
 
     // Forzar a una sub-pestaña permitida si el rol actual no tiene acceso
     useEffect(() => {
         if (!canOpenGestionTab(activeTab, usuarioActivo, { requireLogin })) {
-            setActiveTab(defaultGestionTab);
+            selectGestionTab(defaultGestionTab);
         }
     }, [usuarioActivo, requireLogin, activeTab, defaultGestionTab]);
 
@@ -339,137 +344,132 @@ export default function CustomersView({ triggerHaptic, isActive }) {
         setPaymentMethod('efectivo_bs');
     };
 
-    if (activeTab === 'nomina' && canOpenGestionTab('nomina', usuarioActivo, { requireLogin })) {
-        return (
-            <div ref={revealRef} className="flex flex-col h-full bg-surface-50 dark:bg-surface-950 overflow-hidden relative">
-                <GestionTabs activeTab={activeTab} onChange={setActiveTab} isCajero={isCajero} triggerHaptic={triggerHaptic} />
-                <div className="flex-1 overflow-y-auto scrollbar-hide">
-                    <PayrollPanel rate={effectiveRate} isActive={isActive} triggerHaptic={triggerHaptic} />
-                </div>
-            </div>
-        );
-    }
-
-    if (activeTab === 'proveedores' && canOpenGestionTab('proveedores', usuarioActivo, { requireLogin })) {
-        return (
-            // v1.2.0: revealRef reutilizado + surface tokens (warm cream).
-            <div ref={revealRef} className="flex flex-col h-full bg-surface-50 dark:bg-surface-950 overflow-hidden relative">
-                {/* Sub-pestañas de Gestión (nómina D9) */}
-                <GestionTabs activeTab={activeTab} onChange={setActiveTab} isCajero={isCajero} triggerHaptic={triggerHaptic} />
-
-                <div className="flex-1 overflow-y-auto scrollbar-hide">
-                    <SuppliersList
-                        suppliers={suppliers}
-                        invoices={invoices}
-                        bcvRate={bcvRate}
-                        tasaCop={tasaCop}
-                        copEnabled={copEnabled}
-                        copPrimary={copPrimary}
-                        triggerHaptic={triggerHaptic}
-                        isAdmin={isAdmin}
-                        onAddSupplier={() => setIsAddSupplierModalOpen(true)}
-                        onSelectSupplier={handleSelectSupplier}
-                        onDeleteSupplier={(s) => setDeleteSupplierTarget(s)}
-                    />
-                </div>
-
-                {isAddSupplierModalOpen && (
-                    <AddSupplierModal 
-                        editingSupplier={editingSupplier}
-                        onClose={() => { setIsAddSupplierModalOpen(false); setEditingSupplier(null); }} 
-                        onSave={handleSaveSupplier} 
-                    />
-                )}
-                {isAddInvoiceModalOpen && selectedSupplier && (
-                    <AddInvoiceModal 
-                        supplier={selectedSupplier}
-                        bcvRate={bcvRate}
-                        systemRate={effectiveRate}
-                        copEnabled={copEnabled}
-                        activePaymentMethods={activePaymentMethods}
-                        onClose={() => setIsAddInvoiceModalOpen(false)}
-                        onSave={handleAddInvoice}
-                    />
-                )}
-                {isPayInvoiceModalOpen && selectedSupplier && (
-                    <PayInvoiceModal
-                        supplier={selectedSupplier}
-                        bcvRate={bcvRate}
-                        systemRate={effectiveRate}
-                        tasaCop={tasaCop}
-                        copEnabled={copEnabled}
-                        copPrimary={copPrimary}
-                        activePaymentMethods={activePaymentMethods}
-                        invoices={invoices.filter(i => i.supplierId === selectedSupplier.id)}
-                        payments={supplierHistoryData.filter(r => r.tipo === 'PAGO_PROVEEDOR')}
-                        onClose={() => setIsPayInvoiceModalOpen(false)}
-                        onSave={handlePayInvoice}
-                    />
-                )}
-                <SupplierDetailsSheet
-                    supplier={selectedSupplier}
-                    isOpen={!!selectedSupplier}
-                    isAdmin={isAdmin}
-                    bcvRate={bcvRate}
-                    tasaCop={tasaCop}
-                    copEnabled={copEnabled}
-                    copPrimary={copPrimary}
-                    historyData={supplierHistoryData}
-                    triggerHaptic={triggerHaptic}
-                    onClose={() => setSelectedSupplier(null)}
-                    onAddInvoice={() => setIsAddInvoiceModalOpen(true)}
-                    onPayInvoice={() => setIsPayInvoiceModalOpen(true)}
-                    onEdit={() => { setEditingSupplier(selectedSupplier); setIsAddSupplierModalOpen(true); }}
-                    onDelete={() => setDeleteSupplierTarget(selectedSupplier)}
-                    onEditInvoice={(inv) => setEditingInvoice(inv)}
-                    onDeleteInvoice={(inv) => setDeleteInvoiceTarget(inv)}
-                    onVoidPayment={(pay) => setVoidPaymentTarget(pay)}
-                />
-                {editingInvoice && selectedSupplier && (
-                    <EditInvoiceModal
-                        invoice={editingInvoice}
-                        onClose={() => setEditingInvoice(null)}
-                        onSave={(patch) => handleEditInvoice(editingInvoice.id, patch)}
-                    />
-                )}
-                <ConfirmModal
-                    isOpen={!!voidPaymentTarget}
-                    onClose={() => setVoidPaymentTarget(null)}
-                    onConfirm={() => { handleVoidSupplierPayment(voidPaymentTarget.id); setVoidPaymentTarget(null); }}
-                    title="Anular Pago"
-                    message={voidPaymentTarget ? `¿Anular el pago de USD ${Math.abs(Number(voidPaymentTarget.totalUsd) || 0).toFixed(2)}? La deuda del proveedor volverá a aumentar.` : ''}
-                    confirmText="Sí, anular"
-                    variant="danger"
-                />
-                <ConfirmModal
-                    isOpen={!!deleteInvoiceTarget}
-                    onClose={() => setDeleteInvoiceTarget(null)}
-                    onConfirm={() => handleDeleteInvoice(deleteInvoiceTarget)}
-                    title="Eliminar Factura"
-                    message={deleteInvoiceTarget ? `¿Eliminar la factura #${deleteInvoiceTarget.invoiceNumber} por USD ${deleteInvoiceTarget.amountUsd?.toFixed(2)}? La deuda del proveedor se reducirá y la foto se borrará.` : ''}
-                    confirmText="Eliminar"
-                    variant="danger"
-                />
-                <ConfirmModal
-                    isOpen={!!deleteSupplierTarget}
-                    onClose={() => setDeleteSupplierTarget(null)}
-                    onConfirm={handleDeleteSupplier}
-                    title="Eliminar Proveedor"
-                    message={deleteSupplierTarget ? `¿Eliminar a ${deleteSupplierTarget.name}? Esta acción no se puede deshacer.` : ''}
-                    confirmText="Sí, eliminar"
-                    variant="danger"
-                />
-            </div>
-        );
-    }
+    const canNomina = canOpenGestionTab('nomina', usuarioActivo, { requireLogin });
+    const canProveedores = canOpenGestionTab('proveedores', usuarioActivo, { requireLogin });
+    const isClientesActive = activeTab === 'clientes' || (!canNomina && activeTab === 'nomina') || (!canProveedores && activeTab === 'proveedores');
 
     return (
-        // v1.2.0: revealRef + surface tokens (warm cream).
-        <div ref={revealRef} className="flex flex-col h-full bg-surface-50 dark:bg-surface-950 overflow-hidden relative">
-            {/* Sub-pestañas de Gestión (nómina D9) */}
-            <GestionTabs activeTab={activeTab} onChange={setActiveTab} isCajero={isCajero} triggerHaptic={triggerHaptic} />
+        <div ref={revealRef} className="flex flex-col flex-1 min-h-0 h-full bg-surface-50 dark:bg-surface-950 overflow-hidden relative">
+            {/* Sub-pestañas de Gestión (fijas arriba sin desmontar al cambiar de sub-pestaña) */}
+            <GestionTabs activeTab={activeTab} onChange={selectGestionTab} isCajero={isCajero} triggerHaptic={triggerHaptic} />
 
-            <div className="flex-1 overflow-y-auto scrollbar-hide p-3 sm:p-6 pb-20 lg:pb-6">
+            {/* ── SUB-PESTAÑA: NÓMINA ── */}
+            {canNomina && (activeTab === 'nomina' || mountedSubTabs.nomina) && (
+                <div className={`flex-1 min-h-0 overflow-y-auto scroll-pane-stable scrollbar-hide ${activeTab === 'nomina' ? '' : 'hidden'}`}>
+                    <PayrollPanel rate={effectiveRate} isActive={isActive && activeTab === 'nomina'} triggerHaptic={triggerHaptic} />
+                </div>
+            )}
+
+            {/* ── SUB-PESTAÑA: PROVEEDORES ── */}
+            {canProveedores && (activeTab === 'proveedores' || mountedSubTabs.proveedores) && (
+                <div className={`flex-1 min-h-0 flex flex-col overflow-hidden ${activeTab === 'proveedores' ? '' : 'hidden'}`}>
+                    <div className="flex-1 min-h-0 overflow-y-auto scroll-pane-stable scrollbar-hide">
+                        <SuppliersList
+                            suppliers={suppliers}
+                            invoices={invoices}
+                            bcvRate={bcvRate}
+                            tasaCop={tasaCop}
+                            copEnabled={copEnabled}
+                            copPrimary={copPrimary}
+                            triggerHaptic={triggerHaptic}
+                            isAdmin={isAdmin}
+                            onAddSupplier={() => setIsAddSupplierModalOpen(true)}
+                            onSelectSupplier={handleSelectSupplier}
+                            onDeleteSupplier={(s) => setDeleteSupplierTarget(s)}
+                        />
+                    </div>
+
+                    {isAddSupplierModalOpen && (
+                        <AddSupplierModal 
+                            editingSupplier={editingSupplier}
+                            onClose={() => { setIsAddSupplierModalOpen(false); setEditingSupplier(null); }} 
+                            onSave={handleSaveSupplier} 
+                        />
+                    )}
+                    {isAddInvoiceModalOpen && selectedSupplier && (
+                        <AddInvoiceModal 
+                            supplier={selectedSupplier}
+                            bcvRate={bcvRate}
+                            systemRate={effectiveRate}
+                            copEnabled={copEnabled}
+                            activePaymentMethods={activePaymentMethods}
+                            onClose={() => setIsAddInvoiceModalOpen(false)}
+                            onSave={handleAddInvoice}
+                        />
+                    )}
+                    {isPayInvoiceModalOpen && selectedSupplier && (
+                        <PayInvoiceModal
+                            supplier={selectedSupplier}
+                            bcvRate={bcvRate}
+                            systemRate={effectiveRate}
+                            tasaCop={tasaCop}
+                            copEnabled={copEnabled}
+                            copPrimary={copPrimary}
+                            activePaymentMethods={activePaymentMethods}
+                            invoices={invoices.filter(i => i.supplierId === selectedSupplier.id)}
+                            payments={supplierHistoryData.filter(r => r.tipo === 'PAGO_PROVEEDOR')}
+                            onClose={() => setIsPayInvoiceModalOpen(false)}
+                            onSave={handlePayInvoice}
+                        />
+                    )}
+                    <SupplierDetailsSheet
+                        supplier={selectedSupplier}
+                        isOpen={!!selectedSupplier}
+                        isAdmin={isAdmin}
+                        bcvRate={bcvRate}
+                        tasaCop={tasaCop}
+                        copEnabled={copEnabled}
+                        copPrimary={copPrimary}
+                        historyData={supplierHistoryData}
+                        triggerHaptic={triggerHaptic}
+                        onClose={() => setSelectedSupplier(null)}
+                        onAddInvoice={() => setIsAddInvoiceModalOpen(true)}
+                        onPayInvoice={() => setIsPayInvoiceModalOpen(true)}
+                        onEdit={() => { setEditingSupplier(selectedSupplier); setIsAddSupplierModalOpen(true); }}
+                        onDelete={() => setDeleteSupplierTarget(selectedSupplier)}
+                        onEditInvoice={(inv) => setEditingInvoice(inv)}
+                        onDeleteInvoice={(inv) => setDeleteInvoiceTarget(inv)}
+                        onVoidPayment={(pay) => setVoidPaymentTarget(pay)}
+                    />
+                    {editingInvoice && selectedSupplier && (
+                        <EditInvoiceModal
+                            invoice={editingInvoice}
+                            onClose={() => setEditingInvoice(null)}
+                            onSave={(patch) => handleEditInvoice(editingInvoice.id, patch)}
+                        />
+                    )}
+                    <ConfirmModal
+                        isOpen={!!voidPaymentTarget}
+                        onClose={() => setVoidPaymentTarget(null)}
+                        onConfirm={() => { handleVoidSupplierPayment(voidPaymentTarget.id); setVoidPaymentTarget(null); }}
+                        title="Anular Pago"
+                        message={voidPaymentTarget ? `¿Anular el pago de USD ${Math.abs(Number(voidPaymentTarget.totalUsd) || 0).toFixed(2)}? La deuda del proveedor volverá a aumentar.` : ''}
+                        confirmText="Sí, anular"
+                        variant="danger"
+                    />
+                    <ConfirmModal
+                        isOpen={!!deleteInvoiceTarget}
+                        onClose={() => setDeleteInvoiceTarget(null)}
+                        onConfirm={() => handleDeleteInvoice(deleteInvoiceTarget)}
+                        title="Eliminar Factura"
+                        message={deleteInvoiceTarget ? `¿Eliminar la factura #${deleteInvoiceTarget.invoiceNumber} por USD ${deleteInvoiceTarget.amountUsd?.toFixed(2)}? La deuda del proveedor se reducirá y la foto se borrará.` : ''}
+                        confirmText="Eliminar"
+                        variant="danger"
+                    />
+                    <ConfirmModal
+                        isOpen={!!deleteSupplierTarget}
+                        onClose={() => setDeleteSupplierTarget(null)}
+                        onConfirm={handleDeleteSupplier}
+                        title="Eliminar Proveedor"
+                        message={deleteSupplierTarget ? `¿Eliminar a ${deleteSupplierTarget.name}? Esta acción no se puede deshacer.` : ''}
+                        confirmText="Sí, eliminar"
+                        variant="danger"
+                    />
+                </div>
+            )}
+
+            {/* ── SUB-PESTAÑA: CLIENTES ── */}
+            <div className={`flex-1 min-h-0 overflow-y-auto scroll-pane-stable scrollbar-hide p-3 sm:p-6 pb-20 lg:pb-6 ${isClientesActive ? '' : 'hidden'}`}>
                 {/* Header Clientes */}
             <div className="reveal shrink-0 mb-5 flex justify-between items-start">
                 <div>

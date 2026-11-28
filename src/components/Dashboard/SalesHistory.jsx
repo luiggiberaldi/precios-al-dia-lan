@@ -363,7 +363,7 @@ export default function SalesHistory({
             {isDaySales && (
                 <div data-testid="history-dia-status" className="flex items-center justify-between gap-2 mb-3 px-1 text-[11px] text-slate-500">
                     <span>
-                        {daySalesStatus?.loading
+                        {daySalesStatus?.loading && !daySalesStatus?.loadedAt && (!daySales || daySales.length === 0)
                             ? 'Leyendo las ventas de todas las cajas…'
                             : daySalesStatus?.error
                                 ? `No se pudo leer las otras cajas: ${daySalesStatus.error}`
@@ -384,7 +384,7 @@ export default function SalesHistory({
             {isAllCajas && (
                 <div data-testid="history-cajas-status" className="flex items-center justify-between gap-2 mb-3 px-1 text-[11px] text-slate-500">
                     <span>
-                        {cajas.loading
+                        {cajas.loading && !cajas.loadedAt && cajasSales.length === 0
                             ? 'Leyendo las ventas de todas las cajas…'
                             : cajas.error
                                 ? `No se pudo leer el historial: ${cajas.error}`

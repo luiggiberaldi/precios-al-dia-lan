@@ -131,43 +131,46 @@ export default function DashboardView({ rates, triggerHaptic, onNavigate, theme,
     const [showTopDeudas, setShowTopDeudas] = useState(false);
     const [isScrolled, setIsScrolled] = useState(false);
 
-    // Escuchar el scroll del contenedor <main> (idéntico a donde juancho)
-    useEffect(() => {
-        const mainEl = document.querySelector('main');
-        const handleScroll = () => {
-            if (mainEl) {
-                setIsScrolled(mainEl.scrollTop > 10);
-            }
-        };
-        if (mainEl) {
-            mainEl.addEventListener('scroll', handleScroll);
-        }
-        return () => {
-            if (mainEl) {
-                mainEl.removeEventListener('scroll', handleScroll);
-            }
-        };
-    }, []);
     const [showCierreSummary, setShowCierreSummary] = useState(false);
     const [cierreSummaryData, setCierreSummaryData] = useState(null);
     const touchStartY = useRef(0);
     const scrollRef = useRef(null);
+    const scrollBoundElRef = useRef(null);
+    const handlePaneScroll = useRef((e) => {
+        const el = e?.currentTarget;
+        if (el) setIsScrolled(el.scrollTop > 10);
+    }).current;
     // v1.2.0: reveal-on-scroll para cards de stats y secciones principales.
     const revealRef = useReveal();
-    // Combina scrollRef (pull-to-refresh) + revealRef (IntersectionObserver) en un solo nodo.
+    // Combina scrollRef (pull-to-refresh + borde sticky) + revealRef en un solo nodo.
     const setRootRef = (node) => {
+        if (scrollBoundElRef.current && scrollBoundElRef.current !== node) {
+            scrollBoundElRef.current.removeEventListener('scroll', handlePaneScroll);
+        }
         scrollRef.current = node;
         revealRef.current = node;
+        scrollBoundElRef.current = node;
+        if (node) {
+            node.addEventListener('scroll', handlePaneScroll, { passive: true });
+        }
     };
 
-    // Reloj digital y fecha en tiempo real
-    const [currentTime, setCurrentTime] = useState(new Date());
+    // Reloj digital y fecha: solo re-renderiza cuando cambia el minuto y la pestaña está visible
+    const [currentTime, setCurrentTime] = useState(() => new Date());
     useEffect(() => {
-        const timer = setInterval(() => {
-            setCurrentTime(new Date());
-        }, 1000);
+        if (isActive === false) return undefined;
+        const tickIfMinuteChanged = () => {
+            const now = new Date();
+            setCurrentTime((prev) => (
+                prev.getMinutes() === now.getMinutes() && prev.getHours() === now.getHours() && prev.getDate() === now.getDate()
+                    ? prev
+                    : now
+            ));
+        };
+        tickIfMinuteChanged();
+        const timer = setInterval(tickIfMinuteChanged, 10000);
         return () => clearInterval(timer);
-    }, []);
+    }, [isActive]);
 
     // Atajo F1: desde el inicio abre Vender (traído de Farmacia).
     useEffect(() => {
@@ -575,7 +578,7 @@ export default function DashboardView({ rates, triggerHaptic, onNavigate, theme,
 
     if (isLoading) {
         return (
-            <div className="flex-1 p-3 sm:p-5 lg:p-6 xl:p-8 space-y-4">
+            <div className="flex-1 min-h-0 overflow-y-auto scroll-pane-stable p-3 sm:p-5 lg:p-6 xl:p-8 space-y-4">
                 <Skeleton className="h-14 w-40 rounded-2xl" />
                 <div className="grid grid-cols-3 gap-3">
                     <Skeleton className="h-24 rounded-2xl" />
@@ -621,7 +624,7 @@ export default function DashboardView({ rates, triggerHaptic, onNavigate, theme,
     return (
         <div
             ref={setRootRef}
-            className="flex flex-col bg-surface-50 dark:bg-surface-950 p-3 sm:p-5 lg:p-6 xl:p-8"
+            className="flex-1 min-h-0 overflow-y-auto scroll-pane-stable flex flex-col bg-surface-50 dark:bg-surface-950 p-3 sm:p-5 lg:p-6 xl:p-8"
             onTouchStart={handleTouchStart}
             onTouchMove={handleTouchMove}
             onTouchEnd={handleTouchEnd}
@@ -670,7 +673,7 @@ export default function DashboardView({ rates, triggerHaptic, onNavigate, theme,
                         copPrimary={copPrimary}
                         tasaCop={tasaCop}
                         daySales={isNubeManager ? allCajas.daySales : null}
-                        daySalesStatus={isNubeManager ? { loading: allCajas.loading, error: allCajas.error, refresh: allCajas.refresh } : null}
+                        daySalesStatus={isNubeManager ? { loading: allCajas.loading, loadedAt: allCajas.loadedAt, error: allCajas.error, refresh: allCajas.refresh } : null}
                     />
                 );
 
@@ -799,6 +802,7 @@ export default function DashboardView({ rates, triggerHaptic, onNavigate, theme,
                     <DashboardPorCaja
                         cajas={allCajas.summary.cajas}
                         loading={allCajas.loading}
+                        loadedAt={allCajas.loadedAt}
                         error={allCajas.error}
                         onRefresh={allCajas.refresh}
                     />

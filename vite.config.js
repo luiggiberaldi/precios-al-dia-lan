@@ -57,6 +57,7 @@ export default defineConfig(({ mode }) => {
       ],
       workbox: {
         cleanupOutdatedCaches: true,
+        maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         // Letras autoalojadas (@fontsource) en el precache: se ven sin internet desde la primera carga.
         globPatterns: ['**/*.{js,css,html,woff2}'],
         skipWaiting: false, // No forzar skipWaiting automático para evitar pérdida de datos en caja.
@@ -482,8 +483,10 @@ export default defineConfig(({ mode }) => {
           storage: ['localforage', 'zustand'],
           pdf: ['jspdf'],
           canvas: ['html2canvas'],
-          // INFRA-008: separar groq-sdk y capacitor que antes se incluían en el chunk principal.
+          // INFRA-008: separar groq-sdk y vistas principales (precargadas vía modulepreload sin Suspense).
           groq: ['groq-sdk'],
+          'pos-views': ['./src/views/SalesView.jsx', './src/views/ProductsView.jsx'],
+          'admin-views': ['./src/views/CustomersView.jsx', './src/views/ReportsView.jsx', './src/views/SettingsView.jsx'],
         },
       },
     },

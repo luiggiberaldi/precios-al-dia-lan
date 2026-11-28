@@ -47,7 +47,7 @@ export default function GestionTabs({ activeTab, onChange, isCajero, triggerHapt
                             aria-selected={active}
                             data-testid={`gestion-tab-${id}`}
                             onClick={() => { onChange(id); triggerHaptic && triggerHaptic(); }}
-                            className={`flex flex-1 items-center justify-center gap-2 py-2.5 min-h-[40px] text-sm font-bold rounded-xl transition-all duration-300 ${active ? 'bg-surface dark:bg-surface-900 shadow-tone-sm text-brand-dark dark:text-brand scale-100 ring-1 ring-surface-900/5 dark:ring-white/10' : 'text-surface-500 hover:text-surface-700 dark:hover:text-surface-300 scale-95 hover:scale-100'}`}
+                            className={`flex flex-1 items-center justify-center gap-2 py-2.5 min-h-[40px] text-sm font-bold rounded-xl transition-colors duration-150 ${active ? 'bg-surface dark:bg-surface-900 shadow-tone-sm text-brand-dark dark:text-brand ring-1 ring-surface-900/5 dark:ring-white/10' : 'text-surface-500 hover:text-surface-700 dark:hover:text-surface-300'}`}
                         >
                             <Icon size={18} aria-hidden="true" /> {label}
                         </button>

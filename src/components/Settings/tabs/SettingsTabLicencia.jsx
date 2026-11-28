@@ -7,25 +7,23 @@ import { productPrice } from '../../../config/licensePolicy';
 // Antes el número estaba escrito a mano aquí (y decía otra cosa en la Estación).
 const PERMANENT_PRICE_USD = productPrice('bodega', 'permanent');
 
+function readCachedLicense() {
+    if (typeof localStorage === 'undefined') return null;
+    const raw = localStorage.getItem('pda_license_cache');
+    if (!raw) return null;
+    try {
+        return JSON.parse(raw);
+    } catch {
+        return null;
+    }
+}
+
 export default function SettingsTabLicencia({ deviceId, triggerHaptic }) {
     const [idCopied, setIdCopied] = useState(false);
-    const [license, setLicense] = useState(null);
+    const [license, setLicense] = useState(readCachedLicense);
 
     useEffect(() => {
-        const loadLicense = () => {
-            const raw = localStorage.getItem('pda_license_cache');
-            if (raw) {
-                try {
-                    setLicense(JSON.parse(raw));
-                } catch (e) {
-                    console.error(e);
-                }
-            } else {
-                setLicense(null);
-            }
-        };
-
-        loadLicense();
+        const loadLicense = () => setLicense(readCachedLicense());
         // Escuchar cambios locales si ocurre una activación en segundo plano
         window.addEventListener('storage', loadLicense);
         return () => window.removeEventListener('storage', loadLicense);

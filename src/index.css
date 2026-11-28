@@ -97,7 +97,8 @@
 /* Ajustes (src/views/SettingsView.jsx): las tarjetas se reparten en 1, 2 o 3 columnas según el
    ancho REAL del panel (.settings-pane), no el de la ventana. Así no se aprietan cuando la barra
    lateral de la app está abierta. */
-.settings-pane { container-type: inline-size; }
+.settings-pane { container-type: inline-size; scrollbar-gutter: stable; }
+.scroll-pane-stable { scrollbar-gutter: stable; }
 .cq-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
 @container (min-width: 640px) {
   .cq-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

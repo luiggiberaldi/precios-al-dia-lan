@@ -1,16 +1,16 @@
-import React, { useState, useEffect, useRef, useMemo, useCallback, Suspense, lazy } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback, Suspense } from 'react';
 import { Home, ShoppingCart, Store, Users, Download, FlaskConical, Moon, Sun, BarChart3, WifiOff, X, Settings, Clock } from 'lucide-react';
 
 import DashboardView from './views/DashboardView';
+import SalesView from './views/SalesView';
+import ProductsView from './views/ProductsView';
+import SettingsView from './views/SettingsView';
+import CustomersView from './views/CustomersView';
+import ReportsView from './views/ReportsView';
 
 import { lazyWithRetry } from './utils/lazyWithRetry';
 
-// Lazy-loaded views protegidas contra 404 por despliegues
-const SalesView = lazyWithRetry(() => import('./views/SalesView'), 'SalesView');
-const ProductsView = lazyWithRetry(() => import('./views/ProductsView'), 'ProductsView');
-const SettingsView = lazyWithRetry(() => import('./views/SettingsView'), 'SettingsView');
-const CustomersView = lazyWithRetry(() => import('./views/CustomersView'), 'CustomersView');
-const ReportsView = lazyWithRetry(() => import('./views/ReportsView'), 'ReportsView');
+// Vistas secundarias bajo demanda
 const TesterView = lazyWithRetry(() => import('./views/TesterView').then(m => ({ default: m.TesterView })), 'TesterView');
 const SHOW_AI_ASSISTANT = false;
 const AIAssistantWidget = lazyWithRetry(() => import('./components/AIAssistantWidget'), 'AIAssistantWidget');
@@ -32,7 +32,6 @@ import CommandPalette from './components/CommandPalette';
 import SideNav from './app/SideNav';
 import { canOpenTab, safeTab, hiddenTabsForUser } from './app/roleTabs';
 import { defaultTabForUser, PERMISSIONS, can as canPerm } from './security/permissions';
-import { usePrefetchMainViews } from './app/usePrefetchMainViews';
 import LockScreen from './components/security/LockScreen';
 import { useAutoLock } from './hooks/useAutoLock';
 import { useAuthStore } from './hooks/store/useAuthStore';
@@ -64,23 +63,14 @@ import { NUBE_SPLASH_BRAND } from './nube/NubeSplash';
 export default function App() {
   const [activeTab, setActiveTab] = useState('inicio');
   // Barra lateral (PC). Sin preferencia guardada: arranca plegada en pantallas < 1280px para dar más espacio.
+  // Se mantiene con el mismo ancho en TODAS las pestañas (sin contraerse/expandirse sola al entrar o salir de Vender,
+  // que desplazaba 160px toda la interfaz en pantallas de 1366x768).
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
     const saved = localStorage.getItem('sidebar_collapsed');
     return saved === null ? window.innerWidth < 1280 : saved === '1';
   });
-  // Caja en pantallas < 1440px (p. ej. 1366x768): el menú se muestra recogido para dar
-  // espacio a los productos. Abrirlo ahí solo dura la sesión y no cambia la preferencia guardada.
-  const [isNarrowScreen, setIsNarrowScreen] = useState(() => window.innerWidth < 1440);
-  const [salesSidebarOpen, setSalesSidebarOpen] = useState(false);
-  useEffect(() => {
-    const onResize = () => setIsNarrowScreen(window.innerWidth < 1440);
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  }, []);
-  const salesAutoCollapse = activeTab === 'ventas' && isNarrowScreen;
-  const effectiveSidebarCollapsed = salesAutoCollapse ? !salesSidebarOpen : sidebarCollapsed;
-  // Solo animar el ancho/margen de la barra lateral cuando el usuario pulsa "Plegar/Expandir",
-  // nunca al cambiar de pestaña (evita que Ventas se expanda e Inicio/Inventario se retraigan).
+  const effectiveSidebarCollapsed = sidebarCollapsed;
+  // Solo animar el ancho/margen de la barra lateral cuando el usuario pulsa "Plegar/Expandir".
   const [animateSidebar, setAnimateSidebar] = useState(false);
   const sidebarAnimTimerRef = useRef(null);
   const prevTabRef = useRef(activeTab);
@@ -98,20 +88,20 @@ export default function App() {
     clearTimeout(sidebarAnimTimerRef.current);
     setAnimateSidebar(true);
     sidebarAnimTimerRef.current = setTimeout(() => setAnimateSidebar(false), 240);
-    if (salesAutoCollapse) { setSalesSidebarOpen((o) => !o); return; }
     setSidebarCollapsed(c => { localStorage.setItem('sidebar_collapsed', c ? '0' : '1'); return !c; });
   };
   const [installPrompt, setInstallPrompt] = useState(null);
   const [showIOSInstall, setShowIOSInstall] = useState(false);
-  const [mountedViews, setMountedViews] = useState({});
+  const [mountedViews, setMountedViews] = useState({ inicio: true });
   const [showPairingScan, setShowPairingScan] = useState(false);
   const [showPairingIssuer, setShowPairingIssuer] = useState(false);
   const [adminLoginRequest, setAdminLoginRequest] = useState(0);
   const isMonitorMode = localStorage.getItem('pda_pairing_mode') === 'monitor';
 
-  useEffect(() => {
-    setMountedViews(prev => ({...prev, [activeTab]: true}));
-  }, [activeTab]);
+  const activateTab = useCallback((nextTab) => {
+    setMountedViews(prev => (prev[nextTab] ? prev : { ...prev, [nextTab]: true }));
+    setActiveTab(nextTab);
+  }, []);
 
   const { isPremium, isDemo, demoTimeLeft, demoExpiredMsg, dismissExpiredMsg, deviceId, isMonthlyGracePeriod, monthlyGraceDaysLeft, forceHeartbeat } = useSecurity();
   const { isOnline, cacheRates } = useOfflineQueue();
@@ -150,12 +140,12 @@ export default function App() {
       const shouldOpenSettings = sessionStorage.getItem('pda_open_settings_after_pairing') === 'true';
       if (shouldOpenSettings && canPerm(usuarioActivo, PERMISSIONS.TAB_SETTINGS, { requireLogin })) {
         sessionStorage.removeItem('pda_open_settings_after_pairing');
-        setActiveTab('ajustes');
+        activateTab('ajustes');
         return;
       }
-      setActiveTab(defaultTabForUser(usuarioActivo, { requireLogin }));
+      activateTab(defaultTabForUser(usuarioActivo, { requireLogin }));
     }
-  }, [usuarioActivo, requireLogin]);
+  }, [usuarioActivo, requireLogin, activateTab]);
 
 
 
@@ -372,22 +362,20 @@ export default function App() {
   // Portero de pantallas (RBAC + ERR-118). Toda navegación pasa por aquí;
   // si un rol intenta abrir una pestaña sin permiso, cae a su pantalla inicial.
   const goTo = useCallback(
-    (tab) => { if (canOpenTab(tab, usuarioActivo, { requireLogin })) setActiveTab(tab); },
-    [usuarioActivo, requireLogin],
+    (tab) => { if (canOpenTab(tab, usuarioActivo, { requireLogin })) activateTab(tab); },
+    [usuarioActivo, requireLogin, activateTab],
   );
   useEffect(() => {
     if (!canOpenTab(activeTab, usuarioActivo, { requireLogin })) {
-      setActiveTab(safeTab(activeTab, usuarioActivo, { requireLogin }));
+      activateTab(safeTab(activeTab, usuarioActivo, { requireLogin }));
     }
-  }, [activeTab, usuarioActivo, requireLogin]);
+  }, [activeTab, usuarioActivo, requireLogin, activateTab]);
 
   // Al cambiar de usuario se desmontan las pantallas que dejó abiertas el anterior
   // (si no, Reportes/Ajustes del Administrador quedarían montadas y escondidas con CSS).
   useEffect(() => {
-    setMountedViews({});
-  }, [usuarioActivo?.id, usuarioActivo?.rol]);
-
-  usePrefetchMainViews(!isMonitorMode);
+    setMountedViews({ [activeTab]: true });
+  }, [usuarioActivo?.id, usuarioActivo?.rol]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const ALL_TABS = [
     { id: 'inicio', label: 'Inicio', icon: Home },
@@ -550,8 +538,9 @@ export default function App() {
           usuarioActivo={usuarioActivo}
           logout={logout}
         />
-        {/* En PC el contenido deja el ancho de la barra lateral (--sbw) y se centra hasta 1600px. */}
-        <main style={{ '--sbw': effectiveSidebarCollapsed ? '4rem' : '14rem' }} className={`flex-1 min-h-0 w-full max-w-full px-0 ${activeTab === 'ventas' ? 'lg:px-4 xl:px-5 2xl:px-8' : 'lg:pl-[max(1.5rem,calc((100vw-var(--sbw)-1600px)/2))] lg:pr-[max(1.5rem,calc((100vw-var(--sbw)-1600px)/2))]'} mx-auto relative ${isKeyboardOpen ? 'pb-2' : 'pb-[4.75rem] lg:pb-1'} flex flex-col overflow-y-auto ${shouldAnimateLayout ? 'transition-[margin,padding] duration-200' : ''} lg:w-auto lg:mr-0 ${effectiveSidebarCollapsed ? 'lg:ml-16' : 'lg:ml-56'}`}>
+        {/* En PC el contenido deja el ancho de la barra lateral (--sbw) y se centra hasta 1600px.
+            Cada vista administra su propio scroll vertical interno para no crear/quitar barra en <main>. */}
+        <main style={{ '--sbw': effectiveSidebarCollapsed ? '4rem' : '14rem' }} className={`flex-1 min-h-0 w-full max-w-full px-0 ${activeTab === 'ventas' ? 'lg:px-4 xl:px-5 2xl:px-8' : 'lg:pl-[max(1.5rem,calc((100vw-var(--sbw)-1600px)/2))] lg:pr-[max(1.5rem,calc((100vw-var(--sbw)-1600px)/2))]'} mx-auto relative ${isKeyboardOpen ? 'pb-2' : 'pb-[4.75rem] lg:pb-1'} flex flex-col overflow-hidden ${shouldAnimateLayout ? 'transition-[margin,padding] duration-200' : ''} lg:w-auto lg:mr-0 ${effectiveSidebarCollapsed ? 'lg:ml-16' : 'lg:ml-56'}`}>
 
           {/* Hidden Admin Trigger Area */}
         <div
@@ -560,71 +549,64 @@ export default function App() {
           title="Ssshh..."
         ></div>
 
-        {/* Lazy views — mount on first access, then stay persistent (visibilidad controlada por CSS) */}
-        <div className={`flex-1 min-h-0 flex flex-col ${activeTab === 'ventas' ? '' : 'hidden'}`}>
+        {/* Vistas principales montadas en el mismo ciclo de render sin esqueletos intermedios */}
+        <div className={`flex-1 min-h-0 flex flex-col overflow-hidden ${activeTab === 'ventas' ? '' : 'hidden'}`}>
           <ErrorBoundary>
             <PremiumGuard featureName="Punto de Venta" isShop={true}>
               {(activeTab === 'ventas' || mountedViews.ventas) && (
-                <Suspense fallback={<div className="flex-1 p-4 space-y-4"><div className="skeleton h-10 w-40" /><div className="skeleton h-32" /><div className="skeleton h-48" /></div>}>
-                  <SalesView rates={rates} rateDiscrepancyWarning={rateDiscrepancyWarning} triggerHaptic={triggerHaptic} onNavigate={goTo} isActive={activeTab === 'ventas'} />
-                </Suspense>
+                <SalesView rates={rates} rateDiscrepancyWarning={rateDiscrepancyWarning} triggerHaptic={triggerHaptic} onNavigate={goTo} isActive={activeTab === 'ventas'} />
               )}
             </PremiumGuard>
           </ErrorBoundary>
         </div>
 
-        <div className={`flex-1 min-h-0 flex flex-col ${activeTab === 'catalogo' ? '' : 'hidden'}`}>
+        <div className={`flex-1 min-h-0 flex flex-col overflow-hidden ${activeTab === 'catalogo' ? '' : 'hidden'}`}>
           <ErrorBoundary>
             <PremiumGuard featureName="Inventario de Productos">
               {(activeTab === 'catalogo' || mountedViews.catalogo) && (
-                <Suspense fallback={<div className="flex-1 p-4 space-y-4"><div className="skeleton h-10 w-40" /><div className="skeleton h-32" /><div className="skeleton h-48" /></div>}>
-                  <ProductsView rates={rates} triggerHaptic={triggerHaptic} />
-                </Suspense>
+                <ProductsView rates={rates} triggerHaptic={triggerHaptic} />
               )}
             </PremiumGuard>
           </ErrorBoundary>
         </div>
 
-        <div className={`flex-1 flex flex-col ${activeTab === 'inicio' ? '' : 'hidden'}`}>
+        <div className={`flex-1 min-h-0 flex flex-col overflow-hidden ${activeTab === 'inicio' ? '' : 'hidden'}`}>
           <ErrorBoundary>
             <DashboardView rates={rates} triggerHaptic={triggerHaptic} onNavigate={goTo} theme={theme} toggleTheme={toggleTheme} isActive={activeTab === 'inicio'} isDemo={isDemo} demoTimeLeft={demoTimeLeft} />
           </ErrorBoundary>
         </div>
 
-        {/* Lazy views — mount on first access, then stay persistent */}
-        <Suspense fallback={<div className="flex-1 p-4 space-y-4"><div className="skeleton h-10 w-40" /><div className="skeleton h-32" /><div className="skeleton h-48" /></div>}>
-          {(activeTab === 'clientes' || mountedViews.clientes) && (
-            <div data-view="clientes" className={`flex-1 flex flex-col ${activeTab === 'clientes' ? '' : 'hidden'}`}>
-              <ErrorBoundary>
-                <PremiumGuard featureName="Gestión de Clientes" isShop={true}>
-                  <CustomersView triggerHaptic={triggerHaptic} rates={rates} isActive={activeTab === 'clientes'} />
-                </PremiumGuard>
-              </ErrorBoundary>
-            </div>
-          )}
-          {(activeTab === 'reportes' || mountedViews.reportes) && (
-            <div data-view="reportes" className={`flex-1 flex flex-col ${activeTab === 'reportes' ? '' : 'hidden'}`}>
-              <ErrorBoundary>
-                <PremiumGuard featureName="Reportes Históricos" isShop={true}>
-                  <ReportsView rates={rates} triggerHaptic={triggerHaptic} onNavigate={goTo} isActive={activeTab === 'reportes'} />
-                </PremiumGuard>
-              </ErrorBoundary>
-            </div>
-          )}
-          {(activeTab === 'ajustes' || mountedViews.ajustes) && (
-            <div data-view="ajustes" className={`flex-1 flex flex-col ${activeTab === 'ajustes' ? '' : 'hidden'}`}>
-              <ErrorBoundary>
-                <SettingsView
-                  theme={theme}
-                  toggleTheme={toggleTheme}
-                  triggerHaptic={triggerHaptic}
-                  isTab={true}
-                  rates={rates}
-                />
-              </ErrorBoundary>
-            </div>
-          )}
-        </Suspense>
+        {(activeTab === 'clientes' || mountedViews.clientes) && (
+          <div data-view="clientes" className={`flex-1 min-h-0 flex flex-col overflow-hidden ${activeTab === 'clientes' ? '' : 'hidden'}`}>
+            <ErrorBoundary>
+              <PremiumGuard featureName="Gestión de Clientes" isShop={true}>
+                <CustomersView triggerHaptic={triggerHaptic} rates={rates} isActive={activeTab === 'clientes'} />
+              </PremiumGuard>
+            </ErrorBoundary>
+          </div>
+        )}
+        {(activeTab === 'reportes' || mountedViews.reportes) && (
+          <div data-view="reportes" className={`flex-1 min-h-0 flex flex-col overflow-hidden ${activeTab === 'reportes' ? '' : 'hidden'}`}>
+            <ErrorBoundary>
+              <PremiumGuard featureName="Reportes Históricos" isShop={true}>
+                <ReportsView rates={rates} triggerHaptic={triggerHaptic} onNavigate={goTo} isActive={activeTab === 'reportes'} />
+              </PremiumGuard>
+            </ErrorBoundary>
+          </div>
+        )}
+        {(activeTab === 'ajustes' || mountedViews.ajustes) && (
+          <div data-view="ajustes" className={`flex-1 min-h-0 flex flex-col overflow-hidden ${activeTab === 'ajustes' ? '' : 'hidden'}`}>
+            <ErrorBoundary>
+              <SettingsView
+                theme={theme}
+                toggleTheme={toggleTheme}
+                triggerHaptic={triggerHaptic}
+                isTab={true}
+                rates={rates}
+              />
+            </ErrorBoundary>
+          </div>
+        )}
         {/* Chat bot oculto por ahora: cambiar SHOW_AI_ASSISTANT a true para reactivarlo */}
         {SHOW_AI_ASSISTANT && activeTab === 'inicio' && (
           <Suspense fallback={null}>
