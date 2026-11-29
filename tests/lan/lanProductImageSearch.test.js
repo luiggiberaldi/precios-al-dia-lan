@@ -124,6 +124,45 @@ describe('Endpoints /api/search-image y /api/image-proxy en lanServer.mjs', () =
         expect(body.matches.some((m) => m.source === 'web' && m.title.includes('Chocoramo'))).toBe(true);
     });
 
+    it('filtra automáticamente URLs web rotas (404 / no-imagen) y conserva las opciones vivas', async () => {
+        const selectiveFetch = vi.fn(async (url) => {
+            const urlStr = String(url);
+            if (urlStr.includes('instamarketca.com/wp-json/wc/store/v1/products')) {
+                return new Response(
+                    JSON.stringify([
+                        {
+                            name: 'Jugo Especial Naranja 1.5L',
+                            slug: 'jugo-especial-naranja-rota',
+                            images: [{ src: 'https://tienda-caida.example/404.jpg' }],
+                        },
+                        {
+                            name: 'Jugo Especial Naranja 1.5L Vivo',
+                            slug: 'jugo-especial-naranja-vivo',
+                            images: [{ src: 'https://tienda-viva.example/ok.jpg' }],
+                        },
+                    ]),
+                    { status: 200, headers: { 'content-type': 'application/json' } },
+                );
+            }
+            if (urlStr === 'https://tienda-caida.example/404.jpg') {
+                return new Response('', { status: 404 });
+            }
+            if (urlStr === 'https://tienda-viva.example/ok.jpg') {
+                return new Response('', { status: 200, headers: { 'content-type': 'image/jpeg' } });
+            }
+            return new Response(JSON.stringify({ products: [] }), { status: 200, headers: { 'content-type': 'application/json' } });
+        });
+
+        const { searchProductImagesMultiTier } = await import('../../desktop/server/imageSearchEngine.mjs');
+        const matches = await searchProductImagesMultiTier('Jugo Especial Naranja 1.5L', {
+            localEntries: [],
+            enableWebFallback: true,
+            fetchImpl: selectiveFetch,
+        });
+
+        expect(matches.map((m) => m.dataUri)).toEqual(['https://tienda-viva.example/ok.jpg']);
+    });
+
     it('sirve archivos del catálogo local desde /images/catalog/ y bloquea SSRF en /api/image-proxy', async () => {
         const catRes = await fetch(`${srv.baseUrl}/images/catalog/7up-2l.webp`);
         expect(catRes.status).toBe(200);

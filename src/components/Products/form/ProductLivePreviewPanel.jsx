@@ -7,7 +7,7 @@ import {
     decomposeStockByLevels,
 } from '../../../utils/presentations';
 import { round2 } from '../../../utils/dinero';
-import { resolveLanImageUrl } from '../../../utils/imageFallback';
+import SmartImage from '../../SmartImage';
 
 const USD_UI = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmtUsd = (n) => USD_UI.format(round2(n));
@@ -93,7 +93,13 @@ export default function ProductLivePreviewPanel({
                 <div className="flex items-center gap-3">
                     <div className="w-12 h-12 rounded-2xl bg-surface-50 dark:bg-surface-800 flex items-center justify-center overflow-hidden shrink-0 border border-surface-200 dark:border-surface-700">
                         {image ? (
-                            <img src={resolveLanImageUrl(image)} alt={name || 'Vista previa'} className="w-full h-full object-contain p-1" />
+                            <SmartImage
+                                src={image}
+                                product={{ image }}
+                                alt={name || 'Vista previa'}
+                                className="w-full h-full object-contain p-1"
+                                fallbackIcon={<span className="text-sm font-black text-surface-400">{initials}</span>}
+                            />
                         ) : (
                             <span className="text-sm font-black text-surface-400">{initials}</span>
                         )}

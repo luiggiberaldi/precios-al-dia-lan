@@ -114,19 +114,22 @@ export default function ProductFormModal({
             showToast('¡Foto lista! Se verá en todas las cajas incluso sin internet.', 'success');
         } catch (err) {
             console.error('[SelectImage] Error:', err);
+            setImageMatches((prev) => prev.filter((m) => m.dataUri !== rawChoice));
             showToast(err?.message || 'No se pudo cargar esa foto; elige otra opción.', 'error');
         } finally {
             setIsSearchingImage(false);
         }
     };
 
-    // Resetear paso y modo al abrir/cerrar
+    // Resetear paso, modo y resultados previos al abrir/cambiar de artículo
     useEffect(() => {
         if (isOpen) {
             setWizardStep(1);
-            setFormMode(isEditing ? 'quick' : 'quick');
+            setFormMode('quick');
+            setImageMatches([]);
+            setIsSearchingImage(false);
         }
-    }, [isOpen, isEditing]);
+    }, [isOpen, isEditing, editingId]);
 
     if (!isOpen) return null;
 

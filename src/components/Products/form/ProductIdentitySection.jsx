@@ -1,11 +1,11 @@
-import React, { useRef, useState } from 'react';
-import { Camera, X, Barcode, CheckCircle, Plus, Sparkles, Tag, Percent } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Camera, X, Barcode, CheckCircle, Plus, Sparkles, Tag, Percent, AlertTriangle } from 'lucide-react';
 import { useProductContext } from '../../../context/ProductContext';
 import CustomSelect from '../../CustomSelect';
 import { showToast } from '../../Toast';
 import BarcodeDuplicateHint from '../BarcodeDuplicateHint';
 import SimilarNameHint from '../SimilarNameHint';
-import { resolveLanImageUrl } from '../../../utils/imageFallback';
+import SmartImage from '../../SmartImage';
 
 export default function ProductIdentitySection({
     editingId = null,
@@ -28,6 +28,15 @@ export default function ProductIdentitySection({
 
     const [isAddingCategory, setIsAddingCategory] = useState(false);
     const [newCategoryName, setNewCategoryName] = useState('');
+    const [brokenMatchUrls, setBrokenMatchUrls] = useState(() => new Set());
+
+    useEffect(() => {
+        setBrokenMatchUrls(new Set());
+    }, [imageMatches]);
+
+    const visibleMatches = Array.isArray(imageMatches)
+        ? imageMatches.filter((m) => m && !brokenMatchUrls.has(m.previewUrl || m.dataUri))
+        : [];
 
     const handleAddCategory = () => {
         if (!newCategoryName.trim()) return;
@@ -66,7 +75,18 @@ export default function ProductIdentitySection({
                         className="w-[84px] h-[84px] bg-surface-50 dark:bg-surface-800 border-2 border-dashed border-surface-300 dark:border-surface-700 rounded-2xl flex flex-col items-center justify-center cursor-pointer hover:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 transition-colors relative overflow-hidden p-1.5 text-center"
                     >
                         {image ? (
-                            <img src={resolveLanImageUrl(image)} className="w-full h-full object-cover rounded-xl" alt={name || 'Foto del producto'} />
+                            <SmartImage
+                                src={image}
+                                product={{ image }}
+                                alt={name || 'Foto del producto'}
+                                className="w-full h-full object-cover rounded-xl"
+                                fallbackIcon={
+                                    <div className="w-full h-full flex flex-col items-center justify-center text-amber-600 dark:text-amber-400 bg-amber-50/70 dark:bg-amber-950/30 rounded-xl px-1">
+                                        <AlertTriangle size={18} className="mb-0.5 shrink-0" aria-hidden="true" />
+                                        <span className="text-[9px] font-extrabold leading-tight">Foto caída</span>
+                                    </div>
+                                }
+                            />
                         ) : (
                             <>
                                 <Camera size={20} className="text-surface-400 mb-1" aria-hidden="true" />
@@ -136,11 +156,11 @@ export default function ProductIdentitySection({
             </div>
 
             {/* Galería de resultados auto-foto */}
-            {imageMatches && imageMatches.length > 0 && (
+            {visibleMatches.length > 0 && (
                 <div className="bg-surface-50 dark:bg-surface-800/40 border border-surface-200 dark:border-surface-700/60 rounded-2xl p-3 space-y-2 select-none">
                     <div className="flex justify-between items-center px-0.5">
                         <span className="text-[10px] font-black text-amber-700 dark:text-amber-400 uppercase tracking-wider flex items-center gap-1">
-                            <Sparkles size={11} aria-hidden="true" /> Selecciona la foto correcta ({imageMatches.length})
+                            <Sparkles size={11} aria-hidden="true" /> Selecciona la foto correcta ({visibleMatches.length})
                         </span>
                         <button
                             type="button"
@@ -151,12 +171,14 @@ export default function ProductIdentitySection({
                         </button>
                     </div>
                     <div className="flex gap-2.5 overflow-x-auto pb-1.5 items-stretch">
-                        {imageMatches.map((m, idx) => (
+                        {visibleMatches.map((m) => {
+                            const previewKey = m.previewUrl || m.dataUri;
+                            return (
                             <button
-                                key={idx}
+                                key={previewKey}
                                 type="button"
                                 onClick={() => handleSelectImage?.(m.dataUri)}
-                                className="flex-shrink-0 w-24 bg-white dark:bg-surface-900 border border-surface-200 dark:border-surface-800 rounded-xl p-1.5 cursor-pointer hover:border-amber-500 transition-all flex flex-col items-center justify-between gap-1.5 text-center relative"
+                                className="flex-shrink-0 w-24 bg-white dark:bg-surface-900 border border-surface-200 dark:border-surface-800 rounded-xl p-1.5 cursor-pointer hover:border-amber-500 transition-colors flex flex-col items-center justify-between gap-1.5 text-center relative"
                             >
                                 {m.source === 'web' && (
                                     <span className="absolute top-1 right-1 px-1 py-0.5 rounded bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-300 text-[8px] font-black uppercase leading-none">
@@ -165,18 +187,26 @@ export default function ProductIdentitySection({
                                 )}
                                 <div className="w-14 h-14 rounded-lg overflow-hidden bg-surface-50 dark:bg-surface-800 flex items-center justify-center shrink-0">
                                     <img
-                                        src={m.previewUrl || m.dataUri}
+                                        src={previewKey}
                                         className="w-full h-full object-cover"
                                         alt={m.title || 'Opción'}
-                                        crossOrigin="anonymous"
-                                        loading="lazy"
+                                        loading="eager"
+                                        onError={() => {
+                                            setBrokenMatchUrls((prev) => {
+                                                if (prev.has(previewKey)) return prev;
+                                                const next = new Set(prev);
+                                                next.add(previewKey);
+                                                return next;
+                                            });
+                                        }}
                                     />
                                 </div>
                                 <span className="text-[9px] font-bold text-surface-600 dark:text-surface-300 leading-tight uppercase line-clamp-2 w-full">
                                     {m.title}
                                 </span>
                             </button>
-                        ))}
+                            );
+                        })}
                     </div>
                 </div>
             )}

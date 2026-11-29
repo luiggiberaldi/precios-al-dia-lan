@@ -292,6 +292,7 @@ export default function RemoteProductFormModal({ isOpen, onClose, targetDeviceId
             showToast('Foto seleccionada', 'success');
         } catch (err) {
             console.error('[RemoteProductImage] Error seleccionando foto:', err);
+            setImageMatches((prev) => prev.filter((m) => m.dataUri !== imageUrl));
             showToast(err?.message || 'No se pudo procesar la foto elegida', 'error');
         } finally {
             setIsSearchingImage(false);

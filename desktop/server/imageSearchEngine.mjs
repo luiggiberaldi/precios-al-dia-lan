@@ -491,11 +491,12 @@ async function searchBingImagesLight(rawQuery, { fetchImpl = globalThis.fetch, t
     const out = [];
     const attrRegex = /\bm="([^"]{20,2500})"/g;
     let match;
-    while ((match = attrRegex.exec(html)) !== null && out.length < 10) {
+    while ((match = attrRegex.exec(html)) !== null && out.length < 14) {
         try {
             const decoded = decodeHtmlEntities(match[1]);
             const meta = JSON.parse(decoded);
             const imgUrl = meta?.murl || meta?.turl;
+            const thumbUrl = meta?.turl && isSafePublicHttpUrl(meta.turl) ? meta.turl : null;
             const title = String(meta?.t || meta?.desc || '').replace(/[\ue000-\uf8ff]/g, '').trim();
             if (
                 imgUrl
@@ -506,6 +507,7 @@ async function searchBingImagesLight(rawQuery, { fetchImpl = globalThis.fetch, t
                 out.push({
                     name: title,
                     image_url: imgUrl,
+                    thumb_url: thumbUrl,
                     source: 'web',
                     provider: 'Web',
                 });
@@ -513,6 +515,76 @@ async function searchBingImagesLight(rawQuery, { fetchImpl = globalThis.fetch, t
         } catch { /* atributo no JSON */ }
     }
     return out;
+}
+
+const verifiedUrlCache = new Map();
+const VERIFIED_URL_TTL_MS = 15 * 60 * 1000;
+
+async function isReachableImageUrl(targetUrl, { fetchImpl = globalThis.fetch, timeoutMs = 2200 } = {}) {
+    if (!isSafePublicHttpUrl(targetUrl)) return false;
+    const now = Date.now();
+    const cached = verifiedUrlCache.get(targetUrl);
+    if (cached && now - cached.ts < VERIFIED_URL_TTL_MS) {
+        return cached.ok;
+    }
+
+    const probeOnce = async (method, extraHeaders = {}) => {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), timeoutMs);
+        try {
+            const res = await fetchImpl(targetUrl.trim(), {
+                method,
+                redirect: 'follow',
+                headers: {
+                    'User-Agent': WEB_USER_AGENT,
+                    Accept: 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
+                    ...extraHeaders,
+                },
+                signal: controller.signal,
+            });
+            try { await res.body?.cancel?.(); } catch { /* noop */ }
+            if (!res.ok) return { ok: false, status: res.status };
+            if (res.url && !isSafePublicHttpUrl(res.url)) return { ok: false, status: 403 };
+            const ct = (res.headers.get('content-type') || '').toLowerCase();
+            if (ct && (!ct.startsWith('image/') || ct.includes('svg'))) {
+                return { ok: false, status: 415 };
+            }
+            const lenHeader = res.headers.get('content-length');
+            if (lenHeader !== null && Number(lenHeader) === 0) {
+                return { ok: false, status: 204 };
+            }
+            return { ok: true, status: res.status };
+        } catch {
+            return { ok: false, status: 0 };
+        } finally {
+            clearTimeout(timer);
+        }
+    };
+
+    let result = await probeOnce('HEAD');
+    if (!result.ok && (result.status === 405 || result.status === 403 || result.status === 501 || result.status === 400)) {
+        let originReferer = {};
+        try {
+            originReferer = { Referer: `${new URL(targetUrl).origin}/` };
+        } catch { /* noop */ }
+        result = await probeOnce('GET', { Range: 'bytes=0-63', ...originReferer });
+    }
+
+    verifiedUrlCache.set(targetUrl, { ok: result.ok, ts: now });
+    return result.ok;
+}
+
+async function resolveWorkingCandidate(candidate, { fetchImpl = globalThis.fetch } = {}) {
+    if (!candidate || candidate.source !== 'web') return candidate;
+    if (await isReachableImageUrl(candidate.dataUri, { fetchImpl })) {
+        return candidate;
+    }
+    if (candidate.thumbUrl && candidate.thumbUrl !== candidate.dataUri) {
+        if (await isReachableImageUrl(candidate.thumbUrl, { fetchImpl })) {
+            return { ...candidate, dataUri: candidate.thumbUrl };
+        }
+    }
+    return null;
 }
 
 /**
@@ -526,6 +598,7 @@ export async function searchProductImagesMultiTier(
         supabaseUrl = '',
         supabaseKey = '',
         enableWebFallback = true,
+        verifyWebUrls = true,
         fetchImpl = globalThis.fetch,
         limit = 6,
     } = {},
@@ -600,6 +673,7 @@ export async function searchProductImagesMultiTier(
                         title: webItem.name || trimmed,
                         slug: webItem.slug || '',
                         dataUri: webItem.image_url,
+                        thumbUrl: webItem.thumb_url || null,
                         source: 'web',
                         provider: webItem.provider || 'Web',
                         score: score - 3, // A igual puntaje, priorizar catálogo curado sobre web
@@ -611,9 +685,10 @@ export async function searchProductImagesMultiTier(
 
     pool.sort((a, b) => b.score - a.score || a.title.length - b.title.length);
 
-    const unique = [];
+    const preCandidates = [];
     const seenUrls = new Set();
     const seenSlugs = new Set();
+    const probeCap = Math.max(limit * 2 + 4, 16);
     for (const candidate of pool) {
         const urlKey = candidate.dataUri;
         const slugKey = candidate.slug || normalizeSearchText(candidate.title).replace(/\s+/g, '-');
@@ -621,11 +696,30 @@ export async function searchProductImagesMultiTier(
         if (slugKey && candidate.source !== 'web' && seenSlugs.has(slugKey)) continue;
         seenUrls.add(urlKey);
         if (slugKey) seenSlugs.add(slugKey);
-        unique.push({
+        preCandidates.push({
             title: candidate.title,
             dataUri: candidate.dataUri,
+            thumbUrl: candidate.thumbUrl || null,
             source: candidate.source,
             provider: candidate.provider || undefined,
+        });
+        if (preCandidates.length >= probeCap) break;
+    }
+
+    const checked = verifyWebUrls && typeof fetchImpl === 'function'
+        ? (await Promise.all(preCandidates.map((c) => resolveWorkingCandidate(c, { fetchImpl })))).filter(Boolean)
+        : preCandidates;
+
+    const unique = [];
+    const finalSeenUrls = new Set();
+    for (const item of checked) {
+        if (!item?.dataUri || finalSeenUrls.has(item.dataUri)) continue;
+        finalSeenUrls.add(item.dataUri);
+        unique.push({
+            title: item.title,
+            dataUri: item.dataUri,
+            source: item.source,
+            provider: item.provider || undefined,
         });
         if (unique.length >= limit) break;
     }
@@ -647,18 +741,29 @@ export async function fetchExternalImageSafe(
         throw err;
     }
 
+    let originReferer = '';
+    try {
+        originReferer = `${new URL(targetUrl.trim()).origin}/`;
+    } catch { /* noop */ }
+
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
-        const res = await fetchImpl(targetUrl.trim(), {
+        const doFetch = (extraHeaders = {}) => fetchImpl(targetUrl.trim(), {
             method: 'GET',
             redirect: 'follow',
             headers: {
                 'User-Agent': WEB_USER_AGENT,
                 Accept: 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
+                ...extraHeaders,
             },
             signal: controller.signal,
         });
+
+        let res = await doFetch();
+        if (!res.ok && (res.status === 403 || res.status === 406) && originReferer) {
+            res = await doFetch({ Referer: originReferer });
+        }
 
         if (!res.ok) {
             const err = new Error(`El servidor de la imagen respondió HTTP ${res.status}`);
