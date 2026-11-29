@@ -1,5 +1,5 @@
 /**
- * Despliega `supabase/lan/001_puente_supervisor.sql` al proyecto Supabase del puente
+ * Despliega todas las migraciones de `supabase/lan/*.sql` al proyecto Supabase del puente
  * usando `SUPABASE_ACCESS_TOKEN`, `SUPABASE_PROJECT_REF`, `PDN_CLOUD_BRIDGE_URL` y
  * `PDN_CLOUD_BRIDGE_KEY` desde `.env.local` (nunca imprime secretos).
  */
@@ -48,9 +48,16 @@ async function main() {
         throw new Error('Faltan credenciales en .env.local (SUPABASE_ACCESS_TOKEN, SUPABASE_PROJECT_REF, PDN_CLOUD_BRIDGE_URL, PDN_CLOUD_BRIDGE_KEY).');
     }
 
-    const sql = fs.readFileSync(path.join(ROOT, 'supabase/lan/001_puente_supervisor.sql'), 'utf8');
-    await runQuery(ref, tok, sql);
-    console.log('SQL_DEPLOY_OK');
+    const sqlDir = path.join(ROOT, 'supabase/lan');
+    const sqlFiles = fs
+        .readdirSync(sqlDir)
+        .filter((f) => f.endsWith('.sql'))
+        .sort();
+    for (const file of sqlFiles) {
+        const sql = fs.readFileSync(path.join(sqlDir, file), 'utf8');
+        await runQuery(ref, tok, sql);
+        console.log(`SQL_DEPLOY_OK=${file}`);
+    }
 
     const tables = await runQuery(ref, tok, "select tablename from pg_tables where schemaname = 'public' order by tablename;");
     console.log(`TABLES=${tables.map((t) => t.tablename).join(',')}`);

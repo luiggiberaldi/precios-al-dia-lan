@@ -655,3 +655,11 @@ mostraba $0 aunque la caja había confirmado las 8 compras: invitaba a cargarlas
 - **Tanda 3:** `useRevokeObjectUrl` y `<SafeImg>` en `SupplierModals.jsx`; `<SafeImg>` en `NubeLogo.jsx`, `SideNav.jsx`, `DashboardSummary.jsx`, `OwnerMonitorView.jsx` y `BrandLogoSettings.jsx`; `saveDiskBackupNow` asíncrono con `fs.promises` en `lanServer.mjs`; espera `async` en `ConfirmModal.jsx`, aviso dev en `useRates.js` y cleanup de `focusBackTimer` en `App.jsx`.
 - **Tanda 4:** `desktop/dist` y `desktop/dist-web` agregados a `globalIgnores` en `eslint.config.js`; salida temporal de capturas en `tests/e2e/checkout-movil.e2e.spec.js`; expectativa `toAppRole('dueno') -> 'DUENO'` en `tests/nube/accountService.test.js`; nueva batería de regresión `tests/debuggingTandaFixes.test.jsx`.
 **Verificación:** `eslint` (`0` errores), `tsc --noEmit` (`0` errores), Vitest (`debuggingTandaFixes.test.jsx`, `accountService.test.js`, `lanFlujosCompletos.test.js`, `lanCloudBridgeRelay.test.js`, `posSearchViewModes.test.jsx`), `vite build --mode lan` y pruebas de navegador Playwright (`auditoria-flujos.e2e.spec.js` 15/15, `checkout-movil.e2e.spec.js` 13/13, `cobro-pos.e2e.spec.js` 18/18, `reportes-fiado.e2e.spec.js` 3/3, `debugging-tandas-browser.e2e.spec.js` 2/2).
+
+## 2026-11-28 — Ejecución de migración 002 del Puente Supervisor en Supabase vivo
+
+**Contexto:** Al auditar el proyecto Supabase `xzxwegllxzvikltwbzrf` (`precios al dia lan`), faltaba por ejecutarse `supabase/lan/002_puente_supervisor_hardening.sql` porque `scripts/lan/deploy-bridge-sql.mjs` solo desplegaba `001_puente_supervisor.sql`.
+**Cambios:**
+- Ejecutada `supabase/lan/002_puente_supervisor_hardening.sql` en el proyecto Supabase del puente LAN (`lockouts`, rescate de comandos huérfanos en `processing > 60s`, backoff exponencial sin oráculo en `lan_supervisor_login` y revocación de sesiones al cambiar PIN).
+- Actualizado `scripts/lan/deploy-bridge-sql.mjs` para aplicar en orden todos los archivos `supabase/lan/*.sql`.
+**Verificación:** Comprobación directa en vivo de columna `lockouts`, definiciones actualizadas de `lan_bridge_claim_commands`, `lan_bridge_register` y `lan_supervisor_login`, y prueba RPC en producción.
