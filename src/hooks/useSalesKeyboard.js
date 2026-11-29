@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { isGranelProduct } from '../utils/granel'; // GRANEL-001
 
 export function useSalesKeyboard({
+    isActive = true,
     todayAperturaData,
     showCheckout,
     showReceipt,
@@ -22,6 +23,7 @@ export function useSalesKeyboard({
     removeFromCart
 }) {
     useEffect(() => {
+        if (isActive === false) return undefined;
         const handleGlobalKeys = (e) => {
             if (!todayAperturaData) return; // Block all shortcuts if box is closed
             
@@ -112,7 +114,7 @@ export function useSalesKeyboard({
         window.addEventListener('keydown', handleGlobalKeys);
         return () => window.removeEventListener('keydown', handleGlobalKeys);
     }, [
-        todayAperturaData, showCheckout, showReceipt, hierarchyPending, weightPending, 
+        isActive, todayAperturaData, showCheckout, showReceipt, hierarchyPending, weightPending, 
         showClearCartConfirm, showCustomAmountModal, showRateConfig, showKeyboardHelp, 
         showDiscountModal, searchInputRef, setCartSelectedIndex, setShowClearCartConfirm, 
         cartRef, setShowCheckout, cartSelectedIndex, updateQty, removeFromCart

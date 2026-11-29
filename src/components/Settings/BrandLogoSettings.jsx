@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { ImagePlus, Trash2 } from 'lucide-react';
 import { showToast } from '../Toast';
+import SafeImg, { APP_ICON_SRC } from '../SafeImg';
 import { clearCustomLogo, processLogoFile, setCustomLogo, useBrandLogo } from '../../utils/brandLogo';
 
 /**
@@ -42,7 +43,12 @@ export default function BrandLogoSettings() {
             </label>
             <div className="flex flex-wrap items-center gap-3">
                 <div className="flex h-20 w-44 items-center justify-center rounded-xl border border-dashed border-slate-300 bg-white p-2 dark:border-slate-600">
-                    <img src={logoSrc} alt="Logo actual" className="max-h-full max-w-full object-contain" />
+                    <SafeImg
+                        src={logoSrc}
+                        alt="Logo actual"
+                        className="max-h-full max-w-full object-contain"
+                        fallback={<img src={APP_ICON_SRC} alt="Precios Al Día" className="h-10 w-10 rounded-xl object-contain" />}
+                    />
                 </div>
                 <div className="flex flex-col gap-2">
                     <input

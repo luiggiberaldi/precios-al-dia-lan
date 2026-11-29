@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { X, ArrowDownRight, ArrowUpRight, CheckCircle2, Save } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { X, ArrowDownRight, ArrowUpRight, CheckCircle2, Save, Loader2 } from 'lucide-react';
 import { procesarImpactoCliente } from '../../utils/financialLogic';
 import { formatUsd, formatBs, formatCop } from '../../utils/calculatorUtils';
 import CustomSelect from '../CustomSelect';
@@ -26,8 +26,16 @@ export default function TransactionModal({
     const [mixBs, setMixBs] = useState('');
     const [mixUsdMethod, setMixUsdMethod] = useState('efectivo_usd');
     const [mixBsMethod, setMixBsMethod] = useState('efectivo_bs');
+    const [isSubmitting, setIsSubmitting] = useState(false);
+    const submittingRef = useRef(false);
     const isOpen = transactionModal.isOpen;
-    useEffect(() => { if (!isOpen) setMixBs(''); }, [isOpen]);
+    useEffect(() => {
+        if (!isOpen) {
+            setMixBs('');
+            setIsSubmitting(false);
+            submittingRef.current = false;
+        }
+    }, [isOpen]);
     // «Agregar Deuda» no tiene modo mixto.
     useEffect(() => {
         if (currencyMode === 'MIXTO' && transactionModal.type !== 'ABONO') setCurrencyMode('USD');
@@ -51,14 +59,24 @@ export default function TransactionModal({
         return { value: method.id, label: method.label, icon: IconComponent ? <IconComponent size={15} className="text-slate-500 dark:text-slate-400" /> : null };
     });
     const pickMethod = (currency, current) => (methodsOf(currency).some(m => m.id === current) ? current : (methodsOf(currency)[0]?.id || ''));
-    const submit = () => {
-        if (!isMixto) return handleTransaction();
-        return handleTransaction({
-            payments: [
-                { currency: 'USD', amount: mixUsdNum, methodId: pickMethod('USD', mixUsdMethod) },
-                { currency: 'BS', amount: mixBsNum, methodId: pickMethod('BS', mixBsMethod) },
-            ],
-        });
+    const submit = async () => {
+        if (submittingRef.current || isSubmitting) return;
+        submittingRef.current = true;
+        setIsSubmitting(true);
+        try {
+            if (!isMixto) {
+                return await handleTransaction();
+            }
+            return await handleTransaction({
+                payments: [
+                    { currency: 'USD', amount: mixUsdNum, methodId: pickMethod('USD', mixUsdMethod) },
+                    { currency: 'BS', amount: mixBsNum, methodId: pickMethod('BS', mixBsMethod) },
+                ],
+            });
+        } finally {
+            submittingRef.current = false;
+            setIsSubmitting(false);
+        }
     };
     const mixLabel = [mixUsdNum > 0 ? `$${formatUsd(mixUsdNum)}` : null, mixBsNum > 0 ? `Bs ${formatBs(mixBsNum)}` : null].filter(Boolean).join(' + ') || '$0.00';
     const currentCustomer = transactionModal.customer;
@@ -353,15 +371,18 @@ export default function TransactionModal({
 
                 <div className="p-5 border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 sm:rounded-b-3xl shrink-0">
                     <button
+                        type="button"
                         onClick={submit}
-                        disabled={isMixto ? amtUsd <= 0 : (!transactionAmount || parseFloat(transactionAmount) <= 0)}
+                        disabled={isSubmitting || (isMixto ? amtUsd <= 0 : (!transactionAmount || parseFloat(transactionAmount) <= 0))}
                         className={`w-full py-3.5 text-white font-bold rounded-xl active:scale-95 transition-all text-sm flex justify-center items-center gap-2 ${transactionModal.type === 'ABONO'
                             ? 'bg-emerald-500 hover:bg-emerald-600 disabled:bg-emerald-500/50'
                             : 'bg-red-500 hover:bg-red-600 disabled:bg-red-500/50'
                             }`}
                     >
-                        <Save size={18} />
-                        {isMixto
+                        {isSubmitting ? <Loader2 size={18} className="animate-spin" /> : <Save size={18} />}
+                        {isSubmitting
+                            ? 'Guardando...'
+                            : isMixto
                             ? `Abonar ${mixLabel}`
                             : transactionModal.type === 'ABONO'
                             ? `Abonar ${currencyMode === 'BS' ? 'Bs' : currencyMode === 'COP' ? 'COP' : '$'}${transactionAmount || '0.00'}`

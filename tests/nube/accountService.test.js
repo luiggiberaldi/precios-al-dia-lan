@@ -80,8 +80,8 @@ describe('F1 · servicio de cuentas (flujo completo)', () => {
 
 describe('F1 · puente con la app heredada', () => {
     it('convierte roles y sesiones sin guardar datos sensibles', () => {
-        expect(toAppRole('dueno')).toBe('ADMIN');
-        expect(toAppRole('administrador')).toBe('ADMIN');
+        expect(toAppRole('dueno')).toBe('DUENO');
+        expect(toAppRole('administrador')).toBe('ENCARGADO');
         expect(toAppRole('cajero')).toBe('CAJERO');
         expect(toLegacySession({ memberId: 'm1', name: 'Ana', role: 'cajero', token: 'secreto' }))
             .toEqual({ id: 'm1', nombre: 'Ana', rol: 'CAJERO', nube: true });
@@ -101,7 +101,7 @@ describe('F1 · puente con la app heredada', () => {
         let state = {};
         const store = { setState: (s) => { state = { ...state, ...s }; } };
         applyToAuthStore(store, { memberId: 'm', name: 'Ana', role: 'dueno' }, storage);
-        expect(state.usuarioActivo).toEqual({ id: 'm', nombre: 'Ana', rol: 'ADMIN', nube: true });
-        expect(JSON.parse(mem.get('abasto-device-session')).rol).toBe('ADMIN');
+        expect(state.usuarioActivo).toEqual({ id: 'm', nombre: 'Ana', rol: 'DUENO', nube: true });
+        expect(JSON.parse(mem.get('abasto-device-session')).rol).toBe('DUENO');
     });
 });

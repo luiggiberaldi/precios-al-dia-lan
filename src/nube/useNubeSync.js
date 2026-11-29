@@ -237,7 +237,9 @@ export function useNubeSync({ client, accountId, sedeId, deviceId, enabled, onAc
                 supplierLedger.flush(),
             ]);
         });
-        sales.pending().then((n) => { if (!disposed) setStatus((s) => ({ ...s, salesPending: n })); });
+        sales.pending()
+            .then((n) => { if (!disposed) setStatus((s) => ({ ...s, salesPending: n })); })
+            .catch((e) => { console.warn('[nube] pending check falló:', e?.message || e); });
         refreshRejected();
         setStatus((s) => ({
             ...s,
@@ -307,20 +309,36 @@ export function useNubeSync({ client, accountId, sedeId, deviceId, enabled, onAc
         };
 
         (async () => {
-            await engine.pull();
+            const runStage = async (label, fn) => {
+                if (disposed) return false;
+                try {
+                    await fn();
+                    return true;
+                } catch (e) {
+                    console.warn(`[nube] arranque (${label}) falló:`, e?.message || e);
+                    return false;
+                }
+            };
+
+            const pullOk = await runStage('pull', () => engine.pull());
             // C14: solo habilitar publicación de tasas si el pull inicial no falló por red.
-            await ensureRateReady();
-            // Lo que se guardó mientras el enganche no estaba instalado.
-            for (const key of Object.keys(SYNCED_KEYS)) {
-                if (disposed) return;
-                const value = await storageService.getItem(key, null);
-                if (value !== null) await engine.onLocalWrite(key, value);
+            if (pullOk) {
+                await runStage('rateReady', ensureRateReady);
             }
-            await engine.flush();
-            await sales.replay();
+            // Lo que se guardó mientras el enganche no estaba instalado.
+            await runStage('localWrites', async () => {
+                for (const key of Object.keys(SYNCED_KEYS)) {
+                    if (disposed) return;
+                    const value = await storageService.getItem(key, null);
+                    if (value !== null) await engine.onLocalWrite(key, value);
+                }
+            });
+            await runStage('flush', () => engine.flush());
+            await runStage('salesReplay', () => sales.replay());
+            if (disposed) return;
             // T22 (ALT-18): si un admin restauró/trajo catálogo local sin niveles en servidor,
             // sembrar stock inicial de forma determinista e idempotente antes de aplicar espejo.
-            try {
+            await runStage('seedMissingStock', async () => {
                 const mem = readMemberSession();
                 if (mem?.token && ['dueno', 'administrador'].includes(mem.role)) {
                     const [localProds, srvLevelsRes] = await Promise.all([
@@ -343,19 +361,27 @@ export function useNubeSync({ client, accountId, sedeId, deviceId, enabled, onAc
                         });
                     }
                 }
-            } catch (e) {
-                console.warn('[nube] seedMissingStock omitido:', e?.message || e);
-            }
-            await refreshLevels();
-            await syncRemoteCashVoids();
-            const localLedger = await storageService.getItem(LEDGER_KEY, null);
-            if (localLedger) await ledger.onLedgerWrite(localLedger);
-            await ledger.flush();
-            await ledger.pull();
-            const localSupplierLedger = await storageService.getItem(SUPPLIER_LEDGER_KEY, null);
-            if (localSupplierLedger) await supplierLedger.onLedgerWrite(localSupplierLedger);
-            await supplierLedger.flush();
-            await supplierLedger.pull();
+            });
+            await runStage('refreshLevels', refreshLevels);
+            await runStage('syncRemoteCashVoids', syncRemoteCashVoids);
+            await runStage('customerLedger', async () => {
+                const localLedger = await storageService.getItem(LEDGER_KEY, null);
+                if (disposed) return;
+                if (localLedger) await ledger.onLedgerWrite(localLedger);
+                if (disposed) return;
+                await ledger.flush();
+                if (disposed) return;
+                await ledger.pull();
+            });
+            await runStage('supplierLedger', async () => {
+                const localSupplierLedger = await storageService.getItem(SUPPLIER_LEDGER_KEY, null);
+                if (disposed) return;
+                if (localSupplierLedger) await supplierLedger.onLedgerWrite(localSupplierLedger);
+                if (disposed) return;
+                await supplierLedger.flush();
+                if (disposed) return;
+                await supplierLedger.pull();
+            });
         })();
 
         const emitRemoteCashUpdate = (collection) => {

@@ -152,7 +152,11 @@ export function useRates() {
                         cop: data.conversion_rates?.COP || null
                     };
                 }
-            } catch (e) { }
+            } catch (e) {
+                if (import.meta.env?.DEV) {
+                    console.warn('[useRates] Falló consulta externa de respaldo:', e?.message || e);
+                }
+            }
             return { eur: DEFAULT_EUR_USD_RATIO, cop: null };
         };
 

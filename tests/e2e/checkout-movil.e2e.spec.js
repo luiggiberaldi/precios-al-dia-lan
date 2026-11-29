@@ -390,11 +390,11 @@ for (const width of WIDTHS) {
 
         // Estado pendiente (sin pagar).
         await page.locator('input[inputmode="decimal"][placeholder="0.00"]').first().waitFor();
-        await page.screenshot({ path: `tests/e2e/__screenshots__/checkout-${width}-pendiente.png` });
+        await page.screenshot({ path: `test-results/checkout-baselines/checkout-${width}-pendiente.png` });
 
         // Estado con vuelto (sobrepago).
         await usdAmountInput(page).fill('10.00');
         await page.getByText('Vuelto:', { exact: false }).waitFor();
-        await page.screenshot({ path: `tests/e2e/__screenshots__/checkout-${width}-vuelto.png` });
+        await page.screenshot({ path: `test-results/checkout-baselines/checkout-${width}-vuelto.png` });
     });
 }

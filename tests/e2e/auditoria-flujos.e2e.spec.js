@@ -56,7 +56,7 @@ async function goToCatalogoYEsperar(page) {
     const search = () => visibleProductSearch(page);
     let ultimoError;
     for (let intento = 1; intento <= 4; intento++) {
-        await page.locator('[data-tour="tab-catalogo"]').click();
+        await page.locator('[data-tour="tab-catalogo"]:visible').first().click();
         try {
             await search().waitFor({ state: 'visible', timeout: 20_000 });
             return search();
@@ -280,7 +280,7 @@ test('F4 cesta viva al cambiar el precio del producto', async ({ page }) => {
     // editar es el hermano inmediato de «Imprimir Etiqueta».
     await page.locator('button[title="Imprimir Etiqueta"]').first()
         .locator('xpath=following-sibling::button[1]').click();
-    const priceInput = page.getByPlaceholder('1.50').first();
+    const priceInput = page.getByRole('spinbutton', { name: /Precio USD/i }).first();
     await expect(priceInput).toBeVisible({ timeout: 10_000 });
     await priceInput.fill('4');
     await page.getByRole('button', { name: /Actualizar Producto|Guardar Producto/ }).first().click();
@@ -321,7 +321,7 @@ test('F5 inventario: alta de producto y persistencia', async ({ page }) => {
     await goTo(page, 'catalogo');
     await page.getByRole('button', { name: 'Nuevo' }).first().click();
     await page.getByPlaceholder('Ej: Harina PAN 1kg').fill('Producto Auditoria E2E');
-    await page.getByPlaceholder('1.50').first().fill('7.25');
+    await page.getByRole('spinbutton', { name: /Precio USD/i }).first().fill('7.25');
     await page.getByRole('button', { name: /Guardar Producto|Actualizar Producto/ }).first().click();
 
     await expect.poll(async () => {
@@ -336,7 +336,7 @@ test('F5 inventario: alta de producto y persistencia', async ({ page }) => {
     // optimización): reintentar la pestaña hasta ver el producto del disco.
     let productoTrasRecarga = false;
     for (let intento = 0; intento < 4 && !productoTrasRecarga; intento++) {
-        await page.locator('[data-tour="tab-catalogo"]').click();
+        await page.locator('[data-tour="tab-catalogo"]:visible').first().click();
         try {
             await page.getByText('Producto Auditoria E2E').first()
                 .waitFor({ state: 'visible', timeout: 20_000 });
@@ -464,7 +464,7 @@ test('F8 ajustes: secciones y flags', async ({ page }) => {
     // al descubrirlo): re-pulsar la pestaña hasta que los tabs existan.
     let ajustesListos = false;
     for (let intento = 0; intento < 4 && !ajustesListos; intento++) {
-        await page.locator('[data-tour="tab-ajustes"]').click();
+        await page.locator('[data-tour="tab-ajustes"]:visible').first().click();
         try {
             await page.getByRole('tab', { name: 'Negocio', exact: true }).first()
                 .waitFor({ state: 'visible', timeout: 20_000 });

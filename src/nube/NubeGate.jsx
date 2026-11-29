@@ -131,7 +131,14 @@ function NubeGateFlow({ children }) {
                     setLanReady(false);
                 }
             })
-            .catch(() => {});
+            .catch((err) => {
+                if (cancelled) return;
+                clearLanServerUrl();
+                setLanUrl('');
+                setLanReady(false);
+                setError(err?.message || 'No se pudo iniciar el servidor local de Precios al Día LAN.');
+                setPhase('error');
+            });
         return () => { cancelled = true; };
     }, [lanMode, electronLan]);
 

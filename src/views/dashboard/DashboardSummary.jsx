@@ -38,7 +38,7 @@ export default function DashboardSummary({
             <div className="flex md:hidden items-center justify-between gap-1.5 sm:gap-2 w-full min-w-0">
                 <div className="flex items-center shrink min-w-0">
                     {/* En el teléfono el logo ancho no cabe junto a la tasa y los botones: va el ícono «D». */}
-                    <img src="./apple-touch-icon.png" alt="Precios Al Día" className="h-9 w-9 sm:h-10 sm:w-10 rounded-xl object-contain shrink-0" />
+                    <SafeImg src={APP_ICON_SRC} alt="Precios Al Día" className="h-9 w-9 sm:h-10 sm:w-10 rounded-xl object-contain shrink-0" />
                 </div>
 
                 {/* Chip de tasa BCV: abre el Monitor de tasas */}
@@ -129,7 +129,7 @@ export default function DashboardSummary({
                     index.css), no por el de la ventana: con la barra lateral abierta queda mucho menos
                     espacio. Si no cabe el logo ancho, va el ícono «D». */}
                 <div className="flex items-center justify-center justify-self-center px-1 lg:px-2 shrink min-w-0">
-                    <img src="./apple-touch-icon.png" alt="Precios Al Día" className="dash-logo-icon h-10 w-10 rounded-xl object-contain shrink-0" />
+                    <SafeImg src={APP_ICON_SRC} alt="Precios Al Día" className="dash-logo-icon h-10 w-10 rounded-xl object-contain shrink-0" />
                     <div className="dash-logo-word">
                         <BrandLogo src={logoSrc} isCustom={logoIsCustom} box="dash-logo-box" img="dash-logo-img" />
                     </div>

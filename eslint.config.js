@@ -12,7 +12,7 @@ import { defineConfig, globalIgnores } from 'eslint/config';
  * - `react-hooks/exhaustive-deps` sube a `error` (antes era warn y se ignoraba).
  */
 export default defineConfig([
-  globalIgnores(['dist', 'node_modules', '*.config.js', '*.config.ts', 'worker.js', 'mini-services']),
+  globalIgnores(['dist', 'desktop/dist', 'desktop/dist-web', 'android', 'playwright-report', 'test-results', 'node_modules', '*.config.js', '*.config.ts', 'worker.js', 'mini-services']),
   {
     files: ['**/*.{js,jsx}'],
     extends: [

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { ChevronDown, ChevronUp, Clock, Plus, Minus, ShoppingBag, CreditCard, ArrowUpRight } from 'lucide-react';
+import { ChevronDown, ChevronUp, Clock, Plus, Minus, ShoppingBag, CreditCard, ArrowUpRight, Loader2 } from 'lucide-react';
 import { Modal } from '../Modal';
 import ProductFormQuick from './ProductFormQuick';
 import ProductFormWizard from './ProductFormWizard';
@@ -14,6 +14,7 @@ export default function ProductFormModal({
     onClose,
     isEditing,
     editingId = null,
+    isSaving = false,
 
     image, setImage,
     name, setName,
@@ -159,10 +160,12 @@ export default function ProductFormModal({
     const saveCtaButton = (
         <button
             type="button"
-            onClick={handleSave}
-            className="w-full min-h-[48px] bg-brand hover:bg-brand-dark text-white py-3.5 rounded-2xl font-black uppercase tracking-wider shadow-lg shadow-brand/20 active:scale-95 transition-all text-sm cursor-pointer"
+            disabled={isSaving}
+            onClick={() => { if (!isSaving) handleSave(); }}
+            className="w-full min-h-[48px] bg-brand hover:bg-brand-dark disabled:opacity-60 text-white py-3.5 rounded-2xl font-black uppercase tracking-wider shadow-lg shadow-brand/20 active:scale-95 transition-all text-sm cursor-pointer flex items-center justify-center gap-2"
         >
-            {isEditing ? 'Actualizar Producto' : 'Guardar Producto'}
+            {isSaving && <Loader2 size={16} className="animate-spin" />}
+            {isSaving ? 'Guardando...' : (isEditing ? 'Actualizar Producto' : 'Guardar Producto')}
         </button>
     );
 
@@ -381,10 +384,12 @@ export default function ProductFormModal({
                         ) : (
                             <button
                                 type="button"
-                                onClick={handleSave}
-                                className="flex-[2] py-4 rounded-2xl font-black bg-emerald-600 hover:bg-emerald-700 text-white active:scale-95 transition-all text-sm shadow-lg shadow-emerald-600/25"
+                                disabled={isSaving}
+                                onClick={() => { if (!isSaving) handleSave(); }}
+                                className="flex-[2] py-4 rounded-2xl font-black bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white active:scale-95 transition-all text-sm shadow-lg shadow-emerald-600/25 flex items-center justify-center gap-2"
                             >
-                                Guardar Producto
+                                {isSaving && <Loader2 size={16} className="animate-spin" />}
+                                {isSaving ? 'Guardando...' : 'Guardar Producto'}
                             </button>
                         )}
                     </div>

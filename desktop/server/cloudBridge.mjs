@@ -81,6 +81,7 @@ export function createCloudBridge({
     let runningCycle = null;
     let stopped = false;
     let snapshotDirty = true;
+    let dirtyEpoch = 1;
     let lastSnapshotPushAt = 0;
     const pendingAcks = new Map(); // cmdId -> { status, error }
     const appliedCommandIds = new Set();
@@ -220,8 +221,22 @@ export function createCloudBridge({
         return getPublicStatus();
     }
 
+    function armPushDebounce(delayMs = 1200) {
+        if (stopped || !config.enabled) return;
+        if (pushDebounce) clearTimeout(pushDebounce);
+        pushDebounce = setTimeout(() => {
+            pushDebounce = null;
+            if (runningCycle) return; // Al cerrar runningCycle revisará snapshotDirty
+            pushSnapshotNow().catch((err) => {
+                config.lastError = err?.message || 'No se pudo subir el resumen';
+            });
+        }, delayMs);
+        pushDebounce.unref?.();
+    }
+
     async function pushSnapshotNow() {
         if (!config.enabled || !config.cloudUrl || !config.accountId || !config.masterSecret) return null;
+        const epochBeforeRead = dirtyEpoch;
         const snapshot = await lanDb.buildSupervisorSnapshot();
         if (!snapshot) return null;
         await invokeRpc('lan_bridge_push_snapshot', {
@@ -229,10 +244,16 @@ export function createCloudBridge({
             p_master_secret: config.masterSecret,
             p_snapshot: snapshot,
         });
-        snapshotDirty = false;
         lastSnapshotPushAt = Date.now();
         config.lastSyncAt = new Date().toISOString();
         config.lastError = null;
+        // Solo limpiar dirty si no ocurrieron mutaciones mientras el RPC estaba en vuelo
+        if (dirtyEpoch === epochBeforeRead) {
+            snapshotDirty = false;
+        } else {
+            snapshotDirty = true;
+            if (!runningCycle) armPushDebounce(400);
+        }
         return config.lastSyncAt;
     }
 
@@ -282,6 +303,7 @@ export function createCloudBridge({
                                 onBroadcastEvents(result.events);
                             }
                             processed += 1;
+                            dirtyEpoch += 1;
                             snapshotDirty = true;
                         } catch (cmdErr) {
                             ackStatus = 'failed';
@@ -315,6 +337,9 @@ export function createCloudBridge({
                 return { processed: 0, error: config.lastError };
             } finally {
                 runningCycle = null;
+                if (snapshotDirty && !stopped && config.enabled && !pushDebounce) {
+                    armPushDebounce(400);
+                }
             }
         })();
 
@@ -322,17 +347,9 @@ export function createCloudBridge({
     }
 
     function scheduleSnapshotPush(delayMs = 1200) {
+        dirtyEpoch += 1;
         snapshotDirty = true;
-        if (stopped || !config.enabled) return;
-        if (pushDebounce) clearTimeout(pushDebounce);
-        pushDebounce = setTimeout(() => {
-            pushDebounce = null;
-            if (runningCycle) return; // El ciclo activo o el siguiente verá snapshotDirty
-            pushSnapshotNow().catch((err) => {
-                config.lastError = err?.message || 'No se pudo subir el resumen';
-            });
-        }, delayMs);
-        pushDebounce.unref?.();
+        armPushDebounce(delayMs);
     }
 
     function startPolling() {

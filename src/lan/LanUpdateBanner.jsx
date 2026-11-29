@@ -39,7 +39,9 @@ export default function LanUpdateBanner() {
         let mounted = true;
         updater.getState?.().then((initial) => {
             if (mounted && initial) setState(initial);
-        }).catch(() => {});
+        }).catch((err) => {
+            console.warn('[LanUpdateBanner] No se pudo leer el estado de actualización:', err?.message || err);
+        });
 
         const unsub = updater.onStateChange?.((next) => {
             if (!mounted || !next) return;
@@ -139,8 +141,9 @@ export default function LanUpdateBanner() {
                                 onClick={async () => {
                                     setInstalling(true);
                                     try {
-                                        await updater.installNow?.();
-                                    } finally {
+                                        const res = await updater.installNow?.();
+                                        if (!res?.ok) setInstalling(false);
+                                    } catch {
                                         setInstalling(false);
                                     }
                                 }}

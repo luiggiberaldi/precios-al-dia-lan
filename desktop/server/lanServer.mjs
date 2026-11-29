@@ -844,26 +844,34 @@ export async function createLanServer({
         }
     }
 
+    let diskBackupInFlight = null;
+
     async function saveDiskBackupNow({ onlyIfDirty = false } = {}) {
         if (!resolvedBackupsDir) return null;
         if (onlyIfDirty && !lanDb.hasPendingBackupChanges?.()) return null;
-        const snapshot = await lanDb.exportJsonSnapshot();
-        snapshot.images = collectLanImagesSnapshot();
-        const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-        const filePath = path.join(resolvedBackupsDir, `respaldo-lan-${stamp}.json`);
-        const tmpPath = `${filePath}.tmp`;
-        fs.writeFileSync(tmpPath, JSON.stringify(snapshot, null, 2), 'utf8');
-        fs.renameSync(tmpPath, filePath);
-        lanDb.markBackupSaved?.();
-        const files = fs
-            .readdirSync(resolvedBackupsDir)
-            .filter((f) => f.startsWith('respaldo-lan-') && f.endsWith('.json'))
-            .sort();
-        while (files.length > 14) {
-            const oldest = files.shift();
-            fs.unlinkSync(path.join(resolvedBackupsDir, oldest));
-        }
-        return filePath;
+        if (diskBackupInFlight) return diskBackupInFlight;
+        diskBackupInFlight = (async () => {
+            const snapshot = await lanDb.exportJsonSnapshot();
+            snapshot.images = collectLanImagesSnapshot();
+            const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+            const filePath = path.join(resolvedBackupsDir, `respaldo-lan-${stamp}.json`);
+            const tmpPath = `${filePath}.tmp`;
+            await fs.promises.writeFile(tmpPath, JSON.stringify(snapshot, null, 2), 'utf8');
+            await fs.promises.rename(tmpPath, filePath);
+            lanDb.markBackupSaved?.();
+            const entries = await fs.promises.readdir(resolvedBackupsDir);
+            const files = entries
+                .filter((f) => f.startsWith('respaldo-lan-') && f.endsWith('.json'))
+                .sort();
+            while (files.length > 14) {
+                const oldest = files.shift();
+                await fs.promises.unlink(path.join(resolvedBackupsDir, oldest)).catch(() => {});
+            }
+            return filePath;
+        })().finally(() => {
+            diskBackupInFlight = null;
+        });
+        return diskBackupInFlight;
     }
 
     async function close() {

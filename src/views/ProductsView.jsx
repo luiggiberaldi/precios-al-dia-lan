@@ -205,6 +205,8 @@ export const ProductsView = ({ rates, triggerHaptic }) => {
     // Modal UI States
     const [isCategoryManagerOpen, setIsCategoryManagerOpen] = useState(false);
     const [isModalOpen, setIsModalOpen] = useState(false);
+    const [isSavingProduct, setIsSavingProduct] = useState(false);
+    const savingProductRef = useRef(false);
     const [highPriceConfirm, setHighPriceConfirm] = useState(null); // { price, pendingData }
     const [nameDupConfirm, setNameDupConfirm] = useState(null); // { owner, pendingData }
 
@@ -626,57 +628,65 @@ export const ProductsView = ({ rates, triggerHaptic }) => {
     };
 
     const _commitSave = async (productData) => {
+        if (savingProductRef.current) return;
+        savingProductRef.current = true;
+        setIsSavingProduct(true);
         setHighPriceConfirm(null);
 
-        const productId = editingId || crypto.randomUUID();
+        try {
+            const productId = editingId || crypto.randomUUID();
 
-        // FASE 3 (Egress): si la imagen es base64, subirla a Storage y guardar la
-        // URL en vez del data URI, para que no viaje dentro del doc de sync.
-        // Si falla (offline/límite), uploadProductImage devuelve null y se conserva
-        // el base64 — nunca se pierde la imagen. Las imágenes ya en URL o "" pasan
-        // tal cual (no se re-suben).
-        let finalImage = image;
-        if (typeof image === 'string' && image.startsWith('data:')) {
-            const url = await uploadProductImage(image, { id: productId });
-            if (url) finalImage = url;
+            // FASE 3 (Egress): si la imagen es base64, subirla a Storage y guardar la
+            // URL en vez del data URI, para que no viaje dentro del doc de sync.
+            // Si falla (offline/límite), uploadProductImage devuelve null y se conserva
+            // el base64 — nunca se pierde la imagen. Las imágenes ya en URL o "" pasan
+            // tal cual (no se re-suben).
+            let finalImage = image;
+            if (typeof image === 'string' && image.startsWith('data:')) {
+                const url = await uploadProductImage(image, { id: productId });
+                if (url) finalImage = url;
+            }
+
+            let updatedProducts;
+            if (editingId) {
+                updatedProducts = products.map(p =>
+                    // FIX-IMAGE-001 + C2 (T03): si el usuario NO tocó el campo de stock,
+                    // applyProductFormEdit omite `stock`/`stockInLotes` para que mergeProduct3Way
+                    // preserve cualquier venta concurrente aplicada por otra caja.
+                    p.id === editingId ? applyProductFormEdit(p, productData, { stockTouched, finalImage }) : p
+                );
+                auditLog('INVENTARIO', 'PRODUCTO_EDITADO', `Producto "${name}" editado`);
+            } else {
+                updatedProducts = [{
+                    id: productId,
+                    ...productData,
+                    image: finalImage,
+                    createdAt: new Date().toISOString()
+                }, ...products];
+                auditLog('INVENTARIO', 'PRODUCTO_CREADO', `Producto "${name}" creado - $${priceUsd || '0'}`);
+            }
+
+            // FIX-SAVE-001: Persistir INMEDIATAMENTE antes de cerrar el modal.
+            // El debounce del useEffect en ProductContext puede ser cancelado por el
+            // clearTimeout cuando handleClose() dispara un re-render antes de que el
+            // timer de 1s se ejecute, haciendo que el guardado se pierda silenciosamente.
+            // Cierre §4: bajo pos_write_lock + merge 3-way — lo que el formulario NO
+            // tocó se toma del catálogo fresco (una venta u orden concurrente sobrevive).
+            const persistedProducts = await persistCatalogLocked({
+                local: updatedProducts,
+                base: products,
+                storage: storageService,
+            }).catch(err => {
+                console.error('[ProductsView] No se pudo guardar el catálogo:', err);
+                return updatedProducts;
+            });
+
+            setProducts(persistedProducts);
+            handleClose();
+        } finally {
+            savingProductRef.current = false;
+            setIsSavingProduct(false);
         }
-
-        let updatedProducts;
-        if (editingId) {
-            updatedProducts = products.map(p =>
-                // FIX-IMAGE-001 + C2 (T03): si el usuario NO tocó el campo de stock,
-                // applyProductFormEdit omite `stock`/`stockInLotes` para que mergeProduct3Way
-                // preserve cualquier venta concurrente aplicada por otra caja.
-                p.id === editingId ? applyProductFormEdit(p, productData, { stockTouched, finalImage }) : p
-            );
-            auditLog('INVENTARIO', 'PRODUCTO_EDITADO', `Producto "${name}" editado`);
-        } else {
-            updatedProducts = [{
-                id: productId,
-                ...productData,
-                image: finalImage,
-                createdAt: new Date().toISOString()
-            }, ...products];
-            auditLog('INVENTARIO', 'PRODUCTO_CREADO', `Producto "${name}" creado - $${priceUsd || '0'}`);
-        }
-
-        // FIX-SAVE-001: Persistir INMEDIATAMENTE antes de cerrar el modal.
-        // El debounce del useEffect en ProductContext puede ser cancelado por el
-        // clearTimeout cuando handleClose() dispara un re-render antes de que el
-        // timer de 1s se ejecute, haciendo que el guardado se pierda silenciosamente.
-        // Cierre §4: bajo pos_write_lock + merge 3-way — lo que el formulario NO
-        // tocó se toma del catálogo fresco (una venta u orden concurrente sobrevive).
-        const persistedProducts = await persistCatalogLocked({
-            local: updatedProducts,
-            base: products,
-            storage: storageService,
-        }).catch(err => {
-            console.error('[ProductsView] No se pudo guardar el catálogo:', err);
-            return updatedProducts;
-        });
-
-        setProducts(persistedProducts);
-        handleClose();
     };
 
 
@@ -1123,6 +1133,7 @@ export const ProductsView = ({ rates, triggerHaptic }) => {
                 copPrimary={copPrimary}
                 tasaCop={tasaCop}
                 isFormShaking={isFormShaking}
+                isSaving={isSavingProduct}
                 handleImageUpload={handleImageUpload}
                 handleSave={handleSave}
                 categories={categories}
@@ -1185,10 +1196,11 @@ export const ProductsView = ({ rates, triggerHaptic }) => {
                                     Corregir
                                 </button>
                                 <button
+                                    disabled={isSavingProduct}
                                     onClick={() => _commitSave(highPriceConfirm.pendingData)}
-                                    className="flex-1 py-2.5 min-h-[48px] rounded-xl bg-amber-500 text-white text-sm font-bold hover:bg-amber-600 transition-colors"
+                                    className="flex-1 py-2.5 min-h-[48px] rounded-xl bg-amber-500 text-white text-sm font-bold hover:bg-amber-600 disabled:opacity-60 transition-colors"
                                 >
-                                    Sí, es correcto
+                                    {isSavingProduct ? 'Guardando...' : 'Sí, es correcto'}
                                 </button>
                             </div>
                         </div>

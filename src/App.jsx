@@ -339,7 +339,14 @@ export default function App() {
     const handleViewport = () => {
       setIsKeyboardOpen(window.visualViewport.height < baseHeight.current - 100);
     };
-    const handleFocusBack = () => setTimeout(handleViewport, 300);
+    let focusBackTimer = null;
+    const handleFocusBack = () => {
+      if (focusBackTimer) clearTimeout(focusBackTimer);
+      focusBackTimer = setTimeout(() => {
+        focusBackTimer = null;
+        handleViewport();
+      }, 300);
+    };
 
     window.visualViewport.addEventListener('resize', handleViewport);
     window.visualViewport.addEventListener('scroll', handleViewport);
@@ -347,6 +354,7 @@ export default function App() {
     window.addEventListener('focusout', handleFocusBack);
 
     return () => {
+      if (focusBackTimer) clearTimeout(focusBackTimer);
       window.visualViewport?.removeEventListener('resize', handleViewport);
       window.visualViewport?.removeEventListener('scroll', handleViewport);
       window.removeEventListener('focusin', handleFocusBack);

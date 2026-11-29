@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { ChevronsLeft, ChevronsRight, LogOut } from 'lucide-react';
 import { useCart } from '../context/CartContext';
 import FullscreenButton from '../components/FullscreenButton';
+import SafeImg from '../components/SafeImg';
 import { NUBE_BRAND } from '../nube/brand';
 import { getRoleLabel } from '../security/permissions';
 
@@ -36,7 +37,7 @@ export default function SideNav({ tabs, activeTab, setActiveTab, triggerHaptic, 
     >
       <div className={`flex items-center gap-3 px-3 pt-4 pb-2 ${collapsed ? 'justify-center px-0' : ''}`}>
         {/* El pwa-splash de Bodega viene en blanco: se usa el ícono «D» de la app. Ruta relativa para Electron. */}
-        <img src="./apple-touch-icon.png" alt="Precios Al Día" className="w-10 h-10 rounded-xl shrink-0 object-contain" />
+        <SafeImg src="./apple-touch-icon.png" alt="Precios Al Día" className="w-10 h-10 rounded-xl shrink-0 object-contain" />
         {!collapsed && (
           <div className="leading-tight min-w-0">
             <p className="text-sm font-black text-slate-800 dark:text-white truncate">Precios Al Día</p>

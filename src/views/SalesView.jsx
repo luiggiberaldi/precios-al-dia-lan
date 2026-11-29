@@ -506,14 +506,18 @@ export default function SalesView({ triggerHaptic, isActive }) {
     // Cesta vacía: atajos a los productos que más se agregan en esta caja (como Farmacia).
     const frequentProducts = useMemo(() => (cart.length === 0 ? topHotProducts((products || []).filter((p) => Number(p.priceUsdt ?? p.priceUsd) > 0 || Number(p.priceCop) > 0), 6) : []), [cart.length, products]);
 
+    const handleHoldCartRef = useRef(handleHoldCart);
+    handleHoldCartRef.current = handleHoldCart;
+
     // Global keybinds (F9 = checkout, F7 = hold/park, Escape = close modals)
     useEffect(() => {
+        if (isActive === false) return undefined;
         const handler = (e) => {
             if (e.key === 'F9') { e.preventDefault(); if (canSell && cart.length > 0 && !showCheckout && !showReceipt) setShowCheckout(true); }
             if (e.key === 'F7') {
                 e.preventDefault();
                 if (cart.length > 0 && !showCheckout && !showReceipt && !showHoldsModal) {
-                    handleHoldCart();
+                    handleHoldCartRef.current();
                 }
             }
             if (e.key === 'Escape') {
@@ -524,7 +528,7 @@ export default function SalesView({ triggerHaptic, isActive }) {
         };
         window.addEventListener('keydown', handler);
         return () => window.removeEventListener('keydown', handler);
-    }, [cart, showCheckout, showReceipt, showHoldsModal, pendingCarts]);
+    }, [isActive, canSell, cart, showCheckout, showReceipt, showHoldsModal, pendingCarts]);
 
     // ── Checkout Flow Hook ──────────────────────────
     const { handleCheckout, handleCreateCustomer, handleSaveApertura, handleSaveAporte, isProcessing } = useCheckoutFlow({
@@ -886,6 +890,7 @@ export default function SalesView({ triggerHaptic, isActive }) {
     // KEYBOARD SHORTCUTS (LISTO POS Port)
     // ==========================================
     useSalesKeyboard({
+        isActive,
         todayAperturaData, showCheckout, showReceipt, hierarchyPending, weightPending,
         showClearCartConfirm, showCustomAmountModal, showRateConfig, showKeyboardHelp,
         showDiscountModal, searchInputRef, setCartSelectedIndex, setShowClearCartConfirm,

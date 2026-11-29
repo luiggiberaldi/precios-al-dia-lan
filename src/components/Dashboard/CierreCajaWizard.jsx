@@ -1,5 +1,5 @@
-import React, { useState, useMemo } from 'react';
-import { X, ChevronRight, DollarSign, Wallet, CheckCircle2, AlertTriangle, TrendingUp, ShoppingBag, Package, ArrowRight, Coins } from 'lucide-react';
+import React, { useState, useMemo, useRef } from 'react';
+import { X, ChevronRight, DollarSign, Wallet, CheckCircle2, AlertTriangle, TrendingUp, ShoppingBag, Package, ArrowRight, Coins, Loader2 } from 'lucide-react';
 import { formatBs, formatCop } from '../../utils/calculatorUtils';
 import { getPaymentLabel, getPaymentIcon, toTitleCase } from '../../config/paymentMethods';
 import { round2, subR, mulR } from '../../utils/dinero';
@@ -66,6 +66,8 @@ export default function CierreCajaWizard({
     const [actualUsd, setActualUsd] = useState('');
     const [actualBs, setActualBs] = useState('');
     const [actualCop, setActualCop] = useState('');
+    const [isConfirming, setIsConfirming] = useState(false);
+    const confirmingRef = useRef(false);
 
     const todayAdvances = useMemo(() => {
         return extractAdvancesFromSales(todayCashFlow);
@@ -132,28 +134,39 @@ export default function CierreCajaWizard({
         return { color: 'red', label: 'Discrepancia significativa', icon: AlertTriangle, bg: 'bg-red-500' };
     };
 
-    const handleConfirm = () => {
-        onConfirm({
-            expectedUsd,
-            expectedBs,
-            expectedCop,
-            cashUsd: declaredUsd,
-            declaredUsd,
-            cashBs: declaredBs,
-            declaredBs,
-            cashCop: declaredCop,
-            declaredCop,
-            diffUsd,
-            diffBs,
-            diffCop
-        });
-        setStep(1);
-        setActualUsd('');
-        setActualBs('');
-        setActualCop('');
+    const handleConfirm = async () => {
+        if (confirmingRef.current || isConfirming) return;
+        confirmingRef.current = true;
+        setIsConfirming(true);
+        try {
+            await onConfirm({
+                expectedUsd,
+                expectedBs,
+                expectedCop,
+                cashUsd: declaredUsd,
+                declaredUsd,
+                cashBs: declaredBs,
+                declaredBs,
+                cashCop: declaredCop,
+                declaredCop,
+                diffUsd,
+                diffBs,
+                diffCop
+            });
+            setStep(1);
+            setActualUsd('');
+            setActualBs('');
+            setActualCop('');
+        } catch (err) {
+            console.error('[CierreCajaWizard] Error confirmando cierre:', err);
+        } finally {
+            confirmingRef.current = false;
+            setIsConfirming(false);
+        }
     };
 
     const handleClose = () => {
+        if (confirmingRef.current || isConfirming) return;
         setStep(1);
         setActualUsd('');
         setActualBs('');
@@ -487,14 +500,16 @@ export default function CierreCajaWizard({
                                 <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">Confirma para cerrar la caja. El administrador revisará el resultado.</p>
                             </div>
                             <div className="flex gap-3 pt-2">
-                                <button onClick={() => setStep(2)} className="flex-1 py-3.5 text-sm font-bold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-colors">
+                                <button onClick={() => setStep(2)} disabled={isConfirming} className="flex-1 py-3.5 text-sm font-bold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50 rounded-xl transition-colors">
                                     Revisar
                                 </button>
                                 <button
                                     onClick={handleConfirm}
-                                    className="flex-1 py-3.5 text-sm font-bold text-white bg-brand hover:brightness-110 rounded-xl shadow-lg active:scale-[0.98] transition-all flex items-center justify-center gap-2"
+                                    disabled={isConfirming}
+                                    className="flex-1 py-3.5 text-sm font-bold text-white bg-brand hover:brightness-110 disabled:opacity-60 rounded-xl shadow-lg active:scale-[0.98] transition-all flex items-center justify-center gap-2"
                                 >
-                                    <CheckCircle2 size={18} /> Confirmar Cierre
+                                    {isConfirming ? <Loader2 size={18} className="animate-spin" /> : <CheckCircle2 size={18} />}
+                                    {isConfirming ? 'Cerrando caja...' : 'Confirmar Cierre'}
                                 </button>
                             </div>
                         </div>
@@ -575,14 +590,16 @@ export default function CierreCajaWizard({
 
                                 {/* Actions */}
                                 <div className="flex gap-3 pt-2">
-                                    <button onClick={() => setStep(2)} className="flex-1 py-3.5 text-sm font-bold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-colors">
+                                    <button onClick={() => setStep(2)} disabled={isConfirming} className="flex-1 py-3.5 text-sm font-bold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50 rounded-xl transition-colors">
                                         Revisar
                                     </button>
                                     <button
                                         onClick={handleConfirm}
-                                        className={`flex-1 py-3.5 text-sm font-bold text-white ${sem.bg} hover:brightness-110 rounded-xl shadow-lg active:scale-[0.98] transition-all flex items-center justify-center gap-2`}
+                                        disabled={isConfirming}
+                                        className={`flex-1 py-3.5 text-sm font-bold text-white ${sem.bg} hover:brightness-110 disabled:opacity-60 rounded-xl shadow-lg active:scale-[0.98] transition-all flex items-center justify-center gap-2`}
                                     >
-                                        <CheckCircle2 size={18} /> Confirmar Cierre
+                                        {isConfirming ? <Loader2 size={18} className="animate-spin" /> : <CheckCircle2 size={18} />}
+                                        {isConfirming ? 'Cerrando caja...' : 'Confirmar Cierre'}
                                     </button>
                                 </div>
                             </div>

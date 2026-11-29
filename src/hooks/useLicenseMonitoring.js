@@ -41,10 +41,18 @@ export function useLicenseMonitoring({
             onRevoked(message);
         };
 
+        let cancelled = false;
+        let verifying = false;
+        let lastVerifiedAt = 0;
+        const VISIBILITY_COOLDOWN_MS = 15_000;
+
         // Respuestas seguidas que confirmaron que la fila no existe.
         let missingCount = 0;
 
-        const verifyStatus = async () => {
+        const verifyStatus = async ({ force = false } = {}) => {
+            if (cancelled || verifying) return;
+            if (!force && Date.now() - lastVerifiedAt < VISIBILITY_COOLDOWN_MS) return;
+            verifying = true;
             try {
                 let license = null;
                 // «No existe» solo cuenta si el RPC (SECURITY DEFINER, ve la fila
@@ -53,6 +61,7 @@ export function useLicenseMonitoring({
                 let rpcConfirmedEmpty = false;
                 try {
                     const { data, error: rpcErr } = await supabase.rpc('get_license_status', { p_device_id: deviceId });
+                    if (cancelled) return;
                     if (!rpcErr) {
                         const record = Array.isArray(data) ? data[0] : data;
                         if (record) {
@@ -61,8 +70,8 @@ export function useLicenseMonitoring({
                             rpcConfirmedEmpty = true;
                         }
                     }
-                } catch (rpcEx) {
-                    // Silencioso
+                } catch (_rpcEx) {
+                    // RPC no disponible: cae al SELECT directo en la rama siguiente.
                 }
 
                 if (!license) {
@@ -72,6 +81,7 @@ export function useLicenseMonitoring({
                         .eq('device_id', deviceId)
                         .eq('product_id', PRODUCT_ID)
                         .maybeSingle();
+                    if (cancelled) return;
                     license = data;
 
                     if (!license) {
@@ -86,6 +96,7 @@ export function useLicenseMonitoring({
                     }
                 }
                 missingCount = 0;
+                if (cancelled) return;
 
                 if (license && (license.is_active === false || license.type === 'revoked') && isPremium) {
                     localStorage.removeItem('pda_premium_token');
@@ -161,11 +172,15 @@ export function useLicenseMonitoring({
                 if (import.meta.env?.DEV) {
                     console.warn('[LicenseMonitoring] verifyStatus falló:', e?.message ?? e);
                 }
+            } finally {
+                lastVerifiedAt = Date.now();
+                verifying = false;
             }
         };
 
         const sendHeartbeat = async () => {
-            verifyStatus();
+            if (cancelled) return;
+            verifyStatus({ force: true });
             try {
                 const clientName = localStorage.getItem('business_name') || localStorage.getItem('restaurant_name') || '';
                 await sendDeviceHeartbeat(supabase, { deviceId, productId: PRODUCT_ID, clientName });
@@ -182,7 +197,7 @@ export function useLicenseMonitoring({
         const heartbeatInterval = setInterval(sendHeartbeat, heartbeatIntervalMs);
 
         const handleVisibility = () => {
-            if (document.visibilityState === 'visible') verifyStatus();
+            if (!cancelled && document.visibilityState === 'visible') verifyStatus();
         };
         document.addEventListener('visibilitychange', handleVisibility);
 
@@ -193,6 +208,7 @@ export function useLicenseMonitoring({
         // heartbeat (cada 3 min) y al volver a la pestaña.
 
         return () => {
+            cancelled = true;
             clearInterval(heartbeatInterval);
             document.removeEventListener('visibilitychange', handleVisibility);
         };

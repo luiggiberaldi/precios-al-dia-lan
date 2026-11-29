@@ -53,7 +53,7 @@ test.describe('costo fijo al editar margen y precio', () => {
         // patrón que auditoria-flujos).
         const search = () => page.locator('input[placeholder="Buscar producto..."]:visible').first();
         for (let intento = 1; intento <= 4; intento++) {
-            await page.locator('[data-tour="tab-catalogo"]').click();
+            await page.locator('[data-tour="tab-catalogo"]:visible').first().click();
             try {
                 await search().waitFor({ state: 'visible', timeout: 20_000 });
                 break;

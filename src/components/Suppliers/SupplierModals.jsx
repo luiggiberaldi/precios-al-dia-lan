@@ -3,10 +3,19 @@ import { X, Truck, Save, Pencil, FileText, CreditCard, Clock, Phone, Trash2, Arr
 import { getLocalISODate } from '../../utils/dateHelpers';
 import { formatUsd, formatBs, formatCop } from '../../utils/calculatorUtils';
 import CustomSelect from '../CustomSelect';
+import SafeImg from '../SafeImg';
 import { filterActivityByRange, isActiveRecord, REPORT_RANGE_OPTIONS, resolveReportRange, rangeLabel } from '../../utils/supplierReportRange';
 import { allocatePaymentsToInvoices } from '../../utils/supplierAllocation';
 import { compressImage, getInvoicePhotoUrl } from '../../utils/invoicePhotos';
 import { matchesSearch as matchesSearchFields } from '../../utils/searchMatch';
+
+function useRevokeObjectUrl(url) {
+    useEffect(() => () => {
+        if (url && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+            URL.revokeObjectURL(url);
+        }
+    }, [url]);
+}
 
 /**
  * Dos formas de adjuntar la foto: la cámara (capture) o la galería / archivos.
@@ -35,7 +44,14 @@ function InvoicePhotoThumb({ invoiceId, invoiceNumber }) {
     useEffect(() => {
         let alive = true;
         let objectUrl = null;
-        getInvoicePhotoUrl(invoiceId).then(u => { if (alive) { objectUrl = u; setUrl(u); } }).catch(() => {});
+        getInvoicePhotoUrl(invoiceId).then(u => {
+            if (!alive) {
+                if (u) URL.revokeObjectURL(u);
+                return;
+            }
+            objectUrl = u;
+            setUrl(u);
+        }).catch(() => {});
         return () => { alive = false; if (objectUrl) URL.revokeObjectURL(objectUrl); };
     }, [invoiceId]);
     if (!url) return null;
@@ -45,9 +61,14 @@ function InvoicePhotoThumb({ invoiceId, invoiceNumber }) {
                 type="button"
                 onClick={() => setShowFull(true)}
                 title="Ver foto"
-                className="shrink-0 w-10 h-10 rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700 hover:ring-2 hover:ring-teal-500/50 transition-all"
+                className="shrink-0 w-10 h-10 rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700 hover:ring-2 hover:ring-teal-500/50 transition-all flex items-center justify-center bg-slate-50 dark:bg-slate-800"
             >
-                <img src={url} alt="Factura" className="w-full h-full object-cover" />
+                <SafeImg
+                    src={url}
+                    alt="Factura"
+                    className="w-full h-full object-cover"
+                    fallback={<ImageIcon size={14} className="text-slate-400" />}
+                />
             </button>
             <a
                 href={url}
@@ -59,7 +80,12 @@ function InvoicePhotoThumb({ invoiceId, invoiceNumber }) {
             </a>
             {showFull && (
                 <div className="fixed inset-0 z-[80] bg-black/90 flex items-center justify-center p-4" onClick={() => setShowFull(false)}>
-                    <img src={url} alt="Factura" className="max-w-full max-h-full rounded-xl" />
+                    <SafeImg
+                        src={url}
+                        alt="Factura"
+                        className="max-w-full max-h-full rounded-xl"
+                        fallback={<p className="text-sm font-bold text-white/80">No se pudo cargar la foto de la factura.</p>}
+                    />
                     <button className="absolute top-4 right-4 p-2 bg-white/20 text-white rounded-full" onClick={() => setShowFull(false)}>
                         <X size={20} />
                     </button>
@@ -164,6 +190,7 @@ export function AddInvoiceModal({ supplier, bcvRate, systemRate = bcvRate, copEn
     const [dueDate, setDueDate] = useState('');
     const [photoBlob, setPhotoBlob] = useState(null);
     const [photoPreview, setPhotoPreview] = useState(null);
+    useRevokeObjectUrl(photoPreview);
     const paymentMethodOptions = activePaymentMethods.filter(m => m.currency === payCurrency);
 
     // Plazo en días: calcula la fecha de vencimiento a partir de la fecha de la factura.
@@ -574,6 +601,7 @@ export function EditInvoiceModal({ invoice, onClose, onSave }) {
     const [dueDate, setDueDate] = useState(invoice.dueDate || '');
     const [photoBlob, setPhotoBlob] = useState(undefined); // undefined = sin cambio
     const [photoPreview, setPhotoPreview] = useState(null);
+    useRevokeObjectUrl(photoPreview);
     const [photoRemoved, setPhotoRemoved] = useState(false);
 
     const amount = parseFloat(amountUsd) || 0;

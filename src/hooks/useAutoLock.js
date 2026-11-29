@@ -124,17 +124,24 @@ export function useAutoLock() {
 
         events.forEach(e => window.addEventListener(e, debouncedResetTimer, { passive: true }));
 
+        let backgroundTimer = null;
         const handleVisibilityChange = () => {
             if (document.hidden) {
                 // SEC-015: minimizar app → bloquear inmediatamente (no logout).
                 if (AUTOLOCK_POLICY.BACKGROUND_LOCK_MS === 0) {
                     performLock('app_minimizada');
                 } else {
-                    setTimeout(() => {
+                    if (backgroundTimer) clearTimeout(backgroundTimer);
+                    backgroundTimer = setTimeout(() => {
+                        backgroundTimer = null;
                         if (document.hidden) performLock('app_minimizada');
                     }, AUTOLOCK_POLICY.BACKGROUND_LOCK_MS);
                 }
             } else {
+                if (backgroundTimer) {
+                    clearTimeout(backgroundTimer);
+                    backgroundTimer = null;
+                }
                 resetTimer();
             }
         };
@@ -158,6 +165,7 @@ export function useAutoLock() {
             window.removeEventListener('storage', handleConfigUpdate);
             if (timeoutRef.current) clearTimeout(timeoutRef.current);
             if (debounceTimer) clearTimeout(debounceTimer);
+            if (backgroundTimer) clearTimeout(backgroundTimer);
         };
     }, [usuarioActivo, resetTimer, performLock]);
 
