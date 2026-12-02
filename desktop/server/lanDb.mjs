@@ -88,7 +88,40 @@ create table if not exists lan_auth.offline_pin_verifiers (
     iterations integer not null default 1000,
     updated_at timestamptz not null default now()
 );
+-- A-02 (auditoría 2026-11-30): las sesiones del dueño vencen. Las de cada equipo
+-- (anónimas) no llevan fecha. kind: 'owner' (se renueva con el uso) o 'pairing' (fija).
+alter table lan_auth.sessions add column if not exists expires_at timestamptz;
+alter table lan_auth.sessions add column if not exists kind text;
+update lan_auth.sessions set expires_at = now() + interval '30 minutes'
+ where is_anonymous = false and expires_at is null;
+delete from lan_auth.sessions where expires_at is not null and expires_at <= now();
+-- CASO-011: llave de la prueba de PIN sin conexión (solo queda en la Caja Principal). Con ella el
+-- servidor comprueba una anulación autorizada con PIN en una caja sin conexión.
+alter table lan_auth.offline_pin_verifiers add column if not exists proof_key text;
+create or replace function nube_private.offline_pin_proof_key(p_member uuid)
+returns text language sql stable security definer set search_path = public as $fn$
+    select v.proof_key from lan_auth.offline_pin_verifiers v
+     where v.member_id = p_member and not v.no_pin and v.proof_key is not null;
+$fn$;
+revoke all on function nube_private.offline_pin_proof_key(uuid) from public, anon, authenticated;
 `;
+
+// A-02: sesión de dueño = 30 min sin uso (se renueva sola mientras se usa).
+// A-01: la sesión que entrega el código de vinculación dura 15 min fijos y no se renueva.
+const OWNER_SESSION_IDLE_MINUTES = 30;
+const OWNER_SESSION_INSERT_SQL = `insert into lan_auth.sessions (token, user_id, is_anonymous, kind, expires_at)
+    values ($1, $2, false, 'owner', now() + interval '${OWNER_SESSION_IDLE_MINUTES} minutes')`;
+const PAIRING_SESSION_INSERT_SQL = `insert into lan_auth.sessions (token, user_id, is_anonymous, kind, expires_at)
+    values ($1, $2, false, 'pairing', now() + interval '15 minutes')`;
+
+// A-01: intentos del código de vinculación. 5 fallos seguidos desde un mismo equipo → espera
+// creciente (30 s … 15 min). 20 fallos en total → se anulan todos los códigos vivos.
+const PAIRING_FAILS_PER_KEY = 5;
+const PAIRING_GLOBAL_FAILS_BURN = 20;
+
+// A-03: vueltas de la huella del PIN sin conexión (antes 1000). Las huellas viejas
+// guardan sus propias vueltas y se renuevan solas en el próximo login con PIN en línea.
+export const OFFLINE_PIN_ITERATIONS = 20000;
 
 // Misma clave pública RSA que src/security/tokenCrypto.js (Estación Maestra)
 const DEFAULT_PUBLIC_KEY_JWK = {
@@ -152,6 +185,9 @@ const MUTATING_RPCS = new Set([
     'resolve_discrepancy',
     'create_sede',
     'create_account',
+    'set_member_badge',
+    'revoke_member_badge',
+    'process_void_authorized',
 ]);
 
 const IDENT_RE = /^[a-z_][a-z0-9_]*$/;
@@ -353,7 +389,7 @@ export async function createLanDb({
             await db.transaction(async (tx) => {
                 await tx.query('insert into auth.users (id, email, is_anonymous) values ($1, $2, false)', [userId, cleanEmail]);
                 await tx.query('insert into lan_auth.owner_credentials (user_id, email, password_hash) values ($1, $2, $3)', [userId, cleanEmail, pwHash]);
-                await tx.query('insert into lan_auth.sessions (token, user_id, is_anonymous) values ($1, $2, false)', [token, userId]);
+                await tx.query(OWNER_SESSION_INSERT_SQL, [token, userId]);
             });
             return { token, user: { id: userId, email: cleanEmail, anonymous: false } };
         });
@@ -372,7 +408,7 @@ export async function createLanDb({
         }
         return enqueue(async () => {
             const token = crypto.randomBytes(32).toString('hex');
-            await db.query('insert into lan_auth.sessions (token, user_id, is_anonymous) values ($1, $2, false)', [token, row.user_id]);
+            await db.query(OWNER_SESSION_INSERT_SQL, [token, row.user_id]);
             return { token, user: { id: row.user_id, email: row.email, anonymous: false } };
         });
     }
@@ -380,9 +416,19 @@ export async function createLanDb({
     async function getSessionByToken(token) {
         if (!token) return null;
         return enqueue(async () => {
+            // A-02: renovar la sesión del dueño mientras se usa (solo si le quedan < 25 min,
+            // para no escribir en cada petición). Las de vinculación no se renuevan.
+            await db.query(
+                `update lan_auth.sessions
+                    set expires_at = now() + interval '${OWNER_SESSION_IDLE_MINUTES} minutes'
+                  where token = $1 and is_anonymous = false and coalesce(kind, 'owner') = 'owner'
+                    and expires_at > now()
+                    and expires_at < now() + interval '${OWNER_SESSION_IDLE_MINUTES - 5} minutes'`,
+                [token],
+            );
             const rows = (
                 await db.query(
-                    `select s.token, s.user_id, s.is_anonymous, u.email
+                    `select s.token, s.user_id, s.is_anonymous, s.expires_at <= now() as expired, u.email
                      from lan_auth.sessions s
                      join auth.users u on u.id = s.user_id
                      where s.token = $1`,
@@ -391,6 +437,10 @@ export async function createLanDb({
             ).rows;
             const row = rows[0];
             if (!row) return null;
+            if (row.expired === true) {
+                await db.query('delete from lan_auth.sessions where token = $1', [token]);
+                return null;
+            }
             return {
                 token: row.token,
                 user: { id: row.user_id, email: row.email, anonymous: Boolean(row.is_anonymous) },
@@ -458,12 +508,49 @@ export async function createLanDb({
         });
     }
 
-    async function claimPairingCode(code) {
+    // A-01: contador de intentos fallidos del código de vinculación (en memoria).
+    const pairingGuard = { perKey: new Map(), globalFails: 0 };
+
+    function checkPairingLock(clientKey) {
+        const rec = pairingGuard.perKey.get(clientKey);
+        if (rec?.lockedUntil && rec.lockedUntil > Date.now()) {
+            const secs = Math.ceil((rec.lockedUntil - Date.now()) / 1000);
+            throw Object.assign(new Error(`Demasiados intentos. Espera ${secs} segundos.`), { status: 429 });
+        }
+    }
+
+    async function registerPairingFailure(clientKey) {
+        const rec = pairingGuard.perKey.get(clientKey) || { failed: 0, lockouts: 0, lockedUntil: 0 };
+        rec.failed += 1;
+        if (rec.failed >= PAIRING_FAILS_PER_KEY) {
+            rec.lockouts += 1;
+            rec.failed = 0;
+            rec.lockedUntil = Date.now() + Math.min(30_000 * (2 ** (rec.lockouts - 1)), 15 * 60_000);
+        }
+        pairingGuard.perKey.set(clientKey, rec);
+        pairingGuard.globalFails += 1;
+        if (pairingGuard.globalFails >= PAIRING_GLOBAL_FAILS_BURN) {
+            pairingGuard.globalFails = 0;
+            await db.query('update lan_auth.pairing_codes set used_at = now() where used_at is null');
+            return true;
+        }
+        return false;
+    }
+
+    async function claimPairingCode(code, { clientKey = 'local' } = {}) {
         const cleanCode = String(code || '').trim();
         if (!/^\d{6}$/.test(cleanCode)) {
             throw Object.assign(new Error('El código de vinculación debe tener 6 dígitos.'), { status: 400 });
         }
         return enqueue(async () => {
+            checkPairingLock(clientKey);
+            const fail = async (message, status) => {
+                const burned = await registerPairingFailure(clientKey);
+                const msg = burned
+                    ? 'Hubo demasiados intentos fallidos y se anularon los códigos. Genera uno nuevo en la Caja Principal.'
+                    : message;
+                throw Object.assign(new Error(msg), { status });
+            };
             const rows = (
                 await db.query(
                     `select pc.code, pc.account_id, pc.owner_user_id, pc.expires_at, pc.used_at, u.email
@@ -474,20 +561,16 @@ export async function createLanDb({
                 )
             ).rows;
             const row = rows[0];
-            if (!row) {
-                throw Object.assign(new Error('Código de vinculación no encontrado.'), { status: 404 });
-            }
-            if (row.used_at) {
-                throw Object.assign(new Error('Ese código ya fue utilizado. Pide uno nuevo en la Caja Principal.'), { status: 400 });
-            }
-            if (Date.parse(row.expires_at) <= Date.now()) {
-                throw Object.assign(new Error('El código venció. Genera uno nuevo en la Caja Principal.'), { status: 400 });
-            }
+            if (!row) await fail('Código de vinculación no encontrado.', 404);
+            if (row.used_at) await fail('Ese código ya fue utilizado. Pide uno nuevo en la Caja Principal.', 400);
+            if (Date.parse(row.expires_at) <= Date.now()) await fail('El código venció. Genera uno nuevo en la Caja Principal.', 400);
             const token = crypto.randomBytes(32).toString('hex');
             await db.transaction(async (tx) => {
-                await tx.query('update lan_auth.pairing_codes set used_at = now() where code = $1', [cleanCode]);
-                await tx.query('insert into lan_auth.sessions (token, user_id, is_anonymous) values ($1, $2, false)', [token, row.owner_user_id]);
+                // Al primer acierto se anulan también los demás códigos vivos.
+                await tx.query('update lan_auth.pairing_codes set used_at = now() where code = $1 or used_at is null', [cleanCode]);
+                await tx.query(PAIRING_SESSION_INSERT_SQL, [token, row.owner_user_id]);
             });
+            pairingGuard.perKey.delete(clientKey);
             return {
                 token,
                 user: { id: row.owner_user_id, email: row.email, anonymous: false },
@@ -734,8 +817,11 @@ export async function createLanDb({
             memSeen.add(r.id);
             events.push({ table: 'account_members', account_id: r.account_id, new: r });
         }
-        if (['upsert_member', 'team_upsert_member', 'member_change_own_pin', 'owner_set_own_pin'].includes(safeFn)) {
-            let targetMemberId = typeof data === 'string' ? data : (args?.p_member_id || null);
+        if (['upsert_member', 'team_upsert_member', 'member_change_own_pin', 'owner_set_own_pin', 'set_member_badge', 'revoke_member_badge'].includes(safeFn)) {
+            // set/revoke_member_badge devuelven una fecha o un booleano: el empleado viene en los args.
+            let targetMemberId = ['set_member_badge', 'revoke_member_badge'].includes(safeFn)
+                ? (args?.p_member_id || null)
+                : (typeof data === 'string' ? data : (args?.p_member_id || null));
             if (!targetMemberId && safeFn === 'member_change_own_pin' && args?.p_session) {
                 const sRow = (await db.query('select member_id from public.member_sessions where token = $1 limit 1', [args.p_session])).rows[0];
                 targetMemberId = sRow?.member_id || null;
@@ -828,18 +914,21 @@ export async function createLanDb({
     async function saveOfflinePinVerifier(memberId, pin, { noPin = false } = {}) {
         if (!memberId) return;
         const salt = crypto.randomBytes(16).toString('hex');
-        const iterations = 1000;
+        const iterations = OFFLINE_PIN_ITERATIONS;
         const hash = noPin ? '' : deriveOfflinePinDigestNode(String(pin), salt, memberId, iterations);
+        // CASO-011: llave de prueba (misma derivación con sal `k:`); nunca sale en el pasaporte.
+        const proofKey = noPin ? null : deriveOfflinePinDigestNode(String(pin), `k:${salt}`, memberId, iterations);
         await db.query(
-            `insert into lan_auth.offline_pin_verifiers (member_id, salt, hash, no_pin, iterations, updated_at)
-             values ($1, $2, $3, $4, $5, now())
+            `insert into lan_auth.offline_pin_verifiers (member_id, salt, hash, no_pin, iterations, proof_key, updated_at)
+             values ($1, $2, $3, $4, $5, $6, now())
              on conflict (member_id) do update
                 set salt = excluded.salt,
                     hash = excluded.hash,
                     no_pin = excluded.no_pin,
                     iterations = excluded.iterations,
+                    proof_key = excluded.proof_key,
                     updated_at = now()`,
-            [memberId, salt, hash, Boolean(noPin), iterations],
+            [memberId, salt, hash, Boolean(noPin), iterations, proofKey],
         );
     }
 
@@ -938,7 +1027,7 @@ export async function createLanDb({
             const device = devRows[0];
             if (!device) throw Object.assign(new Error('Equipo no registrado o expulsado'), { status: 404 });
 
-            const [accRes, licRes, sedesRes, memRes, verRes] = await Promise.all([
+            const [accRes, licRes, sedesRes, memRes, verRes, badgeRes] = await Promise.all([
                 db.query('select id, name from public.accounts where id = $1 limit 1', [device.account_id]),
                 db.query('select status, max_cajas, max_sedes, expires_at from public.account_licenses where account_id = $1 limit 1', [device.account_id], { parsers: TIMESTAMP_AS_TEXT }),
                 db.query('select id, name, archived_at from public.sedes where account_id = $1 and archived_at is null order by created_at', [device.account_id]),
@@ -958,9 +1047,20 @@ export async function createLanDb({
                     `select v.member_id, v.salt, v.hash, v.no_pin, v.iterations
                      from lan_auth.offline_pin_verifiers v
                      join public.account_members m on m.id = v.member_id
-                     where m.account_id = $1 and m.active = true`,
+                     where m.account_id = $1 and m.active = true
+                       -- A-03: la huella del PIN del dueño nunca sale de la Caja Principal.
+                       and m.role <> 'dueno'`,
                     [device.account_id],
                 ),
+                // CASO-011: verificadores de carnet (sin la llave de prueba) para reconocerlos sin conexión.
+                db.query(
+                    `select b.member_id, b.salt, b.hash, b.iterations, b.created_at
+                     from public.member_badges b
+                     join public.account_members m on m.id = b.member_id and m.active
+                     where b.account_id = $1`,
+                    [device.account_id],
+                    { parsers: TIMESTAMP_AS_TEXT },
+                ).catch(() => ({ rows: [] })),
             ]);
 
             const verifiers = {};
@@ -979,6 +1079,9 @@ export async function createLanDb({
                 sedes: sedesRes.rows || [],
                 members: memRes.rows || [],
                 verifiers,
+                badges: badgeRes.rows.map((b) => ({
+                    member_id: b.member_id, salt: b.salt, hash: b.hash, iterations: Number(b.iterations), created_at: b.created_at,
+                })),
                 issuedAt,
                 expiresAt,
             };
@@ -1011,8 +1114,24 @@ export async function createLanDb({
             throw Object.assign(new Error(err?.message || 'No se pudo validar la firma de la licencia.'), { status: 400 });
         }
 
+        // A-04: la licencia debe decir para qué negocio (accountId) o servidor (lanId) es,
+        // y traer fecha de vencimiento salvo que sea perpetua de forma explícita.
+        const boundAccount = payload?.accountId ?? payload?.account_id ?? null;
+        const boundLan = payload?.lanId ?? payload?.lan_id ?? null;
+        if (!boundAccount && !boundLan) {
+            throw Object.assign(new Error('Esta licencia no dice para qué negocio es. Pide una nueva con el código de tu negocio.'), { status: 400 });
+        }
+        if (boundLan && String(boundLan) !== String(lanId)) {
+            throw Object.assign(new Error('Esta licencia es de otra Caja Principal.'), { status: 400 });
+        }
         const expRaw = payload?.expiresAt ?? payload?.expires_at ?? null;
-        if (expRaw && Number.isFinite(Date.parse(expRaw)) && Date.parse(expRaw) <= Date.now()) {
+        if (expRaw && !Number.isFinite(Date.parse(expRaw))) {
+            throw Object.assign(new Error('La fecha de vencimiento de la licencia no es válida.'), { status: 400 });
+        }
+        if (!expRaw && payload?.perpetual !== true) {
+            throw Object.assign(new Error('Esta licencia no trae fecha de vencimiento.'), { status: 400 });
+        }
+        if (expRaw && Date.parse(expRaw) <= Date.now()) {
             throw Object.assign(new Error('Esta licencia ya está vencida.'), { status: 400 });
         }
         const maxCajas = Math.max(1, Math.min(100, Number(payload?.maxCajas ?? payload?.max_cajas ?? 5) || 5));
@@ -1023,6 +1142,9 @@ export async function createLanDb({
             const accRows = (await db.query('select id from public.accounts where owner_user_id = $1 limit 1', [user.id])).rows;
             const accountId = accRows[0]?.id;
             if (!accountId) throw Object.assign(new Error('Primero crea el negocio.'), { status: 400 });
+            if (boundAccount && String(boundAccount) !== String(accountId)) {
+                throw Object.assign(new Error('Esta licencia es de otro negocio.'), { status: 400 });
+            }
             const { rows } = await db.query(
                 `update public.account_licenses
                     set status = $2, max_cajas = $3, max_sedes = $4, expires_at = $5, updated_at = now()
@@ -1060,6 +1182,7 @@ export async function createLanDb({
                 'account_licenses',
                 'sedes',
                 'account_members',
+                'member_badges',
                 'account_devices',
                 'account_records',
                 'account_record_history',
@@ -1086,7 +1209,7 @@ export async function createLanDb({
             }
             const authUsers = (await db.query('select id, email, is_anonymous from auth.users', [], { parsers: TIMESTAMP_AS_TEXT })).rows;
             const ownerCredentials = (await db.query('select user_id, email, password_hash, created_at from lan_auth.owner_credentials', [], { parsers: TIMESTAMP_AS_TEXT })).rows;
-            const offlineVerifiers = (await db.query('select member_id, salt, hash, no_pin, iterations, updated_at from lan_auth.offline_pin_verifiers', [], { parsers: TIMESTAMP_AS_TEXT })).rows;
+            const offlineVerifiers = (await db.query('select member_id, salt, hash, no_pin, iterations, proof_key, updated_at from lan_auth.offline_pin_verifiers', [], { parsers: TIMESTAMP_AS_TEXT })).rows;
             const masterKeyRow = (await db.query("select value from lan_auth.meta where key = 'owner_master_key' limit 1")).rows[0];
             return {
                 format: 'preciosaldia-lan-snapshot-v1',
@@ -1151,6 +1274,7 @@ export async function createLanDb({
                     'account_licenses',
                     'sedes',
                     'account_members',
+                    'member_badges',
                     'account_devices',
                     'device_counters',
                     'account_records',
@@ -1189,10 +1313,10 @@ export async function createLanDb({
 
                 for (const v of snapshot.offlineVerifiers || []) {
                     await tx.query(
-                        `insert into lan_auth.offline_pin_verifiers (member_id, salt, hash, no_pin, iterations, updated_at)
-                         values ($1, $2, $3, $4, $5, $6)
+                        `insert into lan_auth.offline_pin_verifiers (member_id, salt, hash, no_pin, iterations, proof_key, updated_at)
+                         values ($1, $2, $3, $4, $5, $6, $7)
                          on conflict (member_id) do nothing`,
-                        [v.member_id, v.salt, v.hash, Boolean(v.no_pin), v.iterations || 1000, v.updated_at || new Date().toISOString()],
+                        [v.member_id, v.salt, v.hash, Boolean(v.no_pin), v.iterations || 1000, v.proof_key || null, v.updated_at || new Date().toISOString()],
                     );
                 }
 
@@ -1462,7 +1586,7 @@ export async function createLanDb({
             await db.transaction(async (tx) => {
                 await tx.query('insert into auth.users (id, email, is_anonymous) values ($1, $2, false)', [userId, email]);
                 await tx.query('insert into lan_auth.owner_credentials (user_id, email, password_hash) values ($1, $2, $3)', [userId, email, pwHash]);
-                await tx.query('insert into lan_auth.sessions (token, user_id, is_anonymous) values ($1, $2, false)', [token, userId]);
+                await tx.query(OWNER_SESSION_INSERT_SQL, [token, userId]);
             });
             return { token, user: { id: userId, email, anonymous: false } };
         });
@@ -1520,7 +1644,7 @@ export async function createLanDb({
             const token = crypto.randomBytes(32).toString('hex');
             await db.transaction(async (tx) => {
                 await tx.query('update public.account_members set failed_attempts = 0, lockouts = 0, locked_until = null where id = $1', [row.member_id]);
-                await tx.query('insert into lan_auth.sessions (token, user_id, is_anonymous) values ($1, $2, false)', [token, row.owner_user_id]);
+                await tx.query(OWNER_SESSION_INSERT_SQL, [token, row.owner_user_id]);
             });
             return { token, user: { id: row.owner_user_id, email: row.email, anonymous: false } };
         });
@@ -1736,7 +1860,7 @@ export async function createLanDb({
                     );
                 }
 
-                await tx.query('insert into lan_auth.sessions (token, user_id, is_anonymous) values ($1, $2, false)', [ownerToken, row.owner_user_id]);
+                await tx.query(OWNER_SESSION_INSERT_SQL, [ownerToken, row.owner_user_id]);
 
                 if (deviceAuthUserId) {
                     const dev = (

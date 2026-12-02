@@ -3,11 +3,12 @@
  * Sin la nube activa no hace nada y el cobro de Bodega sigue igual (baranda G9).
  */
 import { saleItemsFromCart, toServerSale } from './stockService';
+import { computeVoidProof } from './badgeAuth';
 
 let submitter = null;
 let voider = null;
 
-/** Anulación en el servidor: fn(saleId, reason) → { ok, message }. */
+/** Anulación en el servidor: fn(saleId, reason, token?) → { ok, message, network }. */
 export function setNubeVoider(fn) {
     voider = typeof fn === 'function' ? fn : null;
 }
@@ -51,11 +52,23 @@ export async function nubeCommitSale({ sale, cart }) {
 }
 
 /**
- * Llamar antes de anular localmente. Devuelve null (nube apagada o venta sin servidor)
- * o { rejected: true, message } si el servidor no pudo anularla.
- * La anulación necesita internet: no se encola (nada se resuelve a ciegas, G10).
+ * Llamar antes de anular localmente (dentro del candado de la caja).
+ *
+ * `auth` dice quién autoriza (CASO-011):
+ *   · undefined: el empleado conectado tiene permiso y anula con su propia sesión.
+ *   · { method: 'session', token, memberId, name }: un encargado autorizó con su PIN EN LÍNEA
+ *     (sesión temporal suya).
+ *   · { method: 'badge' | 'pin', memberId, name, proofKey }: carnet, o PIN comprobado con el
+ *     pasaporte. La llave solo vive en memoria: aquí se usa para firmar y se descarta.
+ *
+ * Devuelve:
+ *   null                                      nube apagada, o anulada en el servidor
+ *   { local: true }                           la venta seguía en la cola: se sacó (fase 1)
+ *   { queued: true }                          sin conexión: quedó en la cola de anulaciones
+ *   { needsAuth: true, message }              sin conexión y sin firma: pide carnet o PIN
+ *   { rejected: true, message }               el servidor no la aceptó
  */
-export async function nubeVoidSale(sale, reason) {
+export async function nubeVoidSale(sale, reason, auth) {
     if (!voider || !sale?.nube?.saleId) return null;
     const saleId = String(sale.nube.saleId);
     // C5: Si la venta fue rechazada definitivamente por el servidor (nunca entró a `sales`),
@@ -67,12 +80,40 @@ export async function nubeVoidSale(sale, reason) {
             return null;
         }
     }
-    if (sale.nube.pending && submitter) await submitter.replay();
-    const res = await voider(saleId, reason);
+
+    // Fase 1: la venta todavía no subió. Se saca de la cola: el servidor nunca la supo.
+    if (sale.nube.pending && submitter?.cancelQueued && await submitter.cancelQueued(saleId)) {
+        return { local: true };
+    }
+    if (sale.nube.pending && submitter) {
+        // Justo se está subiendo: esperar ese intento (como máximo el tope de la llamada).
+        await submitter.replay();
+    }
+
+    // Carnet o PIN comprobado en la caja: firma y va por la vía autorizada (en línea o a la cola).
+    if (auth && (auth.method === 'badge' || auth.method === 'pin') && auth.proofKey && submitter?.voidAuthorized) {
+        const id = newId();
+        const entry = {
+            id,
+            saleId,
+            reason: reason || null,
+            at: new Date().toISOString(),
+            auth: { method: auth.method, member_id: auth.memberId, proof: computeVoidProof(auth.proofKey, id, saleId) },
+            authorizedByName: auth.name || null,
+        };
+        const res = await submitter.voidAuthorized(entry);
+        if (!res.ok) return { rejected: true, message: res.message || 'No se pudo anular en el servidor' };
+        return res.queued ? { queued: true } : null;
+    }
+
+    const res = await voider(saleId, reason, auth?.method === 'session' ? auth.token : undefined);
     if (res?.ok) return null;
     if (sale.nube.pending && (res?.code === 'P0002' || /Venta no encontrada/i.test(res?.message || ''))) {
         await submitter?.discardRejected?.(saleId);
         return null;
+    }
+    if (res?.network) {
+        return { needsAuth: true, message: 'Sin conexión con la Caja Principal: confirma con un carnet o el PIN de un encargado para anular.' };
     }
     return { rejected: true, message: res?.message || 'No se pudo anular en el servidor' };
 }

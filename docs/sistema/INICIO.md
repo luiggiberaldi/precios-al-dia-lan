@@ -54,4 +54,6 @@ Además existen la vista del dueño (**Supervisor / Monitor**) y la calculadora.
 | `supabase/migrations/` | Cambios de base de datos |
 | `docs/` | Esta documentación, planes, informes y auditorías |
 
+Para ver **cada flujo dibujado paso a paso** (arranque, vincular cajas, PIN, venta, caja, sincronización, Supervisor, respaldos, licencia), ver [Diagramas de flujo del sistema](FLUJOS-DEL-SISTEMA.md).
+
 Para el detalle técnico completo, ver [AGENT.md](../../AGENT.md). Palabras difíciles: [Glosario](GLOSARIO.md).

@@ -8,6 +8,13 @@
  *   - `memberOverrides`: `{ [memberId]: { allow: string[], deny: string[] } }`
  *   - `memberBadges`: `{ [memberId]: { hash: string, createdAt: string } }` (solo hashes PBKDF2)
  *   - `allowQuickAuth`: boolean (permitir autorización puntual con PIN o Carnet sin cerrar sesión)
+ *   - `rolePacks`: `{ [packId]: { id, name, baseRole, allow: string[], deny: string[], updatedAt } }`
+ *     Paquetes de rol (CASO-012): variantes con nombre de un rol base (p. ej. un cajero que además
+ *     anula). Solo los crea el dueño; se eligen al crear o editar un empleado.
+ *   - `memberPacks`: `{ [memberId]: packId }` — paquete asignado a cada empleado.
+ *     Precedencia: excepción del empleado > paquete (si su rol coincide) > matriz del rol.
+ *     El dueño siempre tiene todos los permisos. El servidor aplica la misma regla al anular
+ *     (`nube_private.member_has_permission`, migración 030).
  *
  * @module security/rbacConfig
  */
@@ -22,6 +29,8 @@ const EMPTY_CONFIG = Object.freeze({
     memberOverrides: {},
     memberBadges: {},
     allowQuickAuth: true,
+    rolePacks: {},
+    memberPacks: {},
 });
 
 function getStorage(storage) {
@@ -46,6 +55,8 @@ export function readRbacConfig(storage) {
             memberOverrides: parsed.memberOverrides && typeof parsed.memberOverrides === 'object' ? parsed.memberOverrides : {},
             memberBadges: parsed.memberBadges && typeof parsed.memberBadges === 'object' ? parsed.memberBadges : {},
             allowQuickAuth: parsed.allowQuickAuth !== false,
+            rolePacks: parsed.rolePacks && typeof parsed.rolePacks === 'object' ? parsed.rolePacks : {},
+            memberPacks: parsed.memberPacks && typeof parsed.memberPacks === 'object' ? parsed.memberPacks : {},
         };
     } catch {
         return { ...EMPTY_CONFIG };
@@ -189,4 +200,80 @@ export async function findMemberIdByBadge(scannedCode, storage) {
         }
     }
     return null;
+}
+
+// ─── Paquetes de rol (CASO-012) ──────────────────────────────────────────────
+
+export const PACK_BASE_ROLES = Object.freeze(['ENCARGADO', 'INVENTARIO', 'CAJERO']);
+
+function newPackId() {
+    if (globalThis.crypto?.randomUUID) return `pack_${globalThis.crypto.randomUUID().slice(0, 8)}`;
+    return `pack_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+}
+
+/** Paquetes guardados (todos, o solo los de un rol base). */
+export function listRolePacks(baseRole = null, storage) {
+    const packs = Object.values(readRbacConfig(storage).rolePacks || {}).filter((p) => p && p.id && p.name);
+    return (baseRole ? packs.filter((p) => p.baseRole === baseRole) : packs)
+        .sort((a, b) => String(a.name).localeCompare(String(b.name), 'es'));
+}
+
+/**
+ * Crea o edita un paquete. `allow` / `deny` son los cambios respecto al rol base
+ * (permisos extra que da y permisos del rol que quita). Devuelve el paquete guardado.
+ */
+export function saveRolePack({ id = null, name, baseRole, allow = [], deny = [] }, storage) {
+    const cleanName = String(name || '').trim().slice(0, 40);
+    if (!cleanName) throw new Error('Ponle un nombre al paquete');
+    if (!PACK_BASE_ROLES.includes(baseRole)) throw new Error('Rol base inválido');
+    const cfg = readRbacConfig(storage);
+    const dup = Object.values(cfg.rolePacks).find((p) => p.id !== id && String(p.name).toLowerCase() === cleanName.toLowerCase());
+    if (dup) throw new Error('Ya hay un paquete con ese nombre');
+    const packId = id || newPackId();
+    const allowSet = [...new Set(allow)].filter(Boolean);
+    const denySet = [...new Set(deny)].filter((p) => p && !allowSet.includes(p));
+    const pack = { id: packId, name: cleanName, baseRole, allow: allowSet, deny: denySet, updatedAt: new Date().toISOString() };
+    // Si cambió el rol base, los empleados de otro rol dejan de usarlo.
+    const memberPacks = { ...cfg.memberPacks };
+    saveRbacConfig({ ...cfg, rolePacks: { ...cfg.rolePacks, [packId]: pack }, memberPacks }, storage);
+    return pack;
+}
+
+/** Borra un paquete; quienes lo tenían vuelven a los permisos de su rol. */
+export function deleteRolePack(packId, storage) {
+    const cfg = readRbacConfig(storage);
+    if (!cfg.rolePacks[packId]) return;
+    const rolePacks = { ...cfg.rolePacks };
+    delete rolePacks[packId];
+    const memberPacks = Object.fromEntries(Object.entries(cfg.memberPacks).filter(([, p]) => p !== packId));
+    saveRbacConfig({ ...cfg, rolePacks, memberPacks }, storage);
+}
+
+/** Asigna (o quita, con null) el paquete de un empleado. */
+export function assignMemberPack(memberId, packId, storage) {
+    if (memberId === null || memberId === undefined) return;
+    const key = String(memberId);
+    const cfg = readRbacConfig(storage);
+    const memberPacks = { ...cfg.memberPacks };
+    if (packId && cfg.rolePacks[packId]) memberPacks[key] = packId;
+    else delete memberPacks[key];
+    if (JSON.stringify(memberPacks) === JSON.stringify(cfg.memberPacks)) return;
+    saveRbacConfig({ ...cfg, memberPacks }, storage);
+}
+
+/** Paquete vigente de un empleado (solo si su rol actual es el rol base del paquete). */
+export function getMemberPack(memberId, role = null, storage) {
+    if (memberId === null || memberId === undefined) return null;
+    const cfg = readRbacConfig(storage);
+    const pack = cfg.rolePacks[cfg.memberPacks[String(memberId)]];
+    if (!pack) return null;
+    if (role && pack.baseRole !== role) return null;
+    return pack;
+}
+
+/** Cuántos empleados usan cada paquete: { packId: n }. */
+export function countPackMembers(storage) {
+    const out = {};
+    for (const p of Object.values(readRbacConfig(storage).memberPacks)) out[p] = (out[p] || 0) + 1;
+    return out;
 }

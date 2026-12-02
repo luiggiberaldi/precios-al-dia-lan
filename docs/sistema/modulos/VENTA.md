@@ -45,6 +45,13 @@ Si el vuelto en efectivo supera lo que hay en la gaveta, el cobro muestra un avi
 
 `voidSaleProcessor` marca la venta `ANULADA`, devuelve el stock y revierte los movimientos de cartera del cliente. La venta no se borra.
 
+**Con la nube o LAN (CASO-011):** antes de tocar la caja se anula en el servidor (`nubeVoidSale`).
+- Si quien anula no tiene permiso, la ventana pide el **carnet** o el **PIN** de un encargado. El campo «Motivo» es obligatorio en ese caso.
+- **Sin conexión** también se anula:
+  - si la venta no había subido, se saca de la cola de ventas;
+  - si ya estaba en el servidor, la orden queda firmada en la cola de anulaciones y sube sola, después de las ventas.
+- Si no hay firma, la caja pide el carnet o el PIN antes de anular.
+
 ## Reglas que no se rompen
 
 - Toda cuenta de dinero pasa por [`dinero.js`](REGLAS-DEL-DINERO.md).

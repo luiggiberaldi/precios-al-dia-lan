@@ -289,7 +289,15 @@ export default function NubeOwnerDashboard({
                                         {usd(s.total_usd)}
                                     </span>
                                     {s.status === 'anulada' ? (
-                                        <span className="text-[10px] font-black uppercase bg-slate-100 dark:bg-slate-800 text-slate-500 px-2 py-1 rounded-full">Anulada</span>
+                                        <span
+                                            title={s.void_reason || ''}
+                                            data-testid={`supervisor-voided-${s.id}`}
+                                            className={`text-[10px] font-black uppercase px-2 py-1 rounded-full ${s.voided_offline ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200' : 'bg-slate-100 dark:bg-slate-800 text-slate-500'}`}
+                                        >
+                                            {s.voided_offline
+                                                ? `Anulada sin conexión${s.void_auth_method === 'badge' ? ' · carnet' : s.void_auth_method === 'pin' ? ' · PIN' : ''}`
+                                                : 'Anulada'}
+                                        </span>
                                     ) : canEdit && typeof client?.rpc === 'function' && (
                                         <button
                                             type="button"

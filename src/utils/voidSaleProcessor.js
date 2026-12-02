@@ -108,8 +108,24 @@ export async function processVoidSale(saleParam, currentSales, currentProducts, 
         if (!freshSale || freshSale.status === 'ANULADA') throw new Error('Esta venta ya fue anulada.');
 
         // Precios al Día Nube (F3): primero se anula en el servidor (movimiento inverso).
-        const nubeVoid = await nubeVoidSale(freshSale, options?.reason);
+        // CASO-011: sin conexión se anula igual en la caja y la orden queda en cola, firmada
+        // por quien autorizó (carnet o PIN). Sin firma, se pide antes de tocar nada.
+        const nubeVoid = await nubeVoidSale(freshSale, options?.reason, options?.auth);
+        if (nubeVoid?.needsAuth) {
+            throw Object.assign(new Error(nubeVoid.message), { code: 'VOID_NEEDS_AUTH' });
+        }
         if (nubeVoid?.rejected) throw new Error(nubeVoid.message);
+        const offlineVoidInfo = (nubeVoid?.queued || nubeVoid?.local)
+            ? {
+                offline: true,
+                pendingUpload: Boolean(nubeVoid.queued),
+                removedFromQueue: Boolean(nubeVoid.local),
+                authorizedBy: options?.auth?.name || null,
+                authMethod: options?.auth?.method || null,
+                reason: options?.reason || null,
+                at: new Date().toISOString(),
+            }
+            : null;
 
         const freshProducts = await storageService.getItem(PRODUCTS_KEY, currentProducts || []);
         // Plan de stock delta: la restauración se calcula primero porque sus
@@ -166,6 +182,7 @@ export async function processVoidSale(saleParam, currentSales, currentProducts, 
                 ...s,
                 status: 'ANULADA',
                 ...(options?.voidInfo ? { voidInfo: options.voidInfo } : {}),
+                ...(offlineVoidInfo && !options?.voidInfo ? { voidInfo: offlineVoidInfo } : {}),
                 stockEffects: [...(Array.isArray(s.stockEffects) ? s.stockEffects : []), ...voidEffects],
             }
             : s);
@@ -239,9 +256,15 @@ export async function processVoidSale(saleParam, currentSales, currentProducts, 
                 ? ` - ATENCION: incluia propina donada de $${tipDonadaUsd}. Verifica el efectivo en caja.`
                 : ''),
             user,
-            { saleId: freshSale.id, tipo: freshSale.tipo, totalUsd: freshSale.totalUsd, tipDonatedUsd: tipDonadaUsd }
+            {
+                saleId: freshSale.id, tipo: freshSale.tipo, totalUsd: freshSale.totalUsd, tipDonatedUsd: tipDonadaUsd,
+                reason: options?.reason || null,
+                authorizedBy: options?.auth?.name || null,
+                authMethod: options?.auth?.method || null,
+                offline: Boolean(offlineVoidInfo),
+            }
         );
 
-        return { success: true, updatedSales, updatedProducts, updatedCustomers };
+        return { success: true, updatedSales, updatedProducts, updatedCustomers, offline: offlineVoidInfo };
     });
 }

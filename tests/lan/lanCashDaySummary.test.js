@@ -63,10 +63,14 @@ describe('LAN cash_day_summary · exactitud de ventas, egresos, anulaciones y es
         const oldIso = new Date(Date.now() - 86_400_000).toISOString();
 
         // 1) Sembrar producto con stock y registrar una venta en `process_checkout` ANTES de subir `cash`
-        await cajaA.rpc('process_stock_movements', {
+        // (2026-11-30) Antes la llamada no pasaba p_reason y fallaba en silencio; la venta salía
+        // igual porque la caja pedía stock negativo. Con la 028 eso lo decide el servidor (A-07).
+        const seed = await cajaA.rpc('process_stock_movements', {
             p_session: loginA.token,
-            p_movements: [{ product_id: 'prod_1', qty: 20, reason: 'STOCK_INICIAL', id: crypto.randomUUID() }],
+            p_reason: 'INICIAL',
+            p_movements: [{ product_id: 'prod_1', qty: 20, id: crypto.randomUUID() }],
         });
+        expect(seed.error).toBeNull();
 
         const saleUuid = crypto.randomUUID();
         const localSaleId = 'venta_local_1';

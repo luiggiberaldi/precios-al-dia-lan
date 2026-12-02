@@ -271,13 +271,21 @@ export function can(userOrRole, permission, { requireLogin = true } = {}) {
         if (ov && Array.isArray(ov.allow) && ov.allow.includes(permission)) return true;
     }
 
-    // 2) Matriz personalizada por rol (si el dueño la editó en Ajustes → Usuarios)
+    // 2) Paquete de rol del empleado (CASO-012), solo si su rol actual es el rol base del paquete.
+    const packId = userId !== null && userId !== undefined ? cfg.memberPacks?.[String(userId)] : null;
+    const pack = packId ? cfg.rolePacks?.[packId] : null;
+    if (pack && pack.baseRole === role) {
+        if (Array.isArray(pack.deny) && pack.deny.includes(permission)) return false;
+        if (Array.isArray(pack.allow) && pack.allow.includes(permission)) return true;
+    }
+
+    // 3) Matriz personalizada por rol (si el dueño la editó en Ajustes → Usuarios)
     const customRolePerms = cfg.rolePermissions?.[role];
     if (Array.isArray(customRolePerms)) {
         return customRolePerms.includes(permission);
     }
 
-    // 3) Matriz recomendada por defecto
+    // 4) Matriz recomendada por defecto
     const base = ROLE_PERMISSIONS[role];
     return Boolean(base && base.has(permission));
 }

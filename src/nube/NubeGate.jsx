@@ -47,7 +47,7 @@ import LanPairingModal from '../lan/LanPairingModal';
 import LanUpdateBanner from '../lan/LanUpdateBanner';
 import { useBarcodeScanner } from '../hooks/useBarcodeScanner';
 import { isBadgeCode } from '../security/badgeToken';
-import { findMemberIdByBadge } from '../security/rbacConfig';
+import { identifyBadge } from './badgeAuth';
 
 /**
  * Regreso de un enlace de correo (recuperar contraseña o confirmar cuenta): se lee una vez y se borra de la URL.
@@ -722,7 +722,8 @@ function NubeGateFlow({ children }) {
         enabled: phase === 'elegir' && !picked && !askOwnerPin,
         onScan: async (code) => {
             if (!isBadgeCode(code)) return;
-            const matchedId = await findMemberIdByBadge(code);
+            // CASO-011: reconoce el carnet con los verificadores del servidor (también sin conexión).
+            const matchedId = (await identifyBadge(code))?.memberId ?? null;
             if (!matchedId) {
                 setError('Carnet no reconocido o revocado.');
                 return;
@@ -1091,9 +1092,21 @@ function NubeSyncBadge({ sync }) {
             </button>
         );
     }
-    if (!pending && !lastError) return null;
-    const text = sync.salesPending
-        ? `Sin internet · ${sync.salesPending} venta(s) por subir`
+    // CASO-011: anulaciones que el servidor no aceptó (p. ej. carnet revocado antes de subir).
+    if (sync?.voidsRejected) {
+        return (
+            <button type="button" data-testid="nube-voids-rejected"
+                title="El servidor no aceptó la anulación · Toca para reintentar"
+                onClick={() => sync.retryRejectedVoids?.()}
+                className="fixed bottom-3 left-1/2 -translate-x-1/2 z-[250] rounded-full bg-red-700/95 text-white text-xs font-bold px-3 py-1.5 shadow-lg">
+                {sync.voidsRejected} anulación(es) con problema · reintentar
+            </button>
+        );
+    }
+    const voids = sync?.voidsPending || 0;
+    if (!pending && !voids && !lastError) return null;
+    const text = (sync.salesPending || voids)
+        ? `Sin internet · ${[sync.salesPending ? `${sync.salesPending} venta(s)` : '', voids ? `${voids} anulación(es)` : ''].filter(Boolean).join(' y ')} por subir`
         : lastError
             ? `Sin sincronizar${pending ? ` · ${pending} por subir` : ''}`
             : `${pending} cambio(s) por subir`;

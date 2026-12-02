@@ -102,6 +102,8 @@ describe('Arranque 100% Offline-First en NubeGate (sin Caja Principal encendida)
         const device = createLanClient({ baseUrl: srv.baseUrl, storageKey: 'pdn-device-auth', persistSession: true });
         const uid = await svc.ensureDeviceSession(device);
         await svc.registerDevice(owner, { deviceUserId: uid, label: 'Caja B Offline', role: 'caja' });
+        // A-03 (2026-11-30): el pasaporte ya no trae la huella del PIN del dueño; sin conexión entra un empleado.
+        const anaId = await svc.upsertMember(owner, { name: 'Ana Cajera', role: 'cajero', pin: '4321' });
         const passport = await device.lan.fetchOfflinePassport();
         saveOfflinePassport(passport);
 
@@ -119,12 +121,12 @@ describe('Arranque 100% Offline-First en NubeGate (sin Caja Principal encendida)
         expect(container.textContent).toContain('Luigi');
 
         // Ingresar PIN offline
-        const memberBtn = container.querySelector('button[data-testid^="nube-member-"]');
+        const memberBtn = container.querySelector(`button[data-testid="nube-member-${anaId}"]`);
         await act(async () => { memberBtn.click(); });
         await flush();
 
         const pinInput = container.querySelector('input[type="tel"]');
-        await setInputValue(pinInput, '142536');
+        await setInputValue(pinInput, '4321');
         await flush(150);
 
         expect(container.querySelector('[data-testid="pos-offline-ok"]')).not.toBeNull();

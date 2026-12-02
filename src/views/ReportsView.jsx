@@ -7,6 +7,7 @@ import { formatBs } from '../utils/calculatorUtils';
 import { useProductContext } from '../context/ProductContext';
 import { useCart } from '../context/CartContext';
 import ConfirmModal from '../components/ConfirmModal';
+import PermissionPinPrompt from '../components/security/PermissionPinPrompt';
 import { getLocalISODate, getDateRange } from '../utils/dateHelpers';
 import { calculateReportsData, groupSalesByCierreId } from '../utils/reportsProcessor';
 import { processVoidSale } from '../utils/voidSaleProcessor';
@@ -80,17 +81,21 @@ export default function ReportsView({ rates, triggerHaptic, onNavigate, isActive
     // F3: cómo queda la cuenta del cliente si se anula (se muestra en la confirmación).
     const voidImpactLines = useVoidImpact(voidSaleTarget, bcvRate);
     const [recycleOffer, setRecycleOffer] = useState(null);
+    // CASO-011: sin conexión, la anulación se firma con carnet o PIN de un encargado.
+    const [voidNeedsAuthSale, setVoidNeedsAuthSale] = useState(null);
 
     const { handleExportPDF } = useReportExport({ triggerHaptic });
     const { purchases, savePurchase, deletePurchase } = useMerchandisePurchases({ enabled: isActive !== false });
 
     // ── Void Sale Handler ──
-    const confirmVoidSale = async () => {
-        const sale = voidSaleTarget;
+    const confirmVoidSale = async (saleArg = null, auth = undefined) => {
+        const sale = saleArg || voidSaleTarget;
         if (!sale) return;
         setVoidSaleTarget(null);
         try {
-            const { updatedSales, updatedProducts, updatedCustomers } = await processVoidSale(sale, allSales, products);
+            const { updatedSales, updatedProducts, updatedCustomers } = await processVoidSale(sale, allSales, products, auth
+                ? { auth, reason: `Anulada desde Reportes sin conexión (autorizó ${auth.name || 'un encargado'})` }
+                : {});
             setProducts(updatedProducts);
             setAllSales(updatedSales);
             // La anulación también cambia la cartera: sin esto la alerta de
@@ -98,6 +103,11 @@ export default function ReportsView({ rates, triggerHaptic, onNavigate, isActive
             if (Array.isArray(updatedCustomers)) setCustomers(updatedCustomers);
             setRecycleOffer(sale);
         } catch (error) {
+            if (error?.code === 'VOID_NEEDS_AUTH') {
+                showToast(error.message, 'info');
+                setVoidNeedsAuthSale(sale);
+                return;
+            }
             console.error('Error anulando venta:', error);
             showToast(error?.message || 'Hubo un problema anulando la venta', 'error');
         }
@@ -613,11 +623,24 @@ export default function ReportsView({ rates, triggerHaptic, onNavigate, isActive
             <ConfirmModal
                 isOpen={!!voidSaleTarget}
                 onClose={() => setVoidSaleTarget(null)}
-                onConfirm={confirmVoidSale}
+                onConfirm={() => confirmVoidSale()}
                 details={voidImpactLines}
                 title={`Anular venta #${voidSaleTarget?.id?.substring(0, 6).toUpperCase() || ''}`}
                 message={'Esta accion:\n- Marcara la venta como ANULADA\n- Devolvera el stock a la bodega\n- Revertira deudas o saldos a favor\n\nEsta accion no se puede deshacer.'}
                 confirmText="Si, anular"
+            />
+
+            <PermissionPinPrompt
+                isOpen={!!voidNeedsAuthSale}
+                onClose={() => setVoidNeedsAuthSale(null)}
+                requiredPermission={PERMISSIONS.SALES_VOID}
+                actionLabel="anular venta sin conexión"
+                keepCredential
+                onAuthorized={({ credential }) => {
+                    const sale = voidNeedsAuthSale;
+                    setVoidNeedsAuthSale(null);
+                    if (sale && credential) void confirmVoidSale(sale, credential);
+                }}
             />
         </div>
     );

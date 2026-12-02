@@ -34,6 +34,10 @@ export default function ConfirmModal({
     // Líneas extra destacadas (p. ej. cómo queda la cuenta del cliente al anular).
     // Las que empiezan con «⚠» salen en ámbar.
     details = null,
+    // Contenido extra antes de los botones (p. ej. el motivo de una anulación).
+    children = null,
+    // Deshabilita «Confirmar» (p. ej. falta el motivo).
+    confirmDisabled = false,
 }) {
     const [submitting, setSubmitting] = useState(false);
     const submittingRef = useRef(false);
@@ -93,13 +97,15 @@ export default function ConfirmModal({
                     </div>
                 )}
 
+                {children}
+
                 {/* Actions */}
                 <div className="flex gap-3 w-full">
                     <button disabled={submitting} onClick={onClose}
                         className="flex-1 py-3.5 text-sm font-bold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50 rounded-xl transition-colors">
                         {cancelText}
                     </button>
-                    <button disabled={submitting} onClick={handleConfirmClick}
+                    <button disabled={submitting || confirmDisabled} onClick={handleConfirmClick}
                         className={`flex-1 py-3.5 text-sm font-bold text-white ${colors.btn} disabled:opacity-60 rounded-xl shadow-lg active:scale-95 transition-all flex items-center justify-center gap-2`}>
                         {submitting && <Loader2 size={16} className="animate-spin" />}
                         {confirmText}

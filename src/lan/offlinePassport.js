@@ -157,6 +157,10 @@ export function verifyOfflinePin(passport, memberId, pin, { now = Date.now(), st
 
     const verifier = passport.verifiers?.[memberId];
     if (!verifier) {
+        // A-03: la huella del PIN del dueño no se reparte a las cajas; sin conexión solo entra en la Caja Principal.
+        if (member.role === 'dueno') {
+            return { valid: false, error: 'El dueño entra sin conexión solo en la Caja Principal. Conéctate o entra con otro usuario.' };
+        }
         return { valid: false, error: 'Este usuario necesita iniciar sesión una vez conectado para habilitar el modo sin red.' };
     }
 

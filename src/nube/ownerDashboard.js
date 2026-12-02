@@ -28,7 +28,7 @@ export async function loadDaySummary(client, day = null) {
 
 export async function loadRecentSales(client, limit = 50) {
     return rows(client.from('sales')
-        .select('id, number, total_usd, status, offline, server_at, device_id, sede_id')
+        .select('id, number, total_usd, status, offline, server_at, device_id, sede_id, voided_offline, void_auth_method, void_reason')
         .order('server_at', { ascending: false })
         .limit(limit), 'las ventas');
 }

@@ -69,7 +69,14 @@ export function PinInput({ value, onChange, placeholder, autoFocus, testId, onEn
  * Crear o editar un empleado. Al crear, el PIN es obligatorio; al editar, solo si se
  * escribe uno nuevo. `onSubmit({ id, name, role, pin })` puede lanzar: el error se muestra aquí.
  */
-export function MemberFormModal({ member = null, roles, onSubmit, onClose }) {
+// CASO-012: rol de la nube → rol de permisos (los paquetes se guardan con el segundo).
+const PACK_ROLE = { cajero: 'CAJERO', administrador: 'ENCARGADO', inventario: 'INVENTARIO' };
+
+/**
+ * `packsFor(role)` → paquetes de rol disponibles para ese rol (solo el dueño los ve: si no se
+ * pasa, no hay selector). `initialPackId`: paquete que tiene hoy el empleado.
+ */
+export function MemberFormModal({ member = null, roles, onSubmit, onClose, packsFor = null, initialPackId = null }) {
     const editing = Boolean(member);
     const [name, setName] = useState(member?.display_name ?? '');
     const [role, setRole] = useState(member?.role ?? roles[0] ?? 'cajero');
@@ -81,6 +88,9 @@ export function MemberFormModal({ member = null, roles, onSubmit, onClose }) {
     const noPin = role === 'cajero' && sinPin;
     const [error, setError] = useState(null);
     const [saving, setSaving] = useState(false);
+    const [packId, setPackId] = useState(initialPackId || '');
+    const packs = typeof packsFor === 'function' ? packsFor(PACK_ROLE[role] || null) : [];
+    const packIdForRole = packs.some((p) => p.id === packId) ? packId : '';
 
     const submit = async (e) => {
         e?.preventDefault?.();
@@ -98,6 +108,7 @@ export function MemberFormModal({ member = null, roles, onSubmit, onClose }) {
                 id: member?.id ?? null, name: name.trim(), role, active: member?.active ?? true,
                 pin: noPin ? null : (pin || null),
                 sinPin: noPin && !hadNoPin,
+                ...(typeof packsFor === 'function' ? { packId: packIdForRole || null } : {}),
             });
         } catch (ex) {
             setError(ex?.message || 'No se pudo guardar.');
@@ -130,6 +141,16 @@ export function MemberFormModal({ member = null, roles, onSubmit, onClose }) {
                     </div>
                 ) : (
                     <p className="text-xs text-slate-500 dark:text-slate-400">Rol: <strong>{roleLabel(role)}</strong></p>
+                )}
+                {packs.length > 0 && (
+                    <div>
+                        <label className={LABEL} htmlFor="nube-member-pack">Paquete de permisos</label>
+                        <select id="nube-member-pack" className={FIELD} value={packIdForRole} data-testid="nube-member-pack"
+                            onChange={(e) => setPackId(e.target.value)}>
+                            <option value="">Estándar ({roleLabel(role)})</option>
+                            {packs.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                        </select>
+                    </div>
                 )}
                 {role === 'cajero' && (
                     <label className="flex items-center justify-between gap-3 rounded border-2 border-slate-200 dark:border-slate-700 px-4 py-3 cursor-pointer">

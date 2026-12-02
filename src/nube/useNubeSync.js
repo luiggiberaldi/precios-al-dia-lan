@@ -22,6 +22,8 @@ import {
 import { createBackupRestorer } from './backupRestore';
 import { readMemberSession } from './memberSession';
 import { createSaleSubmitter, voidSale, isNetworkError } from './stockService';
+import { refreshBadgeVerifiers } from './badgeAuth';
+import { logoutMember } from './accountService';
 import { createStockMirror } from './stockMirror';
 import { setNubeSaleSubmitter, setNubeVoider } from './checkoutBridge';
 import { createStockWatcher } from './stockWatcher';
@@ -179,18 +181,29 @@ export function useNubeSync({ client, accountId, sedeId, deviceId, enabled, onAc
         setNubeStockCountSubmitter((productId, targetQty, note) => watcher.submitStockCount(productId, targetQty, note));
         // Ajustes → Importar respaldo: con la nube activa sube también stock y saldos.
         setNubeBackupRestorer(createBackupRestorer({ client, accountId, sedeId, getSession: () => readMemberSession() }));
-        setNubeVoider(async (saleId, reason) => {
-            const session = readMemberSession()?.token;
-            if (!session) return { ok: false, message: 'Tu sesión venció. Vuelve a entrar con tu PIN.' };
+        // tokenOverride: sesión temporal de un encargado que autorizó con su PIN en línea (CASO-011).
+        setNubeVoider(async (saleId, reason, tokenOverride) => {
+            const member = readMemberSession();
+            const session = tokenOverride || member?.token;
+            if (!session) {
+                // Entró sin conexión (pasaporte): no es sesión vencida, es falta de conexión.
+                return member?.offline
+                    ? { ok: false, network: true, message: 'Sin conexión con la Caja Principal.' }
+                    : { ok: false, message: 'Tu sesión venció. Vuelve a entrar con tu PIN.' };
+            }
             try {
                 await voidSale(client, session, saleId, reason);
                 return { ok: true };
             } catch (e) {
+                const network = isNetworkError(e);
                 return {
                     ok: false,
                     code: e?.code,
-                    message: isNetworkError(e) ? 'Anular necesita internet. Intenta de nuevo con conexión.' : (e?.message || 'No se pudo anular'),
+                    network,
+                    message: network ? 'Sin conexión con la Caja Principal.' : (e?.message || 'No se pudo anular'),
                 };
+            } finally {
+                if (tokenOverride) logoutMember(client, tokenOverride).catch(() => {});
             }
         });
 
@@ -201,6 +214,10 @@ export function useNubeSync({ client, accountId, sedeId, deviceId, enabled, onAc
             store: getSyncStore(),
             allowNegative: () => localStorage.getItem('allow_negative_stock') === 'true',
             onQueueChange: (n) => { if (!disposed) setStatus((s) => ({ ...s, salesPending: n })); },
+            // CASO-011: con sesión sin conexión (pasaporte) la venta va a la cola, no se rechaza.
+            isOfflineSession: () => Boolean(readMemberSession()?.offline),
+            onVoidQueueChange: (n) => { if (!disposed) setStatus((s) => ({ ...s, voidsPending: n })); },
+            onVoidRejectedChange: (n) => { if (!disposed) setStatus((s) => ({ ...s, voidsRejected: n })); },
             onRejectedChange: () => { refreshRejected(); },
             onSaleConfirmed: async (saleId, number) => {
                 // A2: limpiar `sale.nube.pending` y grabar el número asignado por el servidor.
@@ -241,9 +258,13 @@ export function useNubeSync({ client, accountId, sedeId, deviceId, enabled, onAc
             .then((n) => { if (!disposed) setStatus((s) => ({ ...s, salesPending: n })); })
             .catch((e) => { console.warn('[nube] pending check falló:', e?.message || e); });
         refreshRejected();
+        sales.pendingVoids().then((n) => { if (!disposed) setStatus((s) => ({ ...s, voidsPending: n })); }).catch(() => {});
+        sales.rejectedVoids().then((l) => { if (!disposed) setStatus((s) => ({ ...s, voidsRejected: l.length })); }).catch(() => {});
+        refreshBadgeVerifiers(client).catch(() => {});
         setStatus((s) => ({
             ...s,
             retryRejectedSales: () => sales.retryRejected(),
+            retryRejectedVoids: () => sales.retryRejectedVoids(),
             discardRejectedSale: (saleId) => sales.discardRejected(saleId),
         }));
 
@@ -500,6 +521,8 @@ export function useNubeSync({ client, accountId, sedeId, deviceId, enabled, onAc
             }
             lastPull = Date.now();
             engine.pull();
+            // CASO-011: carnets vigentes (para reconocerlos y revocarlos también sin conexión).
+            refreshBadgeVerifiers(client).catch(() => {});
             sales.replay().then(refreshLevels);
             ledger.flush().then(() => ledger.pull());
             supplierLedger.flush().then(() => supplierLedger.pull());

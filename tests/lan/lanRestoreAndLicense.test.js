@@ -101,7 +101,7 @@ describe('F-21 Restauración de respaldo y F-22 Licencia RSA Offline', () => {
 
         const owner = createLanClient({ baseUrl: srv.baseUrl, persistSession: false });
         const signup = await svc.ownerSignUp(owner, 'lic@bodega.local', 'ClaveSegura123');
-        await svc.createAccount(owner, {
+        const licAccountId = await svc.createAccount(owner, {
             businessName: 'Bodega Multi',
             sedeName: 'Centro',
             ownerName: 'Pedro',
@@ -119,6 +119,7 @@ describe('F-21 Restauración de respaldo y F-22 Licencia RSA Offline', () => {
         const goodToken = signTestLicenseToken(
             {
                 product: 'lan',
+                accountId: licAccountId,
                 status: 'active',
                 maxCajas: 5,
                 maxSedes: 2,

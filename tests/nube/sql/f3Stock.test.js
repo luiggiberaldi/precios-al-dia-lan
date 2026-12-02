@@ -108,7 +108,11 @@ describe('F3 · libro de stock y cobro', () => {
     it('la cuenta que permite stock negativo vende igual (como Bodega) y deja la diferencia', async () => {
         const ctx = await setup(db);
         const [a] = ctx.devices;
-        const r = await sell(db, a, [{ product_id: 'neg', qty: 2 }], { allowNegative: true });
+        // A-07 (028): manda la configuración del negocio en el servidor, no el parámetro de la caja.
+        expect(await expectError(sell(db, a, [{ product_id: 'neg', qty: 2 }], { allowNegative: true }))).toMatch(/Sin stock suficiente/);
+        await q(db, 'service', `insert into public.account_records (account_id, collection, id, data)
+            values ($1, 'settings', 'pdn_business_config_v1', '{"allow_negative_stock":"true"}'::jsonb)`, [ctx.accountId]);
+        const r = await sell(db, a, [{ product_id: 'neg', qty: 2 }], { allowNegative: false });
         expect(r.shortages).toHaveLength(1);
         expect(await level(db, a.user, 'neg')).toBe(-2);
     });
@@ -119,7 +123,7 @@ describe('F3 · libro de stock y cobro', () => {
         await moves(db, a, 'INICIAL', [{ product_id: 'v', qty: 10 }]);
         const sale = await sell(db, a, [{ product_id: 'v', qty: 3 }, { product_id: 'v', qty: 1 }]);
         expect(await level(db, a.user, 'v')).toBe(6);
-        expect(await expectError(q(db, b.user, 'select * from public.process_void($1,$2,$3)', [b.cajero, sale.sale_id, 'error']))).toMatch(/dueño o un administrador/);
+        expect(await expectError(q(db, b.user, 'select * from public.process_void($1,$2,$3)', [b.cajero, sale.sale_id, 'error']))).toMatch(/No tienes permiso para anular/);
         const [v] = await q(db, b.user, 'select * from public.process_void($1,$2,$3)', [b.admin, sale.sale_id, 'Cliente devolvió']);
         expect(v.already_voided).toBe(false);
         expect(await level(db, a.user, 'v')).toBe(10);

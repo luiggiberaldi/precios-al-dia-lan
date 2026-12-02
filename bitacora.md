@@ -663,3 +663,108 @@ mostraba $0 aunque la caja había confirmado las 8 compras: invitaba a cargarlas
 - Ejecutada `supabase/lan/002_puente_supervisor_hardening.sql` en el proyecto Supabase del puente LAN (`lockouts`, rescate de comandos huérfanos en `processing > 60s`, backoff exponencial sin oráculo en `lan_supervisor_login` y revocación de sesiones al cambiar PIN).
 - Actualizado `scripts/lan/deploy-bridge-sql.mjs` para aplicar en orden todos los archivos `supabase/lan/*.sql`.
 **Verificación:** Comprobación directa en vivo de columna `lockouts`, definiciones actualizadas de `lan_bridge_claim_commands`, `lan_bridge_register` y `lan_supervisor_login`, y prueba RPC en producción.
+
+## 2026-11-30 — Diagramas de flujo de todo el sistema y auditoría flujo por flujo
+
+**Contexto:** el dueño pidió diagramas de flujo muy detallados de todos los flujos del sistema, documentados, y después una auditoría de cada flujo en busca de errores, bugs y mejoras.
+**Cambios:**
+- Nuevo `docs/sistema/FLUJOS-DEL-SISTEMA.md`: 29 secciones con 35 diagramas Mermaid (arquitectura, arranque web y Electron, configuración LAN, fases de NubeGate, alta del negocio, vinculación por código, PIN y pasaporte de 72 h, roles, venta completa y en servidor, cola sin conexión, anulación, apertura y cierre de caja, clientes, inventario, sincronización, tasa, proveedores/nómina/gastos, Supervisor local y por internet, vigilancia y cierre de sesión, respaldos, reinicio de cuenta, licencia, actualizaciones y fotos).
+- Nuevo `docs/auditorias/AUDITORIA-FLUJOS-2026-11-30.md`: 10 hallazgos (A-01 a A-10). Los graves: código de vinculación sin límite de intentos que entrega sesión de dueño, sesiones de dueño sin vencimiento, pasaporte con huellas del PIN del dueño fáciles de descifrar y licencia no atada al negocio.
+- `docs/sistema/INICIO.md`: enlace a los diagramas. `PENDIENTES.md`: P-021, P-022 y P-023.
+- No se cambió código.
+**Casos y errores:** ninguno nuevo (los hallazgos quedan como pendientes propuestos hasta que decida el dueño).
+**Verificación:** los 35 diagramas pasan `mermaid.parse` (mermaid 11 con jsdom, carpeta temporal fuera del repo). Los diagramas y la auditoría salen de leer el código; no se verificaron con clics en pantalla ni con equipos reales.
+
+## 2026-11-30 — Correcciones de la auditoría de flujos (A-01 a A-10)
+
+**Contexto:** el dueño pidió corregir «de punta a punta» los hallazgos de la auditoría de flujos del mismo día.
+**Cambios:**
+- `desktop/server/lanDb.mjs`:
+  - **A-01:** límite de intentos del código de vinculación. Son 5 fallos por equipo, con espera de 30 s que crece hasta 15 min. A los 20 fallos en total se anulan todos los códigos vivos. Al acertar se anulan los demás códigos, y la sesión de vinculación dura 15 min.
+  - **A-02:** `lan_auth.sessions` tiene ahora `expires_at` y `kind`. La sesión del dueño vence tras 30 min sin uso y se renueva con el uso.
+  - **A-03:** el pasaporte ya no trae la huella del PIN del dueño, y las huellas nuevas usan 20.000 vueltas.
+  - **A-04:** la licencia exige `accountId` o `lanId` que coincidan, y `expiresAt` salvo que diga `perpetual: true`.
+- `desktop/server/lanServer.mjs`:
+  - **A-01:** se pasa la IP del equipo al canje.
+  - **A-06:** `selectDiskBackupsToDelete` guarda los 14 respaldos más nuevos y el último de cada día durante 30 días.
+  - **A-10:** `?token=` se acepta solo en `/lan/events`.
+- `src/nube/stockService.js`:
+  - **A-05:** la subida de la cola antes de vender espera como máximo 1,5 s.
+  - **A-09:** el plazo de 72 h empieza a contar si no había marca de última conexión.
+- `src/lan/offlinePassport.js`: aviso claro cuando el dueño intenta entrar sin conexión fuera de la Caja Principal.
+- `src/lan/LanPairingModal.jsx`: la pestaña Licencia muestra el código del negocio.
+- Nueva migración `supabase/nube/migrations/028_stock_negativo_desde_servidor.sql` (**A-07**): `process_checkout` obedece `allow_negative_stock` de la configuración del negocio en el servidor. No se aplicó a ningún Supabase remoto.
+- Pruebas nuevas: `tests/lan/lanAuditoriaFlujos.test.js` y `tests/lan/lanAuditoriaStockNegativo.test.js`.
+- Pruebas ajustadas al comportamiento nuevo: licencia, stock negativo, entrada sin conexión de la cajera y carga de stock en `lanCashDaySummary`. Esa carga no pasaba `p_reason` y fallaba en silencio.
+- Docs: diagramas actualizados en `FLUJOS-DEL-SISTEMA.md`, nota en la auditoría, P-021 a P-023 en Hechos.
+- A-08 (anular sin conexión) queda por diseño.
+**Casos y errores:** CASO-010; ERR-018 a ERR-026.
+**Verificación:**
+- Vitest completo: 338 archivos y 2986 pruebas pasan, 20 omitidas.
+- ESLint sin errores y `typecheck` limpio.
+- Los 35 diagramas pasan `mermaid.parse` y `docs:check` está al día.
+- No se probó con clics en pantalla ni con equipos reales. La Estación Maestra todavía no emite licencias LAN con `accountId`.
+
+## 2026-11-30 — Carnet funcional, anular sin conexión y paquetes de rol
+
+**Contexto:**
+- El dueño pidió anular sin conexión, con autorización del carnet o del encargado presente, y que la lógica del carnet fuera 100 % funcional.
+- A mitad del trabajo pidió paquetes de rol: al crear un cajero o un encargado, elegir una variante con permisos extra, sin ejemplos de fábrica. El dueño siempre tiene todo.
+
+**Cambios:**
+- **Migración `029_carnets_y_anulacion_autorizada.sql`:**
+  - tabla `member_badges` con reglas de quién hace cada carnet;
+  - `set_member_badge`, `revoke_member_badge` y `list_badge_verifiers`;
+  - `process_void_authorized`, que comprueba la firma del carnet o PIN y anula con la identidad del equipo;
+  - núcleo `void_sale_core`, y en `sales` las columnas `voided_offline`, `void_auth_method` y `void_authorized_by`.
+- **Migración `030_paquetes_de_rol_en_servidor.sql`:** `member_has_permission` con la misma regla que `can()`. La usan `process_void` y `process_void_authorized`.
+- **`desktop/server/lanDb.mjs`:**
+  - llave del PIN sin conexión (`proof_key`) y `offline_pin_proof_key` en LAN;
+  - carnets en el pasaporte;
+  - `member_badges` en los respaldos;
+  - las RPC nuevas avisan a las cajas.
+- **Nuevos `src/nube/badgeAuth.js` y `src/nube/nubeAuthorize.js`:** reconocer carnet y PIN sin conexión, firmar y bloquear la ventana tras 5 errores.
+- **`src/nube/stockService.js`:**
+  - cola de anulaciones (`pdn_void_queue_v1`) que sube después de las ventas;
+  - fase 1 (`cancelQueued`);
+  - venta con sesión sin conexión, que ahora va a la cola.
+- **`src/nube/checkoutBridge.js` y `src/utils/voidSaleProcessor.js`:** fase 1, cola, y pedir carnet o PIN cuando falta la firma.
+- **Pantallas:**
+  - `DashboardView` y `ReportsView`: motivo de la anulación y ventana de autorización;
+  - `PermissionPinPrompt`, el selector de quién entra en `NubeGate` y `NubeTeamSettings`: carnets en el servidor;
+  - aviso de anulaciones pendientes o con problema;
+  - el panel del dueño marca las anulaciones hechas sin conexión.
+- **Paquetes de rol:**
+  - `src/security/rbacConfig.js` (`rolePacks`, `memberPacks`) y `can()` en `permissions.js`;
+  - editor nuevo `src/components/Settings/RolePacksEditor.jsx`;
+  - selector de paquete en `MemberFormModal`; la lista de empleados muestra el paquete.
+- **Pruebas nuevas:**
+  - `tests/lan/lanCarnetsAnulacionOffline.test.js` (8);
+  - `tests/nube/checkoutBridgeVoidOffline.test.js` (5);
+  - `tests/lan/lanPaquetesDeRol.test.js` (4);
+  - `tests/memberFormRolePack.test.jsx` (2).
+- **Pruebas ajustadas:** `f3Stock` y `lanCarnetsAnulacionOffline`, por el nuevo mensaje «No tienes permiso para anular».
+- **Docs:** diagramas 9 y 13 de `FLUJOS-DEL-SISTEMA.md`, `VENTA.md`, `CIERRE-DE-CAJA.md`, nota de A-08 en la auditoría y en CASO-010.
+
+**Casos y errores:** CASO-011 (ERR-027 a ERR-032) y CASO-012 (ERR-033).
+
+**Verificación:**
+- Vitest completo: 342 archivos y 3005 pruebas pasan, 20 omitidas.
+- ESLint sin errores y `typecheck` limpio.
+- Los 35 diagramas pasan `mermaid.parse` y `docs:check` está al día.
+- No se probó con clics en pantalla, con lector de carnets ni con equipos reales.
+- Las migraciones 029 y 030 no se aplicaron a ningún Supabase remoto.
+
+## 2026-12-02 — Web Supervisor PWA en Cloudflare, QR de instalación 1 toque y versión v1.8.0
+
+**Contexto:** El dueño pidió conectar dispositivos móviles desde fuera de la red local del `.exe`, optimizar la instalación/conexión como PWA desde el propio `.exe` mediante QR y consolidar todos los cambios pendientes en la nueva versión `v1.8.0`.
+**Cambios:**
+- **Despliegue web dedicado (`wrangler.lan-web.jsonc` y `package.json`):** Worker de activos estáticos separado (`preciosaldia-lan-supervisor`) en `https://preciosaldia-lan-supervisor.luigistorelogistics.workers.dev` con script `web:supervisor:deploy`, sin tocar `wrangler.jsonc` (`preciosaldia-bodega`) ni `worker.js`.
+- **Cliente Web Supervisor (`src/lan/cloudSupervisorClient.js`):** URL pública por defecto (`DEFAULT_CLOUD_SUPERVISOR_WEB_URL`), detección de host público HTTPS (`isPublicCloudWebHost`), constructor de enlace con `?supervisor=cloud&code=&install=1` (`buildCloudSupervisorUrl`) y persistencia del último código del negocio (`pdn_lan_cloud_last_code_v1`).
+- **Entrada móvil optimizada (`src/lan/LanSetupScreen.jsx`):** abre directo en el login del Modo Supervisor en dominios públicos HTTPS, prellena y persiste `?code=` entre el navegador y la PWA instalada, enfoca el campo PIN automáticamente y muestra un banner de instalación PWA en 1 toque (`beforeinstallprompt` / guía iOS Safari).
+- **Modal de Caja Principal (`src/lan/LanPairingModal.jsx`):** tarjeta con QR **"Instalar App en tu celular (PWA)"** en la pestaña `Conectar` (con acceso directo a `Internet` si el puente está apagado) y QR/enlace con `&install=1` en la pestaña `Internet`.
+- **Versión `v1.8.0` (`desktop/package.json`):** consolida correcciones de auditoría A-01..A-10, carnets y anulación offline, paquetes de rol RBAC, selector de IP LAN y Web Supervisor PWA.
+**Verificación:**
+- `eslint` (`0` errores), `tsc --noEmit` (`0` errores) y `bun run docs:check`.
+- Vitest (`tests/lan/lanCloudSupervisorWeb.test.jsx`, `tests/lan/lanUiFlujos.test.jsx`, `tests/lan/lanNetworkAddresses.test.js`, `tests/nube/checkoutBridgeVoidOffline.test.js`, `tests/memberFormRolePack.test.jsx`).
+- Despliegue en Cloudflare (`bun run web:supervisor:deploy`) con respuesta HTTP `200`.

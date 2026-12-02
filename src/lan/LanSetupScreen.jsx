@@ -7,7 +7,7 @@
  *     o permite ingresar la dirección IP/puerto de la Caja Principal y probar la conexión.
  */
 import { useEffect, useRef, useState } from 'react';
-import { Monitor, Wifi, Server, Search, CheckCircle2, ArrowRight, Loader2, ArrowLeft, Globe } from 'lucide-react';
+import { Monitor, Wifi, Server, Search, CheckCircle2, ArrowRight, Loader2, ArrowLeft, Globe, Download, Smartphone } from 'lucide-react';
 import { NubeShell, NubeError } from '../nube/NubeScreens';
 import {
     DEFAULT_LAN_PORT,
@@ -18,31 +18,122 @@ import {
     setLanServerUrl,
 } from './lanConfig';
 import { probeLanServer } from './lanClient';
-import { createCloudSupervisorClient, getLanCloudBridgeConfig } from './cloudSupervisorClient';
+import {
+    createCloudSupervisorClient,
+    getLanCloudBridgeConfig,
+    isPublicCloudWebHost,
+    readLastCloudSupervisorCode,
+    saveLastCloudSupervisorCode,
+} from './cloudSupervisorClient';
 
 function readCloudQueryFlag() {
     try {
-        return typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('supervisor') === 'cloud';
+        if (typeof window === 'undefined') return false;
+        const param = new URLSearchParams(window.location.search).get('supervisor');
+        return param === 'cloud' || isPublicCloudWebHost();
     } catch {
         return false;
     }
 }
 
+function readCloudQueryCode() {
+    try {
+        if (typeof window === 'undefined') return '';
+        return String(new URLSearchParams(window.location.search).get('code') || '').trim().toUpperCase();
+    } catch {
+        return '';
+    }
+}
+
+function readInstallQueryFlag() {
+    try {
+        if (typeof window === 'undefined') return false;
+        return new URLSearchParams(window.location.search).get('install') === '1';
+    } catch {
+        return false;
+    }
+}
+
+const isStandaloneDisplay = () => typeof window !== 'undefined'
+    && (Boolean(window.matchMedia?.('(display-mode: standalone)')?.matches) || window.navigator?.standalone === true);
+const isIosMobile = () => typeof navigator !== 'undefined' && /iPad|iPhone|iPod/i.test(navigator.userAgent || '');
+
+function usePwaInstallPrompt(autoExpandHelp = false) {
+    const [promptEvent, setPromptEvent] = useState(() => (typeof window !== 'undefined' ? window.deferredInstallPrompt : null) || null);
+    const [standalone, setStandalone] = useState(isStandaloneDisplay);
+    const [showHelp, setShowHelp] = useState(() => Boolean(autoExpandHelp && !(typeof window !== 'undefined' && window.deferredInstallPrompt)));
+
+    useEffect(() => {
+        const onBeforeInstall = (e) => {
+            e.preventDefault();
+            window.deferredInstallPrompt = e;
+            setPromptEvent(e);
+            setShowHelp(false);
+        };
+        const onInstalled = () => {
+            window.deferredInstallPrompt = null;
+            setPromptEvent(null);
+            setStandalone(true);
+            setShowHelp(false);
+        };
+        window.addEventListener('beforeinstallprompt', onBeforeInstall);
+        window.addEventListener('appinstalled', onInstalled);
+        return () => {
+            window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+            window.removeEventListener('appinstalled', onInstalled);
+        };
+    }, []);
+
+    const triggerInstall = async () => {
+        const ev = promptEvent || (typeof window !== 'undefined' ? window.deferredInstallPrompt : null);
+        if (!ev?.prompt) {
+            setShowHelp((v) => !v);
+            return;
+        }
+        try {
+            await ev.prompt();
+            const choice = await ev.userChoice;
+            if (choice?.outcome === 'accepted') {
+                if (typeof window !== 'undefined') window.deferredInstallPrompt = null;
+                setPromptEvent(null);
+                setStandalone(true);
+            }
+        } catch {
+            setShowHelp(true);
+        }
+    };
+
+    return {
+        standalone,
+        canPromptNatively: Boolean(promptEvent || (typeof window !== 'undefined' && window.deferredInstallPrompt)),
+        showHelp,
+        triggerInstall,
+    };
+}
+
 export default function LanSetupScreen({ onConfigured, onCloudSupervisorLogin, initialError = null }) {
     const electronLan = getElectronLanApi();
     const envCloud = getLanCloudBridgeConfig();
+    const [initialQueryCode] = useState(readCloudQueryCode);
     const [step, setStep] = useState(() => (electronLan ? 'role' : readCloudQueryFlag() ? 'cloud' : 'connect'));
     const [url, setUrl] = useState(() => getLanServerUrl() || '');
     const [discovered, setDiscovered] = useState([]);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState(initialError);
     const [foundInfo, setFoundInfo] = useState(null);
-    const [cloudForm, setCloudForm] = useState({
+    const [cloudForm, setCloudForm] = useState(() => ({
         url: envCloud.url || '',
         key: envCloud.key || '',
-        code: '',
+        code: initialQueryCode || readLastCloudSupervisorCode(),
         pin: '',
-    });
+    }));
+    const pwaInstall = usePwaInstallPrompt(readInstallQueryFlag());
+
+    useEffect(() => {
+        if (initialQueryCode) {
+            saveLastCloudSupervisorCode(initialQueryCode);
+        }
+    }, [initialQueryCode]);
 
     const chooseMaster = async () => {
         setBusy(true);
@@ -122,6 +213,7 @@ export default function LanSetupScreen({ onConfigured, onCloudSupervisorLogin, i
         try {
             const sup = createCloudSupervisorClient({ url: cloudForm.url, key: cloudForm.key });
             const session = await sup.login(cloudForm.code, cloudForm.pin);
+            saveLastCloudSupervisorCode(cloudForm.code);
             onCloudSupervisorLogin?.({ ...session, key: cloudForm.key });
         } catch (err) {
             setError(err?.message || 'No se pudo entrar al Modo Supervisor por internet.');
@@ -138,6 +230,44 @@ export default function LanSetupScreen({ onConfigured, onCloudSupervisorLogin, i
                 onBack={() => { setError(null); setStep(electronLan ? 'role' : 'connect'); }}
             >
                 <NubeError message={error} />
+                {!electronLan && !pwaInstall.standalone && (
+                    <div
+                        data-testid="lan-cloud-install-banner"
+                        className="mb-3 rounded-2xl border border-brand/25 bg-brand-light/40 dark:bg-slate-800/70 p-3 space-y-2"
+                    >
+                        <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
+                                <div className="p-1.5 rounded-lg bg-brand text-white shrink-0">
+                                    <Smartphone size={14} />
+                                </div>
+                                <div className="min-w-0">
+                                    <p className="text-xs font-black text-slate-800 dark:text-white truncate">
+                                        Instalar App en tu celular
+                                    </p>
+                                    <p className="text-[11px] text-slate-500 dark:text-slate-300 truncate">
+                                        Acceso directo en 1 toque sin volver a escanear
+                                    </p>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                data-testid="lan-cloud-install-btn"
+                                onClick={pwaInstall.triggerInstall}
+                                className="shrink-0 rounded-xl bg-brand hover:bg-brand-dark text-white px-3 py-1.5 text-xs font-black flex items-center gap-1 shadow-sm"
+                            >
+                                <Download size={13} />
+                                {pwaInstall.canPromptNatively ? 'Instalar' : 'Cómo instalar'}
+                            </button>
+                        </div>
+                        {pwaInstall.showHelp && (
+                            <p className="text-[11px] text-slate-600 dark:text-slate-300 bg-white/80 dark:bg-slate-900/70 rounded-xl px-2.5 py-2 leading-relaxed">
+                                {isIosMobile()
+                                    ? '1. Toca el botón Compartir (cuadro con flecha) en Safari. 2. Elige "Agregar a inicio".'
+                                    : '1. Toca el menú (⋮) de Chrome arriba a la derecha. 2. Elige "Instalar aplicación" o "Agregar a pantalla principal".'}
+                            </p>
+                        )}
+                    </div>
+                )}
                 <form onSubmit={connectCloudSupervisor} className="space-y-3" data-testid="lan-cloud-login-form">
                     {!envCloud.available && (
                         <>
@@ -172,6 +302,7 @@ export default function LanSetupScreen({ onConfigured, onCloudSupervisorLogin, i
                         type="password"
                         inputMode="numeric"
                         required
+                        autoFocus={Boolean(cloudForm.code)}
                         value={cloudForm.pin}
                         onChange={(e) => setCloudForm((f) => ({ ...f, pin: e.target.value.replace(/\D/g, '') }))}
                         placeholder="PIN de dueño"

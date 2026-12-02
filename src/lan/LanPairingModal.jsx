@@ -6,17 +6,19 @@
  */
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
-import { QrCode, RefreshCw, Download, Upload, Wifi, Loader2, CheckCircle2, KeyRound, Smartphone, Globe } from 'lucide-react';
+import { QrCode, RefreshCw, Download, Upload, Wifi, Loader2, CheckCircle2, KeyRound, Smartphone, Globe, Copy } from 'lucide-react';
 import { NubeModal } from '../nube/NubeTeamUI';
 import { NubeError } from '../nube/NubeScreens';
-import { getLanCloudBridgeConfig } from './cloudSupervisorClient';
+import { buildCloudSupervisorUrl, getLanCloudBridgeConfig } from './cloudSupervisorClient';
 import { getElectronLanApi } from './lanConfig';
 
 export default function LanPairingModal({ client, accountId, onRestored, onLicenseApplied, onClose }) {
     const [tab, setTab] = useState('conectar'); // conectar | respaldo | licencia
     const [info, setInfo] = useState(null);
+    const [selectedUrl, setSelectedUrl] = useState('');
     const [qrDataUrl, setQrDataUrl] = useState('');
     const [supervisorQrUrl, setSupervisorQrUrl] = useState('');
+    const [pwaInstallQrUrl, setPwaInstallQrUrl] = useState('');
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState(null);
     const [statusMsg, setStatusMsg] = useState(null);
@@ -52,13 +54,7 @@ export default function LanPairingModal({ client, accountId, onRestored, onLicen
         try {
             const data = await client.lan.generatePairingCode(accountId);
             setInfo(data);
-            const qrPayload = JSON.stringify({ url: data.primaryUrl, code: data.code });
-            const [img, supImg] = await Promise.all([
-                QRCode.toDataURL(qrPayload, { width: 200, margin: 1 }),
-                QRCode.toDataURL(`${data.primaryUrl}/?supervisor=1`, { width: 170, margin: 1 }),
-            ]);
-            setQrDataUrl(img);
-            setSupervisorQrUrl(supImg);
+            setSelectedUrl(data.primaryUrl || data.urls?.[0] || '');
         } catch (err) {
             setError(err?.message || 'No se pudo generar el código de conexión.');
         } finally {
@@ -67,10 +63,65 @@ export default function LanPairingModal({ client, accountId, onRestored, onLicen
     };
 
     useEffect(() => {
+        let cancelled = false;
+        const activeUrl = selectedUrl || info?.primaryUrl;
+        if (!info?.code || !activeUrl) {
+            setQrDataUrl('');
+            setSupervisorQrUrl('');
+            return undefined;
+        }
+        const qrPayload = JSON.stringify({ url: activeUrl, code: info.code });
+        Promise.all([
+            QRCode.toDataURL(qrPayload, { width: 200, margin: 1 }),
+            QRCode.toDataURL(`${activeUrl}/?supervisor=1`, { width: 170, margin: 1 }),
+        ])
+            .then(([img, supImg]) => {
+                if (!cancelled) {
+                    setQrDataUrl(img);
+                    setSupervisorQrUrl(supImg);
+                }
+            })
+            .catch(() => {
+                if (!cancelled) {
+                    setQrDataUrl('');
+                    setSupervisorQrUrl('');
+                }
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, [info?.code, info?.primaryUrl, selectedUrl]);
+
+    useEffect(() => {
         generate();
         refreshBridge();
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
+
+    const cloudSupervisorLink = bridgeStatus?.enabled && bridgeStatus?.supervisorCode && envCloud.webUrl
+        ? buildCloudSupervisorUrl(envCloud.webUrl, bridgeStatus.supervisorCode, { install: true })
+        : '';
+    const pwaInstallLink = cloudSupervisorLink
+        || (envCloud.webUrl ? buildCloudSupervisorUrl(envCloud.webUrl, '', { install: true }) : '');
+    const cloudQrUrl = cloudSupervisorLink ? pwaInstallQrUrl : '';
+
+    useEffect(() => {
+        let cancelled = false;
+        if (!pwaInstallLink) {
+            setPwaInstallQrUrl('');
+            return undefined;
+        }
+        QRCode.toDataURL(pwaInstallLink, { width: 180, margin: 1 })
+            .then((img) => {
+                if (!cancelled) setPwaInstallQrUrl(img);
+            })
+            .catch(() => {
+                if (!cancelled) setPwaInstallQrUrl('');
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, [pwaInstallLink]);
 
     const downloadBackup = async () => {
         setBusy(true);
@@ -195,16 +246,51 @@ export default function LanPairingModal({ client, accountId, onRestored, onLicen
                             </p>
                         </div>
 
-                        <div className="rounded-xl border border-slate-200 dark:border-slate-700 p-3 space-y-1">
-                            <p className="text-[10px] font-black uppercase tracking-widest text-slate-400 flex items-center gap-1">
-                                <Wifi size={12} className="text-brand" /> Direcciones de esta Caja Principal
-                            </p>
-                            {(info.urls?.length ? info.urls : [info.primaryUrl]).map((u) => (
-                                <p key={u} className="text-xs font-mono font-bold text-slate-700 dark:text-slate-200 select-all">
-                                    {u}
-                                </p>
-                            ))}
-                        </div>
+                        {(() => {
+                            const availableUrls = (info.urls?.length ? info.urls : [info.primaryUrl]).filter(Boolean);
+                            const activeUrl = selectedUrl || info.primaryUrl || availableUrls[0];
+                            return (
+                                <div className="rounded-xl border border-slate-200 dark:border-slate-700 p-3 space-y-1.5">
+                                    <p className="text-[10px] font-black uppercase tracking-widest text-slate-400 flex items-center gap-1">
+                                        <Wifi size={12} className="text-brand" /> Direcciones de esta Caja Principal
+                                    </p>
+                                    {availableUrls.length <= 1 ? (
+                                        availableUrls.map((u) => (
+                                            <p key={u} className="text-xs font-mono font-bold text-slate-700 dark:text-slate-200 select-all">
+                                                {u}
+                                            </p>
+                                        ))
+                                    ) : (
+                                        <div className="space-y-1">
+                                            {availableUrls.map((u) => {
+                                                const isActive = u === activeUrl;
+                                                return (
+                                                    <button
+                                                        key={u}
+                                                        type="button"
+                                                        onClick={() => setSelectedUrl(u)}
+                                                        aria-pressed={isActive}
+                                                        data-testid={`lan-url-option-${u}`}
+                                                        className={`w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-mono font-bold transition-colors ${
+                                                            isActive
+                                                                ? 'bg-brand/10 text-brand border border-brand/30'
+                                                                : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 border border-transparent'
+                                                        }`}
+                                                    >
+                                                        <span className="truncate">{u}</span>
+                                                        {isActive && (
+                                                            <span className="shrink-0 rounded bg-brand text-white px-1.5 py-0.5 text-[10px] font-sans font-black uppercase tracking-wide">
+                                                                En QR
+                                                            </span>
+                                                        )}
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                    )}
+                                </div>
+                            );
+                        })()}
 
                         <button
                             type="button"
@@ -214,6 +300,48 @@ export default function LanPairingModal({ client, accountId, onRestored, onLicen
                         >
                             <RefreshCw size={14} /> Generar código nuevo
                         </button>
+
+                        {pwaInstallLink && (
+                            <div
+                                data-testid="lan-connect-pwa-card"
+                                className="rounded-2xl border border-sky-200 dark:border-sky-900/70 bg-sky-50/60 dark:bg-sky-950/30 p-3 flex items-center gap-3"
+                            >
+                                {pwaInstallQrUrl && (
+                                    <img
+                                        src={pwaInstallQrUrl}
+                                        alt="QR Instalar App móvil (PWA)"
+                                        data-testid="lan-connect-pwa-qr"
+                                        className="rounded-xl border border-slate-200 p-1 bg-white w-24 h-24 shrink-0"
+                                    />
+                                )}
+                                <div className="min-w-0 flex-1 space-y-1.5">
+                                    <p className="text-xs font-black text-slate-800 dark:text-white flex items-center gap-1.5">
+                                        <Smartphone size={13} className="text-brand shrink-0" />
+                                        Instalar App en tu celular (PWA)
+                                    </p>
+                                    {bridgeStatus?.enabled && bridgeStatus?.supervisorCode ? (
+                                        <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-snug">
+                                            Escanea para instalar la app y conectar directo (incluye tu código{' '}
+                                            <span className="font-mono font-bold text-brand">{bridgeStatus.supervisorCode}</span>).
+                                        </p>
+                                    ) : (
+                                        <>
+                                            <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-snug">
+                                                Escanea para instalar la app en tu celular y conectarte desde cualquier lugar.
+                                            </p>
+                                            <button
+                                                type="button"
+                                                data-testid="lan-goto-internet-tab"
+                                                onClick={() => { setTab('internet'); setError(null); setStatusMsg(null); }}
+                                                className="inline-flex items-center gap-1 rounded-lg bg-brand text-white px-2.5 py-1 text-[11px] font-black"
+                                            >
+                                                <Globe size={12} /> Activar acceso por internet (código + PIN)
+                                            </button>
+                                        </>
+                                    )}
+                                </div>
+                            </div>
+                        )}
 
                         {getElectronLanApi()?.repairFirewall && (
                             <button
@@ -288,6 +416,41 @@ export default function LanPairingModal({ client, accountId, onRestored, onLicen
                                     {bridgeStatus.supervisorCode}
                                 </p>
                             </div>
+                            {cloudSupervisorLink && (
+                                <div className="rounded-xl bg-white dark:bg-slate-900 border border-emerald-200 dark:border-emerald-900 p-3 flex flex-col items-center gap-2">
+                                    {cloudQrUrl && (
+                                        <img
+                                            src={cloudQrUrl}
+                                            alt="QR Supervisor por internet"
+                                            data-testid="lan-bridge-qr"
+                                            className="rounded-xl border border-slate-200 p-1.5 bg-white w-36 h-36"
+                                        />
+                                    )}
+                                    <p className="text-[11px] font-bold text-slate-600 dark:text-slate-300 text-center">
+                                        Escanea desde tu celular en cualquier red (4G / Wi-Fi)
+                                    </p>
+                                    <p
+                                        data-testid="lan-bridge-url"
+                                        className="w-full text-[11px] font-mono text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800 rounded-lg px-2.5 py-1.5 break-all select-all text-center"
+                                    >
+                                        {cloudSupervisorLink}
+                                    </p>
+                                    <button
+                                        type="button"
+                                        onClick={async () => {
+                                            try {
+                                                await navigator.clipboard?.writeText(cloudSupervisorLink);
+                                                setStatusMsg('Enlace copiado al portapapeles.');
+                                            } catch {
+                                                setError('No se pudo copiar automáticamente; selecciona el enlace de arriba.');
+                                            }
+                                        }}
+                                        className="w-full rounded-xl border border-emerald-200 dark:border-emerald-800 py-1.5 text-xs font-bold text-emerald-700 dark:text-emerald-300 flex items-center justify-center gap-1.5"
+                                    >
+                                        <Copy size={13} /> Copiar enlace
+                                    </button>
+                                </div>
+                            )}
                             {bridgeStatus.lastError && <p className="text-xs text-red-600 font-bold">{bridgeStatus.lastError}</p>}
                             <div className="flex gap-2">
                                 <button
@@ -420,6 +583,12 @@ export default function LanPairingModal({ client, accountId, onRestored, onLicen
                     <p className="text-xs text-slate-500 leading-relaxed">
                         Pega aquí el token firmado de tu licencia para ampliar la cantidad de cajas LAN sin necesitar internet.
                     </p>
+                    {accountId && (
+                        <p className="text-xs text-slate-500 leading-relaxed" data-testid="lan-license-account-id">
+                            Código de tu negocio (envíalo al pedir la licencia; solo sirve para este negocio):{' '}
+                            <span className="font-mono select-all break-all text-slate-700 dark:text-slate-200">{accountId}</span>
+                        </p>
+                    )}
                     <textarea
                         rows={4}
                         value={licenseToken}

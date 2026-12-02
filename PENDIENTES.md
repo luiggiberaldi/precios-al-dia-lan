@@ -28,6 +28,9 @@
 | P-015 | Egress: guardar el secreto `SUPABASE_ACCESS_TOKEN` en GitHub (Settings → Secrets and variables → Actions) y llevar `egress-alarm.yml` a `main` para que la alarma corra sola | CASO-006 | Pendiente (solo el dueño) |
 | P-016 | Seguridad: `backup_requests` tiene políticas de lectura y borrado `USING (true)` para `anon` (cualquiera con la clave pública ve y borra solicitudes de cualquier equipo). Restringir a filas propias | CASO-006 | Propuesto |
 | P-017 | Egress: cuando ya no quede ningún supervisor sin actualizar, quitar `sync_documents` de la publicación de Realtime; y avisar «supervisor abierto en otro equipo» (parte de F3 no hecha) | CASO-006 | Pendiente |
+| P-021 | Seguridad LAN: `/lan/pairing/claim` no limita intentos y entrega una sesión de dueño; las sesiones de dueño en `lan_auth.sessions` no vencen. Limitar intentos, anular códigos vivos al acertar y agregar vencimiento | [Auditoría de flujos](docs/auditorias/AUDITORIA-FLUJOS-2026-11-30.md) A-01, A-02 | Hecho (2026-11-30) · CASO-010, bitácora · ver Hechos |
+| P-022 | Seguridad LAN: el pasaporte sin conexión trae las huellas del PIN de dueño y administradores (SHA-256 con 1000 vueltas, se descifran en minutos). Mandar solo las de quien opera la caja | [Auditoría de flujos](docs/auditorias/AUDITORIA-FLUJOS-2026-11-30.md) A-03 | Hecho (2026-11-30) · CASO-010, bitácora · ver Hechos |
+| P-023 | Licencia LAN: `applyOfflineLicenseToken` no compara el token con el negocio ni con el `lan_id`; sin `expiresAt` no vence. Atar el token al servidor (también cambia la Estación Maestra) | [Auditoría de flujos](docs/auditorias/AUDITORIA-FLUJOS-2026-11-30.md) A-04 | Hecho (2026-11-30) · CASO-010, bitácora · ver Hechos |
 
 ---
 
@@ -101,3 +104,7 @@ No eran pruebas rotas: señalaban dos problemas reales. Bitácora del 2026-11-15
 - `licenseMonitoringMissing` (2): la prueba, escrita el 06-11, pedía un arreglo que nunca se hizo. La caja no quitaba el acceso si se **borraba** la fila de licencia en la Estación, ni si una **permanente** traía un vencimiento ya pasado. Arreglado en `src/hooks/useLicenseMonitoring.js`. Para decir «borrada» hacen falta 3 consultas seguidas (`MISSING_LICENSE_LIMIT`, ~6 min) en las que el RPC y el SELECT respondan sin error y vacíos; un fallo de red nunca cuenta.
 - `licensePolicy` (1): la copia atrasada era la de **Bodega**. La Estación Maestra (`139e33c`, 31-10) y Farmacia ya tenían la versión con el precio de Farmacia y la gracia configurable. Se copió aquí y se actualizó el SHA anclado. Para Bodega no cambia nada: no pasa `graceDays` y sus precios son los mismos.
 - Queda en rojo mientras exista el worktree `pad-egress-realtime` con la copia vieja; se arregla sola al unir `fix/egress-realtime` (esa rama no toca el archivo). El worktree `bodega-licensepolicy-farmacia` (`chore/licensepolicy-farmacia`) ya no hace falta: era este mismo cambio sin guardar.
+
+### P-021, P-022 y P-023 · Seguridad y licencia LAN de la auditoría de flujos — Hecho (2026-11-30)
+
+Corregidos A-01 a A-07, A-09 y A-10 de [AUDITORIA-FLUJOS-2026-11-30.md](docs/auditorias/AUDITORIA-FLUJOS-2026-11-30.md). Detalle en [CASO-010](docs/casos/CASO-010-correcciones-auditoria-flujos.md), ERR-018 a ERR-026 y la bitácora del 2026-11-30. A-08 (anular sin conexión) queda por diseño. Falta: que la Estación Maestra emita las licencias LAN con `accountId` (o `lanId`) y `expiresAt`, y probar en equipos reales.

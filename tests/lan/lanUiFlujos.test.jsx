@@ -859,4 +859,51 @@ describe('F-18 · Flujos de interfaz React LAN contra servidor real', () => {
             localStorage.clear();
         }
     }, 30_000);
+
+    it('LanPairingModal usa primaryUrl por defecto y regenera los QR al seleccionar otra IP', async () => {
+        const QRCode = (await import('qrcode')).default;
+        const qrSpy = vi.spyOn(QRCode, 'toDataURL').mockImplementation(async (text) => `data:image/png;base64,${Buffer.from(String(text)).toString('base64')}`);
+
+        const fakeClient = {
+            lan: {
+                generatePairingCode: vi.fn(async () => ({
+                    code: '987654',
+                    primaryUrl: 'http://192.168.1.7:47800',
+                    urls: ['http://192.168.1.7:47800', 'http://192.168.1.25:47800'],
+                    expiresAt: new Date(Date.now() + 600_000).toISOString(),
+                })),
+                getBridgeStatus: vi.fn(async () => ({ configured: false })),
+            },
+        };
+
+        try {
+            await act(async () => {
+                root.render(<LanPairingModal client={fakeClient} accountId="acc-1" onClose={() => {}} />);
+            });
+
+            const firstOpt = await waitForSelector(container, '[data-testid="lan-url-option-http://192.168.1.7:47800"]');
+            const secondOpt = await waitForSelector(container, '[data-testid="lan-url-option-http://192.168.1.25:47800"]');
+            expect(firstOpt).not.toBeNull();
+            expect(secondOpt).not.toBeNull();
+            expect(firstOpt.getAttribute('aria-pressed')).toBe('true');
+            expect(secondOpt.getAttribute('aria-pressed')).toBe('false');
+
+            await flush(60);
+            expect(qrSpy).toHaveBeenCalledWith(JSON.stringify({ url: 'http://192.168.1.7:47800', code: '987654' }), expect.any(Object));
+            expect(qrSpy).toHaveBeenCalledWith('http://192.168.1.7:47800/?supervisor=1', expect.any(Object));
+
+            qrSpy.mockClear();
+            await act(async () => {
+                secondOpt.click();
+            });
+            await flush(60);
+
+            expect(firstOpt.getAttribute('aria-pressed')).toBe('false');
+            expect(secondOpt.getAttribute('aria-pressed')).toBe('true');
+            expect(qrSpy).toHaveBeenCalledWith(JSON.stringify({ url: 'http://192.168.1.25:47800', code: '987654' }), expect.any(Object));
+            expect(qrSpy).toHaveBeenCalledWith('http://192.168.1.25:47800/?supervisor=1', expect.any(Object));
+        } finally {
+            qrSpy.mockRestore();
+        }
+    });
 });

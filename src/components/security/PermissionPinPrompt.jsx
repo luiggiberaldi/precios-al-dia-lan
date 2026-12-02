@@ -10,10 +10,8 @@ import { ShieldCheck, ScanBarcode, KeyRound, X, AlertCircle, Loader2 } from 'luc
 import { useAuthStore } from '../../hooks/store/useAuthStore';
 import { useBarcodeScanner } from '../../hooks/useBarcodeScanner';
 import { isBadgeCode, normalizeBadgeScan } from '../../security/badgeToken';
-import { findMemberIdByBadge } from '../../security/rbacConfig';
-import { can as canPerm } from '../../security/permissions';
 import { isNubeAccountsEnabled, getDeviceClient } from '../../nube/nubeSupabase';
-import * as svc from '../../nube/accountService';
+import { authorizeNube } from '../../nube/nubeAuthorize';
 import { logEvent } from '../../services/auditService';
 
 export default function PermissionPinPrompt({
@@ -23,6 +21,8 @@ export default function PermissionPinPrompt({
     requiredPermission,
     actionLabel = 'esta acción',
     description = 'Un Dueño o Encargado puede aprobar con su PIN o pasando su carnet por el lector.',
+    // Anular: devuelve en `onAuthorized({ credential })` la firma de quien autorizó (CASO-011).
+    keepCredential = false,
 }) {
     const authorizeLocal = useAuthStore((s) => s.authorizeActionWithPinOrBadge);
     const usuarioActivo = useAuthStore((s) => s.usuarioActivo);
@@ -40,56 +40,20 @@ export default function PermissionPinPrompt({
         }
     }, [isOpen]);
 
+    // CASO-011: carnet o PIN, con o sin conexión con la Caja Principal (src/nube/nubeAuthorize.js).
     const authorizeInNube = async (rawValue) => {
-        const client = getDeviceClient();
-        const team = await svc.listTeam(client).catch(() => []);
-        const eligible = (team || [])
-            .filter((m) => m.active)
-            .filter((m) => canPerm({ id: m.id, nombre: m.display_name, rol: svc.toAppRole(m.role) }, requiredPermission, { requireLogin: true }));
-
-        if (eligible.length === 0) {
-            return { ok: false, error: 'No hay usuarios activos con permiso para autorizar esta acción' };
-        }
-
-        // 1) Autorización instantánea por Carnet (código de barras / QR)
-        if (isBadgeCode(rawValue)) {
-            const matchedId = await findMemberIdByBadge(rawValue);
-            const authorizer = matchedId ? eligible.find((m) => String(m.id) === String(matchedId)) : null;
-            if (!authorizer) {
-                return { ok: false, error: 'Carnet inválido o sin permiso para esta acción' };
-            }
-            const summary = { id: authorizer.id, nombre: authorizer.display_name, rol: svc.toAppRole(authorizer.role) };
+        const res = await authorizeNube(rawValue, requiredPermission, { client: getDeviceClient(), keepCredential });
+        if (res?.ok) {
+            const how = res.method === 'badge' ? 'carnet' : 'PIN';
             logEvent(
                 'AUTH',
                 'AUTORIZACION_PUNTUAL',
-                `Acción (${requiredPermission}) autorizada con carnet por ${summary.nombre}`,
+                `Acción (${requiredPermission}) autorizada con ${how} por ${res.authorizer?.nombre}`,
                 usuarioActivo,
-                { permission: requiredPermission, method: 'badge', authorizedBy: summary },
+                { permission: requiredPermission, method: res.method, authorizedBy: res.authorizer },
             );
-            return { ok: true, authorizer: summary, method: 'badge' };
         }
-
-        // 2) Autorización por PIN contra el servidor LAN/Nube (sin cerrar la sesión del cajero)
-        for (const candidate of eligible) {
-            try {
-                const tempSession = await svc.loginWithPin(client, candidate.id, rawValue);
-                if (tempSession?.token) {
-                    svc.logoutMember(client, tempSession.token).catch(() => {});
-                }
-                const summary = { id: candidate.id, nombre: candidate.display_name, rol: svc.toAppRole(candidate.role) };
-                logEvent(
-                    'AUTH',
-                    'AUTORIZACION_PUNTUAL',
-                    `Acción (${requiredPermission}) autorizada con PIN por ${summary.nombre}`,
-                    usuarioActivo,
-                    { permission: requiredPermission, method: 'pin', authorizedBy: summary },
-                );
-                return { ok: true, authorizer: summary, method: 'pin' };
-            } catch {
-                // Probar siguiente candidato elegible
-            }
-        }
-        return { ok: false, error: 'PIN incorrecto o sin permiso para autorizar' };
+        return res;
     };
 
     const verifyCredential = async (rawValue) => {

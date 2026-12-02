@@ -23,6 +23,22 @@ Cada error encontrado va aquí, con su solución. Reglas en [LEY-DOCUMENTACION.m
 | ERR-015 | El cierre contaba como «saldo a favor generado» solo el sobrante de abonos | 2026-11-14 | Resuelto | — |
 | ERR-016 | «Reparar cartera» guardaba la lista de clientes que tenía la pantalla | 2026-11-14 | Resuelto | — |
 | ERR-017 | En modo «Caja compartida» ninguna de las dos cajas podía cerrar turno (bloqueo mutuo) | 2026-11-28 | Resuelto | CASO-008 |
+| ERR-018 | El código de vinculación se podía probar sin límite y daba sesión de dueño (A-01) | 2026-11-30 | Resuelto | CASO-010 |
+| ERR-019 | Las sesiones del dueño en la Caja Principal nunca vencían (A-02) | 2026-11-30 | Resuelto | CASO-010 |
+| ERR-020 | El pasaporte sin conexión traía la huella del PIN del dueño (A-03) | 2026-11-30 | Resuelto | CASO-010 |
+| ERR-021 | Una licencia LAN servía en cualquier negocio y sin fecha no vencía (A-04) | 2026-11-30 | Resuelto | CASO-010 |
+| ERR-022 | Con la Caja Principal caída cada venta podía esperar 8 s con el candado tomado (A-05) | 2026-11-30 | Resuelto | CASO-010 |
+| ERR-023 | Solo se guardaban 14 respaldos en disco (A-06) | 2026-11-30 | Resuelto | CASO-010 |
+| ERR-024 | El permiso de vender sin stock lo decidía la caja (A-07) | 2026-11-30 | Resuelto | CASO-010 |
+| ERR-025 | Equipo sin marca de última conexión: permiso sin conexión ilimitado (A-09) | 2026-11-30 | Resuelto | CASO-010 |
+| ERR-026 | El servidor LAN aceptaba el token en la dirección en todas las rutas (A-10) | 2026-11-30 | Resuelto | CASO-010 |
+| ERR-027 | Un cajero autorizado con carnet o PIN de un encargado no podía anular en el servidor | 2026-11-30 | Resuelto | CASO-011 |
+| ERR-028 | El carnet no servía sin conexión con la Caja Principal | 2026-11-30 | Resuelto | CASO-011 |
+| ERR-029 | Un PIN mal escrito en la autorización sumaba fallos a todos los encargados y al dueño | 2026-11-30 | Resuelto | CASO-011 |
+| ERR-030 | Las huellas de los carnets vivían en la configuración del negocio | 2026-11-30 | Resuelto | CASO-011 |
+| ERR-031 | Con la Caja Principal apagada y el router encendido, quien entró sin conexión no podía vender | 2026-11-30 | Resuelto | CASO-011 |
+| ERR-032 | Anular exigía conexión con la Caja Principal (A-08) | 2026-11-30 | Resuelto | CASO-011 |
+| ERR-033 | El servidor ignoraba los permisos personalizados al anular | 2026-11-30 | Resuelto | CASO-012 |
 
 ERR-004 a ERR-006 se reconstruyeron desde informes ya existentes; el detalle completo está en esos informes. ERR-001 a ERR-003 se arreglaron y guardaron el 2026-11-13 (commit «fix(caja): …», ver CASO-002).
 
@@ -212,3 +228,163 @@ ERR-004 a ERR-006 se reconstruyeron desde informes ya existentes; el detalle com
 - **Solución:** migración `025` que cierra atómicamente movimientos abiertos aunque no exista fila abierta en `shared_cash_shifts`, reconcilia residuales cuando el turno ya estaba cerrado e impide en `push_records_v2` reabrir registros ya cerrados; subida previa (`flush`) antes del cierre en `useNubeSync.js`; reconciliación por `data.id` y deduplicación en `recordSync.js`; validación de `remoteClose.shift` y cierre local garantizado en `DashboardView.jsx`; y sellado de `shiftId` en gastos internos, aportes desde Inicio, abonos/créditos, remesas Cashea y pagos a proveedores.
 - **Cómo comprobarlo:** `tests/nube/sql/f7CajaCompartida.test.js`, `tests/sharedCashSync.test.js` y `tests/lan/lanSharedCashDrawer.test.js`.
 - **Relacionados:** CASO-008.
+
+## ERR-018 — El código de vinculación se podía probar sin límite y daba sesión de dueño (A-01)
+
+- **Fecha:** 2026-11-30
+- **Estado:** Resuelto
+- **Dónde:** `desktop/server/lanDb.mjs` (`claimPairingCode`), `desktop/server/lanServer.mjs` (ruta `/lan/pairing/claim`).
+- **Síntoma y causa:** hallazgo A-01 de [AUDITORIA-FLUJOS-2026-11-30.md](auditorias/AUDITORIA-FLUJOS-2026-11-30.md), donde está el detalle.
+- **Solución:** `claimPairingCode` en `desktop/server/lanDb.mjs` cuenta fallos por equipo (IP): 5 seguidos → espera de 30 s que crece hasta 15 min. A los 20 fallos en total se anulan todos los códigos vivos. Al primer acierto también se anulan los demás códigos vivos. La sesión que entrega el canje es de tipo `pairing` y dura 15 minutos fijos.
+- **Cómo comprobarlo:** `tests/lan/lanAuditoriaFlujos.test.js`.
+- **Relacionados:** CASO-010.
+
+## ERR-019 — Las sesiones del dueño en la Caja Principal nunca vencían (A-02)
+
+- **Fecha:** 2026-11-30
+- **Estado:** Resuelto
+- **Dónde:** `desktop/server/lanDb.mjs` (`lan_auth.sessions`, `getSessionByToken`).
+- **Síntoma y causa:** hallazgo A-02 de [AUDITORIA-FLUJOS-2026-11-30.md](auditorias/AUDITORIA-FLUJOS-2026-11-30.md), donde está el detalle.
+- **Solución:** `lan_auth.sessions` tiene ahora `expires_at` y `kind`. Las sesiones de dueño vencen tras 30 minutos sin uso y se renuevan solas mientras se usan. Las de cada equipo (anónimas) no vencen. Al arrancar se borran las vencidas, y las de dueño viejas sin fecha reciben 30 minutos.
+- **Cómo comprobarlo:** `tests/lan/lanAuditoriaFlujos.test.js`.
+- **Relacionados:** CASO-010.
+
+## ERR-020 — El pasaporte sin conexión traía la huella del PIN del dueño (A-03)
+
+- **Fecha:** 2026-11-30
+- **Estado:** Resuelto
+- **Dónde:** `desktop/server/lanDb.mjs` (`buildOfflinePassport`, `saveOfflinePinVerifier`), `src/lan/offlinePassport.js`.
+- **Síntoma y causa:** hallazgo A-03 de [AUDITORIA-FLUJOS-2026-11-30.md](auditorias/AUDITORIA-FLUJOS-2026-11-30.md), donde está el detalle.
+- **Solución:** `buildOfflinePassport` ya no manda la huella del PIN del dueño. Sin conexión, el dueño entra solo en la Caja Principal; la caja muestra ese aviso (`src/lan/offlinePassport.js`). Las huellas nuevas usan 20.000 vueltas en vez de 1.000. Las viejas se renuevan solas en el siguiente login con PIN en línea.
+- **Cómo comprobarlo:** `tests/lan/lanAuditoriaFlujos.test.js`.
+- **Relacionados:** CASO-010.
+
+## ERR-021 — Una licencia LAN servía en cualquier negocio y sin fecha no vencía (A-04)
+
+- **Fecha:** 2026-11-30
+- **Estado:** Resuelto
+- **Dónde:** `desktop/server/lanDb.mjs` (`applyOfflineLicenseToken`), `src/lan/LanPairingModal.jsx`.
+- **Síntoma y causa:** hallazgo A-04 de [AUDITORIA-FLUJOS-2026-11-30.md](auditorias/AUDITORIA-FLUJOS-2026-11-30.md), donde está el detalle.
+- **Solución:** `applyOfflineLicenseToken` exige que el token diga `accountId` (el negocio) o `lanId` (la Caja Principal) y que coincida. También exige `expiresAt`, salvo que el token diga `perpetual: true`. En Ajustes → Licencia se muestra el código del negocio para pedir la licencia.
+- **Cómo comprobarlo:** `tests/lan/lanAuditoriaFlujos.test.js`.
+- **Relacionados:** CASO-010.
+
+## ERR-022 — Con la Caja Principal caída cada venta podía esperar 8 s con el candado tomado (A-05)
+
+- **Fecha:** 2026-11-30
+- **Estado:** Resuelto
+- **Dónde:** `src/nube/stockService.js` (`createSaleSubmitter`).
+- **Síntoma y causa:** hallazgo A-05 de [AUDITORIA-FLUJOS-2026-11-30.md](auditorias/AUDITORIA-FLUJOS-2026-11-30.md), donde está el detalle.
+- **Solución:** `createSaleSubmitter` (`src/nube/stockService.js`) espera la subida de la cola como máximo `replayBudgetMs` (1,5 s). Si la Caja Principal no responde, la venta nueva va a la cola y la subida sigue de fondo, en orden.
+- **Cómo comprobarlo:** `tests/lan/lanAuditoriaFlujos.test.js`.
+- **Relacionados:** CASO-010.
+
+## ERR-023 — Solo se guardaban 14 respaldos en disco (A-06)
+
+- **Fecha:** 2026-11-30
+- **Estado:** Resuelto
+- **Dónde:** `desktop/server/lanServer.mjs` (`saveDiskBackupNow`, `selectDiskBackupsToDelete`).
+- **Síntoma y causa:** hallazgo A-06 de [AUDITORIA-FLUJOS-2026-11-30.md](auditorias/AUDITORIA-FLUJOS-2026-11-30.md), donde está el detalle.
+- **Solución:** `selectDiskBackupsToDelete` (`desktop/server/lanServer.mjs`) conserva los 14 respaldos más nuevos y, además, el último de cada día durante 30 días.
+- **Cómo comprobarlo:** `tests/lan/lanAuditoriaFlujos.test.js`.
+- **Relacionados:** CASO-010.
+
+## ERR-024 — El permiso de vender sin stock lo decidía la caja (A-07)
+
+- **Fecha:** 2026-11-30
+- **Estado:** Resuelto
+- **Dónde:** `supabase/nube/migrations/028_stock_negativo_desde_servidor.sql`.
+- **Síntoma y causa:** hallazgo A-07 de [AUDITORIA-FLUJOS-2026-11-30.md](auditorias/AUDITORIA-FLUJOS-2026-11-30.md), donde está el detalle.
+- **Solución:** migración `supabase/nube/migrations/028_stock_negativo_desde_servidor.sql`: `process_checkout` lee `allow_negative_stock` de `settings/pdn_business_config_v1` en el servidor e ignora `p_allow_negative`.
+- **Cómo comprobarlo:** `tests/lan/lanAuditoriaStockNegativo.test.js`.
+- **Relacionados:** CASO-010.
+
+## ERR-025 — Equipo sin marca de última conexión: permiso sin conexión ilimitado (A-09)
+
+- **Fecha:** 2026-11-30
+- **Estado:** Resuelto
+- **Dónde:** `src/nube/stockService.js` (`leaseValid`).
+- **Síntoma y causa:** hallazgo A-09 de [AUDITORIA-FLUJOS-2026-11-30.md](auditorias/AUDITORIA-FLUJOS-2026-11-30.md), donde está el detalle.
+- **Solución:** si no existe `pdn_last_online_v1`, el plazo de 72 h empieza a contar en ese momento.
+- **Cómo comprobarlo:** `tests/lan/lanAuditoriaFlujos.test.js`.
+- **Relacionados:** CASO-010.
+
+## ERR-026 — El servidor LAN aceptaba el token en la dirección en todas las rutas (A-10)
+
+- **Fecha:** 2026-11-30
+- **Estado:** Resuelto
+- **Dónde:** `desktop/server/lanServer.mjs` (`bearerToken`).
+- **Síntoma y causa:** hallazgo A-10 de [AUDITORIA-FLUJOS-2026-11-30.md](auditorias/AUDITORIA-FLUJOS-2026-11-30.md), donde está el detalle.
+- **Solución:** `bearerToken` acepta `?token=` solo en `/lan/events`; en las demás rutas solo vale la cabecera `Authorization`.
+- **Cómo comprobarlo:** `tests/lan/lanAuditoriaFlujos.test.js`.
+- **Relacionados:** CASO-010.
+
+## ERR-027 — Un cajero autorizado con carnet o PIN de un encargado no podía anular en el servidor
+
+- **Fecha:** 2026-11-30
+- **Estado:** Resuelto
+- **Dónde:** `src/components/security/PermissionPinPrompt.jsx`, `public.process_void` (019).
+- **Causa:** La ventana aprobaba, pero `process_void` exige que la sesión conectada sea de dueño o administrador.
+- **Solución:** Nueva `process_void_authorized` (migración 029): anula con la identidad del equipo y la firma de quien autorizó (carnet o PIN), comprobada en el servidor.
+- **Cómo comprobarlo:** `tests/lan/lanCarnetsAnulacionOffline.test.js`.
+- **Relacionados:** CASO-011.
+
+## ERR-028 — El carnet no servía sin conexión con la Caja Principal
+
+- **Fecha:** 2026-11-30
+- **Estado:** Resuelto
+- **Dónde:** `PermissionPinPrompt.jsx` (`authorizeInNube`).
+- **Causa:** La lista de empleados se pedía siempre al servidor; sin red quedaba vacía.
+- **Solución:** `src/nube/nubeAuthorize.js` usa la lista del pasaporte y los verificadores de carnet guardados en la caja.
+- **Cómo comprobarlo:** `tests/lan/lanCarnetsAnulacionOffline.test.js` (ventana de autorización).
+- **Relacionados:** CASO-011.
+
+## ERR-029 — Un PIN mal escrito en la autorización sumaba fallos a todos los encargados y al dueño
+
+- **Fecha:** 2026-11-30
+- **Estado:** Resuelto
+- **Dónde:** `PermissionPinPrompt.jsx`.
+- **Causa:** Se probaba el PIN contra cada empleado con permiso en el servidor (`member_login_pin`).
+- **Solución:** Primero se busca en la caja de quién es el PIN (pasaporte); al servidor solo va para ese empleado. Bloqueo propio de la ventana: 5 errores → 30 s … 15 min.
+- **Cómo comprobarlo:** `tests/lan/lanCarnetsAnulacionOffline.test.js` (ventana de autorización).
+- **Relacionados:** CASO-011.
+
+## ERR-030 — Las huellas de los carnets vivían en la configuración del negocio
+
+- **Fecha:** 2026-11-30
+- **Estado:** Resuelto
+- **Dónde:** `src/security/rbacConfig.js` (`memberBadges` en `pda_rbac_config_v1`).
+- **Causa:** Cualquier administrador podía escribir ahí (incluso un carnet del dueño), un empleado desactivado conservaba su carnet y dos cajas generando carnets a la vez se pisaban.
+- **Solución:** Tabla `member_badges` con reglas de quién hace cada carnet (029); `src/nube/badgeAuth.js`. Los carnets viejos solo sirven para elegir quién entra.
+- **Cómo comprobarlo:** `tests/lan/lanCarnetsAnulacionOffline.test.js` (reglas, revocar, desactivar).
+- **Relacionados:** CASO-011.
+
+## ERR-031 — Con la Caja Principal apagada y el router encendido, quien entró sin conexión no podía vender
+
+- **Fecha:** 2026-11-30
+- **Estado:** Resuelto
+- **Dónde:** `src/nube/stockService.js` (`createSaleSubmitter.call`).
+- **Causa:** Sin token de servidor la venta se trataba como «sesión vencida» (rechazo), no como «sin conexión».
+- **Solución:** `isOfflineSession`: con sesión del pasaporte la venta va a la cola.
+- **Cómo comprobarlo:** `tests/lan/lanCarnetsAnulacionOffline.test.js` (sesión sin conexión).
+- **Relacionados:** CASO-011.
+
+## ERR-032 — Anular exigía conexión con la Caja Principal (A-08)
+
+- **Fecha:** 2026-11-30
+- **Estado:** Resuelto
+- **Dónde:** `src/nube/checkoutBridge.js` (`nubeVoidSale`).
+- **Causa:** Decisión de diseño anterior: nada se anulaba sin el servidor.
+- **Solución:** Fase 1: la venta que no subió se saca de la cola. Fase 2: cola de anulaciones firmadas (`pdn_void_queue_v1`) que sube después de las ventas.
+- **Cómo comprobarlo:** `tests/lan/lanCarnetsAnulacionOffline.test.js`, `tests/nube/checkoutBridgeVoidOffline.test.js`.
+- **Relacionados:** CASO-011.
+
+## ERR-033 — El servidor ignoraba los permisos personalizados al anular
+
+- **Fecha:** 2026-11-30
+- **Estado:** Resuelto
+- **Dónde:** `public.process_void` (019), `nube_private.has_permission` (026).
+- **Causa:** el servidor solo miraba el rol (dueño o administrador). La matriz por rol, las excepciones por empleado de `pda_rbac_config_v1` y los paquetes nuevos se aplicaban solo en la caja. Un cajero con permiso de anular veía el botón, pero la anulación fallaba; un encargado al que el dueño le quitó el permiso igual podía anular llamando al servidor.
+- **Solución:** migración `030`: `nube_private.member_has_permission` lee esa configuración con la misma regla que `can()`. La usan `process_void` y `process_void_authorized`.
+- **Cómo comprobarlo:** `tests/lan/lanPaquetesDeRol.test.js`.
+- **Relacionados:** CASO-012, CASO-011.

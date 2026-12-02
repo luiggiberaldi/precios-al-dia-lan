@@ -22,15 +22,70 @@ const DISCOVER_MAGIC = 'PDN_LAN_DISCOVER_V1';
 const MAX_JSON_BYTES = 10 * 1024 * 1024;
 const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
 
-export function getLanIpv4Addresses() {
-    const interfaces = os.networkInterfaces();
-    const ips = [];
-    for (const list of Object.values(interfaces)) {
+const VIRTUAL_IFACE_RE = /(vethernet|wsl|hyper-v|docker|podman|\bbr-|veth|virbr|vmware|vmnet|virtualbox|vbox|tailscale|wireguard|\bwg\d*|zerotier|hamachi|radmin|nordlynx|openvpn|\btap|\btun|loopback|isatap|teredo|bluetooth|pseudo)/i;
+const PHYSICAL_IFACE_RE = /(ethernet|wi-?fi|wlan|en\d+|eth\d+|local area connection|conexi[oó]n de [aá]rea local|red inal[aá]mbrica)/i;
+const VIRTUAL_MAC_PREFIXES = ['00:15:5d:', '00:50:56:', '00:0c:29:', '08:00:27:', '52:54:00:', '02:42:ac:'];
+
+function isCgnatIpv4(ip) {
+    const m = ip.match(/^100\.(\d{1,3})\./);
+    if (!m) return false;
+    const second = Number(m[1]);
+    return second >= 64 && second <= 127;
+}
+
+function isPrivate172(ip) {
+    const m = ip.match(/^172\.(\d{1,3})\./);
+    if (!m) return false;
+    const second = Number(m[1]);
+    return second >= 16 && second <= 31;
+}
+
+function scoreLanCandidate(ifaceName, ip) {
+    let score = 0;
+    if (PHYSICAL_IFACE_RE.test(ifaceName)) score += 50;
+    if (/^192\.168\./.test(ip)) score += 30;
+    else if (/^10\./.test(ip)) score += 20;
+    else if (isPrivate172(ip)) score += 10;
+    else score += 5;
+    return score;
+}
+
+/**
+ * Devuelve las direcciones IPv4 LAN ordenadas por prioridad, filtrando interfaces
+ * virtuales (Hyper-V, WSL, Docker, VPNs) cuando existe al menos un adaptador físico real.
+ */
+export function getLanIpv4Addresses(interfaces = os.networkInterfaces()) {
+    const physical = [];
+    const virtualFallback = [];
+
+    for (const [ifaceName, list] of Object.entries(interfaces || {})) {
         for (const info of list || []) {
-            if (info && info.family === 'IPv4' && !info.internal) {
-                ips.push(info.address);
-            }
+            const isIpv4 = info && (info.family === 'IPv4' || info.family === 4);
+            if (!isIpv4 || info.internal) continue;
+
+            const ip = String(info.address || '').trim();
+            if (!ip || ip === '0.0.0.0' || ip.startsWith('127.') || ip.startsWith('169.254.')) continue;
+
+            const mac = String(info.mac || '').toLowerCase();
+            const isVirtual = VIRTUAL_IFACE_RE.test(ifaceName)
+                || VIRTUAL_MAC_PREFIXES.some((prefix) => mac.startsWith(prefix))
+                || isCgnatIpv4(ip);
+
+            const entry = { ip, score: scoreLanCandidate(ifaceName, ip) };
+            if (isVirtual) virtualFallback.push(entry);
+            else physical.push(entry);
         }
+    }
+
+    const pool = physical.length > 0 ? physical : virtualFallback;
+    pool.sort((a, b) => b.score - a.score);
+
+    const seen = new Set();
+    const ips = [];
+    for (const item of pool) {
+        if (seen.has(item.ip)) continue;
+        seen.add(item.ip);
+        ips.push(item.ip);
     }
     return ips;
 }
@@ -111,7 +166,28 @@ function safeSecretMatch(provided, expected) {
 function bearerToken(req, urlObj) {
     const auth = req.headers.authorization || '';
     if (auth.toLowerCase().startsWith('bearer ')) return auth.slice(7).trim();
-    return urlObj?.searchParams.get('token') || null;
+    // A-10: el token en la dirección (`?token=`) solo se acepta para el stream de eventos,
+    // donde un EventSource no puede mandar cabeceras. En otras rutas quedaría en registros.
+    if (urlObj?.pathname === '/lan/events') return urlObj.searchParams.get('token') || null;
+    return null;
+}
+
+/**
+ * A-06: qué respaldos en disco borrar. Se conservan los `keepRecent` más nuevos y, además,
+ * el último de cada día durante `keepDays` días (un error descubierto días después todavía
+ * tiene una copia anterior). Nombres: `respaldo-lan-AAAA-MM-DDTHH-MM-SS.json`.
+ */
+export function selectDiskBackupsToDelete(fileNames, { keepRecent = 14, keepDays = 30 } = {}) {
+    const files = [...fileNames].sort();
+    const keep = new Set(files.slice(-keepRecent));
+    const lastOfDay = new Map();
+    for (const f of files) {
+        const day = f.slice('respaldo-lan-'.length, 'respaldo-lan-'.length + 10);
+        lastOfDay.set(day, f);
+    }
+    const days = [...lastOfDay.keys()].sort().slice(-keepDays);
+    for (const d of days) keep.add(lastOfDay.get(d));
+    return files.filter((f) => !keep.has(f));
 }
 
 export async function createLanServer({
@@ -429,7 +505,7 @@ export async function createLanServer({
 
             if (req.method === 'POST' && pathname === '/lan/pairing/claim') {
                 const { code } = await readJsonBody(req);
-                const claimed = await lanDb.claimPairingCode(code);
+                const claimed = await lanDb.claimPairingCode(code, { clientKey: req.socket?.remoteAddress || 'desconocido' });
                 sendJson(res, 200, claimed);
                 return;
             }
@@ -863,9 +939,8 @@ export async function createLanServer({
             const files = entries
                 .filter((f) => f.startsWith('respaldo-lan-') && f.endsWith('.json'))
                 .sort();
-            while (files.length > 14) {
-                const oldest = files.shift();
-                await fs.promises.unlink(path.join(resolvedBackupsDir, oldest)).catch(() => {});
+            for (const old of selectDiskBackupsToDelete(files)) {
+                await fs.promises.unlink(path.join(resolvedBackupsDir, old)).catch(() => {});
             }
             return filePath;
         })().finally(() => {

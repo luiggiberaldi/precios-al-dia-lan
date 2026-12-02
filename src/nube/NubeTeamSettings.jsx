@@ -15,7 +15,9 @@ import { roleLabel, canManageTeam, canEditMember, assignableRoles } from './team
 import { MemberFormModal, PinChangeModal, ConfirmModal, MasterKeyConfigModal } from './NubeTeamUI';
 import { notifyBusinessConfigChanged } from './businessConfigSync';
 import EmployeeBadgeModal from '../components/Settings/EmployeeBadgeModal';
+import { badgeStatus, createMemberBadge, revokeServerBadge, refreshBadgeVerifiers, BADGES_CHANGED_EVENT } from './badgeAuth';
 import RbacConfigPanel from '../components/Settings/RbacConfigPanel';
+import RolePacksEditor from '../components/Settings/RolePacksEditor';
 import {
     can as canPerm,
     PERMISSION_GROUPS,
@@ -23,10 +25,10 @@ import {
     normalizeRole,
 } from '../security/permissions';
 import {
-    generateMemberBadge,
-    revokeMemberBadge,
-    hasMemberBadge,
     getMemberOverrides,
+    listRolePacks,
+    assignMemberPack,
+    getMemberPack,
     setMemberPermissionOverride,
     readRbacConfig,
     RBAC_UPDATED_EVENT,
@@ -59,13 +61,18 @@ export default function NubeTeamSettings({ autoLockMinutes, setAutoLockMinutes, 
         if (typeof window === 'undefined') return undefined;
         const bump = () => setRbacTick((v) => v + 1);
         window.addEventListener(RBAC_UPDATED_EVENT, bump);
-        return () => window.removeEventListener(RBAC_UPDATED_EVENT, bump);
+        window.addEventListener(BADGES_CHANGED_EVENT, bump);
+        return () => {
+            window.removeEventListener(RBAC_UPDATED_EVENT, bump);
+            window.removeEventListener(BADGES_CHANGED_EVENT, bump);
+        };
     }, []);
 
     const load = useCallback(async () => {
         setLoading(true);
         setError(null);
         try {
+            refreshBadgeVerifiers(client, { session: session?.token ?? null }).catch(() => {});
             const [teamList, mkStatus] = await Promise.all([
                 svc.listTeam(client),
                 (lanMode && isOwner && client?.lan?.getMasterKeyStatus)
@@ -92,7 +99,11 @@ export default function NubeTeamSettings({ autoLockMinutes, setAutoLockMinutes, 
     const toast = (msg) => showToast?.(msg, 'success');
     const close = () => setModal(null);
     const saveMember = async (data, okMsg) => {
-        await svc.teamUpsertMember(client, session?.token, data);
+        // CASO-012: el paquete de rol no va al servidor como dato del empleado: viaja en la
+        // configuración del negocio (solo lo elige el dueño).
+        const { packId, ...memberData } = data;
+        const savedId = await svc.teamUpsertMember(client, session?.token, memberData);
+        if (isOwner && 'packId' in data) assignMemberPack(savedId || data.id, packId);
         close();
         toast(okMsg);
         await load();
@@ -116,17 +127,27 @@ export default function NubeTeamSettings({ autoLockMinutes, setAutoLockMinutes, 
                     <div className="flex items-center gap-1.5 mt-0.5">
                         <span className={`text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded-md border ${ROLE_BADGE[m.role] || ROLE_BADGE.cajero}`}>{roleLabel(m.role)}</span>
                         {!m.active && <span className="text-[9px] font-black uppercase tracking-wider text-slate-400">Desactivado</span>}
+                        {(() => {
+                            const pack = getMemberPack(m.id, normalizeRole(m.role));
+                            return pack ? (
+                                <span className="text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded-md border bg-violet-50 text-violet-700 border-violet-200 dark:bg-violet-950/40 dark:text-violet-300 dark:border-violet-800/60" data-testid={`nube-member-pack-${m.display_name}`}>
+                                    {pack.name}
+                                </span>
+                            ) : null;
+                        })()}
                     </div>
                 </div>
                 <div className="flex items-center gap-1 shrink-0">
                     {m.active && (isMe || editable) && (
                         <button
                             type="button"
-                            title={hasMemberBadge(m.id) ? 'Carnet de barras/QR activo (clic para gestionar)' : 'Crear carnet de barras/QR'}
+                            title={badgeStatus(m.id) === 'activo' ? 'Carnet de barras/QR activo (clic para gestionar)'
+                                : badgeStatus(m.id) === 'antiguo' ? 'Carnet de la versión anterior: regénéralo para que sirva sin conexión'
+                                    : 'Crear carnet de barras/QR'}
                             aria-label={`Carnet de ${m.display_name}`}
                             data-testid={`nube-badge-${m.display_name}`}
                             onClick={() => { triggerHaptic?.(); setBadgeCode(''); setModal({ kind: 'badge', member: m }); }}
-                            className={`p-2 min-h-[40px] rounded-xl transition-colors ${hasMemberBadge(m.id)
+                            className={`p-2 min-h-[40px] rounded-xl transition-colors ${badgeStatus(m.id)
                                 ? 'text-teal-600 dark:text-teal-400 bg-teal-50 dark:bg-teal-950/40 hover:bg-teal-100'
                                 : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'
                             }`}
@@ -291,6 +312,9 @@ export default function NubeTeamSettings({ autoLockMinutes, setAutoLockMinutes, 
             {me?.role === 'dueno' && (
                 <RbacConfigPanel showToast={showToast} triggerHaptic={triggerHaptic} />
             )}
+            {me?.role === 'dueno' && (
+                <RolePacksEditor showToast={showToast} triggerHaptic={triggerHaptic} />
+            )}
 
             {modal?.kind === 'badge' && modal.member && (
                 <EmployeeBadgeModal
@@ -299,19 +323,29 @@ export default function NubeTeamSettings({ autoLockMinutes, setAutoLockMinutes, 
                         id: modal.member.id,
                         nombre: modal.member.display_name,
                         rol: svc.toAppRole(modal.member.role),
-                        badgeHash: hasMemberBadge(modal.member.id) ? 'active' : null,
+                        badgeHash: badgeStatus(modal.member.id) ? 'active' : null,
                     }}
                     badgeCode={badgeCode}
                     onClose={() => { setBadgeCode(''); close(); }}
                     onGenerate={async (uid) => {
-                        const res = await generateMemberBadge(uid);
-                        setBadgeCode(res.code);
-                        toast('Carnet generado. Imprímelo o guárdalo ahora.');
+                        // CASO-011: el carnet se guarda en el servidor (no en la configuración) y
+                        // llega a todas las cajas para usarse también sin conexión.
+                        try {
+                            const res = await createMemberBadge(client, { session: session?.token ?? null, memberId: uid });
+                            setBadgeCode(res.code);
+                            toast('Carnet generado. Imprímelo o guárdalo ahora.');
+                        } catch (e) {
+                            showToast?.(e?.message || 'No se pudo crear el carnet', 'error');
+                        }
                     }}
-                    onRevoke={(uid) => {
-                        revokeMemberBadge(uid);
-                        setBadgeCode('');
-                        showToast?.('Carnet revocado. El código anterior ya no funciona.', 'info');
+                    onRevoke={async (uid) => {
+                        try {
+                            await revokeServerBadge(client, { session: session?.token ?? null, memberId: uid });
+                            setBadgeCode('');
+                            showToast?.('Carnet revocado. El código anterior ya no funciona en ninguna caja.', 'info');
+                        } catch (e) {
+                            showToast?.(e?.message || 'No se pudo revocar el carnet', 'error');
+                        }
                     }}
                 />
             )}
@@ -394,10 +428,13 @@ export default function NubeTeamSettings({ autoLockMinutes, setAutoLockMinutes, 
 
             {modal?.kind === 'create' && (
                 <MemberFormModal roles={assignableRoles(me?.role)} onClose={close}
+                    packsFor={isOwner ? (r) => (r ? listRolePacks(r) : []) : null}
                     onSubmit={(d) => saveMember(d, `${d.name} ya puede entrar con su PIN`)} />
             )}
             {modal?.kind === 'edit' && (
                 <MemberFormModal member={modal.member} roles={assignableRoles(me?.role)} onClose={close}
+                    packsFor={isOwner ? (r) => (r ? listRolePacks(r) : []) : null}
+                    initialPackId={getMemberPack(modal.member.id)?.id ?? null}
                     onSubmit={(d) => saveMember(d, 'Cambios guardados')} />
             )}
             {modal?.kind === 'pin' && (

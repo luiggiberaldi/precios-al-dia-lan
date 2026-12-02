@@ -20,6 +20,10 @@ export const SALE_REJECTED_KEY = 'pdn_sale_rejected_v1';
 /** D8: horas que una caja puede vender sin hablar con el servidor. */
 export const OFFLINE_LEASE_HOURS = 72;
 export const LAST_ONLINE_KEY = 'pdn_last_online_v1';
+/** CASO-011: anulaciones hechas sin conexión, pendientes de subir (después de las ventas). */
+export const VOID_QUEUE_KEY = 'pdn_void_queue_v1';
+/** Anulaciones que el servidor no aceptó (autorización inválida, venta inexistente…). */
+export const VOID_REJECTED_KEY = 'pdn_void_rejected_v1';
 const NETWORK_RE = /Failed to fetch|NetworkError|fetch failed|Load failed|network|timeout|tardó demasiado|ERR_INTERNET/i;
 
 export function isNetworkError(error) {
@@ -106,14 +110,23 @@ export function createSaleSubmitter({
     onSaleConfirmed = () => {},
     now = () => Date.now(),
     leaseHours = OFFLINE_LEASE_HOURS,
+    replayBudgetMs = 1500,
+    isOfflineSession = () => false,
+    onVoidQueueChange = () => {},
+    onVoidRejectedChange = () => {},
 }) {
     let replaying = null;
+    let inFlightSaleId = null;
 
     const markOnline = () => store.setItem(LAST_ONLINE_KEY, new Date(now()).toISOString());
     /** ¿Sigue vigente el permiso sin internet? (D8: 72 h desde la última vez que habló con el servidor) */
     async function leaseValid() {
         const last = Date.parse((await store.getItem(LAST_ONLINE_KEY)) || '');
-        if (!Number.isFinite(last)) return true; // equipo recién registrado: se marca al primer contacto
+        if (!Number.isFinite(last)) {
+            // A-09: sin marca previa, el plazo de 72 h empieza a contar ahora (antes era ilimitado).
+            await store.setItem(LAST_ONLINE_KEY, new Date(now()).toISOString());
+            return true;
+        }
         return now() - last <= leaseHours * 3_600_000;
     }
 
@@ -140,6 +153,12 @@ export function createSaleSubmitter({
 
     async function call(serverSale, offline) {
         const session = getSession();
+        // CASO-011: el empleado entró SIN conexión (pasaporte): no hay token de servidor.
+        // Es «sin conexión», no «sesión vencida»: la venta va a la cola (antes se rechazaba
+        // si el router seguía encendido con la Caja Principal apagada).
+        if (!session && isOfflineSession()) {
+            return { data: null, error: { message: 'Sin conexión con la Caja Principal (sesión sin conexión)', status: 0 } };
+        }
         // A2: sin sesión estando online NO se trata como error de red (`status: 0`);
         // evita que una sesión vencida salte la validación de stock del servidor.
         if (!session) {
@@ -164,7 +183,16 @@ export function createSaleSubmitter({
         // FIFO para que la venta nueva valide stock en línea (A2).
         if ((await readQueue()).length) {
             const online = typeof navigator === 'undefined' || navigator.onLine !== false;
-            if (online) await replay();
+            // A-05: esperar la subida de la cola solo un momento. Si la Caja Principal no
+            // responde (apagada con el router encendido), la venta nueva va a la cola sin
+            // tener el candado tomado hasta `timeoutMs`; la subida sigue de fondo en orden.
+            if (online) {
+                let timer;
+                await Promise.race([
+                    replay(),
+                    new Promise((resolve) => { timer = setTimeout(resolve, replayBudgetMs); }),
+                ]).finally(() => clearTimeout(timer));
+            }
         }
         if ((await readQueue()).length) {
             if (!(await leaseValid())) {
@@ -205,7 +233,8 @@ export function createSaleSubmitter({
                     const q = await readQueue();
                     if (!q.length) break;
                     const next = q[0];
-                    const { data, error } = await call(next, true);
+                    inFlightSaleId = String(next.id);
+                    const { data, error } = await call(next, true).finally(() => { inFlightSaleId = null; });
                     if (error && isDefinitiveRejection(error)) {
                         await setAside(next, error);
                         results.push({ id: next.id, error: error.message, rejected: true });
@@ -220,6 +249,24 @@ export function createSaleSubmitter({
                     try {
                         await onSaleConfirmed(next.id, row?.number ?? null);
                     } catch { /* nunca abortar replay por actualización de UI */ }
+                }
+                // CASO-011: las anulaciones suben DESPUÉS de las ventas (la venta tiene que existir).
+                if (!(await readQueue()).length) {
+                    for (;;) {
+                        const vq = await readVoidQueue();
+                        if (!vq.length) break;
+                        const v = vq[0];
+                        const res = await callVoid(v, true);
+                        if (res.ok) {
+                            await markOnline();
+                            await writeVoidQueue((await readVoidQueue()).filter((x) => x.id !== v.id));
+                            results.push({ voidId: v.id, saleId: v.saleId, voided: true, already: res.already });
+                            continue;
+                        }
+                        if (isNetworkError(res.error)) { results.push({ voidId: v.id, error: res.message }); break; }
+                        await setVoidAside(v, res.error);
+                        results.push({ voidId: v.id, error: res.message, rejected: true });
+                    }
                 }
             } finally {
                 replaying = null;
@@ -258,9 +305,91 @@ export function createSaleSubmitter({
         return removedFromRejected || removedFromQueue;
     }
 
+    // ─── Anulaciones (CASO-011) ──────────────────────────────────────────────
+    const readVoidQueue = async () => (await store.getItem(VOID_QUEUE_KEY)) || [];
+    const writeVoidQueue = async (q) => { await store.setItem(VOID_QUEUE_KEY, q); onVoidQueueChange(q.length); };
+    const readVoidRejected = async () => (await store.getItem(VOID_REJECTED_KEY)) || [];
+    const writeVoidRejected = async (l) => { await store.setItem(VOID_REJECTED_KEY, l); onVoidRejectedChange(l.length); };
+
+    async function setVoidAside(entry, error) {
+        const list = await readVoidRejected();
+        if (!list.some((r) => r.entry.id === entry.id)) {
+            list.push({ entry, error: error?.message || 'El servidor no aceptó la anulación', code: error?.code ?? null, at: new Date(now()).toISOString() });
+            await writeVoidRejected(list);
+        }
+        await writeVoidQueue((await readVoidQueue()).filter((x) => x.id !== entry.id));
+    }
+
+    /** Llama a `process_void_authorized`. Devuelve { ok, already, error, message }. */
+    async function callVoid(entry, offline) {
+        const { data, error } = await withTimeout(client.rpc('process_void_authorized', {
+            p_sale_id: entry.saleId,
+            p_reason: entry.reason ?? null,
+            p_auth: entry.auth,
+            p_void_id: entry.id,
+            p_offline: Boolean(offline),
+            p_device_at: entry.at ?? null,
+        }), timeoutMs);
+        if (error) return { ok: false, error, message: error.message || 'No se pudo anular' };
+        const row = Array.isArray(data) ? data[0] : data;
+        return { ok: true, already: Boolean(row?.already_voided), number: row?.number ?? null };
+    }
+
+    /**
+     * Anula en el servidor con la firma del autorizador; si no hay conexión, la guarda en la
+     * cola (si el permiso de 72 h sigue vigente). entry = { id, saleId, reason, auth, at }.
+     *   { ok: true }                      anulada en el servidor
+     *   { ok: true, queued: true }        sin conexión: quedó en la cola de anulaciones
+     *   { ok: false, message }            el servidor la rechazó
+     */
+    async function voidAuthorized(entry) {
+        const hasBacklog = (await readQueue()).length > 0 || (await readVoidQueue()).length > 0;
+        if (!hasBacklog) {
+            const res = await callVoid(entry, false);
+            if (res.ok) { await markOnline(); return { ok: true, already: res.already }; }
+            if (!isNetworkError(res.error)) return { ok: false, message: res.message, code: res.error?.code };
+        }
+        if (!(await leaseValid())) {
+            return { ok: false, message: `Llevas más de ${leaseHours} horas sin internet. Conéctate para anular.` };
+        }
+        const q = await readVoidQueue();
+        if (!q.some((x) => x.id === entry.id || x.saleId === entry.saleId)) q.push(entry);
+        await writeVoidQueue(q);
+        replay();
+        return { ok: true, queued: true };
+    }
+
+    /**
+     * Fase 1: la venta todavía no subió (sigue en la cola). Se saca de la cola y listo: el
+     * servidor nunca la supo. No se puede si justo se está subiendo (devuelve false).
+     */
+    async function cancelQueued(saleId) {
+        const target = String(saleId);
+        if (inFlightSaleId === target) return false;
+        const q = await readQueue();
+        const next = q.filter((s) => String(s?.id) !== target);
+        if (next.length === q.length) return false;
+        await writeQueue(next);
+        return true;
+    }
+
+    async function retryRejectedVoids() {
+        const list = await readVoidRejected();
+        if (!list.length) return 0;
+        const q = await readVoidQueue();
+        for (const r of list) if (!q.some((x) => x.id === r.entry.id)) q.push(r.entry);
+        await writeVoidQueue(q);
+        await writeVoidRejected([]);
+        replay();
+        return list.length;
+    }
+
     return {
         submit, replay, pending: async () => (await readQueue()).length, readQueue, leaseValid, markOnline,
         rejected: readRejected, retryRejected, discardRejected,
+        voidAuthorized, cancelQueued, isQueued: async (id) => (await readQueue()).some((s) => String(s?.id) === String(id)),
+        pendingVoids: async () => (await readVoidQueue()).length, readVoidQueue,
+        rejectedVoids: readVoidRejected, retryRejectedVoids,
     };
 }
 

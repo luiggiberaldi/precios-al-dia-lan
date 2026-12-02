@@ -26,6 +26,8 @@ import { useAuthStore } from '../hooks/store/useAuthStore';
 import { usePermissions, PERMISSIONS } from '../hooks/usePermissions';
 import { readRbacConfig } from '../security/rbacConfig';
 import PermissionPinPrompt from '../components/security/PermissionPinPrompt';
+import { getDeviceClient, isNubeAccountsEnabled } from '../nube/nubeSupabase';
+import { logoutMember } from '../nube/accountService';
 import { getLocalISODate } from '../utils/dateHelpers';
 import { CASH_SHIFT_TYPES, findOpenCashShift, isRecordInOpenCashShift } from '../utils/cashShift';
 import { isSharedCashDrawerMode } from '../utils/cashDrawerMode';
@@ -116,6 +118,9 @@ export default function DashboardView({ rates, triggerHaptic, onNavigate, theme,
     const [deleteConfirmText, setDeleteConfirmText] = useState('');
     const [voidSaleTarget, setVoidSaleTarget] = useState(null);
     const [pendingVoidAuthSale, setPendingVoidAuthSale] = useState(null);
+    // CASO-011: quién autorizó la anulación (carnet o PIN, con o sin conexión) y el motivo.
+    const [voidAuth, setVoidAuth] = useState(null);
+    const [voidReason, setVoidReason] = useState('');
     // F3: cómo queda la cuenta del cliente si se anula (se muestra en la confirmación).
     const voidImpactLines = useVoidImpact(voidSaleTarget, bcvRate);
     const [isCashReconOpen, setIsCashReconOpen] = useState(false);
@@ -297,7 +302,18 @@ export default function DashboardView({ rates, triggerHaptic, onNavigate, theme,
     }, [todayCashFlow.length, notifyCierrePendiente, todayTotalUsd, todayTotalBs, totalDeudas]);
 
     // ── Funciones de Historial Avanzado ──
+    // Si se abandona una autorización por PIN en línea, se cierra la sesión temporal del encargado.
+    const dropVoidAuth = () => {
+        const cred = voidAuth?.credential;
+        if (cred?.method === 'session' && cred.token && isNubeAccountsEnabled()) {
+            logoutMember(getDeviceClient(), cred.token).catch(() => {});
+        }
+        setVoidAuth(null);
+    };
+
     const handleVoidSale = async (sale) => {
+        dropVoidAuth();
+        setVoidReason('');
         if (!can(PERMISSIONS.SALES_VOID)) {
             if (!readRbacConfig().allowQuickAuth) {
                 showToast('No tienes permiso para anular ventas.', 'error');
@@ -313,15 +329,31 @@ export default function DashboardView({ rates, triggerHaptic, onNavigate, theme,
         const sale = voidSaleTarget;
         if (!sale) return;
         setVoidSaleTarget(null);
+        const auth = voidAuth?.credential;
+        setVoidAuth(null);
 
         try {
-            const { updatedSales, updatedProducts, updatedCustomers } = await processVoidSale(sale, sales, products);
-            setSales(updatedSales);
-            setProducts(updatedProducts);
-            setCustomers(updatedCustomers);
-            showToast('Venta anulada con éxito', 'success');
+            const res = await processVoidSale(sale, sales, products, { reason: voidReason.trim() || null, auth });
+            setSales(res.updatedSales);
+            setProducts(res.updatedProducts);
+            setCustomers(res.updatedCustomers);
+            setVoidReason('');
+            if (res.offline?.pendingUpload) {
+                showToast('Venta anulada sin conexión. Se sube sola cuando vuelva la Caja Principal.', 'success');
+            } else {
+                showToast('Venta anulada con éxito', 'success');
+            }
             setRecycleOffer(sale);
         } catch (error) {
+            if (error?.code === 'VOID_NEEDS_AUTH') {
+                // Sin conexión: se pide carnet o PIN para firmar la anulación (y el motivo se conserva).
+                showToast(error.message, 'info');
+                setPendingVoidAuthSale(sale);
+                return;
+            }
+            if (auth?.method === 'session' && auth.token && isNubeAccountsEnabled()) {
+                logoutMember(getDeviceClient(), auth.token).catch(() => {});
+            }
             console.error('Error anulando venta:', error);
             showToast(error?.message || 'Hubo un problema anulando la venta', 'error');
         }
@@ -1055,9 +1087,11 @@ export default function DashboardView({ rates, triggerHaptic, onNavigate, theme,
                 onClose={() => setPendingVoidAuthSale(null)}
                 requiredPermission={PERMISSIONS.SALES_VOID}
                 actionLabel="anular venta"
-                onAuthorized={({ authorizer }) => {
+                keepCredential
+                onAuthorized={({ authorizer, credential }) => {
                     const sale = pendingVoidAuthSale;
                     setPendingVoidAuthSale(null);
+                    setVoidAuth(credential ? { credential, authorizer } : null);
                     showToast(`Autorizado por ${authorizer?.nombre || 'Encargado'}`, 'success');
                     if (sale) setVoidSaleTarget(sale);
                 }}
@@ -1065,14 +1099,35 @@ export default function DashboardView({ rates, triggerHaptic, onNavigate, theme,
 
             <ConfirmModal
                 isOpen={!!voidSaleTarget}
-                onClose={() => setVoidSaleTarget(null)}
+                onClose={() => { setVoidSaleTarget(null); if (voidAuth) dropVoidAuth(); }}
                 onConfirm={confirmVoidSale}
+                confirmDisabled={Boolean(voidAuth?.credential) && !voidReason.trim()}
                 details={voidImpactLines}
                 title={`Anular venta #${voidSaleTarget?.id?.substring(0, 6).toUpperCase() || ''}`}
                 message={`Esta acción:\n• Marcará la venta como ANULADA\n• Devolverá el stock a la bodega\n• Revertirá deudas o saldos a favor\n\nEsta acción no se puede deshacer.`}
                 confirmText="Sí, anular"
                 variant="danger"
-            />
+            >
+                <div className="-mt-2 mb-5">
+                    {voidAuth?.authorizer && (
+                        <p className="text-xs font-bold text-emerald-700 dark:text-emerald-300 mb-2" data-testid="void-authorized-by">
+                            Autoriza: {voidAuth.authorizer.nombre}
+                        </p>
+                    )}
+                    <label className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 block mb-1.5" htmlFor="void-reason">
+                        Motivo{voidAuth?.credential ? ' (obligatorio)' : ' (opcional)'}
+                    </label>
+                    <input
+                        id="void-reason"
+                        data-testid="void-reason-input"
+                        value={voidReason}
+                        maxLength={300}
+                        onChange={(e) => setVoidReason(e.target.value)}
+                        placeholder="Ej.: se cobró dos veces, el cliente devolvió…"
+                        className="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border-2 border-slate-200 dark:border-slate-700 focus:border-brand outline-none text-sm text-slate-800 dark:text-white"
+                    />
+                </div>
+            </ConfirmModal>
             <CierreCajaWizard
                 isOpen={isCashReconOpen}
                 onClose={() => setIsCashReconOpen(false)}

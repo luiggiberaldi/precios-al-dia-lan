@@ -134,7 +134,7 @@ describe('Sincronización completa multi-caja (v1.1.4 fixes)', () => {
         const sinceRes = await srv.lanDb.applyOfflineLicenseToken(
             { id: (await owner.auth.getSession()).data.session.user.id, anonymous: false },
             (() => {
-                const payloadStr = JSON.stringify({ status: 'active', maxCajas: 8, maxSedes: 4 });
+                const payloadStr = JSON.stringify({ accountId, status: 'active', maxCajas: 8, maxSedes: 4, expiresAt: new Date(Date.now() + 30 * 86_400_000).toISOString() });
                 const sign = crypto.createSign('RSA-SHA256').update(payloadStr, 'utf8');
                 return `${Buffer.from(payloadStr, 'utf8').toString('base64')}.${sign.sign(privPem, 'base64')}`;
             })(),

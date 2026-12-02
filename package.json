@@ -43,6 +43,7 @@
     "desktop:build": "cross-env ELECTRON_BUILD=true VITE_NUBE_ACCOUNTS=true VITE_LAN_MODE=true bun run build && node scripts/lan/prepare-desktop.mjs && cd desktop && npx electron-builder --win",
     "desktop:build:fast": "cross-env ELECTRON_BUILD=true VITE_NUBE_ACCOUNTS=true VITE_LAN_MODE=true bun run build && node scripts/lan/prepare-desktop.mjs && cd desktop && npx electron-builder --win --publish never --config.compression=store",
     "desktop:release": "node scripts/lan/publish-release.mjs",
+    "web:supervisor:deploy": "bun run build && npx wrangler deploy -c wrangler.lan-web.jsonc",
     "remotion:preview": "remotion preview src/remotion/Root.jsx",
     "remotion:render": "remotion render src/remotion/Root.jsx PreciosAlDiaLogoIntro out/intro.mp4",
     "test:e2e:offline": "playwright test -c playwright.offline.config.js"

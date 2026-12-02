@@ -10,11 +10,59 @@ import { round2, round4 } from '../utils/dinero';
 import { RATE_KEY, unwrapRateRecord, wrapRateRecord } from '../nube/rateSync';
 
 export const CLOUD_SUPERVISOR_SESSION_KEY = 'pdn_lan_cloud_supervisor_v1';
+export const CLOUD_SUPERVISOR_LAST_CODE_KEY = 'pdn_lan_cloud_last_code_v1';
+export const DEFAULT_CLOUD_SUPERVISOR_WEB_URL = 'https://preciosaldia-lan-supervisor.luigistorelogistics.workers.dev';
+
+export function readLastCloudSupervisorCode() {
+    try {
+        return String(globalThis.localStorage?.getItem(CLOUD_SUPERVISOR_LAST_CODE_KEY) || '').trim().toUpperCase();
+    } catch {
+        return '';
+    }
+}
+
+export function saveLastCloudSupervisorCode(code) {
+    try {
+        const clean = String(code || '').trim().toUpperCase();
+        if (clean) globalThis.localStorage?.setItem(CLOUD_SUPERVISOR_LAST_CODE_KEY, clean);
+        else globalThis.localStorage?.removeItem(CLOUD_SUPERVISOR_LAST_CODE_KEY);
+    } catch {
+        /* sin almacenamiento */
+    }
+}
 
 export function getLanCloudBridgeConfig(env = import.meta.env) {
     const url = String(env?.VITE_LAN_CLOUD_URL || env?.VITE_SUPABASE_CLOUD_URL || '').trim().replace(/\/+$/, '');
     const key = String(env?.VITE_LAN_CLOUD_KEY || env?.VITE_SUPABASE_CLOUD_ANON_KEY || '').trim();
-    return { url, key, available: Boolean(url && key && !url.includes('.invalid')) };
+    const webUrl = String(env?.VITE_LAN_SUPERVISOR_WEB_URL || DEFAULT_CLOUD_SUPERVISOR_WEB_URL || '').trim().replace(/\/+$/, '');
+    return { url, key, webUrl, available: Boolean(url && key && !url.includes('.invalid')) };
+}
+
+export function buildCloudSupervisorUrl(webUrl, supervisorCode = '', { install = false } = {}) {
+    const cleanBase = String(webUrl || '').trim().replace(/\/+$/, '');
+    if (!cleanBase) return '';
+    const cleanCode = String(supervisorCode || '').trim().toUpperCase();
+    const params = ['supervisor=cloud'];
+    if (cleanCode) params.push(`code=${encodeURIComponent(cleanCode)}`);
+    if (install) params.push('install=1');
+    return `${cleanBase}/?${params.join('&')}`;
+}
+
+export function isPublicCloudWebHost(loc = typeof window !== 'undefined' ? window.location : null) {
+    if (!loc || loc.protocol !== 'https:') return false;
+    const h = String(loc.hostname || '').toLowerCase();
+    if (!h) return false;
+    if (h === 'localhost' || h === '127.0.0.1' || h === '::1' || h === '[::1]' || h.endsWith('.local')) {
+        return false;
+    }
+    if (/^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(h)) return false;
+    if (/^192\.168\.\d{1,3}\.\d{1,3}$/.test(h)) return false;
+    const m172 = h.match(/^172\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/);
+    if (m172) {
+        const oct = Number(m172[1]);
+        if (oct >= 16 && oct <= 31) return false;
+    }
+    return true;
 }
 
 export function readCloudSupervisorSession() {
