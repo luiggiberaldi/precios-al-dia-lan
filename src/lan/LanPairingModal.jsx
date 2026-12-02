@@ -72,8 +72,8 @@ export default function LanPairingModal({ client, accountId, onRestored, onLicen
         }
         const qrPayload = JSON.stringify({ url: activeUrl, code: info.code });
         Promise.all([
-            QRCode.toDataURL(qrPayload, { width: 200, margin: 1 }),
-            QRCode.toDataURL(`${activeUrl}/?supervisor=1`, { width: 170, margin: 1 }),
+            QRCode.toDataURL(qrPayload, { width: 220, margin: 2 }),
+            QRCode.toDataURL(`${activeUrl}/?supervisor=1`, { width: 220, margin: 2 }),
         ])
             .then(([img, supImg]) => {
                 if (!cancelled) {
@@ -111,7 +111,7 @@ export default function LanPairingModal({ client, accountId, onRestored, onLicen
             setPwaInstallQrUrl('');
             return undefined;
         }
-        QRCode.toDataURL(pwaInstallLink, { width: 180, margin: 1 })
+        QRCode.toDataURL(pwaInstallLink, { width: 260, margin: 2, errorCorrectionLevel: 'M' })
             .then((img) => {
                 if (!cancelled) setPwaInstallQrUrl(img);
             })
@@ -225,13 +225,17 @@ export default function LanPairingModal({ client, accountId, onRestored, onLicen
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
                             {qrDataUrl && (
                                 <div className="flex flex-col items-center gap-1">
-                                    <img src={qrDataUrl} alt="QR de conexión LAN" className="rounded-2xl border border-slate-200 p-2 bg-white w-36 h-36" />
+                                    <div className="rounded-2xl border border-slate-200 bg-white p-2.5">
+                                        <img src={qrDataUrl} alt="QR de conexión LAN" className="w-36 h-36 block" style={{ imageRendering: 'pixelated' }} />
+                                    </div>
                                     <span className="text-[10px] font-bold text-slate-400">QR Caja PC</span>
                                 </div>
                             )}
                             {supervisorQrUrl && (
                                 <div className="flex flex-col items-center gap-1">
-                                    <img src={supervisorQrUrl} alt="QR Supervisor móvil" className="rounded-2xl border border-slate-200 p-2 bg-white w-36 h-36" />
+                                    <div className="rounded-2xl border border-slate-200 bg-white p-2.5">
+                                        <img src={supervisorQrUrl} alt="QR Supervisor móvil" className="w-36 h-36 block" style={{ imageRendering: 'pixelated' }} />
+                                    </div>
                                     <span className="text-[10px] font-bold text-brand flex items-center gap-1">
                                         <Smartphone size={11} /> Supervisor móvil (Wi-Fi)
                                     </span>
@@ -304,15 +308,18 @@ export default function LanPairingModal({ client, accountId, onRestored, onLicen
                         {pwaInstallLink && (
                             <div
                                 data-testid="lan-connect-pwa-card"
-                                className="rounded-2xl border border-sky-200 dark:border-sky-900/70 bg-sky-50/60 dark:bg-sky-950/30 p-3 flex items-center gap-3"
+                                className="rounded-2xl border border-sky-200 dark:border-sky-900/70 bg-sky-50/60 dark:bg-sky-950/30 p-3 flex flex-col sm:flex-row items-center gap-3"
                             >
                                 {pwaInstallQrUrl && (
-                                    <img
-                                        src={pwaInstallQrUrl}
-                                        alt="QR Instalar App móvil (PWA)"
-                                        data-testid="lan-connect-pwa-qr"
-                                        className="rounded-xl border border-slate-200 p-1 bg-white w-24 h-24 shrink-0"
-                                    />
+                                    <div className="rounded-xl border border-slate-200 bg-white p-2.5 shrink-0">
+                                        <img
+                                            src={pwaInstallQrUrl}
+                                            alt="QR Instalar App móvil (PWA)"
+                                            data-testid="lan-connect-pwa-qr"
+                                            className="w-36 h-36 block"
+                                            style={{ imageRendering: 'pixelated' }}
+                                        />
+                                    </div>
                                 )}
                                 <div className="min-w-0 flex-1 space-y-1.5">
                                     <p className="text-xs font-black text-slate-800 dark:text-white flex items-center gap-1.5">
@@ -419,12 +426,15 @@ export default function LanPairingModal({ client, accountId, onRestored, onLicen
                             {cloudSupervisorLink && (
                                 <div className="rounded-xl bg-white dark:bg-slate-900 border border-emerald-200 dark:border-emerald-900 p-3 flex flex-col items-center gap-2">
                                     {cloudQrUrl && (
-                                        <img
-                                            src={cloudQrUrl}
-                                            alt="QR Supervisor por internet"
-                                            data-testid="lan-bridge-qr"
-                                            className="rounded-xl border border-slate-200 p-1.5 bg-white w-36 h-36"
-                                        />
+                                        <div className="rounded-xl border border-slate-200 bg-white p-2.5 shrink-0">
+                                            <img
+                                                src={cloudQrUrl}
+                                                alt="QR Supervisor por internet"
+                                                data-testid="lan-bridge-qr"
+                                                className="w-40 h-40 block"
+                                                style={{ imageRendering: 'pixelated' }}
+                                            />
+                                        </div>
                                     )}
                                     <p className="text-[11px] font-bold text-slate-600 dark:text-slate-300 text-center">
                                         Escanea desde tu celular en cualquier red (4G / Wi-Fi)
