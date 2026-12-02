@@ -8,6 +8,7 @@
 import { safeUuid } from '../utils/safeUuid';
 import { round2, round4 } from '../utils/dinero';
 import { RATE_KEY, unwrapRateRecord, wrapRateRecord } from '../nube/rateSync';
+import { normalizeClosureRecords, normalizeSupplierOverview } from '../nube/ownerDashboard';
 
 export const CLOUD_SUPERVISOR_SESSION_KEY = 'pdn_lan_cloud_supervisor_v1';
 export const CLOUD_SUPERVISOR_LAST_CODE_KEY = 'pdn_lan_cloud_last_code_v1';
@@ -121,9 +122,12 @@ export function createCloudSupervisorClient({
     sessionToken = null,
     fetchImpl = globalThis.fetch,
     rpcCaller = null,
+    snapshotCacheTtlMs = 0,
 } = {}) {
     let token = sessionToken || readCloudSupervisorSession()?.token || null;
     let latestState = null;
+    let lastFetchedAt = 0;
+    let inFlightRefresh = null;
 
     const invoke = (fn, args) => {
         if (typeof rpcCaller === 'function') return rpcCaller(fn, args);
@@ -132,20 +136,32 @@ export function createCloudSupervisorClient({
 
     async function refreshSnapshot() {
         if (!token) throw new Error('Sesión de supervisor remoto requerida.');
-        const rows = await invoke('lan_supervisor_get_snapshot', { p_session: token });
-        const row = Array.isArray(rows) ? rows[0] : rows;
-        if (!row) throw new Error('No se encontró información del negocio en la nube.');
-        latestState = {
-            accountId: row.account_id,
-            accountName: row.account_name,
-            pushedAt: row.pushed_at,
-            snapshot: row.snapshot || {},
-            recentCommands: Array.isArray(row.recent_commands) ? row.recent_commands : [],
-        };
-        return latestState;
+        if (inFlightRefresh) return inFlightRefresh;
+        inFlightRefresh = (async () => {
+            const rows = await invoke('lan_supervisor_get_snapshot', { p_session: token });
+            const row = Array.isArray(rows) ? rows[0] : rows;
+            if (!row) throw new Error('No se encontró información del negocio en la nube.');
+            latestState = {
+                accountId: row.account_id,
+                accountName: row.account_name,
+                pushedAt: row.pushed_at,
+                snapshot: row.snapshot || {},
+                recentCommands: Array.isArray(row.recent_commands) ? row.recent_commands : [],
+            };
+            lastFetchedAt = Date.now();
+            return latestState;
+        })();
+        try {
+            return await inFlightRefresh;
+        } finally {
+            inFlightRefresh = null;
+        }
     }
 
-    async function ensureSnapshot() {
+    async function ensureSnapshot({ force = false } = {}) {
+        if (!force && latestState && (Date.now() - lastFetchedAt) < snapshotCacheTtlMs) {
+            return latestState;
+        }
         return refreshSnapshot();
     }
 
@@ -173,6 +189,7 @@ export function createCloudSupervisorClient({
         const activeToken = token;
         token = null;
         latestState = null;
+        lastFetchedAt = 0;
         saveCloudSupervisorSession(null);
         if (activeToken) {
             await invoke('lan_supervisor_logout', { p_session: activeToken }).catch(() => {});
@@ -187,20 +204,21 @@ export function createCloudSupervisorClient({
             p_action: action,
             p_payload: payload,
         });
+        lastFetchedAt = 0;
         return Array.isArray(rows) ? rows[0] : rows;
     }
 
     const loaders = {
-        async loadDaySummary() {
-            const st = await ensureSnapshot();
+        async loadDaySummary(_client, opts = {}) {
+            const st = await ensureSnapshot({ force: Boolean(opts?.force) });
             return st.snapshot?.daySummary || [];
         },
-        async loadRecentSales() {
-            const st = await ensureSnapshot();
+        async loadRecentSales(_client, opts = {}) {
+            const st = await ensureSnapshot({ force: Boolean(opts?.force) });
             return st.snapshot?.sales || [];
         },
-        async loadStock() {
-            const st = await ensureSnapshot();
+        async loadStock(_client, opts = {}) {
+            const st = await ensureSnapshot({ force: Boolean(opts?.force) });
             const levels = st.snapshot?.stockLevels || [];
             const sedes = st.snapshot?.sedes || [];
             const prods = st.snapshot?.products || [];
@@ -209,7 +227,14 @@ export function createCloudSupervisorClient({
             const byProduct = new Map();
             for (const l of levels) {
                 if (!byProduct.has(l.product_id)) {
-                    byProduct.set(l.product_id, { productId: l.product_id, name: names[l.product_id] || l.product_id, total: 0, sedes: {} });
+                    const pname = names[l.product_id] || l.product_id;
+                    byProduct.set(l.product_id, {
+                        productId: l.product_id,
+                        name: pname,
+                        searchText: String(pname).toLowerCase(),
+                        total: 0,
+                        sedes: {},
+                    });
                 }
                 const entry = byProduct.get(l.product_id);
                 entry.sedes[sedeName[l.sede_id] || l.sede_id] = Number(l.qty) || 0;
@@ -220,20 +245,25 @@ export function createCloudSupervisorClient({
                 sedes: sedes.map((s) => s.name),
             };
         },
-        async loadCustomers() {
-            const st = await ensureSnapshot();
+        async loadCustomers(_client, opts = {}) {
+            const st = await ensureSnapshot({ force: Boolean(opts?.force) });
             const custs = st.snapshot?.customers || [];
             const balances = st.snapshot?.customerBalances || [];
             const balanceMap = new Map(balances.map((b) => [b.customer_id, Number(b.balance_usd) || 0]));
-            return custs.map((c) => ({
-                id: c.id,
-                name: c.data?.name || c.id,
-                phone: c.data?.phone || '',
-                balance: balanceMap.get(c.id) ?? 0,
-            })).sort((a, b) => a.balance - b.balance || a.name.localeCompare(b.name));
+            return custs.map((c) => {
+                const name = c.data?.name || c.id;
+                const phone = c.data?.phone || '';
+                return {
+                    id: c.id,
+                    name,
+                    phone,
+                    searchText: `${name} ${phone}`.toLowerCase(),
+                    balance: balanceMap.get(c.id) ?? 0,
+                };
+            }).sort((a, b) => a.balance - b.balance || a.name.localeCompare(b.name));
         },
-        async loadSupervisorProducts() {
-            const st = await ensureSnapshot();
+        async loadSupervisorProducts(_client, opts = {}) {
+            const st = await ensureSnapshot({ force: Boolean(opts?.force) });
             const prods = st.snapshot?.products || [];
             const levels = st.snapshot?.stockLevels || [];
             const sedes = st.snapshot?.sedes || [];
@@ -250,16 +280,25 @@ export function createCloudSupervisorClient({
             const products = prods.map((rec) => {
                 const d = rec.data || {};
                 const stockInfo = stockMap.get(rec.id) || { total: 0, bySedeId: {}, bySedeName: {} };
+                const name = d.name || rec.id;
+                const barcode = d.barcode || '';
+                const category = d.category || 'otros';
                 return {
                     id: rec.id,
-                    name: d.name || rec.id,
-                    barcode: d.barcode || '',
+                    name,
+                    barcode,
                     priceUsd: Number(d.priceUsdt ?? d.priceUsd ?? 0) || 0,
                     costUsd: Number(d.costUsd ?? 0) || 0,
                     unit: d.unit || 'unidad',
-                    category: d.category || 'otros',
+                    category,
+                    lowStockAlert: Number(d.lowStockAlert ?? d.minStock ?? 5),
+                    unitsPerPackage: Number(d.unitsPerPackage) || 1,
+                    image: typeof d.image === 'string' && !d.image.startsWith('data:')
+                        ? d.image
+                        : (typeof d.imageUrl === 'string' && !d.imageUrl.startsWith('data:') ? d.imageUrl : null),
                     version: rec.version,
                     raw: d,
+                    searchText: `${name} ${barcode} ${category}`.toLowerCase(),
                     totalStock: stockInfo.total,
                     stockBySedeId: stockInfo.bySedeId,
                     stockBySedeName: stockInfo.bySedeName,
@@ -267,8 +306,20 @@ export function createCloudSupervisorClient({
             }).sort((a, b) => a.name.localeCompare(b.name));
             return { products, sedes };
         },
-        async loadCurrentRate() {
-            const st = await ensureSnapshot();
+        async loadSupervisorClosures(_client, opts = {}) {
+            const st = await ensureSnapshot({ force: Boolean(opts?.force) });
+            return normalizeClosureRecords(st.snapshot?.closures || [], 40);
+        },
+        async loadSupervisorSuppliers(_client, opts = {}) {
+            const st = await ensureSnapshot({ force: Boolean(opts?.force) });
+            return normalizeSupplierOverview({
+                supplierRecords: st.snapshot?.suppliers || [],
+                balances: st.snapshot?.supplierBalances || [],
+                purchaseRecords: st.snapshot?.purchases || [],
+            });
+        },
+        async loadCurrentRate(_client, opts = {}) {
+            const st = await ensureSnapshot({ force: Boolean(opts?.force) });
             const rec = st.snapshot?.rateRecord || null;
             const d = unwrapRateRecord(rec?.data);
             return {
@@ -283,8 +334,8 @@ export function createCloudSupervisorClient({
                 raw: d,
             };
         },
-        async loadDiscrepancies() {
-            const st = await ensureSnapshot();
+        async loadDiscrepancies(_client, opts = {}) {
+            const st = await ensureSnapshot({ force: Boolean(opts?.force) });
             const prods = Object.fromEntries((st.snapshot?.products || []).map((p) => [p.id, p.data?.name || p.id]));
             return (st.snapshot?.discrepancies || []).map((d) => ({ ...d, name: prods[d.product_id] || d.product_id }));
         },
@@ -305,6 +356,8 @@ export function createCloudSupervisorClient({
                 costUsd: round2(Number(input.costUsd) || 0),
                 unit: String(input.unit || existing?.data?.unit || 'unidad'),
                 category: String(input.category || existing?.data?.category || 'otros'),
+                lowStockAlert: Math.max(0, Number(input.lowStockAlert ?? existing?.data?.lowStockAlert ?? existing?.data?.minStock ?? 5) || 0),
+                unitsPerPackage: Math.max(1, Number(input.unitsPerPackage ?? existing?.data?.unitsPerPackage ?? 1) || 1),
                 updatedAt: new Date().toISOString(),
             };
             return enqueue('save_product', {
@@ -336,6 +389,42 @@ export function createCloudSupervisorClient({
                 }],
                 sedeId: input.sedeId || null,
             });
+        },
+        async adjustSupervisorStockBatch(_client, _session, input = {}) {
+            const cleanReason = ['COMPRA', 'AJUSTE', 'CONTEO', 'INICIAL'].includes(input.reason) ? input.reason : 'AJUSTE';
+            const cleanNote = String(input.note || '').trim() || `Lote desde Supervisor remoto (${cleanReason})`;
+            const movements = (Array.isArray(input.items) ? input.items : [])
+                .map((it) => {
+                    const numQty = round4(Number(it?.qty));
+                    if (!it?.productId || !Number.isFinite(numQty) || numQty === 0) return null;
+                    return {
+                        id: safeUuid(),
+                        product_id: it.productId,
+                        qty: numQty,
+                        note: String(it.note || '').trim() || cleanNote,
+                    };
+                })
+                .filter(Boolean);
+            if (!movements.length) throw new Error('Agrega al menos un producto con cantidad válida.');
+            return enqueue('adjust_stock', {
+                reason: cleanReason,
+                movements,
+                sedeId: input.sedeId || null,
+            });
+        },
+        async loadSupervisorControl(_client, opts = {}) {
+            const st = await ensureSnapshot({ force: Boolean(opts?.force) });
+            const prods = Object.fromEntries((st.snapshot?.products || []).map((p) => [p.id, p.data?.name || p.id]));
+            const discrepancies = (st.snapshot?.discrepancies || []).map((d) => ({
+                ...d,
+                name: prods[d.product_id] || d.product_id,
+            }));
+            return {
+                devices: st.snapshot?.devices || [],
+                discrepancies,
+                recentCommands: st.recentCommands || [],
+                pushedAt: st.pushedAt || null,
+            };
         },
         async updateSupervisorRate(_client, _session, draft) {
             const current = await loaders.loadCurrentRate();

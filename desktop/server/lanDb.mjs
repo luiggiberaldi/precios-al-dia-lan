@@ -1400,10 +1400,10 @@ export async function createLanDb({
             const ownerUser = { id: acc.owner_user_id, anonymous: false };
 
             const data = await asUser(ownerUser, async (tx) => {
-                const [daySummary, sales, sedes, products, customers, stockLevels, balances, discrepancies, settings] = await Promise.all([
+                const [daySummary, sales, sedes, products, customers, stockLevels, balances, discrepancies, settings, closures, suppliers, supplierBalances, purchases, devices] = await Promise.all([
                     tx.query('select * from public.cash_day_summary()', [], { parsers: TIMESTAMP_AS_TEXT }),
                     tx.query(
-                        'select id, number, total_usd, status, offline, server_at, device_id, sede_id from public.sales order by server_at desc limit 50',
+                        'select id, number, total_usd, total_bs, rate, payload, status, offline, server_at, device_id, sede_id from public.sales order by server_at desc limit 50',
                         [],
                         { parsers: TIMESTAMP_AS_TEXT },
                     ),
@@ -1430,6 +1430,27 @@ export async function createLanDb({
                         [],
                         { parsers: TIMESTAMP_AS_TEXT },
                     ),
+                    tx.query(
+                        "select id, data, updated_at from public.account_records where collection = 'cash' and deleted_at is null and (data->>'tipo' = 'REGISTRO_CIERRE' or data->>'tipo' = 'CIERRE_CAJA') order by updated_at desc limit 30",
+                        [],
+                        { parsers: TIMESTAMP_AS_TEXT },
+                    ),
+                    tx.query(
+                        "select id, data, version from public.account_records where collection = 'suppliers' and deleted_at is null",
+                        [],
+                        { parsers: TIMESTAMP_AS_TEXT },
+                    ),
+                    tx.query('select supplier_id, debt_usd from public.supplier_balances'),
+                    tx.query(
+                        "select id, data, updated_at from public.account_records where collection = 'purchases' and deleted_at is null order by updated_at desc limit 50",
+                        [],
+                        { parsers: TIMESTAMP_AS_TEXT },
+                    ),
+                    tx.query(
+                        'select id, label, role, caja_letter, sede_id, last_seen_at from public.account_devices where revoked_at is null order by created_at',
+                        [],
+                        { parsers: TIMESTAMP_AS_TEXT },
+                    ),
                 ]);
 
                 return {
@@ -1445,6 +1466,11 @@ export async function createLanDb({
                     customerBalances: balances.rows.map((b) => ({ ...b, balance_usd: Number(b.balance_usd) || 0 })),
                     discrepancies: discrepancies.rows,
                     rateRecord: settings.rows[0] || null,
+                    closures: closures.rows,
+                    suppliers: suppliers.rows,
+                    supplierBalances: supplierBalances.rows.map((s) => ({ ...s, debt_usd: Number(s.debt_usd) || 0 })),
+                    purchases: purchases.rows,
+                    devices: devices.rows,
                 };
             });
             return data;

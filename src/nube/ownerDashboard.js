@@ -23,14 +23,16 @@ async function callRpc(client, fn, args, what) {
 }
 
 export async function loadDaySummary(client, day = null) {
-    return rows(client.rpc('cash_day_summary', day ? { p_day: day } : {}), 'el resumen del día');
+    const resolvedDay = typeof day === 'string' ? day : null;
+    return rows(client.rpc('cash_day_summary', resolvedDay ? { p_day: resolvedDay } : {}), 'el resumen del día');
 }
 
 export async function loadRecentSales(client, limit = 50) {
+    const resolvedLimit = typeof limit === 'number' && limit > 0 ? limit : 50;
     return rows(client.from('sales')
-        .select('id, number, total_usd, status, offline, server_at, device_id, sede_id, voided_offline, void_auth_method, void_reason')
+        .select('id, number, total_usd, total_bs, rate, payload, status, offline, server_at, device_id, sede_id, voided_offline, void_auth_method, void_reason')
         .order('server_at', { ascending: false })
-        .limit(limit), 'las ventas');
+        .limit(resolvedLimit), 'las ventas');
 }
 
 /** Nombres de productos o clientes sin bajar el registro completo. */
@@ -117,19 +119,28 @@ export async function loadSupervisorProducts(client) {
 
     const products = records.map((rec) => {
         const d = rec.data || {};
+        const name = d.name || rec.id;
+        const barcode = d.barcode || '';
+        const category = d.category || 'otros';
         const priceUsd = Number(d.priceUsdt ?? d.priceUsd ?? 0) || 0;
         const costUsd = Number(d.costUsd ?? 0) || 0;
         const stockInfo = stockByProduct.get(rec.id) || { total: 0, bySedeId: {}, bySedeName: {} };
         return {
             id: rec.id,
-            name: d.name || rec.id,
-            barcode: d.barcode || '',
+            name,
+            barcode,
             priceUsd,
             costUsd,
             unit: d.unit || 'unidad',
-            category: d.category || 'otros',
+            category,
+            lowStockAlert: Number(d.lowStockAlert ?? d.minStock ?? 5),
+            unitsPerPackage: Number(d.unitsPerPackage) || 1,
+            image: typeof d.image === 'string' && !d.image.startsWith('data:')
+                ? d.image
+                : (typeof d.imageUrl === 'string' && !d.imageUrl.startsWith('data:') ? d.imageUrl : null),
             version: rec.version,
             raw: d,
+            searchText: `${name} ${barcode} ${category}`.toLowerCase(),
             totalStock: stockInfo.total,
             stockBySedeId: stockInfo.bySedeId,
             stockBySedeName: stockInfo.bySedeName,
@@ -159,10 +170,13 @@ export async function loadSupervisorCustomers(client) {
     for (const r of records) {
         seen.add(r.id);
         const d = r.data || {};
+        const name = d.name || r.id;
+        const phone = d.phone || '';
         items.push({
             id: r.id,
-            name: d.name || r.id,
-            phone: d.phone || '',
+            name,
+            phone,
+            searchText: `${name} ${phone}`.toLowerCase(),
             balance: balanceMap.get(r.id) ?? 0,
         });
     }
@@ -172,10 +186,135 @@ export async function loadSupervisorCustomers(client) {
             id: b.customer_id,
             name: b.customer_id,
             phone: '',
+            searchText: String(b.customer_id).toLowerCase(),
             balance: Number(b.balance_usd) || 0,
         });
     }
     return items.sort((a, b) => a.balance - b.balance || a.name.localeCompare(b.name));
+}
+
+export function normalizeClosureRecords(records = [], limit = 40) {
+    return (Array.isArray(records) ? records : [])
+        .filter((rec) => {
+            const tipo = rec?.data?.tipo;
+            return tipo === 'REGISTRO_CIERRE' || tipo === 'CIERRE_CAJA';
+        })
+        .slice(0, limit)
+        .map((rec) => {
+            const d = rec.data || {};
+            const s = d.summary || {};
+            const recon = s.reconData || d.reconData || null;
+            const cashierObj = s.cashier || d.cashier || null;
+            const cashier = typeof cashierObj === 'string'
+                ? cashierObj
+                : (cashierObj?.nombre || cashierObj?.name || 'Cajero');
+            return {
+                id: rec.id || `cierre-${d.cierreId || d.timestamp || ''}`,
+                cierreNumber: d.cierreNumber ?? null,
+                timestamp: d.timestamp || rec.updated_at || null,
+                totalUsd: Number(s.todayTotalUsd ?? s.totalUsd ?? d.totalUsd ?? 0) || 0,
+                totalBs: Number(s.todayTotalBs ?? s.totalBs ?? d.totalBs ?? 0) || 0,
+                profitUsd: Number(s.todayProfit ?? d.profitUsd ?? 0) || 0,
+                salesCount: Number(s.todayItemsSold ?? s.salesCount ?? d.salesCount ?? 0) || 0,
+                cashier,
+                deviceLabel: d.deviceLabel || d.caja || s.deviceLabel || '',
+                payments: Array.isArray(s.payments || d.payments) ? (s.payments || d.payments) : [],
+                diffUsd: recon?.diffUsd != null ? Number(recon.diffUsd) : null,
+                diffBs: recon?.diffBs != null ? Number(recon.diffBs) : null,
+                raw: d,
+            };
+        });
+}
+
+export async function loadSupervisorClosures(client, limit = 40) {
+    const resolvedLimit = typeof limit === 'number' && limit > 0 ? limit : 40;
+    const records = await rows(
+        client.from('account_records')
+            .select('id, data, updated_at')
+            .eq('collection', 'cash')
+            .is('deleted_at', null)
+            .order('updated_at', { ascending: false })
+            .limit(resolvedLimit * 4),
+        'los cierres de caja',
+    );
+    return normalizeClosureRecords(records, resolvedLimit);
+}
+
+export function normalizeSupplierOverview({ supplierRecords = [], balances = [], purchaseRecords = [] } = {}) {
+    const debtMap = new Map((Array.isArray(balances) ? balances : []).map((b) => [b.supplier_id, Number(b.debt_usd) || 0]));
+    const suppliers = [];
+    const seen = new Set();
+
+    for (const rec of (Array.isArray(supplierRecords) ? supplierRecords : [])) {
+        seen.add(rec.id);
+        const d = rec.data || {};
+        const name = d.name || d.nombre || rec.id;
+        const phone = d.phone || d.telefono || '';
+        const rif = d.rif || '';
+        const debtUsd = debtMap.has(rec.id) ? debtMap.get(rec.id) : (Number(d.deuda ?? d.debtUsd ?? 0) || 0);
+        suppliers.push({
+            id: rec.id,
+            name,
+            phone,
+            rif,
+            debtUsd: round2(debtUsd),
+            searchText: `${name} ${phone} ${rif}`.toLowerCase(),
+        });
+    }
+    for (const [supplierId, debtUsd] of debtMap.entries()) {
+        if (seen.has(supplierId)) continue;
+        suppliers.push({
+            id: supplierId,
+            name: supplierId,
+            phone: '',
+            rif: '',
+            debtUsd: round2(debtUsd),
+            searchText: String(supplierId).toLowerCase(),
+        });
+    }
+    suppliers.sort((a, b) => b.debtUsd - a.debtUsd || a.name.localeCompare(b.name));
+
+    const supplierNameById = new Map(suppliers.map((s) => [s.id, s.name]));
+    const purchases = (Array.isArray(purchaseRecords) ? purchaseRecords : []).map((rec) => {
+        const d = rec.data || {};
+        const supplierId = d.supplierId || d.proveedorId || '';
+        const supplierName = d.supplierName || d.proveedorNombre || supplierNameById.get(supplierId) || supplierId || 'Proveedor';
+        return {
+            id: rec.id,
+            date: d.date || d.fecha || d.timestamp || rec.updated_at || null,
+            supplierName,
+            totalUsd: round2(Number(d.totalUsd ?? d.total ?? 0) || 0),
+            itemsCount: Array.isArray(d.items) ? d.items.length : (Number(d.itemsCount) || 0),
+            note: d.note || d.nota || '',
+            searchText: `${supplierName} ${d.note || d.nota || ''}`.toLowerCase(),
+        };
+    });
+
+    const totalDebtUsd = round2(suppliers.reduce((sum, s) => sum + (s.debtUsd > 0 ? s.debtUsd : 0), 0));
+    return { suppliers, purchases, totalDebtUsd };
+}
+
+export async function loadSupervisorSuppliers(client) {
+    const [supplierRecords, balances, purchaseRecords] = await Promise.all([
+        rows(
+            client.from('account_records')
+                .select('id, data, version')
+                .eq('collection', 'suppliers')
+                .is('deleted_at', null),
+            'los proveedores',
+        ),
+        rows(client.from('supplier_balances').select('supplier_id, debt_usd'), 'los saldos de proveedores'),
+        rows(
+            client.from('account_records')
+                .select('id, data, updated_at')
+                .eq('collection', 'purchases')
+                .is('deleted_at', null)
+                .order('updated_at', { ascending: false })
+                .limit(50),
+            'las compras',
+        ),
+    ]);
+    return normalizeSupplierOverview({ supplierRecords, balances, purchaseRecords });
 }
 
 /** Lee la tasa compartida `pdn_rate_v1` desde settings de la cuenta. */
@@ -213,6 +352,8 @@ export async function saveSupervisorProduct(client, sessionToken, {
     barcode = '',
     unit = 'unidad',
     category = 'otros',
+    lowStockAlert,
+    unitsPerPackage,
     initialStock = 0,
     sedeId = null,
 }) {
@@ -251,6 +392,8 @@ export async function saveSupervisorProduct(client, sessionToken, {
         costUsd: numCost,
         unit: String(unit || baseData.unit || 'unidad'),
         category: String(category || baseData.category || 'otros'),
+        lowStockAlert: Math.max(0, Number(lowStockAlert ?? baseData.lowStockAlert ?? baseData.minStock ?? 5) || 0),
+        unitsPerPackage: Math.max(1, Number(unitsPerPackage ?? baseData.unitsPerPackage ?? 1) || 1),
         updatedAt: new Date().toISOString(),
     };
 
@@ -322,6 +465,39 @@ export async function adjustSupervisorStock(client, sessionToken, {
         p_reference: 'supervisor',
         ...(sedeId ? { p_sede_id: sedeId } : {}),
     }, 'ajustar el inventario');
+}
+
+/** Aplica un lote atómico de ingresos o egresos de stock para múltiples productos. */
+export async function adjustSupervisorStockBatch(client, sessionToken, {
+    items = [],
+    reason = 'COMPRA',
+    note = '',
+    sedeId = null,
+}) {
+    const cleanReason = ['COMPRA', 'AJUSTE', 'CONTEO', 'INICIAL'].includes(reason) ? reason : 'AJUSTE';
+    const cleanNote = String(note || '').trim() || `Lote desde Supervisor (${cleanReason})`;
+    const movements = (Array.isArray(items) ? items : [])
+        .map((it) => {
+            const numQty = round4(Number(it?.qty));
+            if (!it?.productId || !Number.isFinite(numQty) || numQty === 0) return null;
+            return {
+                id: safeUuid(),
+                product_id: it.productId,
+                qty: numQty,
+                note: String(it.note || '').trim() || cleanNote,
+            };
+        })
+        .filter(Boolean);
+
+    if (!movements.length) throw new Error('Agrega al menos un producto con cantidad válida.');
+
+    return callRpc(client, 'process_stock_movements', {
+        p_session: sessionToken ?? null,
+        p_reason: cleanReason,
+        p_movements: movements,
+        p_reference: 'supervisor-lote',
+        ...(sedeId ? { p_sede_id: sedeId } : {}),
+    }, 'aplicar el lote de inventario');
 }
 
 /** Cambia la tasa del negocio (`pdn_rate_v1`) en `settings` para todas las cajas. */
@@ -406,4 +582,24 @@ export async function resolveSupervisorDiscrepancy(client, sessionToken, { discr
         p_id: discrepancyId,
         p_note: cleanNote,
     }, 'resolver la diferencia');
+}
+
+/** Dispositivos vinculados, diferencias abiertas y estado operativo para pestaña Control. */
+export async function loadSupervisorControl(client) {
+    const [devices, discrepancies] = await Promise.all([
+        rows(
+            client.from('account_devices')
+                .select('id, label, role, caja_letter, sede_id, last_seen_at')
+                .is('revoked_at', null)
+                .order('created_at'),
+            'los dispositivos vinculados',
+        ),
+        loadDiscrepancies(client),
+    ]);
+    return {
+        devices,
+        discrepancies,
+        recentCommands: [],
+        pushedAt: null,
+    };
 }

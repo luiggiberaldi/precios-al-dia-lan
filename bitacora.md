@@ -5,6 +5,12 @@ Aprendizajes reutilizables van a `inteligencia.md`.
 
 ---
 
+## 2026-12-02 — Modo Supervisor y Consulta: paridad completa estilo Bodega y rendimiento (v1.9.0)
+- **Fase 1 (Rendimiento y caché):** `src/nube/NubeOwnerDashboard.jsx` y `src/nube/supervisor/SupervisorPagination.jsx` introducen paginación progresiva de 40 en 40 con `IntersectionObserver`, búsqueda diferida (`useDeferredValue`) con `searchText` precalculado en `src/nube/ownerDashboard.js` y caché de pestañas con TTL (`TAB_STALE_MS = 12s`) + deduplicación de `snapshot` en `src/lan/cloudSupervisorClient.js` sin bloquear al abrir Productos con miles de ítems.
+- **Fase 2 (Paridad visual y analítica):** `desktop/server/lanDb.mjs`, `ownerDashboard.js` y `cloudSupervisorClient.js` exponen `closures`, `suppliers`, `supplierBalances`, `purchases` y detalle de ventas (`total_bs`, `rate`, `payload`); se crean `SupervisorTodayPanel.jsx` (KPIs del día, ganancia estimada, margen, ticket promedio, desglose por método de pago y alertas), `SupervisorClosuresPanel.jsx` y `SupervisorSuppliersPanel.jsx`, más valoración y filtros de Productos/Clientes. Modo Consulta (`memberRole="consulta"`) mantiene visibilidad completa de costos, ganancias y reportes sin botones de edición.
+- **Fase 3 (Operación por lote y Control):** `SupervisorBatchStockModal.jsx` permite ingresos/egresos atómicos de stock para múltiples productos (con soporte de bultos via `unitsPerPackage`), el formulario de producto incorpora categoría, unidad, unidades por bulto, alerta de stock bajo y margen en vivo, y `SupervisorControlPanel.jsx` muestra cajas conectadas, órdenes remotas recientes y diferencias abiertas.
+- Tests: `tests/lan/lanSupervisorPerformance.test.jsx` (4), `tests/lan/lanSupervisorFase2.test.jsx` (4), `tests/lan/lanSupervisorFase3.test.jsx` (3), junto con `lanSupervisorActions`, `lanCloudBridgeRelay` y `ownerDashboard` (17/17 en verde); `eslint` y `typecheck` con 0 errores.
+
 ## 2026-11-19 — Nube: menos consumo de datos y de mensajes en vivo (S5 y S6)
 - S5: stock y saldos de clientes se leen solo desde lo último visto (`src/nube/changedRows.js`); el aviso en vivo de stock se aplica sin releer (`src/nube/stockMirror.js`, usado por `useNubeSync.js`); `customerLedgerSync.js` igual con los saldos. Con los canales en vivo arriba, la relectura completa pasa de 60 s a 5 min.
 - S6 (migración `017_menos_avisos_y_lecturas_incrementales.sql`): un aviso por colección y subida, no por fila; los registros de caja ya no avisan. Índices para las lecturas por cambios.
