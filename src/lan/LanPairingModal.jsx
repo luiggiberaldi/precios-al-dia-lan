@@ -538,14 +538,17 @@ export default function LanPairingModal({ client, accountId, onRestored, onLicen
                                 inputMode="numeric"
                                 required
                                 minLength={6}
+                                maxLength={6}
+                                data-testid="lan-bridge-pin-input"
                                 value={bridgeForm.ownerPin}
-                                onChange={(e) => setBridgeForm((f) => ({ ...f, ownerPin: e.target.value.replace(/\D/g, '') }))}
-                                placeholder="PIN de supervisor remoto (6+ números)"
+                                onChange={(e) => setBridgeForm((f) => ({ ...f, ownerPin: e.target.value.replace(/\D/g, '').slice(0, 6) }))}
+                                placeholder="PIN de supervisor remoto (6 dígitos)"
                                 className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-xs font-bold"
                             />
                             <button
                                 type="submit"
-                                disabled={busy || !bridgeForm.cloudUrl || !bridgeForm.cloudAnonKey || bridgeForm.ownerPin.length < 6}
+                                data-testid="lan-bridge-submit"
+                                disabled={busy || !bridgeForm.cloudUrl || !bridgeForm.cloudAnonKey || bridgeForm.ownerPin.length !== 6}
                                 className="w-full rounded-xl bg-brand text-white py-2.5 text-xs font-black flex items-center justify-center gap-1.5 disabled:opacity-50"
                             >
                                 <Globe size={14} /> Activar Modo Supervisor por internet

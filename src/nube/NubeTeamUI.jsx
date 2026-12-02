@@ -89,6 +89,8 @@ export function MemberFormModal({ member = null, roles, onSubmit, onClose, packs
     const [error, setError] = useState(null);
     const [saving, setSaving] = useState(false);
     const [packId, setPackId] = useState(initialPackId || '');
+    const lanMode = isLanModeEnabled();
+    const maxPin = role === 'cajero' ? 4 : (lanMode ? 6 : 32);
     const packs = typeof packsFor === 'function' ? packsFor(PACK_ROLE[role] || null) : [];
     const packIdForRole = packs.some((p) => p.id === packId) ? packId : '';
 
@@ -131,7 +133,13 @@ export function MemberFormModal({ member = null, roles, onSubmit, onClose, packs
                         <span className={LABEL}>Rol</span>
                         <div className="grid grid-cols-2 gap-2">
                             {roles.map((r) => (
-                                <button key={r} type="button" onClick={() => setRole(r)} data-testid={`nube-member-role-${r}`}
+                                <button key={r} type="button" onClick={() => {
+                                    const nextMax = r === 'cajero' ? 4 : (lanMode ? 6 : 32);
+                                    setRole(r);
+                                    setPin((p) => p.slice(0, nextMax));
+                                    setConfirm((c) => c.slice(0, nextMax));
+                                    setError(null);
+                                }} data-testid={`nube-member-role-${r}`}
                                     className={`rounded border-2 p-3 text-left transition-colors ${role === r ? 'border-brand bg-brand-light' : 'border-slate-200 dark:border-slate-700'}`}>
                                     <p className="text-sm font-black text-slate-800 dark:text-white">{roleLabel(r)}</p>
                                     <p className="text-[11px] text-slate-500 leading-snug mt-0.5">{roleDescription(r)}</p>
@@ -166,8 +174,8 @@ export function MemberFormModal({ member = null, roles, onSubmit, onClose, packs
                 {!noPin && (
                     <div className="space-y-2">
                         <span className={LABEL}>{editing && !hadNoPin ? 'PIN nuevo (opcional)' : 'PIN'}</span>
-                        <PinInput maxLength={role === 'cajero' ? 4 : (isLanModeEnabled() ? 6 : 32)} value={pin} onChange={(v) => { setPin(v.slice(0, role === 'cajero' ? 4 : (isLanModeEnabled() ? 6 : 32))); setError(null); }} placeholder={pinHint(role)} testId="nube-member-pin" />
-                        <PinInput maxLength={role === 'cajero' ? 4 : (isLanModeEnabled() ? 6 : 32)} value={confirm} onChange={(v) => { setConfirm(v.slice(0, role === 'cajero' ? 4 : (isLanModeEnabled() ? 6 : 32))); setError(null); }} placeholder="Repite el PIN" testId="nube-member-pin2" onEnter={submit} />
+                        <PinInput maxLength={maxPin} value={pin} onChange={(v) => { setPin(v.slice(0, maxPin)); setError(null); }} placeholder={pinHint(role, { exactSix: lanMode })} testId="nube-member-pin" />
+                        <PinInput maxLength={maxPin} value={confirm} onChange={(v) => { setConfirm(v.slice(0, maxPin)); setError(null); }} placeholder="Repite el PIN" testId="nube-member-pin2" onEnter={submit} />
                     </div>
                 )}
                 <FormError message={error} />
@@ -188,6 +196,9 @@ export function MemberFormModal({ member = null, roles, onSubmit, onClose, packs
  * `onSubmit({ currentPin, pin })` puede lanzar: el error se muestra aquí.
  */
 export function PinChangeModal({ title, subtitle, role = 'cajero', needsCurrent = false, onSubmit, onClose }) {
+    const lanMode = isLanModeEnabled();
+    const maxPin = role === 'cajero' ? 4 : (lanMode ? 6 : 32);
+    const exactCurrentLen = role === 'cajero' ? 4 : (lanMode ? 6 : null);
     const [current, setCurrent] = useState('');
     const [pin, setPin] = useState('');
     const [confirm, setConfirm] = useState('');
@@ -197,6 +208,10 @@ export function PinChangeModal({ title, subtitle, role = 'cajero', needsCurrent 
     const submit = async (e) => {
         e?.preventDefault?.();
         if (needsCurrent && !current) { setError('Escribe tu PIN actual.'); return; }
+        if (needsCurrent && exactCurrentLen && current.length !== exactCurrentLen) {
+            setError(`Escribe tu PIN actual de ${exactCurrentLen} dígitos.`);
+            return;
+        }
         const err = validatePin(pin, confirm, role);
         if (err) { setError(err); return; }
         if (needsCurrent && current === pin) { setError('El PIN nuevo debe ser distinto del actual.'); return; }
@@ -216,13 +231,13 @@ export function PinChangeModal({ title, subtitle, role = 'cajero', needsCurrent 
                 {needsCurrent && (
                     <div>
                         <span className={LABEL}>PIN actual</span>
-                        <PinInput maxLength={role === 'cajero' ? 4 : (isLanModeEnabled() ? 6 : 32)} value={current} onChange={(v) => { setCurrent(v); setError(null); }} placeholder="Tu PIN de hoy" autoFocus testId="nube-pin-current" />
+                        <PinInput maxLength={maxPin} value={current} onChange={(v) => { setCurrent(v); setError(null); }} placeholder="Tu PIN de hoy" autoFocus testId="nube-pin-current" />
                     </div>
                 )}
                 <div className="space-y-2">
                     <span className={LABEL}>PIN nuevo</span>
-                    <PinInput maxLength={role === 'cajero' ? 4 : (isLanModeEnabled() ? 6 : 32)} value={pin} onChange={(v) => { setPin(v); setError(null); }} placeholder={pinHint(role)} autoFocus={!needsCurrent} testId="nube-pin-new" />
-                    <PinInput maxLength={role === 'cajero' ? 4 : (isLanModeEnabled() ? 6 : 32)} value={confirm} onChange={(v) => { setConfirm(v); setError(null); }} placeholder="Repite el PIN nuevo" testId="nube-pin-confirm" onEnter={submit} />
+                    <PinInput maxLength={maxPin} value={pin} onChange={(v) => { setPin(v); setError(null); }} placeholder={pinHint(role, { exactSix: lanMode })} autoFocus={!needsCurrent} testId="nube-pin-new" />
+                    <PinInput maxLength={maxPin} value={confirm} onChange={(v) => { setConfirm(v); setError(null); }} placeholder="Repite el PIN nuevo" testId="nube-pin-confirm" onEnter={submit} />
                 </div>
                 <FormError message={error} />
                 <div className="flex gap-2 pt-1">

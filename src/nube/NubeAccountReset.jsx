@@ -100,7 +100,8 @@ export default function NubeAccountReset({ deps = {}, fullSpan = true }) {
                         {lanMode && authMode === 'pin' ? (
                             <>
                                 <p className="text-xs font-bold text-slate-600 dark:text-slate-300">Confirma con tu PIN de dueño (Caja Principal):</p>
-                                <input type="password" inputMode="numeric" autoComplete="off" placeholder="PIN de dueño (6 dígitos)" value={ownerPin} onChange={(e) => setOwnerPin(e.target.value)}
+                                <input type="password" inputMode="numeric" autoComplete="off" minLength={6} maxLength={6} placeholder="PIN de dueño (6 dígitos)" value={ownerPin}
+                                    onChange={(e) => setOwnerPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
                                     data-testid="nube-reset-pin" disabled={busy}
                                     className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2.5 text-sm" />
                             </>
@@ -119,7 +120,7 @@ export default function NubeAccountReset({ deps = {}, fullSpan = true }) {
                         <div className="flex gap-2">
                             <button type="button" onClick={close} disabled={busy}
                                 className="flex-1 rounded-xl border border-slate-200 dark:border-slate-700 py-2.5 text-sm font-bold text-slate-600 dark:text-slate-300">Cancelar</button>
-                            <button type="submit" disabled={busy || (lanMode && authMode === 'pin' ? !ownerPin.trim() : (!email.trim() || !password))} data-testid="nube-reset-submit"
+                            <button type="submit" disabled={busy || (lanMode && authMode === 'pin' ? ownerPin.length !== 6 : (!email.trim() || !password))} data-testid="nube-reset-submit"
                                 className="flex-1 rounded-xl bg-red-600 hover:bg-red-700 disabled:opacity-50 py-2.5 text-sm font-black text-white">
                                 {busy ? 'Reiniciando…' : 'Reiniciar todas las cajas'}
                             </button>

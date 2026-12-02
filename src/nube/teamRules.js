@@ -68,8 +68,9 @@ export function validatePin(pin, confirm, role = 'cajero') {
 }
 
 /** Cuántos dígitos pide el campo de PIN para este rol. */
-export function pinHint(role) {
-    return role === 'cajero' ? '4 números' : '6 números o más';
+export function pinHint(role, { exactSix = false } = {}) {
+    if (role === 'cajero') return '4 números';
+    return exactSix ? '6 dígitos' : '6 números o más';
 }
 
 /** Dígitos del PIN de un empleado para el teclado de entrada (null = entra sin PIN). */

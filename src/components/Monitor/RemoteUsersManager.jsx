@@ -259,13 +259,15 @@ export default function RemoteUsersManager({ targetDeviceId }) {
                                 ]}
                             />
                             <div>
-                                <label className="text-xs font-bold text-slate-400">PIN Inicial (4-6 dígitos)</label>
+                                <label className="text-xs font-bold text-slate-400">PIN Inicial (6 dígitos)</label>
                                 <input
                                     type="password"
+                                    inputMode="numeric"
+                                    minLength={6}
                                     maxLength={6}
                                     placeholder="000000"
                                     value={formUser.pin}
-                                    onChange={e => setFormUser({ ...formUser, pin: e.target.value })}
+                                    onChange={e => setFormUser({ ...formUser, pin: e.target.value.replace(/\D/g, '').slice(0, 6) })}
                                     className="w-full mt-1 min-h-11 p-3 bg-slate-50 dark:bg-slate-800 border rounded-xl font-bold text-sm text-center tracking-widest"
                                 />
                             </div>

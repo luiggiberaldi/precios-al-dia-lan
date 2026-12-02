@@ -302,16 +302,18 @@ export default function LanSetupScreen({ onConfigured, onCloudSupervisorLogin, i
                         type="password"
                         inputMode="numeric"
                         required
+                        minLength={6}
+                        maxLength={6}
                         autoFocus={Boolean(cloudForm.code)}
                         value={cloudForm.pin}
-                        onChange={(e) => setCloudForm((f) => ({ ...f, pin: e.target.value.replace(/\D/g, '') }))}
-                        placeholder="PIN de dueño"
+                        onChange={(e) => setCloudForm((f) => ({ ...f, pin: e.target.value.replace(/\D/g, '').slice(0, 6) }))}
+                        placeholder="PIN de dueño (6 dígitos)"
                         data-testid="lan-cloud-pin-input"
                         className="w-full rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-4 py-3 text-sm font-bold outline-none focus:border-brand"
                     />
                     <button
                         type="submit"
-                        disabled={busy || !cloudForm.url || !cloudForm.key || !cloudForm.code || !cloudForm.pin}
+                        disabled={busy || !cloudForm.url || !cloudForm.key || !cloudForm.code || cloudForm.pin.length !== 6}
                         data-testid="lan-cloud-login-submit"
                         className="w-full rounded-xl bg-brand hover:bg-brand-dark disabled:opacity-60 text-white font-black py-3 flex items-center justify-center gap-2 shadow-lg shadow-brand/20"
                     >

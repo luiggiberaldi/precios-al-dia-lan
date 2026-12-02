@@ -26,6 +26,15 @@ async function waitForSelector(rootEl, selector, timeoutMs = 4000) {
     return rootEl.querySelector(selector);
 }
 
+async function setInputValue(el, value) {
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+    await act(async () => {
+        setter.call(el, value);
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+}
+
 describe('Web Supervisor público (Cloudflare Workers Static Assets)', () => {
     let container;
     let root;
@@ -188,5 +197,71 @@ describe('Web Supervisor público (Cloudflare Workers Static Assets)', () => {
 
         const bridgeTab = await waitForSelector(container, '[data-testid="lan-bridge-tab"]');
         expect(bridgeTab).not.toBeNull();
+    });
+
+    it('LanSetupScreen limita el PIN de Supervisor por internet a exactamente 6 dígitos numéricos', async () => {
+        vi.stubEnv('VITE_LAN_CLOUD_URL', 'https://cloud.supabase.co');
+        vi.stubEnv('VITE_LAN_CLOUD_KEY', 'anon-key-123');
+        window.history.replaceState(null, '', '/?supervisor=cloud&code=SUP-482910');
+
+        await act(async () => {
+            root.render(<LanSetupScreen onConfigured={() => {}} onCloudSupervisorLogin={() => {}} />);
+        });
+        await flush();
+
+        const pinInput = container.querySelector('[data-testid="lan-cloud-pin-input"]');
+        const submitBtn = container.querySelector('[data-testid="lan-cloud-login-submit"]');
+        expect(pinInput?.getAttribute('maxlength')).toBe('6');
+        expect(submitBtn?.disabled).toBe(true);
+
+        await setInputValue(pinInput, '12a34');
+        expect(pinInput?.value).toBe('1234');
+        expect(submitBtn?.disabled).toBe(true);
+
+        await setInputValue(pinInput, '123456789');
+        expect(pinInput?.value).toBe('123456');
+        expect(submitBtn?.disabled).toBe(false);
+    });
+
+    it('LanPairingModal limita el PIN del puente Internet a exactamente 6 dígitos numéricos', async () => {
+        vi.stubEnv('VITE_LAN_CLOUD_URL', 'https://cloud.supabase.co');
+        vi.stubEnv('VITE_LAN_CLOUD_KEY', 'anon-key-123');
+
+        const fakeClient = {
+            lan: {
+                generatePairingCode: vi.fn().mockResolvedValue({
+                    code: '123456',
+                    primaryUrl: 'http://192.168.1.50:47800',
+                    urls: ['http://192.168.1.50:47800'],
+                }),
+                getBridgeStatus: vi.fn().mockResolvedValue({
+                    enabled: false,
+                    cloudUrl: 'https://cloud.supabase.co',
+                    supervisorCode: '',
+                }),
+            },
+        };
+
+        await act(async () => {
+            root.render(<LanPairingModal client={fakeClient} accountId="acc-1" onClose={() => {}} />);
+        });
+
+        const internetTab = await waitForSelector(container, '[role="tab"]:nth-child(2)');
+        await act(async () => {
+            internetTab.click();
+        });
+
+        const pinInput = await waitForSelector(container, '[data-testid="lan-bridge-pin-input"]');
+        const submitBtn = container.querySelector('[data-testid="lan-bridge-submit"]');
+        expect(pinInput?.getAttribute('maxlength')).toBe('6');
+        expect(submitBtn?.disabled).toBe(true);
+
+        await setInputValue(pinInput, '98ab7');
+        expect(pinInput?.value).toBe('987');
+        expect(submitBtn?.disabled).toBe(true);
+
+        await setInputValue(pinInput, '65432199');
+        expect(pinInput?.value).toBe('654321');
+        expect(submitBtn?.disabled).toBe(false);
     });
 });
