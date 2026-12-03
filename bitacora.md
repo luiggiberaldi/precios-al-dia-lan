@@ -173,3 +173,16 @@
 - `tests/smartImageCache.test.jsx`: actualizado mock con `content-type: image/webp` y disparo de `load` para restaurar CI en verde.
 - `desktop/package.json` y `docs/ESTADO-ACTUAL.md`: bump a `v2.2.4`.
 **Verificación:** 59/59 unit tests (Vitest), 4/4 E2E en Chromium `1366×768` (`cobro-pos.e2e.spec.js`), `tsc --noEmit`, `eslint .` (0 errores) y `docs:check` (0 errores).
+
+## 2026-12-03 — Notificaciones inteligentes sin spam, AUMID Windows, fix CI y login limpio
+
+**Contexto:** auditoría de notificaciones (spam de 1.248 agotados y etiqueta `electron.app.*` en Windows), fallo de CI en `SaleSuccessOverlay` y recuadro de bienvenida innecesario al cerrar sesión.
+**Cambios:**
+- `desktop/main.js`: registra `app.setAppUserModelId('com.preciosaldia.lan')` en Windows para mostrar nombre e ícono oficial de Precios al Día LAN en lugar de `electron.app.*`.
+- `src/utils/notificationPrefs.js`: preferencias de notificaciones (`stockAlerts`, `stockAlertsAdminOnly`, `cierreReminder`, `silenceOsWhenVisible`) y detector `detectNewlyCrossedStock` (regla *Once-Crossed* solo sobre productos vendidos en la transacción).
+- `src/hooks/useNotifications.js` y `src/hooks/useCheckoutFlow.js`: elimina notificación de Windows redundante al cobrar, enruta avisos a toast interno cuando la app está visible (sin tapar `COBRAR`), filtra alertas de stock para dueño/admin y formatea Bs en `es-VE`.
+- `src/components/Settings/tabs/SettingsTabSistema.jsx`: agrega tarjeta **Notificaciones** con interruptores simples.
+- `src/components/security/LockScreen.jsx`: elimina `WelcomeModal` al ir a la pantalla de login/perfiles.
+- `src/components/Sales/SaleSuccessOverlay.jsx` y `tests/lan/silentPrintAndPaymentFooter.test.jsx`: etiqueta accesible `role="img" aria-label="Precios al Día"` y ajuste de timer a `2000 ms` para restaurar CI en verde.
+- `tests/notificationsLogic.test.jsx`: 7 pruebas unitarias nuevas para `Once-Crossed`, canal inteligente, rol y preferencias.
+**Verificación:** 14/14 unit tests (`notificationsLogic`, `silentPrintAndPaymentFooter`, `smartImageCache`), `tsc --noEmit`, `eslint` (0 errores) y `docs:check` (0 errores).

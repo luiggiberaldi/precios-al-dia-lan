@@ -76,18 +76,20 @@ export default function SaleSuccessOverlay({ saleSuccess, onClose }) {
                             className="h-20 max-w-[260px] object-contain drop-shadow-[0_10px_28px_rgba(0,0,0,0.5)] animate-sale-rise"
                         />
                     ) : (
-                        <StandaloneLogoAnimation
-                            key={saleKey}
-                            primaryColor="#6ea8ff"
-                            secondaryColor="#34d399"
-                            backgroundColor="transparent"
-                            subtitleColor="#cbd5e1"
-                            title={NUBE_SPLASH_BRAND.title}
-                            subtitle={NUBE_SPLASH_BRAND.subtitle}
-                            compact
-                            mode="express"
-                            loop={false}
-                        />
+                        <div role="img" aria-label="Precios al Día">
+                            <StandaloneLogoAnimation
+                                key={saleKey}
+                                primaryColor="#6ea8ff"
+                                secondaryColor="#34d399"
+                                backgroundColor="transparent"
+                                subtitleColor="#cbd5e1"
+                                title={NUBE_SPLASH_BRAND.title}
+                                subtitle={NUBE_SPLASH_BRAND.subtitle}
+                                compact
+                                mode="express"
+                                loop={false}
+                            />
+                        </div>
                     )}
                 </div>
 

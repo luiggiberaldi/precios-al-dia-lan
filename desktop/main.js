@@ -436,6 +436,10 @@ function createWindow() {
   });
 }
 
+if (process.platform === 'win32') {
+  app.setAppUserModelId('com.preciosaldia.lan');
+}
+
 const gotInstanceLock = app.requestSingleInstanceLock();
 
 if (!gotInstanceLock) {

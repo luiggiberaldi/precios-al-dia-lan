@@ -98,7 +98,10 @@ export function useCheckoutFlow({
         }
         playCheckout();
         setShowConfetti(true);
-        notifyLowStock(result.updatedProducts);
+        notifyLowStock(result.updatedProducts, {
+            previousProducts: products,
+            soldItems: cart,
+        });
         notifySaleComplete && notifySaleComplete(result.sale);
 
         setCart([]);

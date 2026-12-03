@@ -37,9 +37,6 @@ export default function LockScreen({ onOpenPairing, onOpenPairingIssuer = () => 
   });
   const [logoClickCount, setLogoClickCount] = useState(0);
   const clickTimeoutRef = useRef(null);
-  const [showWelcome, setShowWelcome] = useState(() => {
-    return localStorage.getItem('pda_welcome_dismissed') !== 'true';
-  });
   const [supervisors, setSupervisors] = useState([]);
   const [confirmUnpair, setConfirmUnpair] = useState(false);
   const [unpairing, setUnpairing] = useState(false);
@@ -124,11 +121,6 @@ export default function LockScreen({ onOpenPairing, onOpenPairingIssuer = () => 
       setSelectedUser(null);
     }
     return result;
-  };
-
-  const handleDismissWelcome = () => {
-    localStorage.setItem('pda_welcome_dismissed', 'true');
-    setShowWelcome(false);
   };
 
   const handleInstallClick = async () => {
@@ -405,12 +397,6 @@ export default function LockScreen({ onOpenPairing, onOpenPairingIssuer = () => 
         />
       )}
 
-      {/* Welcome Modal */}
-      <WelcomeModal
-        isOpen={showWelcome}
-        onClose={handleDismissWelcome}
-      />
-
       {/* Confirmación de desvinculación */}
       {confirmUnpair && (
         <div className="fixed inset-0 z-[300] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
@@ -446,29 +432,4 @@ export default function LockScreen({ onOpenPairing, onOpenPairingIssuer = () => 
 function shortDeviceId(id) {
   const value = String(id || '');
   return value.length > 14 ? `${value.slice(0, 9)}…${value.slice(-4)}` : value;
-}
-
-function WelcomeModal({ isOpen, onClose }) {
-  if (!isOpen) return null;
-  return (
-    <div className="fixed inset-0 z-[300] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="bg-white dark:bg-slate-900 max-w-sm w-full rounded-3xl p-6 shadow-2xl border border-slate-100 dark:border-slate-800 text-center relative animate-in fade-in zoom-in-95 duration-200">
-        <div className="flex justify-center mb-4">
-          <div className="p-3 bg-emerald-500/10 text-emerald-500 rounded-2xl">
-            <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-          </div>
-        </div>
-        <h3 className="text-lg font-black text-slate-800 dark:text-white mb-2">{NUBE_BRAND.wordmark}</h3>
-        <p className="text-xs text-slate-500 leading-relaxed mb-6">
-          Tu punto de venta rápido y seguro. Selecciona tu perfil para comenzar a operar.
-        </p>
-        <button
-          onClick={onClose}
-          className="w-full py-3 bg-emerald-500 hover:bg-emerald-600 active:scale-95 text-white font-bold text-xs rounded-2xl shadow-lg shadow-emerald-500/20 transition-all cursor-pointer"
-        >
-          Comenzar
-        </button>
-      </div>
-    </div>
-  );
 }

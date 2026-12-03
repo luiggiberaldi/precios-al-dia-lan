@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import {
-    Palette, Fingerprint, Upload, Download, Share2, Cloud, HardDrive,
+    Palette, Fingerprint, Upload, Download, Share2, Cloud, HardDrive, Bell,
     Check, ChevronRight, Trash2, AlertTriangle, ZoomIn, ZoomOut, RotateCcw, QrCode, RefreshCw, Rocket, Clock
 } from 'lucide-react';
 import { SectionCard } from '../../SettingsShared';
@@ -16,6 +16,7 @@ import { useSecurity } from '../../../hooks/useSecurity';
 import { applyUiScale } from '../../../utils/uiScale';
 import { getLastBackupAt, describeBackupAge, isBackupStale } from '../../../utils/backupReminder';
 import { getElectronUpdaterApi, triggerManualUpdateCheck } from '../../../lan/lanConfig';
+import { getNotificationPrefs, saveNotificationPrefs } from '../../../utils/notificationPrefs';
 
 const DESKTOP_UPDATE_BADGES = {
     downloaded: { label: 'Lista para instalar', cls: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/50' },
@@ -60,6 +61,11 @@ export default function SettingsTabSistema({
         const saved = parseInt(localStorage.getItem('ui_scale'));
         return saved >= 60 && saved <= 140 ? saved : 100;
     });
+    const [notifPrefs, setNotifPrefs] = useState(() => getNotificationPrefs());
+    const toggleNotifPref = (key) => {
+        triggerHaptic?.();
+        setNotifPrefs((prev) => saveNotificationPrefs({ [key]: !prev[key] }));
+    };
     const [fixingId, setFixingId] = useState(false);
     const [showIdFixConfirm, setShowIdFixConfirm] = useState(false);
     const { fixDuplicateDeviceId } = useSecurity();
@@ -449,6 +455,63 @@ export default function SettingsTabSistema({
 
                 {/* Salud del sistema (Fase 3): reloj vs servidor, último comando y última sincronización */}
                 <SystemHealthPanel triggerHaptic={triggerHaptic} />
+
+                {/* Notificaciones: control granular para evitar ruido en caja */}
+                <SectionCard icon={Bell} title="Notificaciones" subtitle="Avisos en caja y escritorio" iconColor="text-amber-500">
+                    <div className="space-y-2.5" data-testid="settings-notifications-card">
+                        {[
+                            {
+                                key: 'stockAlerts',
+                                label: 'Avisar al agotarse un producto vendido',
+                                desc: 'Solo avisa cuando un producto recién vendido llega a 0 o baja de su mínimo.',
+                            },
+                            ...(notifPrefs.stockAlerts ? [{
+                                key: 'stockAlertsAdminOnly',
+                                label: 'Solo para dueño / administrador',
+                                desc: 'Oculta los avisos de reposición mientras cobra un cajero.',
+                            }] : []),
+                            {
+                                key: 'cierreReminder',
+                                label: 'Recordatorio de cierre de caja (7:00 p. m.)',
+                                desc: 'Un aviso diario al final de la jornada si hubo ventas.',
+                            },
+                            {
+                                key: 'silenceOsWhenVisible',
+                                label: 'Sin avisos de Windows con la app abierta',
+                                desc: 'Usa avisos discretos arriba para no tapar el botón COBRAR.',
+                            },
+                        ].map((item) => {
+                            const checked = Boolean(notifPrefs[item.key]);
+                            return (
+                                <div
+                                    key={item.key}
+                                    className="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800"
+                                >
+                                    <div className="min-w-0">
+                                        <p className="text-xs font-bold text-slate-700 dark:text-slate-200 leading-tight">{item.label}</p>
+                                        <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">{item.desc}</p>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        role="switch"
+                                        aria-checked={checked}
+                                        aria-label={item.label}
+                                        onClick={() => toggleNotifPref(item.key)}
+                                        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 ${
+                                            checked ? 'bg-brand' : 'bg-slate-300 dark:bg-slate-700'
+                                        }`}
+                                    >
+                                        <span
+                                            className={`pointer-events-none inline-block h-5 w-5 rounded-full bg-white shadow transition-transform ${
+                                                checked ? 'translate-x-5' : 'translate-x-0'
+                                            }`}
+                                        />
+                                    </button>
+                                </div>
+                            );
+                        })}
+                    </div>
+                </SectionCard>
             </div>
 
             {/* COLUMNA 3: Dispositivo */}

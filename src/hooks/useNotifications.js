@@ -1,5 +1,9 @@
 import { useCallback, useRef } from 'react';
-import { formatGranelDisplay, getGranelUnitMode, isGranelProduct, isLowStockProduct } from '../utils/granel';
+import { formatGranelDisplay, getGranelUnitMode, isGranelProduct } from '../utils/granel';
+import { detectNewlyCrossedStock, getNotificationPrefs } from '../utils/notificationPrefs';
+import { showToast } from '../components/Toast';
+import { useAuthStore } from './store/useAuthStore';
+import { can as canPerm, PERMISSIONS } from '../security/permissions';
 
 const getLocalISODate = (d = new Date()) => {
     const y = d.getFullYear();
@@ -8,10 +12,31 @@ const getLocalISODate = (d = new Date()) => {
     return `${y}-${m}-${day}`;
 };
 
-const fmt = (n) => new Intl.NumberFormat('es-CO').format(Math.round(n));
+const fmtBs = (n) => new Intl.NumberFormat('es-VE', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+}).format(Number(n) || 0);
+
+function isAppCurrentlyVisible() {
+    if (typeof document === 'undefined') return true;
+    return document.visibilityState === 'visible';
+}
+
+function canReceiveInventoryAlerts() {
+    try {
+        const state = useAuthStore.getState?.();
+        const user = state?.usuarioActivo;
+        // Sin login por usuario activo (modo estación única), el dueño opera directo.
+        if (!user) return true;
+        if (user.rol === 'ADMIN' || user.rol === 'DUENO' || user.role === 'ADMIN') return true;
+        return Boolean(canPerm(user, PERMISSIONS.INVENTORY_EDIT));
+    } catch {
+        return true;
+    }
+}
 
 /**
- * Hook de notificaciones 2.0 — datos reales, mensajes útiles.
+ * Hook de notificaciones 3.0 — cero spam, solo eventos accionables y respeto al foco de caja.
  */
 export function useNotifications() {
     const permissionRef = useRef(
@@ -31,122 +56,130 @@ export function useNotifications() {
         return result === 'granted';
     }, []);
 
-    const send = useCallback((title, body, tag) => {
+    const sendOs = useCallback((title, body, tag) => {
+        if (typeof window === 'undefined' || !('Notification' in window)) return;
         if (permissionRef.current !== 'granted' && Notification.permission !== 'granted') return;
         try {
             new Notification(title, {
                 body,
-                icon: '/apple-touch-icon.png',
-                badge: '/apple-touch-icon.png',
+                icon: '/logo.png',
+                badge: '/logo.png',
                 tag,
-                vibrate: [100, 50, 100],
+                silent: false,
             });
         } catch (e) {
-            // HOOK-031: antes catch silencioso. Loguear en dev para detectar
-            // configuraciones con solo-ServiceWorker o permisos revocados.
             if (import.meta.env?.DEV) {
-                console.warn('[useNotifications] send falló (probable SW-only env):', e);
+                console.warn('[useNotifications] sendOs falló (probable SW-only env):', e);
             }
         }
     }, []);
 
-    // ── 1. Stock bajo / agotado ──────────────────────────────────────────────
-    const notifyLowStock = useCallback((products) => {
-        const agotados = products.filter(p => (parseFloat(p.stock) || 0) <= 0);
-        const bajos = products.filter(p => (parseFloat(p.stock) || 0) > 0 && isLowStockProduct(p));
-        const stockText = (p) => isGranelProduct(p)
-            ? formatGranelDisplay(p.stock, p, getGranelUnitMode())
-            : `${parseFloat(p.stock) || 0} ${((parseFloat(p.stock) || 0) === 1) ? 'unidad' : 'unidades'}`;
-
-        // Agotados primero
-        if (agotados.length === 1) {
-            const p = agotados[0];
-            send(
-                '🚨 Producto Agotado',
-                `${p.name} — sin stock. Considera reponer antes de la próxima venta.`,
-                `agotado-${p.id}`
-            );
-        } else if (agotados.length > 1) {
-            send(
-                `🚨 ${agotados.length} Productos Agotados`,
-                agotados.slice(0, 3).map(p => p.name).join(', ') + (agotados.length > 3 ? ` y ${agotados.length - 3} más` : ''),
-                'agotado-batch'
-            );
+    const dispatchAlert = useCallback(({ title, body, tag, toastType = 'warning', toastText = null }) => {
+        const prefs = getNotificationPrefs();
+        if (isAppCurrentlyVisible() && prefs.silenceOsWhenVisible) {
+            showToast(toastText || `${title}: ${body}`, toastType);
+            return;
         }
+        sendOs(title, body, tag);
+    }, [sendOs]);
 
-        // Stock bajo (pero no cero)
-        if (bajos.length === 1) {
-            const p = bajos[0];
-            const thresholdText = isGranelProduct(p)
-                ? formatGranelDisplay(p.lowStockAlert ?? 5, p, getGranelUnitMode())
-                : `${p.lowStockAlert ?? 5} uds`;
-            send(
-                '⚠️ Stock Bajo',
-                `${p.name} — quedan ${stockText(p)} (umbral ${thresholdText}).`,
-                `low-stock-${p.id}`
-            );
-        } else if (bajos.length > 1) {
-            send(
-                `⚠️ ${bajos.length} Productos con Stock Bajo`,
-                bajos.slice(0, 3).map(p => `${p.name} (${stockText(p)})`).join(', ') + (bajos.length > 3 ? ` y ${bajos.length - 3} más` : ''),
-                'low-stock-batch'
-            );
-        }
-    }, [send]);
+    // ── 1. Stock recién agotado / bajo (regla Once-Crossed solo en productos vendidos) ──
+    const notifyLowStock = useCallback((updatedProducts, options = {}) => {
+        const prefs = getNotificationPrefs();
+        if (!prefs.stockAlerts) return;
+        if (prefs.stockAlertsAdminOnly && !canReceiveInventoryAlerts()) return;
 
-    // ── 2. Venta completada ──────────────────────────────────────────────────
-    const notifySaleComplete = useCallback((sale) => {
-        if (!sale) return;
-
-        const { saleNumber, totalUsd, totalBs, payments = [], tipo } = sale;
-        if (tipo === 'VENTA_FIADA') {
-            const cliente = sale.customerName || 'cliente';
-            send(
-                `📋 Venta Fiada #${saleNumber}`,
-                `$${totalUsd?.toFixed(2)} a ${cliente} — quedó pendiente de cobro`,
-                `sale-${saleNumber}`
-            );
+        const { previousProducts, soldItems } = options || {};
+        // Si no vienen previousProducts + soldItems, nunca escaneamos el catálogo entero
+        // (evita el viejo bug de "1248 Productos Agotados" tras cada venta).
+        if (!Array.isArray(previousProducts) || !Array.isArray(soldItems) || soldItems.length === 0) {
             return;
         }
 
-        // Resumir métodos de pago
-        const metodosUsados = payments.map(p => {
-            if (p.currency === 'USD') return `$${p.amountUsd?.toFixed(2)}`;
-            if (p.currency === 'BS') return `Bs ${fmt(p.amountBs || p.amountUsd * (sale.effectiveRate || 1))}`;
-            if (p.currency === 'COP') return `${fmt(p.amountCop || 0)} COP`;
-            return p.methodLabel || '';
-        }).filter(Boolean);
+        const { newlyOut, newlyLow } = detectNewlyCrossedStock(previousProducts, updatedProducts, soldItems);
+        if (newlyOut.length === 0 && newlyLow.length === 0) return;
 
-        const metodosStr = metodosUsados.length > 0 ? ` · ${metodosUsados.join(' + ')}` : '';
+        const stockText = (p) => isGranelProduct(p)
+            ? formatGranelDisplay(p.stock, p, getGranelUnitMode())
+            : `${Number(p.stock) || 0} ${(Number(p.stock) || 0) === 1 ? 'unidad' : 'unidades'}`;
 
-        send(
-            `✅ Venta #${saleNumber} — $${totalUsd?.toFixed(2)}`,
-            `Bs ${fmt(totalBs)}${metodosStr}`,
-            `sale-${saleNumber}`
-        );
-    }, [send]);
+        if (newlyOut.length === 1) {
+            const p = newlyOut[0];
+            dispatchAlert({
+                title: 'Producto recién agotado',
+                body: `${p.name} quedó sin stock tras esta venta.`,
+                tag: `agotado-${p.id}`,
+                toastType: 'warning',
+                toastText: `Se agotó ${p.name} (0 en stock)`,
+            });
+        } else if (newlyOut.length > 1) {
+            const names = newlyOut.slice(0, 3).map(p => p.name).join(', ');
+            const extra = newlyOut.length > 3 ? ` y ${newlyOut.length - 3} más` : '';
+            dispatchAlert({
+                title: `${newlyOut.length} productos recién agotados`,
+                body: `${names}${extra}`,
+                tag: 'agotado-batch',
+                toastType: 'warning',
+                toastText: `Se agotaron ${newlyOut.length} productos: ${names}${extra}`,
+            });
+        }
+
+        if (newlyLow.length === 1) {
+            const p = newlyLow[0];
+            dispatchAlert({
+                title: 'Stock bajo',
+                body: `${p.name} bajó a ${stockText(p)}.`,
+                tag: `low-stock-${p.id}`,
+                toastType: 'info',
+                toastText: `Stock bajo: ${p.name} (${stockText(p)})`,
+            });
+        } else if (newlyLow.length > 1) {
+            const names = newlyLow.slice(0, 3).map(p => `${p.name} (${stockText(p)})`).join(', ');
+            const extra = newlyLow.length > 3 ? ` y ${newlyLow.length - 3} más` : '';
+            dispatchAlert({
+                title: `${newlyLow.length} productos con stock bajo`,
+                body: `${names}${extra}`,
+                tag: 'low-stock-batch',
+                toastType: 'info',
+                toastText: `Stock bajo en ${newlyLow.length} productos: ${names}${extra}`,
+            });
+        }
+    }, [dispatchAlert]);
+
+    // ── 2. Venta completada ──────────────────────────────────────────────────
+    // La caja ya confirma cada venta en pantalla (toast + sonido + SaleSuccessOverlay).
+    // No se dispara notificación de Windows para evitar tapar el botón COBRAR y generar fatiga.
+    const notifySaleComplete = useCallback(() => {}, []);
 
     // ── 3. Cierre de caja (7pm+) con resumen real ────────────────────────────
     const notifyCierrePendiente = useCallback(({ salesCount, totalUsd, totalBs, totalDeudas, deudasCount } = {}) => {
+        const prefs = getNotificationPrefs();
+        if (!prefs.cierreReminder) return;
         if (!salesCount || salesCount === 0) return;
 
         const now = new Date();
         if (now.getHours() < 19) return;
 
         const todayStr = getLocalISODate(now);
-        if (localStorage.getItem('cierre_notified_date') === todayStr) return;
-        localStorage.setItem('cierre_notified_date', todayStr);
+        try {
+            if (globalThis.localStorage?.getItem('cierre_notified_date') === todayStr) return;
+            globalThis.localStorage?.setItem('cierre_notified_date', todayStr);
+        } catch {
+            // Continuar si storage no está disponible
+        }
 
         const deudaLine = totalDeudas > 0
-            ? ` · $${totalDeudas.toFixed(2)} en ${deudasCount || ''} fiada${(deudasCount || 1) !== 1 ? 's' : ''}`
+            ? ` · $${Number(totalDeudas).toFixed(2)} en ${deudasCount || ''} fiada${(deudasCount || 1) !== 1 ? 's' : ''}`
             : '';
 
-        send(
-            `💰 Cierre de Caja — ${salesCount} venta${salesCount !== 1 ? 's' : ''}`,
-            `$${totalUsd?.toFixed(2)} · Bs ${fmt(totalBs)}${deudaLine}`,
-            'cierre-pendiente'
-        );
-    }, [send]);
+        dispatchAlert({
+            title: `Cierre de Caja — ${salesCount} venta${salesCount !== 1 ? 's' : ''}`,
+            body: `$${Number(totalUsd || 0).toFixed(2)} · Bs ${fmtBs(totalBs)}${deudaLine}`,
+            tag: 'cierre-pendiente',
+            toastType: 'info',
+            toastText: `Recuerda cerrar caja: ${salesCount} venta${salesCount !== 1 ? 's' : ''} ($${Number(totalUsd || 0).toFixed(2)})`,
+        });
+    }, [dispatchAlert]);
 
     return {
         requestPermission,

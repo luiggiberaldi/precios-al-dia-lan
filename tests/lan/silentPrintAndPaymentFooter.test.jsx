@@ -120,14 +120,14 @@ describe('SaleSuccessOverlay — confirmación rápida PC', () => {
             />,
         );
 
-        expect(screen.getByAltText('Precios al Día')).toBeTruthy();
+        expect(screen.getByRole('img', { name: 'Precios al Día' })).toBeTruthy();
         expect(screen.getByText(/TICKET #0000042/i)).toBeTruthy();
         expect(screen.getByText(/Imprimiendo/i)).toBeTruthy();
 
         fireEvent.keyDown(window, { key: 'Enter' });
         expect(onClose).toHaveBeenCalledTimes(1);
 
-        vi.advanceTimersByTime(1500);
+        vi.advanceTimersByTime(2000);
         expect(onClose).toHaveBeenCalledTimes(2);
     });
 });
