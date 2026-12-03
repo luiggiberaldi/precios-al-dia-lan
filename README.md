@@ -14,13 +14,12 @@ Este módulo forma parte de la suite corporativa integrada y está preparado par
 
 ## 🚀 Características Principales
 
-- **📦 Gestión de Punto de Venta (POS)**: Interfaz rápida y responsiva para procesar transacciones de clientes eficientemente, compatible con métodos de pago customizados e importes personalizados.
-- **☁️ Sincronización en la Nube y Offline-First**: Utiliza `localforage` para almacenamiento local robusto, permitiendo operar sin internet, y sincroniza automáticamente con **Supabase** al recuperar conectividad.
-- **🔐 Autenticación y Seguridad en la Nube**: Integración nativa con Supabase Auth. Datos completamente encriptados y segmentados por rol (Administrador, Empleado).
-- **🖨️ Impresión de Tickets Térmicos**: Generación y exportación de recibos térmicos diseñados con soporte para hardware POS físico y exportación a PDF vía `html2canvas` y `jsPDF`.
-- **📱 PWA & Android App**: Preparado para escritorio, navegador, e instalable localmente con iconos adaptativos. Empaquetado nativo usando `@capacitor/android`.
-- **🤖 Integración de Inteligencia Artificial**: Incluye capacidades inteligentes (con `groq-sdk`) integradas directamente en el flujo de trabajo para automatización y reportes.
-- **⚙️ Respaldos Integrales y Configuración**: Permite realizar backups de todo el estado de la aplicación, configuraciones y reportes históricos.
+- **📦 Punto de Venta (POS) y Cobro Rápido**: Ventas en USD, Bolívares (`Bs`) y `COP`, vueltos sugeridos de un toque, Biopago, referencias de pago, tickets térmicos y PDF.
+- **🏠 Red Local (LAN) y Offline-First**: Una PC actúa como **Caja Principal** (servidor local SQLite en `desktop/`) y las demás cajas operan por WiFi sin internet, con sincronización y respaldo en la nube (**Supabase**).
+- **📊 Inventario Multinivel y Auto-foto LAN**: Presentaciones de 1, 2 o 3 niveles, granel y buscador local de fotos en 3 capas.
+- **💵 Caja Compartida, Clientes y Nómina**: Modo gaveta separada o gaveta única compartida entre cajas, control de fiados/abonos y nómina simple para empleados.
+- **📱 Modo Supervisor PWA y Android**: El dueño monitorea ventas, caja e inventario desde el celular (instalable con QR de 1 toque en Cloudflare) y existe empaquetado Android con Capacitor.
+- **🔐 Seguridad, Carnets y Paquetes de Rol**: PINs con PBKDF2, carnets y anulaciones sin conexión, paquetes de rol personalizables y respaldos cifrados.
 
 ---
 
@@ -29,6 +28,7 @@ Este módulo forma parte de la suite corporativa integrada y está preparado par
 - **Core Frontend**: React 19 + Vite
 - **Estilos**: Tailwind CSS + PostCSS (`postcss-import` + `autoprefixer`) + Autoprefixer
 - **Manejo de Estado**: Zustand
+- **Servidor Local LAN / Escritorio**: Node.js + SQLite (`desktop/`)
 - **Backend as a Service (BaaS)**: Supabase (Auth & Realtime Database)
 - **Persistencia de Datos Local**: LocalForage
 - **Plataforma Nativa PWA/Móvil**: Vite PWA Plugin + Capacitor 8
@@ -55,7 +55,7 @@ Este módulo forma parte de la suite corporativa integrada y está preparado par
 1. **Clonar el repo**:
    ```bash
    git clone <repo-url>
-   cd preciosaldia-bodega
+   cd precios-al-dia-lan
    ```
 
 2. **Instalar dependencias** (INFRA-009):
@@ -103,6 +103,7 @@ Este módulo forma parte de la suite corporativa integrada y está preparado par
 | `bun run test:e2e` | Suite e2e completa de Playwright (`tests/e2e`).        |
 | `bun run test:e2e:checkout` | Solo la suite e2e del checkout móvil (11 casos). |
 | `bun run typecheck` | TypeScript sin emitir (JS con `--checkJs`).            |
+| `bun run docs:check` | Revisión automática de documentación (`scripts/docs-check.mjs`). |
 | `bun run hooks:install` | Reactiva el gate de git hooks (`core.hooksPath`).  |
 
 ### Gate de calidad en git (pre-commit / pre-push)
@@ -112,7 +113,7 @@ Los hooks versionados en `githooks/` se activan automáticamente al correr
 
 | Hook       | Qué corre                                        | Cuándo conviene saltarlo |
 | ---        | ---                                              | ---                      |
-| `pre-commit` | ESLint sobre los archivos staged + `tsc --noEmit` | Nunca — tarda segundos y detecta identificadores eliminados, imports rotos y errores de tipos (p. ej. un estado React borrado por una edición que esbuild compila feliz y explota en runtime). |
+| `pre-commit` | `docs-check.mjs --staged --strict` + ESLint sobre los archivos staged + `tsc --noEmit` | Nunca — tarda segundos y detecta enlaces rotos, fichas incompletas, identificadores eliminados, imports rotos y errores de tipos. |
 | `pre-push` | `bun run test:e2e:checkout` (11 casos, ~2 min)   | Emergencias — cubre la zona de cobro en móvil de punta a punta. |
 
 Para saltar un gate puntual: `git commit --no-verify` / `git push --no-verify`.
@@ -283,9 +284,11 @@ rg 'bg-(blue|purple|indigo)-|text-(blue|purple|indigo)-|border-(blue|purple|indi
 ## 📂 Estructura del Proyecto
 
 ```text
-preciosaldia-bodega/
-├── api/                 # (en .gitignore) serverless functions legacy
-├── future_plans/        # Docs de roadmap (sin rutas file:// — sanitizado)
+precios-al-dia-lan/
+├── desktop/             # Servidor local LAN (SQLite, lanServer.mjs) y app de escritorio
+├── docs/                # Memoria Viva (ESTADO-ACTUAL.md), sistema/, casos/, auditorías y planes
+├── githooks/            # Gates de calidad pre-commit y pre-push
+├── supabase/migrations/ # Migraciones activas de Supabase
 ├── public/              # Archivos estáticos e iconos PWA
 │   ├── apple-touch-icon-180x180.png
 │   ├── pwa-192x192.png
