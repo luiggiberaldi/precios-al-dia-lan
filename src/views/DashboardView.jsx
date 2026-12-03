@@ -11,6 +11,7 @@ import DashboardPaymentBreakdown from '../components/Dashboard/DashboardPaymentB
 import DashboardCashControls from '../components/Dashboard/DashboardCashControls';
 import DashboardActionAlerts from '../components/Dashboard/DashboardActionAlerts';
 import DashboardExecutiveSection from '../components/Dashboard/DashboardExecutiveSection';
+import AjusteRapidoTasaModal from '../components/Dashboard/AjusteRapidoTasaModal';
 import SalesHistory from '../components/Dashboard/SalesHistory';
 import ConfirmModal from '../components/ConfirmModal';
 import CierreCajaWizard from '../components/Dashboard/CierreCajaWizard';
@@ -113,7 +114,7 @@ export default function DashboardView({ rates, triggerHaptic, onNavigate, theme,
     const isLoading = isLoadingProducts || isLoadingLocal;
 
     // UI state
-    const [showMonitor, setShowMonitor] = useState(false);
+    const [isRateModalOpen, setIsRateModalOpen] = useState(false);
     const { isOnline } = useOfflineQueue();
     const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
     const [deleteConfirmText, setDeleteConfirmText] = useState('');
@@ -674,7 +675,10 @@ export default function DashboardView({ rates, triggerHaptic, onNavigate, theme,
             {/* Encabezado compacto (estilo Farmacia): hora + tasa BCV | logo | Vender (F1) + conexión + usuario.
                 La navegación (Vender, Inventario, Clientes…) vive en la barra lateral en PC y abajo en el teléfono. */}
             <DashboardSummary {...{
-                isScrolled, logoSrc, logoIsCustom, triggerHaptic, setShowMonitor, bcvRate, onNavigate,
+                isScrolled, logoSrc, logoIsCustom, triggerHaptic,
+                onOpenRateModal: canEditRate ? () => setIsRateModalOpen(true) : null,
+                canEditRate,
+                bcvRate, onNavigate,
                 requireLogin, usuarioActivo, logout: () => useAuthStore.getState().logout(), timeString, formattedDate, copEnabled, tasaCop
             }} />
 
@@ -1046,21 +1050,11 @@ export default function DashboardView({ rates, triggerHaptic, onNavigate, theme,
                 copEnabled={copEnabled}
                 copPrimary={copPrimary}
             />
-            {showMonitor && (
-                <div className="fixed inset-0 z-[150] bg-[#080E1C] flex flex-col">
-                    <MonitorView
-                        rates={rates}
-                        loading={false}
-                        isOffline={!isOnline}
-                        onRefresh={() => refreshData()}
-                        toggleTheme={toggleTheme}
-                        theme={theme}
-                        addLog={console.log}
-                        triggerHaptic={triggerHaptic}
-                        onClose={() => setShowMonitor(false)}
-                    />
-                </div>
-            )}
+            <AjusteRapidoTasaModal
+                isOpen={isRateModalOpen && canEditRate}
+                onClose={() => setIsRateModalOpen(false)}
+                triggerHaptic={triggerHaptic}
+            />
         </div>
     );
 }

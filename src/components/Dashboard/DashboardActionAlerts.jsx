@@ -29,7 +29,7 @@ export default function DashboardActionAlerts({
 
     const goProducts = () => {
         triggerHaptic?.();
-        onNavigate?.('productos');
+        onNavigate?.('catalogo');
     };
 
     const goCustomers = () => {

@@ -97,7 +97,7 @@ describe('Nuevo Inicio — Arquitectura de 4 zonas', () => {
         expect(screen.getByText(/\$18\.50/)).toBeTruthy();
 
         fireEvent.click(screen.getByRole('button', { name: /Reponer/i }));
-        expect(onNavigate).toHaveBeenCalledWith('productos');
+        expect(onNavigate).toHaveBeenCalledWith('catalogo');
 
         fireEvent.click(screen.getByRole('button', { name: /^Cobrar$/i }));
         expect(onNavigate).toHaveBeenCalledWith('clientes');

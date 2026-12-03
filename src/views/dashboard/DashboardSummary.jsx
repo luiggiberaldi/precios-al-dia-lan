@@ -3,7 +3,7 @@
 // de avisos (ver docs/plans/2026-11-13-plan-inicio-estilo-farmacia.md). El logo propio del negocio
 // (Ajustes › Negocio) reemplaza al logo ancho; en el teléfono sigue el ícono «D».
 import { formatBs } from '../../utils/calculatorUtils';
-import { ShoppingCart, LogOut } from 'lucide-react';
+import { ShoppingCart, LogOut, SlidersHorizontal } from 'lucide-react';
 import SyncStatus from '../../components/SyncStatus';
 import SafeImg, { APP_ICON_SRC } from '../../components/SafeImg';
 
@@ -24,11 +24,15 @@ function BrandLogo({ src, box, img, isCustom }) {
 }
 
 export default function DashboardSummary({
-    isScrolled, logoSrc, logoIsCustom, triggerHaptic, setShowMonitor, bcvRate, onNavigate,
+    isScrolled, logoSrc, logoIsCustom, triggerHaptic, onOpenRateModal, canEditRate = false, bcvRate, onNavigate,
     requireLogin, usuarioActivo, logout, timeString, formattedDate, copEnabled, tasaCop
 }) {
     const goSell = () => { if (onNavigate) { triggerHaptic && triggerHaptic(); onNavigate('ventas'); } };
-    const openRates = () => { triggerHaptic && triggerHaptic(); setShowMonitor(true); };
+    const openRates = () => {
+        if (!canEditRate || !onOpenRateModal) return;
+        triggerHaptic && triggerHaptic();
+        onOpenRateModal();
+    };
     const doLogout = () => { triggerHaptic && triggerHaptic(); logout(); };
 
     return (
@@ -41,18 +45,20 @@ export default function DashboardSummary({
                     <SafeImg src={APP_ICON_SRC} alt="Precios Al Día" className="h-9 w-9 sm:h-10 sm:w-10 rounded-xl object-contain shrink-0" />
                 </div>
 
-                {/* Chip de tasa BCV: abre el Monitor de tasas */}
+                {/* Chip de tasa BCV: abre el ajuste rápido de tasa */}
                 <button
                     type="button"
                     onClick={openRates}
-                    className="flex items-center gap-1 px-1.5 min-[400px]:px-2 py-1 bg-white dark:bg-surface-900 border border-slate-200/90 dark:border-slate-800 rounded-lg shadow-sm active:scale-95 shrink-0"
-                    title="Ver Monitor de Tasas"
+                    disabled={!canEditRate}
+                    className={`flex items-center gap-1 px-1.5 min-[400px]:px-2 py-1 bg-white dark:bg-surface-900 border border-slate-200/90 dark:border-slate-800 rounded-lg shadow-sm shrink-0 ${canEditRate ? 'active:scale-95 cursor-pointer' : 'cursor-default'}`}
+                    title={canEditRate ? 'Cambiar o ajustar tasa BCV' : 'Tasa BCV activa'}
                 >
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
                     <span className="text-[9px] font-extrabold uppercase text-slate-400 dark:text-slate-500 hidden min-[400px]:inline">BCV</span>
                     <span className="text-[11px] min-[400px]:text-xs font-black text-emerald-600 dark:text-emerald-400 font-outfit whitespace-nowrap">
                         {formatBs(bcvRate)}
                     </span>
+                    {canEditRate && <SlidersHorizontal size={11} className="text-slate-400 shrink-0" />}
                 </button>
 
                 <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
@@ -100,9 +106,10 @@ export default function DashboardSummary({
                     <button
                         type="button"
                         onClick={openRates}
+                        disabled={!canEditRate}
                         data-testid="header-bcv-chip"
-                        className="flex items-center gap-1.5 px-2 lg:px-3 py-1.5 bg-white dark:bg-surface-900 border border-slate-200/90 dark:border-slate-800 rounded-xl shadow-sm hover:border-emerald-500/50 hover:bg-emerald-50/40 dark:hover:bg-emerald-950/20 transition-all active:scale-95 group shrink-0"
-                        title="Ver Monitor de Tasas y Divisas"
+                        className={`flex items-center gap-1.5 px-2 lg:px-3 py-1.5 bg-white dark:bg-surface-900 border border-slate-200/90 dark:border-slate-800 rounded-xl shadow-sm transition-all group shrink-0 ${canEditRate ? 'hover:border-emerald-500/50 hover:bg-emerald-50/40 dark:hover:bg-emerald-950/20 active:scale-95 cursor-pointer' : 'cursor-default'}`}
+                        title={canEditRate ? 'Cambiar o ajustar tasa BCV' : 'Tasa BCV activa'}
                     >
                         <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
                         <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 dark:text-slate-500 group-hover:text-emerald-600 transition-colors">
@@ -121,6 +128,9 @@ export default function DashboardSummary({
                                     {Math.round(tasaCop).toLocaleString('es-CO')}
                                 </span>
                             </div>
+                        )}
+                        {canEditRate && (
+                            <SlidersHorizontal size={13} className="text-slate-400 group-hover:text-emerald-600 transition-colors shrink-0 ml-0.5" />
                         )}
                     </button>
                 </div>
