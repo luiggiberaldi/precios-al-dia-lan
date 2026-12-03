@@ -656,24 +656,8 @@ export default function DashboardView({ rates, triggerHaptic, onNavigate, theme,
     };
 
     return (
-        <div
-            ref={setRootRef}
-            className="flex-1 min-h-0 overflow-y-auto scroll-pane-stable flex flex-col bg-surface-50 dark:bg-surface-950 p-3 sm:p-5 lg:p-6 xl:p-8"
-            onTouchStart={handleTouchStart}
-            onTouchMove={handleTouchMove}
-            onTouchEnd={handleTouchEnd}
-        >
-            {/* Pull-to-refresh indicator */}
-            {(pullDistance > 0 || isRefreshing) && (
-                <div className="flex justify-center pb-3 transition-all" style={{ height: pullDistance > 0 ? pullDistance : 40 }}>
-                    <div className={`w-6 h-6 rounded-full border-2 border-slate-300 dark:border-slate-700 border-t-brand ${isRefreshing || pullDistance > 60 ? 'animate-spin-slow' : ''}`}
-                        style={{ opacity: Math.min(pullDistance / 60, 1), transform: `rotate(${pullDistance * 4}deg)` }}
-                    />
-                </div>
-            )}
-
-            {/* Encabezado compacto (estilo Farmacia): hora + tasa BCV | logo | Vender (F1) + conexión + usuario.
-                La navegación (Vender, Inventario, Clientes…) vive en la barra lateral en PC y abajo en el teléfono. */}
+        <div className="flex-1 min-h-0 flex flex-col overflow-hidden bg-surface-50 dark:bg-surface-950">
+            {/* Encabezado persistente fuera del scroll: 0 fugas arriba del header, techo visual limpio (NN/g). */}
             <DashboardSummary {...{
                 isScrolled, logoSrc, logoIsCustom, triggerHaptic,
                 onOpenRateModal: canEditRate ? () => setIsRateModalOpen(true) : null,
@@ -681,6 +665,22 @@ export default function DashboardView({ rates, triggerHaptic, onNavigate, theme,
                 bcvRate, onNavigate,
                 requireLogin, usuarioActivo, logout: () => useAuthStore.getState().logout(), timeString, formattedDate, copEnabled, tasaCop
             }} />
+
+            <div
+                ref={setRootRef}
+                className="flex-1 min-h-0 overflow-y-auto scroll-pane-stable flex flex-col p-3 sm:p-5 lg:p-6 xl:p-8"
+                onTouchStart={handleTouchStart}
+                onTouchMove={handleTouchMove}
+                onTouchEnd={handleTouchEnd}
+            >
+                {/* Pull-to-refresh indicator */}
+                {(pullDistance > 0 || isRefreshing) && (
+                    <div className="flex justify-center pb-3 transition-all" style={{ height: pullDistance > 0 ? pullDistance : 40 }}>
+                        <div className={`w-6 h-6 rounded-full border-2 border-slate-300 dark:border-slate-700 border-t-brand ${isRefreshing || pullDistance > 60 ? 'animate-spin-slow' : ''}`}
+                            style={{ opacity: Math.min(pullDistance / 60, 1), transform: `rotate(${pullDistance * 4}deg)` }}
+                        />
+                    </div>
+                )}
 
             {/* Componente de historial de ventas reutilizable para Cajero y Admin */}
             {(() => {
@@ -1055,6 +1055,7 @@ export default function DashboardView({ rates, triggerHaptic, onNavigate, theme,
                 onClose={() => setIsRateModalOpen(false)}
                 triggerHaptic={triggerHaptic}
             />
+            </div>
         </div>
     );
 }
