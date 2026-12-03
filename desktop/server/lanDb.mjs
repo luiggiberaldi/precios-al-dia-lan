@@ -700,11 +700,11 @@ export async function createLanDb({
                 });
             }
         }
-        if (
-            (safeFn === 'open_shared_cash_shift' || safeFn === 'close_shared_cash_shift')
-            && data
-            && !syncRows.some((r) => r.collection === 'cash')
-        ) {
+        const isShiftRpc = safeFn === 'open_shared_cash_shift'
+            || safeFn === 'close_shared_cash_shift'
+            || safeFn === 'open_cash_shift'
+            || safeFn === 'close_cash_shift';
+        if (isShiftRpc && data && !syncRows.some((r) => r.collection === 'cash')) {
             const fallbackCashSync = (
                 await db.query(
                     "select account_id, collection, changed_at from public.account_sync_state where collection = 'cash' order by changed_at desc limit 1",
@@ -717,6 +717,16 @@ export async function createLanDb({
                     table: 'account_sync_state',
                     account_id: fallbackCashSync.account_id,
                     new: fallbackCashSync,
+                });
+            } else {
+                events.push({
+                    table: 'account_sync_state',
+                    account_id: data?.account_id || null,
+                    new: {
+                        account_id: data?.account_id || null,
+                        collection: 'cash',
+                        changed_at: new Date().toISOString(),
+                    },
                 });
             }
         }

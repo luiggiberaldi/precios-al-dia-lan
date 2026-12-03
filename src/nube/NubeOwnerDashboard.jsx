@@ -198,6 +198,7 @@ export default function NubeOwnerDashboard({
                 setData((d) => ({ ...d, [which]: value }));
             }
             refreshSyncFeedback();
+            if (client?.isCloudSupervisor) setLiveUp(true);
         } catch (e) {
             setError(e?.message || 'No se pudieron cargar los datos.');
         } finally {
@@ -237,12 +238,99 @@ export default function NubeOwnerDashboard({
 
     const tabRef = useRef(tab);
     const loadRef = useRef(load);
+    const loadersRef = useRef(loaders);
+    const modalRef = useRef(modal);
+    const syncFeedbackPendingRef = useRef(0);
+    const fetchTabDataRef = useRef(fetchTabData);
+    const refreshSyncFeedbackRef = useRef(refreshSyncFeedback);
     tabRef.current = tab;
     loadRef.current = load;
+    loadersRef.current = loaders;
+    modalRef.current = modal;
+    syncFeedbackPendingRef.current = syncFeedback.pendingCount || 0;
+    fetchTabDataRef.current = fetchTabData;
+    refreshSyncFeedbackRef.current = refreshSyncFeedback;
 
     useEffect(() => () => {
         if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
     }, []);
+
+    // Actualización silenciosa en vivo para Modo Supervisor por Internet (cada 6 s)
+    useEffect(() => {
+        if (!client?.isCloudSupervisor) return undefined;
+        let disposed = false;
+        let inFlight = false;
+
+        const silentPoll = async () => {
+            if (disposed || inFlight) return;
+            if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+            if (modalRef.current !== null || savingRef.current || syncFeedbackPendingRef.current > 0) return;
+
+            inFlight = true;
+            try {
+                const activeTab = tabRef.current;
+                const primaryValue = await fetchTabDataRef.current(activeTab, { force: true });
+                if (disposed) return;
+
+                const updates = {};
+                if (primaryValue !== undefined) {
+                    loadedAtRef.current[activeTab] = Date.now();
+                    updates[activeTab] = primaryValue;
+                }
+
+                const canQuery = typeof client?.from === 'function';
+                const ld = loadersRef.current || EMPTY_LOADERS;
+                const hasTabLoader = {
+                    hoy: Boolean(ld.loadDaySummary || canQuery),
+                    ventas: Boolean(ld.loadRecentSales || canQuery),
+                    cierres: Boolean(ld.loadSupervisorClosures || canQuery),
+                    productos: Boolean(ld.loadSupervisorProducts || canQuery),
+                    inventario: Boolean(ld.loadStock || canQuery),
+                    clientes: Boolean(ld.loadCustomers || ld.loadSupervisorCustomers || canQuery),
+                    proveedores: Boolean(ld.loadSupervisorSuppliers || canQuery),
+                    control: Boolean(ld.loadSupervisorControl || canQuery),
+                    tasa: Boolean(ld.loadCurrentRate || canQuery),
+                    diferencias: Boolean(ld.loadDiscrepancies || canQuery),
+                };
+
+                const companionTabs = (
+                    activeTab === 'hoy'
+                        ? ['ventas', 'productos', 'clientes', 'diferencias', 'tasa']
+                        : ['diferencias', 'tasa'].filter((t) => t !== activeTab)
+                ).filter((t) => hasTabLoader[t]);
+
+                if (companionTabs.length > 0) {
+                    const bgResults = await Promise.allSettled(
+                        companionTabs.map((t) => fetchTabDataRef.current(t, { force: false })),
+                    );
+                    if (disposed) return;
+                    bgResults.forEach((res, idx) => {
+                        if (res.status === 'fulfilled' && res.value !== undefined) {
+                            const t = companionTabs[idx];
+                            loadedAtRef.current[t] = Date.now();
+                            updates[t] = res.value;
+                        }
+                    });
+                }
+
+                if (Object.keys(updates).length > 0) {
+                    setData((d) => ({ ...d, ...updates }));
+                }
+                refreshSyncFeedbackRef.current?.();
+                setLiveUp(true);
+            } catch {
+                if (!disposed) setLiveUp(false);
+            } finally {
+                inFlight = false;
+            }
+        };
+
+        const interval = setInterval(silentPoll, 6000);
+        return () => {
+            disposed = true;
+            clearInterval(interval);
+        };
+    }, [client]);
 
     useEffect(() => {
         if (!client?.isCloudSupervisor || syncFeedback.pendingCount <= 0) return undefined;
@@ -296,7 +384,35 @@ export default function NubeOwnerDashboard({
             loadedAtRef.current = {};
             if (tabRef.current === 'tasa' && (table !== 'account_sync_state' || (collection && collection !== 'settings'))) return;
             if (timer) clearTimeout(timer);
-            timer = setTimeout(() => { loadRef.current?.(tabRef.current, { force: true }); }, 250);
+            timer = setTimeout(async () => {
+                const activeTab = tabRef.current;
+                await loadRef.current?.(activeTab, { force: true });
+                const canQuery = typeof client?.from === 'function';
+                const ld = loadersRef.current || EMPTY_LOADERS;
+                const extraTabs = activeTab === 'hoy'
+                    ? [
+                        ['ventas', Boolean(ld.loadRecentSales || canQuery)],
+                        ['productos', Boolean(ld.loadSupervisorProducts || canQuery)],
+                        ['clientes', Boolean(ld.loadCustomers || ld.loadSupervisorCustomers || canQuery)],
+                        ['diferencias', Boolean(ld.loadDiscrepancies || canQuery)],
+                        ['tasa', Boolean(ld.loadCurrentRate || canQuery)],
+                    ]
+                    : [
+                        ...(table === 'stock_discrepancies' && activeTab !== 'diferencias' ? [['diferencias', Boolean(ld.loadDiscrepancies || canQuery)]] : []),
+                        ...(collection === 'settings' && activeTab !== 'tasa' ? [['tasa', Boolean(ld.loadCurrentRate || canQuery)]] : []),
+                    ];
+                for (const [extraTab, allowed] of extraTabs) {
+                    if (!allowed) continue;
+                    fetchTabDataRef.current(extraTab, { force: true })
+                        .then((value) => {
+                            if (value !== undefined) {
+                                loadedAtRef.current[extraTab] = Date.now();
+                                setData((d) => ({ ...d, [extraTab]: value }));
+                            }
+                        })
+                        .catch(() => {});
+                }
+            }, 250);
         };
         const channelCtrl = keepChannel(
             client,
@@ -305,6 +421,8 @@ export default function NubeOwnerDashboard({
                 .on('postgres_changes', { event: '*', schema: 'public', table: 'account_sync_state' }, (payload) => scheduleReload('account_sync_state', payload?.new?.collection))
                 .on('postgres_changes', { event: '*', schema: 'public', table: 'stock_levels' }, () => scheduleReload('stock_levels'))
                 .on('postgres_changes', { event: '*', schema: 'public', table: 'customer_balances' }, () => scheduleReload('customer_balances'))
+                .on('postgres_changes', { event: '*', schema: 'public', table: 'supplier_balances' }, () => scheduleReload('supplier_balances'))
+                .on('postgres_changes', { event: '*', schema: 'public', table: 'account_devices' }, () => scheduleReload('account_devices'))
                 .on('postgres_changes', { event: '*', schema: 'public', table: 'stock_discrepancies' }, () => scheduleReload('stock_discrepancies')),
             {
                 onUp: ({ reconnected } = {}) => {

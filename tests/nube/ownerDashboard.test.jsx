@@ -7,6 +7,7 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, it, expect, vi } from 'vitest';
 import NubeOwnerDashboard from '../../src/nube/NubeOwnerDashboard';
+import { DaySummary } from '../../src/nube/NubeScreens';
 import { loadStock, loadCustomers, normalizeSupervisorImage, normalizeClosureRecords } from '../../src/nube/ownerDashboard';
 import SupervisorLanProductModal from '../../src/nube/supervisor/SupervisorLanProductModal';
 import PresentationHierarchyBuilder from '../../src/components/Products/form/PresentationHierarchyBuilder';
@@ -910,5 +911,83 @@ describe('F7 · pantalla del panel', () => {
 
         act(() => root.unmount());
         container.remove();
+    });
+
+    it('DaySummary usa color verde (emerald) cuando una caja está abierta', async () => {
+        const container = document.createElement('div');
+        document.body.appendChild(container);
+        const root = createRoot(container);
+
+        await act(async () => {
+            root.render(
+                <DaySummary
+                    rows={[{ device_id: 'd1', caja_letter: 'A', sede_name: 'Principal', ventas: 0, ventas_usd: 0, cobros_usd: 0, egresos_usd: 0, caja_abierta: true }]}
+                />,
+            );
+        });
+
+        expect(container.innerHTML).toContain('bg-emerald-500');
+        expect(container.innerHTML).not.toContain('bg-amber-500');
+        expect(container.textContent).toContain('Abierta');
+
+        act(() => root.unmount());
+        container.remove();
+    });
+
+    it('NubeOwnerDashboard en modo Cloud Supervisor actualiza apertura de caja automáticamente sin recargar', async () => {
+        vi.useFakeTimers();
+        const container = document.createElement('div');
+        document.body.appendChild(container);
+        const root = createRoot(container);
+
+        let isOpenNow = false;
+        let outCount = 0;
+        let diffCount = 0;
+        let liveRate = 880;
+        const cloudClient = {
+            isCloudSupervisor: true,
+            getSyncFeedback: () => ({ pendingCount: 0, productStates: {} }),
+        };
+        const loaders = {
+            loadDaySummary: async () => [{ device_id: 'd1', caja_letter: 'A', sede_name: 'Principal', ventas: 0, ventas_usd: 0, cobros_usd: 0, egresos_usd: 0, caja_abierta: isOpenNow }],
+            loadRecentSales: async () => [],
+            loadSupervisorProducts: async () => ({
+                products: outCount > 0 ? [{ id: 'p1', name: 'Harina', totalStock: 0, lowStockAlert: 5 }] : [{ id: 'p1', name: 'Harina', totalStock: 10, lowStockAlert: 5 }],
+                sedes: [],
+            }),
+            loadCustomers: async () => [],
+            loadDiscrepancies: async () => (diffCount > 0 ? [{ id: 'd1', name: 'Harina', sold_qty: 1, expected_qty: 0 }] : []),
+            loadCurrentRate: async () => ({ rateMode: 'bcv', customRate: '', raw: { autoRates: { bcv: liveRate } } }),
+        };
+
+        try {
+            await act(async () => {
+                root.render(<NubeOwnerDashboard client={cloudClient} accountName="prueba" memberName="Dueño (Internet)" onLogout={() => {}} loaders={loaders} />);
+            });
+            await act(async () => {
+                await vi.advanceTimersByTimeAsync(50);
+            });
+
+            expect(container.querySelector('[data-testid="supervisor-today-shift-bar"]')?.textContent).toContain('Cerrada');
+            expect(container.querySelector('[data-testid="supervisor-live-badge"]')?.textContent).toContain('En vivo');
+
+            isOpenNow = true;
+            outCount = 1;
+            diffCount = 1;
+            liveRate = 920;
+            await act(async () => {
+                await vi.advanceTimersByTimeAsync(6200);
+            });
+
+            expect(container.querySelector('[data-testid="supervisor-today-shift-bar"]')?.textContent).toContain('Abierta');
+            expect(container.querySelector('[data-testid="supervisor-today-shift-bar"]')?.textContent).toContain('Turno en curso');
+            expect(container.textContent).toContain('1 agotado');
+            expect(container.textContent).toContain('1 dif.');
+            expect(container.querySelector('[data-testid="owner-tab-tasa"]')?.textContent).toContain('920');
+        } finally {
+            act(() => root.unmount());
+            container.remove();
+            vi.useRealTimers();
+        }
     });
 });

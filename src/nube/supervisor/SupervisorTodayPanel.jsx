@@ -154,7 +154,7 @@ export default function SupervisorTodayPanel({
             {/* Barra de Estado de Turno / Cajas */}
             <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2" data-testid="supervisor-today-shift-bar">
                 <div className="flex items-center gap-2.5 min-w-0">
-                    <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${shiftOpen ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'}`} aria-hidden="true" />
+                    <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${shiftOpen ? 'bg-emerald-500 animate-pulse' : 'bg-slate-300 dark:bg-slate-600'}`} aria-hidden="true" />
                     <div className="min-w-0">
                         <p className="text-xs font-black text-slate-800 dark:text-white truncate">
                             {shiftOpen
