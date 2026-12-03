@@ -1,4 +1,9 @@
 const NETWORK_ERR_RE = /ENOTFOUND|ECONNREFUSED|ECONNRESET|ETIMEDOUT|EAI_AGAIN|ERR_INTERNET_DISCONNECTED|ERR_NETWORK_CHANGED|ERR_NAME_NOT_RESOLVED|net::ERR_/i;
+const DEFAULT_CHECK_INTERVAL_MS = 15 * 60_000;
+const NO_CACHE_HEADERS = {
+  'Cache-Control': 'no-cache, no-store, must-revalidate',
+  Pragma: 'no-cache',
+};
 
 function normalizeUpdateError(err) {
   const msg = String(err?.message || err || '').trim();
@@ -44,7 +49,7 @@ function createAutoUpdaterController({
   getMainWindow = () => null,
   beforeInstall = async () => {},
   checkDelayMs = 8_000,
-  checkIntervalMs = 4 * 3600_000,
+  checkIntervalMs = DEFAULT_CHECK_INTERVAL_MS,
   logger = console,
 } = {}) {
   const supported = Boolean(app?.isPackaged && autoUpdater);
@@ -91,6 +96,7 @@ function createAutoUpdaterController({
     autoUpdater.autoInstallOnAppQuit = true;
     autoUpdater.allowPrerelease = false;
     autoUpdater.allowDowngrade = false;
+    autoUpdater.requestHeaders = { ...(autoUpdater.requestHeaders || {}), ...NO_CACHE_HEADERS };
 
     autoUpdater.on('checking-for-update', () => {
       patchState({ status: 'checking', error: null });
@@ -193,6 +199,7 @@ function createAutoUpdaterController({
 
     patchState({ manualCheck: Boolean(manual), error: null });
     try {
+      autoUpdater.requestHeaders = { ...(autoUpdater.requestHeaders || {}), ...NO_CACHE_HEADERS };
       await autoUpdater.checkForUpdates();
       return { ok: true, state: snapshot() };
     } catch (err) {
@@ -265,6 +272,7 @@ function createAutoUpdaterController({
 
 module.exports = {
   createAutoUpdaterController,
+  DEFAULT_CHECK_INTERVAL_MS,
   isNetworkUpdateError,
   normalizeUpdateError,
   extractReleaseNotesText,

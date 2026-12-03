@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import { describe, expect, it, vi } from 'vitest';
 
 const require = createRequire(import.meta.url);
-const { createAutoUpdaterController } = require('../../desktop/updater.js');
+const { createAutoUpdaterController, DEFAULT_CHECK_INTERVAL_MS } = require('../../desktop/updater.js');
 
 function createFakeAutoUpdater() {
     const emitter = new EventEmitter();
@@ -125,5 +125,18 @@ describe('Auto-updater desktop (desktop/updater.js)', () => {
         expect(manualRes.ok).toBe(false);
         expect(manualRes.state.status).toBe('offline');
         expect(manualRes.state.error).toContain('red local');
+    });
+
+    it('configura chequeo automático cada 15 min y headers anti-caché', async () => {
+        expect(DEFAULT_CHECK_INTERVAL_MS).toBe(15 * 60_000);
+        const fakeUpdater = createFakeAutoUpdater();
+        const ctrl = createAutoUpdaterController({
+            app: { isPackaged: true, getVersion: () => '2.2.0' },
+            autoUpdater: fakeUpdater,
+        });
+        expect(fakeUpdater.requestHeaders['Cache-Control']).toContain('no-cache');
+        expect(fakeUpdater.requestHeaders.Pragma).toBe('no-cache');
+        await ctrl.checkForUpdates({ manual: true });
+        expect(fakeUpdater.requestHeaders['Cache-Control']).toContain('no-cache');
     });
 });
