@@ -235,6 +235,12 @@ export function useProductForm() {
         dispatch({ type: 'PATCH', patch });
     }, []);
 
+    const restoreFormDraft = useCallback((draftState) => {
+        if (draftState && typeof draftState === 'object') {
+            dispatch({ type: 'PATCH', patch: draftState });
+        }
+    }, []);
+
     // `makeSetter` se exporta para callers que quieran setters dinámicos (raro).
     return {
         editingId: state.editingId, setEditingId,
@@ -267,6 +273,7 @@ export function useProductForm() {
         isFormShaking: state.isFormShaking, setIsFormShaking,
         resetForm,
         populateForm,
+        restoreFormDraft,
         // Exponer para tests / devtools.
         _makeSetter: makeSetter,
     };

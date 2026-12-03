@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useMemo } from 'react';
+import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 // v1.2.0: useReveal hook para animaciones reveal-on-scroll (design system "Precios al Día")
 import { useReveal } from '../hooks/useReveal';
 import { storageService } from '../utils/storageService';
@@ -7,7 +7,7 @@ import { storageService } from '../utils/storageService';
 import { persistCatalogLocked } from '../utils/catalogLock';
 import { withLock } from '../utils/withLock';
 import { showToast } from '../components/Toast';
-import { Package, Plus, Trash2, X, Store, Tag, Pencil, Banknote, Search, ChevronLeft, ChevronRight, AlertTriangle, Box, Clock, Percent, Printer, CheckSquare } from 'lucide-react';
+import { Package, Plus, Trash2, X, Store, Tag, Pencil, Banknote, Search, ChevronLeft, ChevronRight, AlertTriangle, Box, Clock, Percent, Printer, CheckSquare, History } from 'lucide-react';
 import { Modal } from '../components/Modal';
 import { ProductShareModal } from '../components/ProductShareModal';
 import { usePermissions, PERMISSIONS } from '../hooks/usePermissions';
@@ -31,6 +31,13 @@ import SwipeableItem from '../components/SwipeableItem';
 import { useInventoryVelocity } from '../hooks/useInventoryVelocity';
 import { useProductFiltering } from '../hooks/useProductFiltering';
 import { useProductForm } from '../hooks/useProductForm';
+import {
+    saveProductDraft,
+    loadProductDraft,
+    clearProductDraft,
+    hasMeaningfulDraftContent,
+    formatDraftAge,
+} from '../utils/productDraftStorage';
 import { findOtherProductWithCode, findProductByCode, DUPLICATE_CODE_FILTER } from '../utils/barcodeAssign';
 import { findSimilarNameProduct, shouldCheckName } from '../utils/similarName';
 import { validatePresentationCoherence } from '../utils/presentations';
@@ -373,6 +380,7 @@ export const ProductsView = ({ rates, triggerHaptic }) => {
         isFormShaking, setIsFormShaking,
         resetForm,
         populateForm,
+        restoreFormDraft,
     } = useProductForm();
     const fileInputRef = useRef(null);
     const categoryScrollRef = useRef(null);
@@ -443,6 +451,126 @@ export const ProductsView = ({ rates, triggerHaptic }) => {
     const [priceCop, setPriceCop] = useState('');
     const [unitPriceCop, setUnitPriceCop] = useState('');
     const [costCop, setCostCop] = useState('');
+
+    // ─── BORRADOR AUTOMÁTICO (sobrevive cambio de pestaña / cierre / F5) ───
+    const [savedDraft, setSavedDraft] = useState(() => loadProductDraft('pos'));
+    const refreshSavedDraft = useCallback(() => {
+        setSavedDraft(loadProductDraft('pos'));
+    }, []);
+    const posIsDirtyRef = useRef(false);
+    const posSkipNextDirtyRef = useRef(false);
+    const posResumingRef = useRef(false);
+    const posInitialJsonRef = useRef('');
+    const wasModalOpenRef = useRef(false);
+
+    const posDraftSnapshot = useMemo(() => ({
+        editingId,
+        name,
+        barcode,
+        priceUsd,
+        priceBs,
+        priceCop,
+        pricingMode,
+        priceBsUsdRef,
+        costUsd,
+        costBs,
+        costCop,
+        costFactor,
+        stock,
+        stockTouched,
+        unit,
+        unitsPerPackage,
+        sellByUnit,
+        unitPriceUsd,
+        unitPriceCop,
+        category,
+        lowStockAlert,
+        image,
+        packagingType,
+        packagingMode,
+        presentations,
+        costSourceLevel,
+        stockByLevel,
+        stockInLotes,
+        granelUnit,
+        ivaMode,
+    }), [
+        editingId, name, barcode, priceUsd, priceBs, priceCop, pricingMode, priceBsUsdRef,
+        costUsd, costBs, costCop, costFactor, stock, stockTouched, unit, unitsPerPackage,
+        sellByUnit, unitPriceUsd, unitPriceCop, category, lowStockAlert, image, packagingType,
+        packagingMode, presentations, costSourceLevel, stockByLevel, stockInLotes, granelUnit, ivaMode,
+    ]);
+
+    const latestPosSnapRef = useRef(posDraftSnapshot);
+    latestPosSnapRef.current = posDraftSnapshot;
+    const isModalOpenRef = useRef(isModalOpen);
+    isModalOpenRef.current = isModalOpen;
+
+    const flushPosDraftNow = useCallback(() => {
+        if (!isModalOpenRef.current || !posIsDirtyRef.current) return;
+        const snap = latestPosSnapRef.current;
+        if (!hasMeaningfulDraftContent(snap)) return;
+        saveProductDraft('pos', {
+            mode: snap.editingId ? 'edit' : 'new',
+            productId: snap.editingId || null,
+            productName: snap.name || '',
+            state: snap,
+        });
+        setSavedDraft(loadProductDraft('pos'));
+    }, []);
+
+    useEffect(() => {
+        if (isModalOpen && !wasModalOpenRef.current) {
+            wasModalOpenRef.current = true;
+            if (posResumingRef.current) {
+                posResumingRef.current = false;
+                posIsDirtyRef.current = true;
+                posSkipNextDirtyRef.current = false;
+            } else {
+                posIsDirtyRef.current = false;
+                posSkipNextDirtyRef.current = true;
+            }
+        } else if (!isModalOpen && wasModalOpenRef.current) {
+            wasModalOpenRef.current = false;
+            posIsDirtyRef.current = false;
+        }
+    }, [isModalOpen]);
+
+    useEffect(() => {
+        if (!isModalOpen) return undefined;
+        const currentJson = JSON.stringify(posDraftSnapshot);
+        if (posSkipNextDirtyRef.current) {
+            posSkipNextDirtyRef.current = false;
+            posInitialJsonRef.current = currentJson;
+            return undefined;
+        }
+        if (currentJson !== posInitialJsonRef.current) {
+            posIsDirtyRef.current = true;
+        }
+        if (!posIsDirtyRef.current || !hasMeaningfulDraftContent(posDraftSnapshot)) return undefined;
+        const timer = setTimeout(() => {
+            flushPosDraftNow();
+        }, 300);
+        return () => clearTimeout(timer);
+    }, [isModalOpen, posDraftSnapshot, flushPosDraftNow]);
+
+    useEffect(() => {
+        if (!isModalOpen || (typeof window === 'undefined' && typeof document === 'undefined')) return undefined;
+        const handleVisibility = () => {
+            if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+                flushPosDraftNow();
+            }
+        };
+        const handleBeforeUnload = () => {
+            flushPosDraftNow();
+        };
+        document?.addEventListener?.('visibilitychange', handleVisibility);
+        window?.addEventListener?.('beforeunload', handleBeforeUnload);
+        return () => {
+            document?.removeEventListener?.('visibilitychange', handleVisibility);
+            window?.removeEventListener?.('beforeunload', handleBeforeUnload);
+        };
+    }, [isModalOpen, flushPosDraftNow]);
     // Costo fijo: el % recalcula el precio y el precio recalcula el % (ver derivePricingFromEdit).
     const applyPricingRule = (editedField, cost, price, factor) => {
         const result = derivePricingFromEdit(editedField, { cost, price, factor });
@@ -682,6 +810,9 @@ export const ProductsView = ({ rates, triggerHaptic }) => {
             });
 
             setProducts(persistedProducts);
+            posIsDirtyRef.current = false;
+            clearProductDraft('pos');
+            refreshSavedDraft();
             handleClose();
         } finally {
             savingProductRef.current = false;
@@ -801,12 +932,14 @@ export const ProductsView = ({ rates, triggerHaptic }) => {
     };
 
     const handleClose = () => {
+        flushPosDraftNow();
         resetForm();
         setPriceCop('');
         setUnitPriceCop('');
         setCostCop('');
         setIsModalOpen(false);
         setProductMovements([]);
+        refreshSavedDraft();
     };
 
     // Gestionar Categorias
@@ -886,6 +1019,58 @@ export const ProductsView = ({ rates, triggerHaptic }) => {
                 triggerHaptic={triggerHaptic}
                 onSelectAllToast={() => showToast('Todo el inventario seleccionado', 'success')}
             />
+
+            {/* ─── BORRADOR PENDIENTE ─── */}
+            {savedDraft && !isModalOpen && canEditProducts && (
+                <div
+                    role="region"
+                    aria-label="Borrador pendiente"
+                    data-testid="pos-draft-banner"
+                    className="bg-brand-light/70 dark:bg-surface-900 border border-brand/30 px-3.5 py-2.5 rounded-2xl mb-3 shrink-0 flex flex-wrap items-center justify-between gap-2.5"
+                >
+                    <div className="flex items-center gap-2 min-w-0">
+                        <History size={16} className="text-brand shrink-0" aria-hidden="true" />
+                        <div className="min-w-0">
+                            <p className="text-xs sm:text-sm font-black text-surface-800 dark:text-white truncate">
+                                Borrador pendiente · «{savedDraft.productName || (savedDraft.mode === 'edit' ? 'Producto en edición' : 'Nuevo producto')}»
+                            </p>
+                            <p className="text-[11px] font-semibold text-surface-500 dark:text-surface-400">
+                                {savedDraft.mode === 'edit' ? 'Edición sin guardar' : 'Producto nuevo sin guardar'} · {formatDraftAge(savedDraft.savedAt)}
+                            </p>
+                        </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                        <button
+                            type="button"
+                            data-testid="pos-resume-draft"
+                            onClick={() => {
+                                triggerHaptic && triggerHaptic();
+                                posResumingRef.current = true;
+                                posIsDirtyRef.current = true;
+                                restoreFormDraft(savedDraft.state);
+                                setPriceCop(savedDraft.state?.priceCop ?? '');
+                                setUnitPriceCop(savedDraft.state?.unitPriceCop ?? '');
+                                setCostCop(savedDraft.state?.costCop ?? '');
+                                setIsModalOpen(true);
+                            }}
+                            className="px-3 py-1.5 rounded-xl bg-brand hover:bg-brand-dark text-white text-xs font-black transition-colors cursor-pointer"
+                        >
+                            Continuar borrador
+                        </button>
+                        <button
+                            type="button"
+                            data-testid="pos-discard-draft"
+                            onClick={() => {
+                                clearProductDraft('pos');
+                                refreshSavedDraft();
+                            }}
+                            className="px-2.5 py-1.5 rounded-xl border border-surface-200 dark:border-surface-700 bg-white dark:bg-surface-800 text-surface-600 dark:text-surface-300 text-xs font-bold hover:bg-surface-100 cursor-pointer"
+                        >
+                            Descartar
+                        </button>
+                    </div>
+                </div>
+            )}
 
             {/* ─── COP PRICE CORRECTION BANNER ─── */}
             {copEnabled && suspectCopProducts.length > 0 && !copCorrectionDismissed && (

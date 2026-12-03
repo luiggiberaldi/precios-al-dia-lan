@@ -10,10 +10,17 @@ import NubeOwnerDashboard from '../../src/nube/NubeOwnerDashboard';
 import { loadStock, loadCustomers, normalizeSupervisorImage, normalizeClosureRecords } from '../../src/nube/ownerDashboard';
 import SupervisorLanProductModal from '../../src/nube/supervisor/SupervisorLanProductModal';
 import PresentationHierarchyBuilder from '../../src/components/Products/form/PresentationHierarchyBuilder';
+import StockBreakdownInput from '../../src/components/Products/form/StockBreakdownInput';
 import SupervisorClosuresPanel from '../../src/nube/supervisor/SupervisorClosuresPanel';
 import SupervisorTodayPanel from '../../src/nube/supervisor/SupervisorTodayPanel';
 import SupervisorStockMoveModal from '../../src/nube/supervisor/SupervisorStockMoveModal';
 import { createCloudSupervisorClient } from '../../src/lan/cloudSupervisorClient';
+import {
+    saveProductDraft,
+    loadProductDraft,
+    clearProductDraft,
+    hasMeaningfulDraftContent,
+} from '../../src/utils/productDraftStorage';
 
 /** Cliente mínimo que responde por tabla. */
 function fakeClient(tables) {
@@ -629,6 +636,199 @@ describe('F7 · pantalla del panel', () => {
             getQtyInput().dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
         });
         expect(getQtyInput()?.value).toBe('2');
+
+        act(() => root.unmount());
+        container.remove();
+    });
+
+    it('productDraftStorage guarda, carga, valida contenido y limpia borradores', () => {
+        clearProductDraft('supervisor');
+        expect(hasMeaningfulDraftContent({})).toBe(false);
+        expect(hasMeaningfulDraftContent({ name: 'Arroz' })).toBe(true);
+        expect(hasMeaningfulDraftContent({ packagingMode: 'multilevel' })).toBe(true);
+
+        const ok = saveProductDraft('supervisor', {
+            mode: 'edit',
+            productId: 'prod-1',
+            productName: 'Arroz Mary',
+            sedeId: 's1',
+            state: { name: 'Arroz Mary', packagingMode: 'multilevel', priceUsd: '1.50' },
+        });
+        expect(ok).toBe(true);
+
+        const loaded = loadProductDraft('supervisor');
+        expect(loaded?.mode).toBe('edit');
+        expect(loaded?.productId).toBe('prod-1');
+        expect(loaded?.productName).toBe('Arroz Mary');
+        expect(loaded?.state?.packagingMode).toBe('multilevel');
+
+        clearProductDraft('supervisor');
+        expect(loadProductDraft('supervisor')).toBeNull();
+    });
+
+    it('SupervisorLanProductModal guarda borrador al ocultarse la pestaña y permite continuar tras recargar', async () => {
+        clearProductDraft('supervisor');
+        const originalVisibility = Object.getOwnPropertyDescriptor(document, 'visibilityState');
+
+        const setInput = (el, val) => {
+            const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+            setter.call(el, val);
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+            el.dispatchEvent(new Event('change', { bubbles: true }));
+        };
+
+        const container = document.createElement('div');
+        document.body.appendChild(container);
+        const root = createRoot(container);
+
+        try {
+            await act(async () => {
+                root.render(
+                    <SupervisorLanProductModal
+                        isOpen
+                        productToEdit={null}
+                        products={[]}
+                        categories={[]}
+                        sedes={[]}
+                        rateInfo={{ rateMode: 'bcv', raw: { bcvRate: 880 } }}
+                        onClose={() => {}}
+                        onSave={() => {}}
+                    />,
+                );
+            });
+
+            const nameInput = container.querySelector('input[aria-label="Nombre del producto"]')
+                || Array.from(container.querySelectorAll('input')).find((inp) => inp.placeholder?.toLowerCase().includes('harina') || inp.id?.includes('name'));
+            if (nameInput) {
+                await act(async () => {
+                    setInput(nameInput, 'Harina Pan Draft');
+                });
+            }
+
+            const presBtn = Array.from(container.querySelectorAll('button[role="radio"]')).find(
+                (btn) => btn.textContent?.includes('Presentaciones'),
+            );
+            await act(async () => {
+                presBtn?.click();
+            });
+
+            Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+            await act(async () => {
+                document.dispatchEvent(new Event('visibilitychange'));
+            });
+
+            const saved = loadProductDraft('supervisor');
+            expect(saved).not.toBeNull();
+            expect(saved?.state?.packagingMode).toBe('multilevel');
+            if (nameInput) {
+                expect(saved?.state?.name).toBe('Harina Pan Draft');
+            }
+
+            // Simula recarga/reapertura con resumeDraft
+            act(() => root.unmount());
+            const container2 = document.createElement('div');
+            document.body.appendChild(container2);
+            const root2 = createRoot(container2);
+
+            await act(async () => {
+                root2.render(
+                    <SupervisorLanProductModal
+                        isOpen
+                        productToEdit={null}
+                        resumeDraft={saved}
+                        products={[]}
+                        categories={[]}
+                        sedes={[]}
+                        rateInfo={{ rateMode: 'bcv', raw: { bcvRate: 880 } }}
+                        onClose={() => {}}
+                        onSave={() => {}}
+                    />,
+                );
+            });
+
+            const presBtnAfter = Array.from(container2.querySelectorAll('button[role="radio"]')).find(
+                (btn) => btn.textContent?.includes('Presentaciones'),
+            );
+            expect(presBtnAfter?.getAttribute('aria-checked')).toBe('true');
+            expect(container2.textContent).toContain('Plantillas rápidas');
+
+            act(() => root2.unmount());
+            container2.remove();
+        } finally {
+            if (originalVisibility) {
+                Object.defineProperty(document, 'visibilityState', originalVisibility);
+            } else {
+                delete document.visibilityState;
+            }
+            clearProductDraft('supervisor');
+            container.remove();
+        }
+    });
+
+    it('StockBreakdownInput muestra equivalencias por nivel, modo En unidades y alerta en Bultos', async () => {
+        let latestLowAlert = '5';
+        function Wrapper() {
+            const presentations = [
+                { id: 'unit', level: 1, name: 'Unidad', containsQty: 1, factorToBase: 1, sellable: true },
+                { id: 'pack', level: 2, name: 'Bulto', containsQty: 24, factorToBase: 24, sellable: true },
+            ];
+            const [stock, setStock] = React.useState('68');
+            const [stockByLevel, setStockByLevel] = React.useState({ pack: 2, unit: 20 });
+            const [lowStockAlert, setLowStockAlert] = React.useState('5');
+            latestLowAlert = lowStockAlert;
+            return (
+                <StockBreakdownInput
+                    packagingMode="multilevel"
+                    presentations={presentations}
+                    stock={stock}
+                    setStock={setStock}
+                    stockByLevel={stockByLevel}
+                    setStockByLevel={(nextMap, lvls) => {
+                        setStockByLevel(nextMap);
+                        const total = lvls.reduce((acc, l) => acc + (Number(nextMap[l.id]) || 0) * l.factorToBase, 0);
+                        setStock(String(total));
+                    }}
+                    lowStockAlert={lowStockAlert}
+                    setLowStockAlert={setLowStockAlert}
+                />
+            );
+        }
+
+        const setInput = (el, val) => {
+            const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+            setter.call(el, val);
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+            el.dispatchEvent(new Event('change', { bubbles: true }));
+        };
+
+        const container = document.createElement('div');
+        document.body.appendChild(container);
+        const root = createRoot(container);
+
+        await act(async () => {
+            root.render(<Wrapper />);
+        });
+
+        expect(container.querySelector('[data-testid="stock-total-base"]')?.textContent).toContain('Total: 68 Unidades');
+        expect(container.textContent).toContain('× 24 = 48 Unidades');
+
+        await act(async () => {
+            container.querySelector('[data-testid="stock-mode-units"]')?.click();
+        });
+        await act(async () => {
+            setInput(container.querySelector('[data-testid="stock-total-units-input"]'), '50');
+        });
+        expect(container.querySelector('[data-testid="stock-total-base"]')?.textContent).toContain('Total: 50 Unidades');
+        expect(container.querySelector('[data-testid="stock-units-breakdown"]')?.textContent).toContain('2 Bultos + 2 Unidades');
+
+        await act(async () => {
+            container.querySelector('[data-testid="alert-mode-top"]')?.click();
+        });
+        await act(async () => {
+            setInput(container.querySelector('[data-testid="stock-alert-top-input"]'), '1');
+        });
+        expect(latestLowAlert).toBe('24');
+        expect(container.querySelector('[data-testid="stock-alert-equivalence"]')?.textContent).toContain('= 24 Unidades');
 
         act(() => root.unmount());
         container.remove();

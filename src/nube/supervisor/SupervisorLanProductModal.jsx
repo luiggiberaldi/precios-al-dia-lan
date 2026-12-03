@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Loader2, Save } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Loader2, Save, History } from 'lucide-react';
 import { Modal } from '../../components/Modal';
 import { ProductContext } from '../../context/ProductContext';
 import ProductFormQuick from '../../components/Products/ProductFormQuick';
@@ -16,6 +16,12 @@ import {
 import { prepareProductFormState } from '../../hooks/useProductForm';
 import { getGranelUnitMode } from '../../utils/granel';
 import { findOtherProductWithCode } from '../../utils/barcodeAssign';
+import {
+    saveProductDraft,
+    loadProductDraft,
+    clearProductDraft,
+    hasMeaningfulDraftContent,
+} from '../../utils/productDraftStorage';
 
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 const MAX_COMPRESSED_DIM = 400;
@@ -97,6 +103,8 @@ export default function SupervisorLanProductModal({
     defaultSedeId = '',
     rateInfo = null,
     saving = false,
+    resumeDraft = null,
+    onDraftChange = null,
     onSave,
     onClose,
 }) {
@@ -138,24 +146,84 @@ export default function SupervisorLanProductModal({
     const [sedeId, setSedeId] = useState(defaultSedeId || sedes?.[0]?.id || '');
 
     const [localError, setLocalError] = useState(null);
+    const [matchingDraftPrompt, setMatchingDraftPrompt] = useState(null);
     const initializedKeyRef = useRef(null);
+    const isDirtyRef = useRef(false);
+    const skipNextDirtyCheckRef = useRef(false);
+    const initialSnapshotJsonRef = useRef('');
+
+    const isOpenRef = useRef(isOpen);
+    isOpenRef.current = isOpen;
+    const productToEditRef = useRef(productToEdit);
+    productToEditRef.current = productToEdit;
+    const onDraftChangeRef = useRef(onDraftChange);
+    onDraftChangeRef.current = onDraftChange;
 
     const productCtxValue = useMemo(() => ({
         products: products || [],
         categories: categories || [],
     }), [products, categories]);
 
+    const applyDraftState = useCallback((st) => {
+        if (!st || typeof st !== 'object') return;
+        setName(st.name ?? '');
+        setBarcode(st.barcode ?? '');
+        setCategory(st.category || 'general');
+        setPriceUsd(st.priceUsd ?? '');
+        setPriceBs(st.priceBs ?? '');
+        setPriceCop(st.priceCop ?? '');
+        setPricingMode(st.pricingMode || 'tasa_dia');
+        setPriceBsUsdRef(st.priceBsUsdRef ?? '');
+        setIvaMode(st.ivaMode ?? '');
+
+        setCostUsd(st.costUsd ?? '');
+        setCostBs(st.costBs ?? '');
+        setCostCop(st.costCop ?? '');
+        setCostFactor(st.costFactor ?? '');
+
+        setStock(st.stock ?? '');
+        setLowStockAlert(st.lowStockAlert ?? '5');
+        setImage(st.image ?? null);
+
+        setPackagingType(st.packagingType || 'suelto');
+        setPackagingMode(st.packagingMode || 'simple');
+        setPresentations(Array.isArray(st.presentations) ? st.presentations : buildPresetPresentations('simple'));
+        setCostSourceLevel(st.costSourceLevel || 'unit');
+        setStockByLevel(st.stockByLevel || { unit: 0 });
+        setUnitsPerPackage(st.unitsPerPackage != null ? String(st.unitsPerPackage) : '1');
+        setStockInLotes(st.stockInLotes ?? '');
+        setGranelUnit(st.granelUnit || 'kg');
+        setSellByUnit(Boolean(st.sellByUnit));
+        setUnitPriceUsd(st.unitPriceUsd ?? '');
+        setUnitPriceCop(st.unitPriceCop ?? '');
+        if (st.sedeId !== undefined) setSedeId(st.sedeId);
+    }, []);
+
     useEffect(() => {
         if (!isOpen) {
             initializedKeyRef.current = null;
+            isDirtyRef.current = false;
+            setMatchingDraftPrompt(null);
             return;
         }
-        const initKey = productToEdit?.id ? `edit:${productToEdit.id}` : 'new';
+        const initKey = resumeDraft
+            ? `resume:${resumeDraft.savedAt}:${resumeDraft.productId || 'new'}`
+            : (productToEdit?.id ? `edit:${productToEdit.id}` : 'new');
         if (initializedKeyRef.current === initKey) return;
         initializedKeyRef.current = initKey;
 
         setLocalError(null);
+        skipNextDirtyCheckRef.current = true;
         setSedeId(defaultSedeId || sedes?.[0]?.id || '');
+
+        if (resumeDraft?.state) {
+            applyDraftState(resumeDraft.state);
+            isDirtyRef.current = true;
+            setMatchingDraftPrompt(null);
+            return;
+        }
+
+        isDirtyRef.current = false;
         if (productToEdit) {
             const formState = prepareProductFormState(productToEdit, bcvRate);
             setName(formState.name || '');
@@ -220,7 +288,104 @@ export default function SupervisorLanProductModal({
             setUnitPriceUsd('');
             setUnitPriceCop('');
         }
-    }, [productToEdit, isOpen, bcvRate, defaultSedeId, sedes]);
+
+        const existing = loadProductDraft('supervisor');
+        const matches = existing && (
+            (productToEdit?.id && existing.productId === productToEdit.id)
+            || (!productToEdit && existing.mode === 'new')
+        );
+        setMatchingDraftPrompt(matches ? existing : null);
+    }, [productToEdit, isOpen, bcvRate, defaultSedeId, sedes, resumeDraft, applyDraftState]);
+
+    const draftSnapshot = useMemo(() => ({
+        name,
+        barcode,
+        category,
+        priceUsd,
+        priceBs,
+        priceCop,
+        pricingMode,
+        priceBsUsdRef,
+        ivaMode,
+        costUsd,
+        costBs,
+        costCop,
+        costFactor,
+        stock,
+        lowStockAlert,
+        image,
+        packagingType,
+        packagingMode,
+        presentations,
+        costSourceLevel,
+        stockByLevel,
+        unitsPerPackage,
+        stockInLotes,
+        granelUnit,
+        sellByUnit,
+        unitPriceUsd,
+        unitPriceCop,
+        sedeId,
+    }), [
+        name, barcode, category, priceUsd, priceBs, priceCop, pricingMode, priceBsUsdRef, ivaMode,
+        costUsd, costBs, costCop, costFactor, stock, lowStockAlert, image, packagingType,
+        packagingMode, presentations, costSourceLevel, stockByLevel, unitsPerPackage, stockInLotes,
+        granelUnit, sellByUnit, unitPriceUsd, unitPriceCop, sedeId,
+    ]);
+
+    const latestSnapshotRef = useRef(draftSnapshot);
+    latestSnapshotRef.current = draftSnapshot;
+
+    const flushDraftNow = useCallback(() => {
+        if (!isOpenRef.current || !isDirtyRef.current) return;
+        const snap = latestSnapshotRef.current;
+        if (!hasMeaningfulDraftContent(snap)) return;
+        saveProductDraft('supervisor', {
+            mode: productToEditRef.current ? 'edit' : 'new',
+            productId: productToEditRef.current?.id || null,
+            productName: snap.name || productToEditRef.current?.name || '',
+            sedeId: snap.sedeId || '',
+            state: snap,
+        });
+        onDraftChangeRef.current?.();
+    }, []);
+
+    useEffect(() => {
+        if (!isOpen) return undefined;
+        const currentJson = JSON.stringify(draftSnapshot);
+        if (skipNextDirtyCheckRef.current) {
+            skipNextDirtyCheckRef.current = false;
+            initialSnapshotJsonRef.current = currentJson;
+            return undefined;
+        }
+        if (currentJson !== initialSnapshotJsonRef.current) {
+            isDirtyRef.current = true;
+            setMatchingDraftPrompt(null);
+        }
+        if (!isDirtyRef.current || !hasMeaningfulDraftContent(draftSnapshot)) return undefined;
+        const timer = setTimeout(() => {
+            flushDraftNow();
+        }, 300);
+        return () => clearTimeout(timer);
+    }, [isOpen, draftSnapshot, flushDraftNow]);
+
+    useEffect(() => {
+        if (!isOpen || (typeof window === 'undefined' && typeof document === 'undefined')) return undefined;
+        const handleVisibility = () => {
+            if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+                flushDraftNow();
+            }
+        };
+        const handleBeforeUnload = () => {
+            flushDraftNow();
+        };
+        document?.addEventListener?.('visibilitychange', handleVisibility);
+        window?.addEventListener?.('beforeunload', handleBeforeUnload);
+        return () => {
+            document?.removeEventListener?.('visibilitychange', handleVisibility);
+            window?.removeEventListener?.('beforeunload', handleBeforeUnload);
+        };
+    }, [isOpen, flushDraftNow]);
 
     if (!isOpen) return null;
 
@@ -402,14 +567,56 @@ export default function SupervisorLanProductModal({
         });
     };
 
+    const handleCloseWithDraft = () => {
+        flushDraftNow();
+        onClose?.();
+    };
+
     return (
         <Modal
             isOpen={isOpen}
-            onClose={onClose}
+            onClose={handleCloseWithDraft}
             title={productToEdit ? `Editar «${productToEdit.name}»` : 'Nuevo producto'}
             size="max-w-4xl"
         >
             <form onSubmit={handleSubmit} className="space-y-4 overflow-x-hidden" data-testid="supervisor-product-form">
+                {matchingDraftPrompt && (
+                    <div
+                        data-testid="supervisor-modal-draft-prompt"
+                        className="rounded-2xl border border-amber-200 dark:border-amber-800/60 bg-amber-50/90 dark:bg-amber-950/40 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2"
+                    >
+                        <span className="flex items-center gap-2 text-xs font-bold text-amber-900 dark:text-amber-200">
+                            <History size={15} className="shrink-0 text-amber-600" />
+                            Tienes un borrador guardado sin terminar para este producto.
+                        </span>
+                        <div className="flex items-center gap-2">
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    skipNextDirtyCheckRef.current = true;
+                                    applyDraftState(matchingDraftPrompt.state);
+                                    isDirtyRef.current = true;
+                                    setMatchingDraftPrompt(null);
+                                }}
+                                className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-black cursor-pointer"
+                            >
+                                Restaurar borrador
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    clearProductDraft('supervisor');
+                                    onDraftChangeRef.current?.();
+                                    setMatchingDraftPrompt(null);
+                                }}
+                                className="px-2.5 py-1.5 rounded-xl border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200 text-xs font-bold hover:bg-amber-100/70 cursor-pointer"
+                            >
+                                Descartar
+                            </button>
+                        </div>
+                    </div>
+                )}
+
                 {localError && (
                     <p role="alert" className="text-xs font-bold text-rose-600 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 rounded-xl px-3 py-2">
                         {localError}
@@ -477,7 +684,7 @@ export default function SupervisorLanProductModal({
                 <div className="sticky bottom-0 -mx-4 -mb-8 sm:-mx-6 sm:-mb-10 px-4 pt-3 pb-[max(0.85rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-4 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-100 dark:border-slate-800 flex gap-2.5 sm:gap-3 z-10">
                     <button
                         type="button"
-                        onClick={onClose}
+                        onClick={handleCloseWithDraft}
                         className="flex-1 min-h-11 py-2.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 font-bold rounded-xl text-sm transition-colors cursor-pointer"
                     >
                         Cancelar
