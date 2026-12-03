@@ -35,7 +35,8 @@ const CODE_ROOT_FILES = /^(package\.json|worker\.js|index\.html|vite\.config\.js
 // Documentos vivos que revisa el guardia. Los históricos (planes, informes, auditorías, migraciones) no se revisan.
 const LIVE_ROOT_DOCS = /^(README|AGENT|bitacora|PENDIENTES)\.md$/i;
 const LIVE_DOCS_DIRS = ['docs/casos', 'docs/sistema'];
-const LIVE_DOCS_FILES = ['docs/LEY-DOCUMENTACION.md', 'docs/ERRORES.md'];
+const LIVE_DOCS_FILES = ['docs/LEY-DOCUMENTACION.md', 'docs/ERRORES.md', 'docs/ESTADO-ACTUAL.md'];
+const BITACORA_WARN_BYTES = 45 * 1024;
 const IGNORED_CODE = /(\.bak[^/]*|\.log|\.pdf)$/;
 
 const toPosix = (p) => p.split(path.sep).join('/');
@@ -160,6 +161,10 @@ export function checkCasos(root) {
         if (!estado) errors.push(`${id}: falta **Estado:**`);
         else if (!row.includes(`| ${estado} |`)) errors.push(`${id}: el índice y el documento tienen estados distintos (${estado})`);
         if (!/\*\*Fecha:\*\*/.test(text)) errors.push(`${id}: falta **Fecha:**`);
+        const num = Number(id.slice(5));
+        if (num >= 13 && !/^##\s+En resumen\b/m.test(text)) {
+            errors.push(`${id}: falta sección "## En resumen" (obligatoria desde CASO-013)`);
+        }
     }
     const rowIds = [...index.matchAll(/^\|\s*\[(CASO-\d{3})\]/gm)].map((m) => m[1]);
     for (const id of rowIds) if (!ids.includes(id)) errors.push(`${id}: está en el índice pero no existe su archivo`);
@@ -207,7 +212,7 @@ export function checkReferences(root, files) {
 /** Archivos que los documentos de sistema citan con comillas invertidas y ya no existen. */
 export function checkStaleRefs(root) {
     const warnings = [];
-    const all = ['src', 'tests', 'scripts', 'api', 'supabase', 'githooks', 'docs'].flatMap((d) => walk(root, d));
+    const all = ['src', 'tests', 'scripts', 'api', 'desktop', 'supabase', 'githooks', 'docs'].flatMap((d) => walk(root, d));
     const rootFiles = fs.readdirSync(root, { withFileTypes: true }).filter((e) => e.isFile()).map((e) => e.name);
     const known = new Set([...all.map((f) => path.posix.basename(f)), ...rootFiles]);
     const docs = walk(root, 'docs/sistema').filter((f) => f.endsWith('.md'));
@@ -262,18 +267,37 @@ export function checkChanges(map, changed) {
     return { errors, warnings };
 }
 
+/** Verifica piezas clave del sistema vibe coder (Memoria Viva y plantilla) y peso de bitácora. */
+export function checkVibeCoderDocs(root) {
+    const errors = [];
+    const warnings = [];
+    if (exists(root, 'docs/LEY-DOCUMENTACION.md')) {
+        if (!exists(root, 'docs/ESTADO-ACTUAL.md')) errors.push('Falta docs/ESTADO-ACTUAL.md (Memoria Viva del sistema)');
+        if (!exists(root, 'docs/casos/_PLANTILLA-CASO.md')) errors.push('Falta docs/casos/_PLANTILLA-CASO.md (plantilla de casos)');
+    }
+    if (exists(root, 'bitacora.md')) {
+        const size = fs.statSync(path.join(root, 'bitacora.md')).size;
+        if (size > BITACORA_WARN_BYTES) {
+            warnings.push(`bitacora.md pesa ${(size / 1024).toFixed(1)} KB (recomendado <45 KB): conviene archivar entradas antiguas en docs/archivo/.`);
+        }
+    }
+    return { errors, warnings };
+}
+
 export function runChecks({ root, changed = [], staged = false, ci = false }) {
     const hasMap = exists(root, MAP_PATH);
     const map = hasMap ? JSON.parse(read(root, MAP_PATH)) : { reglas: [] };
     const md = markdownFiles(root);
+    const vibe = checkVibeCoderDocs(root);
     const errors = [
         ...checkLinks(root, md),
         ...checkReferences(root, md),
         ...checkErrores(root),
         ...checkCasos(root),
         ...(hasMap ? checkMap(root, map) : []),
+        ...vibe.errors,
     ];
-    const warnings = [...checkStaleRefs(root)];
+    const warnings = [...checkStaleRefs(root), ...vibe.warnings];
     if (!ci) {
         const c = checkChanges(map, changed);
         errors.push(...c.errors);

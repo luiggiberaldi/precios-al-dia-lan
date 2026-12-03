@@ -1,0 +1,51 @@
+# Memoria Viva — Cómo funciona Precios al Día LAN hoy
+
+**Última actualización:** 2026-12-03 · **Versión actual:** `v2.2.3` · **Diagramas de flujo:** [FLUJOS-DEL-SISTEMA.md](sistema/FLUJOS-DEL-SISTEMA.md) · **Manual por pantallas:** [INICIO.md](sistema/INICIO.md)
+
+## En resumen
+
+- Este documento es la **foto real del sistema hoy** en 2 páginas, en español sencillo. Sirve para que tú y cualquier IA sepan cómo funciona **Precios al Día LAN** sin tener que leer decenas de casos viejos ni toda la bitácora.
+- **Regla de oro:** cada vez que un cambio modifique una regla importante del negocio, se actualizan 2–3 líneas aquí en el mismo cambio.
+
+---
+
+## 1. Caja, Ventas y Cobro (`CASO-003`, `CASO-004`, `CASO-011`)
+
+- **Monedas y cálculo:** el dinero se guarda en **USD** y los bolívares (`Bs`) se calculan con la tasa vigente (también soporta `COP`). Todos los cálculos pasan por un único motor financiero para evitar descuadres por redondeo.
+- **Pantalla de Venta:** fichas uniformes, buscador de 2 modos, cesta compacta con botón *"Vaciar"*, atajo de más vendidos y hora de la tasa visible.
+- **Cobro rápido:** resumen único, botón `COBRAR` junto al total, vueltos sugeridos de un toque, soporte de Biopago, referencia de pago, atajos (`F9` / `Enter`) y teclado táctil.
+- **Sin internet:** la caja sigue vendiendo y también puede **anular ventas sin conexión** (se encolan y se sincronizan al volver la red).
+
+## 2. Inventario, Presentaciones Multinivel y Fotos (`CASO-007`, `CASO-009`)
+
+- **Presentaciones multinivel:** cada producto soporta **1, 2 o 3 niveles** con nombres personalizables (ej. bulto, paquete, unidad), además de venta a granel (peso). El escaneo, los lotes y la vista previa en Caja respetan estos niveles.
+- **Buscador automático de fotos en 3 capas (LAN):** índice local con más de 1.140 fotos `.webp`, buscador desde el servidor local (`lanServer.mjs`) con soporte de tildes/`ñ` y compresión automática sin depender de internet constante.
+
+## 3. Apertura, Cierre y Caja Compartida (`CASO-002`, `CASO-008`)
+
+- **Sin aperturas duplicadas:** el sistema impide abrir dos cajas a la vez y toma el fondo real de la gaveta en cada cobro, con avisos claros de vuelto en Bs.
+- **Modo Caja Compartida / Gaveta Única:** en *Ajustes* el dueño elige entre cajas con gaveta separada (`separate`, por defecto) o **gaveta única compartida (`shared`)** entre varias cajas LAN con turnos atómicos y sincronización bidireccional.
+
+## 4. Gestión: Clientes, Proveedores y Nómina (`CASO-005`)
+
+- **Clientes:** lleva fiados, abonos y saldo a favor.
+- **Nómina simple (solo Administrador):** dentro de *Gestión* permite registrar adelantos, pagos, bonos, descuentos y mercancía que se lleva el empleado, cuadrando automáticamente en el cierre diario. Los gastos internos tienen candado.
+
+## 5. Red Local (LAN), Modo Supervisor y Nube (`CASO-006`, `CASO-010`)
+
+- **Arquitectura LAN + Offline-First:** una PC actúa como **Caja Principal** (servidor local con base SQLite) y las cajas secundarias se conectan por WiFi del local. Si cae la Principal o internet, las cajas siguen vendiendo sin congelarse.
+- **Modo Supervisor / Consulta:** el dueño ve ventas, inventario y caja desde su celular o PC, con paridad visual estilo Bodega (5 pestañas móviles, edición de productos desde Caja Principal y sincronización WiFi instantánea).
+- **Web Supervisor PWA en Cloudflare:** instalable con QR de 1 toque y recarga automática cuando sale una versión nueva.
+- **Ahorro de datos en la nube (Egress):** los avisos en vivo viajan livianos en lugar de enviar documentos completos, y las pestañas ocultas sueltan la conexión en vivo para no gastar cuota de Supabase.
+
+## 6. Seguridad, Carnets y Paquetes de Rol (`CASO-010`, `CASO-011`, `CASO-012`)
+
+- **Vinculación segura:** el código de vinculación LAN tiene límite de intentos, las sesiones del dueño vencen automáticamente y el pasaporte sin conexión no expone la huella del dueño/administrador.
+- **Carnets y autorización offline:** los empleados pueden usar carnet o PIN reconocidos incluso sin conexión; el servidor valida las reglas al sincronizar.
+- **Paquetes de rol:** el dueño puede crear variantes de un rol (sumando o quitando permisos puntuales) y asignarlas al crear empleados.
+
+## 7. Licencias, Respaldos y Despliegue
+
+- **Licencias:** atadas al negocio/servidor y validadas contra la Estación Maestra (Supabase).
+- **Respaldos:** copias diarias locales y respaldo en la nube sin incluir contraseñas ni hashes de PIN.
+- **Publicación actual:** Web / PWA en **Cloudflare** (`wrangler.jsonc` y `wrangler.lan-web.jsonc`), escritorio en `desktop/` y Android vía Capacitor. Gestor de paquetes oficial: **`bun`**.

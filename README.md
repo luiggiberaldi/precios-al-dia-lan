@@ -1,10 +1,12 @@
-# Tasas Al Día — Bodega (Punto de Venta)
+# Precios al Día LAN (Punto de Venta y Gestión)
 
-**Tasas Al Día — Bodega** es un Sistema Integral de Punto de Venta (POS) y Gestión Administrativa diseñado para operar de manera fluida y multiplataforma. Construido con una arquitectura "Offline-First", garantiza la continuidad del negocio sin importar la conectividad, con sincronización en la nube bidireccional cuando la conexión está disponible.
+**Precios al Día LAN** es un Sistema Integral de Punto de Venta (POS) y Gestión Administrativa diseñado para operar en red local (LAN) y de manera multiplataforma. Construido con una arquitectura "Offline-First", garantiza la continuidad del negocio sin importar la conectividad, con sincronización local WiFi y respaldo en la nube cuando hay conexión.
 
 Este módulo forma parte de la suite corporativa integrada y está preparado para funcionar como una **Progressive Web App (PWA)** y como una aplicación nativa para **Android** a través de Capacitor.
 
-> **Deploy target:** Cloudflare Workers + Pages (ver [Deploy](#-deploy)). **No** uses Vercel — `vercel.json` fue eliminado (INFRA-010).
+> **Deploy target:** Cloudflare Workers + Pages (`wrangler.jsonc` y `wrangler.lan-web.jsonc`). **No** uses Vercel — `vercel.json` fue eliminado (INFRA-010).
+>
+> **Documentación rápida:** [Memoria Viva (cómo funciona hoy)](docs/ESTADO-ACTUAL.md) · [Inicio y pantallas](docs/sistema/INICIO.md) · [Casos de cambio](docs/casos/INDICE.md) · [Guía para IA](AGENT.md)
 >
 > 👤 **Nota para asistentes de IA y colaboradores:** el dueño de este proyecto es ***vibe coder*** (construye sin programar). Todas las explicaciones deben ser en **español sencillo**, sin jerga suelta (definir cada término técnico con una analogía), priorizando el impacto en el negocio, y **terminando siempre con el siguiente paso concreto**. Regla completa en [AGENT.md](AGENT.md).
 

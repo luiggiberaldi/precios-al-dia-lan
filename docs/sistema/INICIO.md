@@ -1,10 +1,10 @@
-# Empieza aquí: cómo funciona Bodega
+# Empieza aquí: cómo funciona Bodega (Precios al Día LAN)
 
-> Revisado 2026-11-13. Escrito a partir de `AGENT.md` y de las cabeceras del código; **no se verificó con clics en pantalla**. Si algo no coincide con el código, es un error de documentación: regístralo en [ERRORES.md](../ERRORES.md) y corrígelo.
+> Revisado 2026-12-03 (`v2.2.3`). Para la **foto ejecutiva de cómo funciona hoy** en 2 páginas, ver [ESTADO-ACTUAL.md](../ESTADO-ACTUAL.md). Si algo no coincide con el código, regístralo en [ERRORES.md](../ERRORES.md) y corrígelo.
 
 ## En una frase
 
-Es la **caja registradora de una bodega venezolana**. Vende, descuenta del inventario, lleva las deudas de los clientes, cierra la caja del día y deja que el dueño la vea desde su celular. Funciona **sin internet**, como una libreta que se guarda en el propio equipo, y se copia a la nube cuando hay conexión.
+Es la **caja registradora y red local (LAN) de una bodega venezolana**. Vende, descuenta inventario (incluso con 1, 2 o 3 presentaciones), lleva deudas y nómina, permite cajas con gaveta separada o compartida, y deja que el dueño supervise todo desde su celular. Funciona **sin internet** (en el equipo y por WiFi local) y se sincroniza a la nube cuando hay conexión.
 
 ## Quiénes la usan
 
@@ -20,10 +20,10 @@ Es la **caja registradora de una bodega venezolana**. Vende, descuenta del inven
 |---|---|---|
 | **Inicio** (`inicio`) | Resumen del día, apertura y cierre de caja, efectivo esperado | [Cierre de caja](modulos/CIERRE-DE-CAJA.md) |
 | **Vender** (`ventas`) | Cesta, cobro, vuelto, recibo | [Venta](modulos/VENTA.md) |
-| **Inventario** (`catalogo`) | Productos, precios, stock | [Inventario](modulos/INVENTARIO.md) |
+| **Inventario** (`catalogo`) | Productos, precios, presentaciones multinivel (1–3 niveles), fotos LAN y stock | [Inventario](modulos/INVENTARIO.md) · [CASO-007](../casos/CASO-007-presentaciones-multinivel-productos.md) · [CASO-009](../casos/CASO-009-buscador-fotos-tres-capas-lan.md) |
 | **Gestión** (`clientes`) | Clientes (fiado, abonos, saldo a favor), proveedores y **Nómina** (solo Administrador: adelantos, pagos, bonos, descuentos y mercancía que se lleva el empleado) | [CASO-005](../casos/CASO-005-nomina-simple.md) |
 | **Reportes** (`reportes`) | Ventas y ganancia por período. Solo Administrador | — |
-| **Ajustes** (`ajustes`) | Negocio (incluye Nómina: precio de la mercancía de empleados), usuarios, sistema, licencia, supervisor. Solo Administrador | — |
+| **Ajustes** (`ajustes`) | Negocio (incluye Nómina, modo Caja compartida, paquetes de rol y carnets), usuarios, sistema, licencia, supervisor. Solo Administrador | [CASO-008](../casos/CASO-008-modo-caja-compartida.md) · [CASO-012](../casos/CASO-012-paquetes-de-rol.md) |
 
 Además existen la vista del dueño (**Supervisor / Monitor**) y la calculadora.
 

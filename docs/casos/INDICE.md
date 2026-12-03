@@ -27,6 +27,7 @@ Un caso es un trabajo grande (varios archivos, visible para el usuario, o que to
 | [CASO-010](CASO-010-correcciones-auditoria-flujos.md) | Correcciones de la auditoría de flujos | 2026-11-30 | Aplicado | Código de vinculación con límite de intentos, sesiones de dueño que vencen, pasaporte sin la huella del dueño, licencia atada al negocio, ventas sin espera con la Principal caída, respaldos diarios, stock negativo decidido por el servidor. ERR-018 a 026. |
 | [CASO-011](CASO-011-carnet-y-anulacion-sin-conexion.md) | Carnet funcional y anular sin conexión | 2026-11-30 | Aplicado | Carnets en el servidor con reglas, reconocidos sin conexión; autorización con carnet o PIN que el servidor comprueba; cola de anulaciones; venta con sesión sin conexión. ERR-027 a 032. |
 | [CASO-012](CASO-012-paquetes-de-rol.md) | Paquetes de rol al crear empleados | 2026-11-30 | Aplicado | El dueño crea variantes con nombre de un rol (permisos extra o quitados) y las elige al crear el empleado; el servidor aplica la misma regla al anular. ERR-033. |
+| [CASO-013](CASO-013-mejora-documentacion-vibe-coders.md) | Mejora integral de documentación para vibe coders | 2026-12-03 | Verificado | `AGENT.md` liviano, Memoria Viva (`ESTADO-ACTUAL.md`), bitácora archivada y ordenada, plantilla `_PLANTILLA-CASO.md`, raíz limpia y `docs:check` reforzado. |
 
 ## Antes de la ley
 

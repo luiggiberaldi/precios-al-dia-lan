@@ -10,6 +10,7 @@ import {
     checkErrores,
     checkCasos,
     checkChanges,
+    checkVibeCoderDocs,
     docsForFile,
     isCodeFile,
 } from '../scripts/docs-check.mjs';
@@ -132,6 +133,33 @@ describe('docs-check: casos', () => {
         const errs = checkCasos(root);
         expect(errs).toContain('CASO-001: el índice y el documento tienen estados distintos (Verificado)');
         expect(errs).toContain('CASO-002: no aparece en docs/casos/INDICE.md');
+    });
+
+    it('exige "## En resumen" en casos nuevos (desde CASO-013)', () => {
+        put('docs/casos/INDICE.md', '| ID |\n|---|\n| [CASO-013](CASO-013-nuevo.md) | Nuevo | 2026-12-03 | Aplicado | r |\n');
+        put('docs/casos/CASO-013-nuevo.md', '**Fecha:** 2026-12-03\n**Estado:** Aplicado\n\nSin bloque de resumen.\n');
+        expect(checkCasos(root)).toContain('CASO-013: falta sección "## En resumen" (obligatoria desde CASO-013)');
+        put('docs/casos/CASO-013-nuevo.md', '**Fecha:** 2026-12-03\n**Estado:** Aplicado\n\n## En resumen\n\n- Listo.\n');
+        expect(checkCasos(root)).toEqual([]);
+    });
+});
+
+describe('docs-check: sistema vibe coder', () => {
+    it('exige Memoria Viva y plantilla cuando existe LEY-DOCUMENTACION.md', () => {
+        put('docs/LEY-DOCUMENTACION.md', '# Ley\n');
+        const r1 = checkVibeCoderDocs(root);
+        expect(r1.errors).toContain('Falta docs/ESTADO-ACTUAL.md (Memoria Viva del sistema)');
+        expect(r1.errors).toContain('Falta docs/casos/_PLANTILLA-CASO.md (plantilla de casos)');
+        put('docs/ESTADO-ACTUAL.md', '# Memoria Viva\n');
+        put('docs/casos/_PLANTILLA-CASO.md', '# Plantilla\n');
+        expect(checkVibeCoderDocs(root).errors).toEqual([]);
+    });
+
+    it('avisa si bitacora.md supera 45 KB', () => {
+        put('bitacora.md', 'a'.repeat(46 * 1024));
+        const r = checkVibeCoderDocs(root);
+        expect(r.errors).toEqual([]);
+        expect(r.warnings.some((w) => w.includes('bitacora.md pesa'))).toBe(true);
     });
 });
 

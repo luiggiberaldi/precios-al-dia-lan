@@ -1,6 +1,6 @@
 # Cómo se mantiene al día la documentación
 
-> Revisado 2026-11-13. Funciona con `scripts/docs-check.mjs`, el mapa `MAPA-CODIGO-DOCS.json` y el hook de git. **Modo suave:** solo avisa, no frena nada.
+> Revisado 2026-12-03. Funciona con `scripts/docs-check.mjs`, el mapa `MAPA-CODIGO-DOCS.json` y el hook de git. **Modo estricto activo (`--strict`)** en `pre-commit` y `ci.yml` para errores objetivos (enlaces rotos, IDs repetidos, fichas sin solución o sin `## En resumen`); los avisos de bitácora y tamaño no frenan commits.
 
 ## La idea
 
@@ -19,12 +19,14 @@ Como el cuaderno de una tienda: el guardia no escribe por ti, solo te avisa si f
 
 ## Qué revisa
 
-- Enlaces rotos entre los documentos vivos (README, AGENT, bitácora, PENDIENTES, ley, errores, casos y esta carpeta).
+- Enlaces rotos entre los documentos vivos (README, AGENT, bitácora, PENDIENTES, ley, errores, `ESTADO-ACTUAL.md`, casos y esta carpeta).
+- Existencia de `docs/ESTADO-ACTUAL.md` (Memoria Viva) y `docs/casos/_PLANTILLA-CASO.md`.
+- Sección `## En resumen` obligatoria en casos nuevos (desde `CASO-013`).
 - `ERR-NNN` o `CASO-NNN` nombrado que no existe.
 - Ficha de error resuelta sin **Solución**, o abierta sin **Solución pendiente**.
 - Tabla-resumen de errores o de casos que no coincide con las fichas.
 - Documento de módulo sin regla en el mapa.
-- Siempre solo aviso: código cambiado sin entrada nueva en la bitácora, y qué documentos revisar.
+- Siempre solo aviso: código cambiado sin entrada nueva en la bitácora, tamaño de `bitacora.md` (>45 KB) y qué documentos revisar.
 
 **No revisa** (son históricos): `docs/plans/`, `docs/reports/`, `docs/auditorias/`, `docs/migrations/`.
 

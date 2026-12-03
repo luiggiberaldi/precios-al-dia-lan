@@ -12,8 +12,13 @@
 # Desactivar el gate:     git config --unset core.hooksPath
 # ─────────────────────────────────────────────────────────────────────
 
-echo "[pre-commit] Ley de documentación (modo suave: solo avisa)..."
-node scripts/docs-check.mjs --staged || true
+echo "[pre-commit] Ley de documentación (modo estricto para errores graves)..."
+if ! node scripts/docs-check.mjs --staged --strict; then
+    echo ""
+    echo "❌ [pre-commit] Hay problemas de documentación (enlaces rotos, IDs repetidos o fichas incompletas). Abortado."
+    echo "   Corrige los errores arriba (o justifica un bypass con 'git commit --no-verify')."
+    exit 1
+fi
 
 STAGED_FILES=$(git diff --cached --name-only --diff-filter=ACMR | grep -E '\.(js|jsx)$' || true)
 
