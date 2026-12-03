@@ -21,7 +21,7 @@ export default function FullscreenButton({ className = '', showLabel = false, ic
       className={className}
     >
       <Icon size={iconSize} className="shrink-0" />
-      {showLabel && <span className="truncate">{active ? 'Salir de pantalla' : 'Pantalla completa'}</span>}
+      {showLabel && <span className="truncate">{active ? 'Pantalla normal' : 'Pantalla completa'}</span>}
     </button>
   );
 }

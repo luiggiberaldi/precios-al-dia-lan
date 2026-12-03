@@ -186,3 +186,16 @@
 - `src/components/Sales/SaleSuccessOverlay.jsx` y `tests/lan/silentPrintAndPaymentFooter.test.jsx`: etiqueta accesible `role="img" aria-label="Precios al Día"` y ajuste de timer a `2000 ms` para restaurar CI en verde.
 - `tests/notificationsLogic.test.jsx`: 7 pruebas unitarias nuevas para `Once-Crossed`, canal inteligente, rol y preferencias.
 **Verificación:** 14/14 unit tests (`notificationsLogic`, `silentPrintAndPaymentFooter`, `smartImageCache`), `tsc --noEmit`, `eslint` (0 errores) y `docs:check` (0 errores).
+
+## 2026-12-03 — Mejoras UX en la barra lateral de PC (`SideNav`)
+
+**Contexto:** auditoría UX de la barra lateral plegada y expandida en escritorio.
+**Cambios:**
+- `src/app/SideNav.jsx`:
+  - Micro-etiquetas legibles bajo cada ícono en modo plegado (`Inicio`, `Vender`, `Stock`, `Gestión`, `Reportes`, `Ajustes`) dentro del ancho compacto `w-16`.
+  - Protección de `Cerrar sesión` con confirmación (`ConfirmModal`) cuando hay productos sin cobrar en la cesta.
+  - Indicador semáforo discreto de conexión (`Caja Principal` / `LAN conectada` / `En línea` / `Sin internet`) en el pie de la barra.
+  - Botones de pantalla completa y `Plegar` compactados en 1 sola fila en modo expandido.
+- `src/components/FullscreenButton.jsx`: texto corregido a `Pantalla normal` en lugar de `Salir de pantalla`.
+- `tests/sideNavUpgrades.test.jsx`: 4 pruebas unitarias cubriendo las 4 mejoras.
+**Verificación:** 4/4 pruebas unitarias, `eslint` (0 errores), `tsc --noEmit` (0 errores) y `docs:check`.
