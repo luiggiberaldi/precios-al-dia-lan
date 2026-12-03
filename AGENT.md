@@ -1,6 +1,6 @@
 # AGENT.md — Guía rápida para asistentes de IA (`precios al dia lan`)
 
-> **Última actualización:** 2026-12-03 · **Versión actual:** `v2.2.3`
+> **Última actualización:** 2026-12-03 · **Versión actual:** `v2.2.4`
 > **Cómo funciona el sistema HOY (leer primero):** [docs/ESTADO-ACTUAL.md](docs/ESTADO-ACTUAL.md)
 
 ---
@@ -43,7 +43,7 @@
 ## 3. Reglas de oro del código
 
 - **Dinero:** usa **solo** `src/utils/dinero.js` (`round2`, `ceilR`, `mulR`, `divR`, `sumR`, `subR`). Nunca `Math.round`, `toFixed` ni `parseFloat` para dinero (ESLint lo bloquea).
-- **Offline-first:** toda escritura va primero al almacén local (`IndexedDB` / SQLite LAN); la nube sincroniza después sin frenar la caja.
+- **Offline-first:** toda escritura va primero al almacén local (`IndexedDB` / PGlite LAN); la nube sincroniza después sin frenar la caja.
 - **Concurrencia e inmutabilidad:** operaciones de ventas, stock, clientes y auditoría van dentro de `withLock(...)`; las ventas procesadas salen con `deepFreeze`.
 - **Seguridad:** nunca subir `.env` ni secretos; `abasto-auth-storage` nunca se sincroniza a la nube; RLS estricta en Supabase (`auth.uid()::text = device_id`).
 - **Gestor de paquetes y despliegue:** usar **`bun`** (no `npm`). La web/PWA se publica en **Cloudflare** (`wrangler.jsonc` / `wrangler.lan-web.jsonc`); no asumir Vercel.
@@ -56,6 +56,7 @@
 |---|---|
 | Cómo funciona el sistema **hoy** (en 2 páginas) | [docs/ESTADO-ACTUAL.md](docs/ESTADO-ACTUAL.md) |
 | Introducción y mapa de pantallas/carpetas | [docs/sistema/INICIO.md](docs/sistema/INICIO.md) |
+| Ficha técnica completa (arquitectura, BD y 31 flujos) | [docs/sistema/FICHA-TECNICA.md](docs/sistema/FICHA-TECNICA.md) |
 | Diagramas de flujo paso a paso | [docs/sistema/FLUJOS-DEL-SISTEMA.md](docs/sistema/FLUJOS-DEL-SISTEMA.md) |
 | Manuales por módulo (Venta, Caja, Inventario, Dinero, Supervisor) | `docs/sistema/modulos/` |
 | Stack, infraestructura, SQLs y detalles técnicos | [docs/sistema/REFERENCIA-TECNICA.md](docs/sistema/REFERENCIA-TECNICA.md) |

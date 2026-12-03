@@ -139,3 +139,37 @@
 **Cambios:** Fases 1 a 6 completas — `AGENT.md` adelgazado (~4.5 KB) con referencia técnica movida a `docs/sistema/REFERENCIA-TECNICA.md`; creada Memoria Viva (`docs/ESTADO-ACTUAL.md`); `bitacora.md` ordenada cronológicamente con 66 entradas antiguas archivadas en `docs/archivo/bitacora-historica-2026.md`; creada plantilla `docs/casos/_PLANTILLA-CASO.md` y reglas actualizadas en `docs/LEY-DOCUMENTACION.md`; 2 auditorías movidas a `docs/auditorias/` y archivos sueltos de raíz movidos a `scratch/raiz-archivo-2026-12/`; `scripts/docs-check.mjs` y `tests/docsCheck.test.js` ampliados para validar Memoria Viva, plantilla, `## En resumen` desde `CASO-013` y tamaño de bitácora.
 **Casos y errores:** `CASO-013`.
 **Verificación:** `node scripts/docs-check.mjs --strict` y `bun run test tests/docsCheck.test.js` en verde. Sin cambios en código de negocio ni producción.
+
+## 2026-12-03 — Ficha técnica maestra del sistema y corrección PGlite en docs
+
+**Contexto:** el dueño pidió una ficha técnica exhaustiva del sistema con todos sus flujos sin obviar nada y guardarla en el repositorio corrigiendo las menciones desactualizadas de SQLite.
+**Cambios:**
+- Nuevo `docs/sistema/FICHA-TECNICA.md`: ficha técnica maestra con arquitectura, topología LAN/internet, plataformas (Electron, Cloudflare Workers, Capacitor), 31 flujos completos verificados contra el código fuente, mapa de tablas/RLS y cobertura de pruebas.
+- Corregida mención `SQLite` → `PGlite (PostgreSQL embebido)` en `docs/ESTADO-ACTUAL.md`, `docs/sistema/REFERENCIA-TECNICA.md` y `AGENT.md`, y enlazada la ficha en `AGENT.md` y `docs/ESTADO-ACTUAL.md`.
+- Sin cambios de código ni base de datos.
+**Verificación:** `bun run docs:check` y `node scripts/docs-check.mjs --strict`.
+
+## 2026-12-03 — Corrección en producción de `verify_activation_code` y archivo de script SQL obsoleto
+
+**Contexto:** durante la auditoría de la ficha técnica se detectó y confirmó en vivo que `sodgzkablshladvbtnes` corría la versión vieja de `verify_activation_code` (de `db_estacion_maestra_setup.sql`), que ignoraba `p_code` y leía `cloud_licenses` en vez de `public.licenses`.
+**Cambios:**
+- Aplicada en producción (`sodgzkablshladvbtnes`) y guardada como migración `supabase/migrations/20261203_verify_activation_code_hardening.sql`: valida `public.licenses` con normalización de guiones, espacios, mayúsculas y `O` → `0` (alineada con `src/hooks/useSecurity.jsx`) y revoca `SELECT (code)` a `anon`/`authenticated`.
+- Actualizado `supabase_rls_hardening.sql` con la misma normalización.
+- Archivado `db_estacion_maestra_setup.sql` en `docs/archivo/sql-historico/db_estacion_maestra_setup.sql` con aviso de solo lectura.
+- Documentado en `docs/ERRORES.md` (`ERR-034`), `docs/sistema/FICHA-TECNICA.md` y `docs/sistema/REFERENCIA-TECNICA.md`.
+**Casos y errores:** `ERR-034`.
+**Verificación:** 5/5 pruebas SQL en vivo en producción (`código real con guiones = true`, `sin guiones = true`, `falso = false`, `vacío = false`, `NULL = false`) y `node scripts/docs-check.mjs --strict`.
+
+## 2026-12-03 — Mejoras UX en Procesar Pago (6 puntos), fix de Esc en cobro y CI en verde (`v2.2.4`)
+
+**Contexto:** auditoría UX de la ventana Procesar Pago (modo POS) y auditoría del fallo de CI en GitHub (`smartImageCache.test.jsx`).
+**Cambios:**
+- `src/components/Sales/CheckoutModalPOS/components/ChangeCard.jsx`: oculta `Todo en $` cuando el vuelto tiene centavos (evita descuadres por centavos en efectivo USD), organiza opciones en 2 niveles visuales (principal: `Sugerido` + `Todo en Bs`; secundario compacto: `En $ y Bs`, `Lo deja`, `Billetera · elegir cliente →`).
+- `src/components/Sales/CheckoutModalPOS/index.jsx` y `parts/useCheckoutPosChange.js`: elegir o crear cliente desde `Billetera · elegir cliente →` activa automáticamente `A su billetera` sin doble clic.
+- `src/components/Sales/CheckoutModalPOS/components/PaymentInputs.jsx`: botones `Completar` muestran el monto exacto restante en su moneda (`$X.XX` / `Bs X,XX`), se atenúan a `Cubierto` cuando el total ya está cubierto y añaden botón interno `✕` para limpiar el monto.
+- `src/components/Sales/CheckoutModalPOS/components/PaymentFooter.jsx`: añade pastilla de atajo `F9` en `COBRAR` en escritorio.
+- `src/components/Sales/CheckoutModalPOS/parts/useCheckoutPosPay.js`: confirmación inteligente de vuelto (Opción A: cobra directo en vuelto de 1 toque con fondo suficiente `< $20`; muestra modal de confirmación solo ante falta de fondo en gaveta, reparto manual o vuelto ≥ `$20`).
+- `src/views/SalesView.jsx`: listener `Escape` pasado a fase de burbujeo para que `Esc` en un campo de pago limpie el monto sin cerrar `Procesar Pago` (COBRO-002).
+- `tests/smartImageCache.test.jsx`: actualizado mock con `content-type: image/webp` y disparo de `load` para restaurar CI en verde.
+- `desktop/package.json` y `docs/ESTADO-ACTUAL.md`: bump a `v2.2.4`.
+**Verificación:** 59/59 unit tests (Vitest), 4/4 E2E en Chromium `1366×768` (`cobro-pos.e2e.spec.js`), `tsc --noEmit`, `eslint .` (0 errores) y `docs:check` (0 errores).

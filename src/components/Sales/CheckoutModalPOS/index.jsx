@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect } from 'react';
+import React, { useCallback, useEffect, useRef } from 'react';
 import { useProductContext } from '../../../context/ProductContext';
 import { round2 } from '../../../utils/dinero';
 import { FINANCIAL_EPSILON } from '../../../utils/securityConstants';
@@ -73,20 +73,12 @@ export default function CheckoutModalPOS({
         }
     }, [selectedCustomerId]);
 
-    // Propagar cambio de cliente al exterior
-    const handleSetCliente = useCallback((id) => {
-        if (id !== clienteSeleccionado) {
-            setIsChangeCredited(false);
-            setIsTipDonated(false);
-            setTipConfirmPending(false);
-            setTipAmountUsd('');
-            setDistVueltoUSD('');
-            setDistVueltoBS('');
-            setShowMobileChangeDetails(false);
-        }
-        setClienteSeleccionado(id);
-        setSelectedCustomerId(id);
-    }, [clienteSeleccionado, setSelectedCustomerId]);
+    // Mejora #3: si el cajero tocó «Billetera · elegir cliente →», al elegir o crear
+    // cliente aplicamos «A su billetera» automáticamente sin exigir un segundo clic.
+    const pendingWalletOnCustomerRef = useRef(false);
+    const handlePendingWalletCustomer = useCallback(() => {
+        pendingWalletOnCustomerRef.current = true;
+    }, []);
 
     const {
         setIsChangeCredited, setIsTipDonated, setTipConfirmPending, setTipAmountUsd,
@@ -106,6 +98,25 @@ export default function CheckoutModalPOS({
         pagoSaldoFavor, copEnabled,
     });
 
+    // Propagar cambio de cliente al exterior
+    const handleSetCliente = useCallback((id) => {
+        const autoCreditWallet = Boolean(id) && pendingWalletOnCustomerRef.current && cambioUSD > FINANCIAL_EPSILON.PAYMENT_ZERO;
+        pendingWalletOnCustomerRef.current = false;
+        if (id !== clienteSeleccionado) {
+            setIsChangeCredited(autoCreditWallet);
+            setIsTipDonated(false);
+            setTipConfirmPending(false);
+            setTipAmountUsd('');
+            setDistVueltoUSD('');
+            setDistVueltoBS('');
+            setShowMobileChangeDetails(false);
+        } else if (autoCreditWallet) {
+            setIsChangeCredited(true);
+        }
+        setClienteSeleccionado(id);
+        setSelectedCustomerId(id);
+    }, [clienteSeleccionado, setSelectedCustomerId, cambioUSD, setIsChangeCredited, setIsTipDonated, setTipConfirmPending, setTipAmountUsd, setDistVueltoUSD, setDistVueltoBS, setShowMobileChangeDetails, setClienteSeleccionado]);
+
     const {
         tipCurrency, proyeccion, handleVueltoDistChange, handleCreditChange, toggleTipDonated,
         handleTipAmountChange, maxTipUsd, elegirVuelto, completarVuelto,
@@ -117,7 +128,7 @@ export default function CheckoutModalPOS({
         metodosNormalizados, val, isTipDonated, setTipConfirmPending, tipConfirmPending,
         triggerHaptic, setShowMobileChangeDetails, metodosDivisaNorm, metodosBsNorm,
         metodosCopNorm, mobilePaymentCurrency, setMobilePaymentCurrency, customers, modo,
-        cashKeptUsd, currentFloatUsd,
+        cashKeptUsd, currentFloatUsd, onPendingWalletCustomer: handlePendingWalletCustomer,
     });
 
     const {
@@ -131,6 +142,7 @@ export default function CheckoutModalPOS({
         distVueltoBS, isTipDonated, cashKeptUsd, isChangeCredited, changeToDeliverUsd,
         tipCurrency, setChangeConfirmation, onConfirmSale, triggerHaptic,
         changeAllocationComplete, isProcessing, changeConfirmation,
+        currentFloatUsd, currentFloatBs, sugerido,
     });
 
     // COBRO fase 7: en pantallas táctiles, teclado numérico propio (sin teclado de Windows).
@@ -331,7 +343,7 @@ export default function CheckoutModalPOS({
                                     </button>
                                 ))}
                             </div>
-                            <PaymentInputs metodosDivisa={metodosDivisaNorm} mobileCurrency={mobilePaymentCurrency} metodosBs={metodosBsNorm} metodosCop={metodosCopNorm} pagos={pagos} handleInputChange={handleInputChange} llenarSaldo={llenarSaldo} referencias={referencias} handleRefChange={handleRefChange} inputRefs={inputRefs} handleInputKeyDown={handleInputKeyDown} tasa={tasaSegura} sumarBillete={sumarBillete} isTouch={isTouch} onFocusInput={(id) => { setActiveInputId(id); setActiveInputType('amount'); }} activeInputId={activeInputId} activeInputType={activeInputType} onFocusRef={(id) => { setActiveInputId(id); setActiveInputType('ref'); }} copEnabled={copEnabled} />
+                            <PaymentInputs metodosDivisa={metodosDivisaNorm} mobileCurrency={mobilePaymentCurrency} metodosBs={metodosBsNorm} metodosCop={metodosCopNorm} pagos={pagos} handleInputChange={handleInputChange} llenarSaldo={llenarSaldo} referencias={referencias} handleRefChange={handleRefChange} inputRefs={inputRefs} handleInputKeyDown={handleInputKeyDown} tasa={tasaSegura} sumarBillete={sumarBillete} isTouch={isTouch} onFocusInput={(id) => { setActiveInputId(id); setActiveInputType('amount'); }} activeInputId={activeInputId} activeInputType={activeInputType} onFocusRef={(id) => { setActiveInputId(id); setActiveInputType('ref'); }} copEnabled={copEnabled} faltaPorPagar={faltaPorPagar} faltaPorPagarBS={faltaPorPagarBS} tasaCop={tasaCop} />
                             {isTouch && (
                                 <NumericKeypad
                                     activeLabel={activeInputType === 'ref' && metodoActivo && !metodoActivo.moneda ? `Referencia de ${metodoActivo.nombre}` : metodoActivo?.nombre}

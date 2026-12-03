@@ -88,13 +88,18 @@ LANGUAGE sql
 SECURITY DEFINER
 SET search_path = public
 AS $$
-    SELECT EXISTS (
-        SELECT 1 FROM public.licenses
-        WHERE device_id = p_device_id
-          AND code      = p_code
-          AND is_active = true
-          AND (expires_at IS NULL OR expires_at > NOW())
-    );
+    SELECT
+        p_device_id IS NOT NULL
+        AND p_code IS NOT NULL
+        AND length(trim(p_code)) > 0
+        AND EXISTS (
+            SELECT 1 FROM public.licenses
+            WHERE device_id = p_device_id
+              AND is_active = true
+              AND (expires_at IS NULL OR expires_at > NOW())
+              AND replace(replace(upper(trim(code)), '-', ''), 'O', '0')
+                = replace(replace(upper(trim(p_code)), '-', ''), 'O', '0')
+        );
 $$;
 
 -- Permisos: cualquier rol (incluido anon) puede ejecutar la RPC, pero solo

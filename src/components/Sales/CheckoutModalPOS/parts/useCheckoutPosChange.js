@@ -21,7 +21,7 @@ export function useCheckoutPosChange({
     metodosNormalizados, val, isTipDonated, setTipConfirmPending, tipConfirmPending,
     triggerHaptic, setShowMobileChangeDetails, metodosDivisaNorm, metodosBsNorm,
     metodosCopNorm, mobilePaymentCurrency, setMobilePaymentCurrency, customers, modo,
-    cashKeptUsd, currentFloatUsd = null
+    cashKeptUsd, currentFloatUsd = null, onPendingWalletCustomer = null
  }) {
 // Corrige también estados antiguos que pudieran haber quedado sobreasignados
     // por la versión anterior de la interfaz.
@@ -155,6 +155,7 @@ export function useCheckoutPosChange({
     };
     const restoABilletera = () => {
         if (!clienteSeleccionado) {
+            onPendingWalletCustomer?.();
             showToast('Elige un cliente para pasar el vuelto a su billetera', 'warning');
             abrirSelectorCliente();
             return;
@@ -319,6 +320,7 @@ export function useCheckoutPosChange({
             showToast('Los dólares no tienen centavos. Mejor usa «Sugerido»: billetes en $ y el resto en Bs.', 'info');
         }
         if (opcion === 'billetera' && !clienteSeleccionado) {
+            onPendingWalletCustomer?.();
             showToast('Elige un cliente para pasar el vuelto a su billetera', 'warning');
             abrirSelectorCliente();
             return;

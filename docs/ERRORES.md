@@ -39,6 +39,7 @@ Cada error encontrado va aquí, con su solución. Reglas en [LEY-DOCUMENTACION.m
 | ERR-031 | Con la Caja Principal apagada y el router encendido, quien entró sin conexión no podía vender | 2026-11-30 | Resuelto | CASO-011 |
 | ERR-032 | Anular exigía conexión con la Caja Principal (A-08) | 2026-11-30 | Resuelto | CASO-011 |
 | ERR-033 | El servidor ignoraba los permisos personalizados al anular | 2026-11-30 | Resuelto | CASO-012 |
+| ERR-034 | `verify_activation_code` en producción ignoraba el código de activación | 2026-12-03 | Resuelto | — |
 
 ERR-004 a ERR-006 se reconstruyeron desde informes ya existentes; el detalle completo está en esos informes. ERR-001 a ERR-003 se arreglaron y guardaron el 2026-11-13 (commit «fix(caja): …», ver CASO-002).
 
@@ -388,3 +389,13 @@ ERR-004 a ERR-006 se reconstruyeron desde informes ya existentes; el detalle com
 - **Solución:** migración `030`: `nube_private.member_has_permission` lee esa configuración con la misma regla que `can()`. La usan `process_void` y `process_void_authorized`.
 - **Cómo comprobarlo:** `tests/lan/lanPaquetesDeRol.test.js`.
 - **Relacionados:** CASO-012, CASO-011.
+
+## ERR-034 — `verify_activation_code` en producción ignoraba el código de activación
+
+- **Fecha:** 2026-12-03
+- **Estado:** Resuelto
+- **Dónde:** `public.verify_activation_code` en Supabase producción (`sodgzkablshladvbtnes`) y script histórico `db_estacion_maestra_setup.sql`.
+- **Síntoma:** para cualquier equipo activo en `cloud_licenses`, la función devolvía `true` con cualquier texto inventado en `p_code`; además no consultaba `public.licenses` (704 filas, todas con guiones).
+- **Causa:** en producción estaba desplegada la versión vieja de `db_estacion_maestra_setup.sql`, que consultaba `cloud_licenses` y nunca filtraba por `p_code`.
+- **Solución:** aplicada migración `supabase/migrations/20261203_verify_activation_code_hardening.sql` en producción validando `public.licenses` con normalización de guiones, mayúsculas y `O` → `0` (alineada con `src/hooks/useSecurity.jsx`) y revocando `SELECT (code)` a `anon`/`authenticated`. Archivado `db_estacion_maestra_setup.sql` en `docs/archivo/sql-historico/db_estacion_maestra_setup.sql`.
+- **Cómo comprobarlo:** probado en vivo en `sodgzkablshladvbtnes`: código real con guiones (`true`), código real sin guiones (`true`), código falso (`false`), vacío (`false`) y `NULL` (`false`).

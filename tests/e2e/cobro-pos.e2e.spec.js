@@ -41,6 +41,10 @@ async function abrirCobro(page, productos = ['Caraota E2E'], antes = null) {
 
 const campo = (page, nombre) => page.locator('label', { hasText: nombre }).first().locator('xpath=ancestor::div[contains(@class,"relative")][1]').locator('input').first();
 
+const esperarVentaCerrada = async (page) => {
+    await expect(page.getByText('Procesar Pago')).toHaveCount(0, { timeout: 15_000 });
+};
+
 test('POS: abre, paga exacto con Efectivo $ y guarda la venta', async ({ page }) => {
     await abrirCobro(page);
     await shot(page, '01-abierto');
@@ -50,7 +54,7 @@ test('POS: abre, paga exacto con Efectivo $ y guarda la venta', async ({ page })
     await expect(pagar).toBeEnabled();
     await shot(page, '02-pago-exacto');
     await pagar.click();
-    await expect(page.getByText('Tasa BCV Aplicada')).toBeVisible({ timeout: 15_000 });
+    await esperarVentaCerrada(page);
     const venta = ((await readIdb(page, 'bodega_sales_v1')) || []).find(s => s.tipo === 'VENTA');
     expect(venta.totalUsd).toBeCloseTo(5, 2);
     expect(venta.redondeoUsd).toBe(0);
@@ -109,35 +113,36 @@ test('Vuelto «En $ y Bs»: escribir $2 llena los Bs solos', async ({ page }) =>
     await expect(botonCobrar(page)).toContainText('COBRAR $5.00');
 });
 
-test('Vuelto con centavos: «Sugerido» da $2 en billetes + Bs 20 y la venta lo guarda así (COBRO-003)', async ({ page }) => {
+test('Vuelto con centavos: «Sugerido» da $2 en billetes + Bs 20, oculta «Todo en $» y cobra directo (COBRO-003)', async ({ page }) => {
     await abrirCobro(page, ['Cafe E2E', 'Harina E2E']); // $3,00
     await efectivoUsd(page).fill('5.5'); // vuelto $2,50
     const sugerido = page.getByRole('button', { name: /Sugerido: \$2 \+ Bs 20/ });
     await expect(sugerido).toBeVisible();
+    // Mejora #1: con centavos ($2.50) no se ofrece «Todo en $».
+    await expect(page.getByRole('button', { name: /Todo en \$/ })).toHaveCount(0);
     await shot(page, '13-sugerido');
     await sugerido.click();
     await expect(page.getByRole('textbox', { name: 'Vuelto en dólares' })).toHaveCount(0); // no abre el reparto a mano
     await expect(botonCobrar(page)).toContainText('COBRAR $3.00');
+    await expect(botonCobrar(page)).toContainText('F9');
     await botonCobrar(page).click();
-    const confirmar = page.getByRole('button', { name: /Confirmar venta|Confirmar igual|Vuelto entregado/ });
-    if (await confirmar.count()) await confirmar.first().click();
-    await expect(page.getByText('Tasa BCV Aplicada')).toBeVisible({ timeout: 15_000 });
+    // Mejora #5 (Opción A): con vuelto de 1 toque y fondo suficiente (< $20), cobra directo sin segunda ventana.
+    await esperarVentaCerrada(page);
     const venta = ((await readIdb(page, 'bodega_sales_v1')) || []).find(s => s.tipo === 'VENTA');
     expect(venta.changeUsd).toBeCloseTo(2, 2);
     expect(venta.changeBs).toBeCloseTo(20, 2);
 });
 
-test('Con vuelto, después de COBRAR siempre sale la distribución para confirmar (decisión del dueño)', async ({ page }) => {
+test('Con vuelto alto (>= $20) o reparto manual, COBRAR sí pide confirmación antes de registrar (Opción A)', async ({ page }) => {
     await abrirCobro(page);
-    await efectivoUsd(page).fill('10');
+    await efectivoUsd(page).fill('30'); // vuelto $25 (>= $20)
     await page.getByRole('button', { name: 'Todo en Bs' }).click();
     await botonCobrar(page).click();
     const confirmar = page.getByRole('button', { name: /Confirmar venta/ });
     await expect(confirmar).toBeVisible();
-    await expect(page.getByText('Tasa BCV Aplicada')).toHaveCount(0);
     await shot(page, '14-confirmar-vuelto');
     await page.keyboard.press('Enter'); // el botón queda enfocado: Enter confirma
-    await expect(page.getByText('Tasa BCV Aplicada')).toBeVisible({ timeout: 15_000 });
+    await esperarVentaCerrada(page);
 });
 
 test('La confirmación muestra el aviso si en la gaveta no hay Bs suficientes (COBRO-004)', async ({ page }) => {

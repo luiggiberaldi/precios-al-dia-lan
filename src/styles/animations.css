@@ -94,3 +94,34 @@
 }
 .animate-fade-in { animation: fadeIn 0.3s ease-out; }
 .animate-slide-up { animation: slideUp 0.4s cubic-bezier(0.16, 1, 0.3, 1); }
+
+/* ── SaleSuccessOverlay (confirmación animada de venta) ── */
+@keyframes saleSuccessRise {
+  0% {
+    opacity: 0;
+    transform: translateY(12px) scale(0.96);
+    filter: blur(4px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0);
+  }
+}
+@keyframes saleSuccessCountdown {
+  0% { transform: scaleX(1); }
+  100% { transform: scaleX(0); }
+}
+.animate-sale-rise {
+  animation: saleSuccessRise 0.42s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.animate-sale-countdown {
+  transform-origin: left center;
+  animation: saleSuccessCountdown var(--sale-close-ms, 2000ms) linear forwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-sale-rise,
+  .animate-sale-countdown {
+    animation: none !important;
+  }
+}

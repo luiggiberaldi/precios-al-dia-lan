@@ -11,8 +11,10 @@ export const LogoMark = ({
     primaryColor = '#01696f',
     secondaryColor = '#004D53',
     backgroundColor = '#FFFFFF',
+    subtitleColor,
     title = 'PRECIOS AL DÍA',
     subtitle = 'PUNTO DE VENTA & INVENTARIO',
+    compact = false,
     // Progreso de animación (0 a 1 para cada capa)
     progressD = 1,
     progressBar1 = 1,
@@ -36,7 +38,7 @@ export const LogoMark = ({
 
     const isDark = typeof document !== 'undefined' && document.documentElement.classList.contains('dark');
     const computedBg = backgroundColor === '#FFFFFF' && isDark ? '#1a1917' : backgroundColor;
-    const computedSubColor = isDark ? '#94a3b8' : '#475569';
+    const computedSubColor = subtitleColor ?? (isDark ? '#94a3b8' : '#475569');
 
     // Curvas suavizadas de transformación
     const easeOutCubic = (t) => 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 3);
@@ -76,8 +78,8 @@ export const LogoMark = ({
                 justifyContent: 'center',
                 fontFamily,
                 position: 'relative',
-                overflow: 'hidden',
-                padding: '16px',
+                overflow: compact ? 'visible' : 'hidden',
+                padding: compact ? '0px' : '16px',
                 boxSizing: 'border-box',
             }}
         >
@@ -85,8 +87,8 @@ export const LogoMark = ({
             <div
                 style={{
                     position: 'absolute',
-                    width: '75%',
-                    height: '75%',
+                    width: compact ? '180px' : '75%',
+                    height: compact ? '180px' : '75%',
                     borderRadius: '50%',
                     background: `radial-gradient(circle, ${primaryColor} 0%, transparent 70%)`,
                     opacity: glowOpacity,
@@ -105,15 +107,15 @@ export const LogoMark = ({
                     alignItems: 'center',
                     justifyContent: 'center',
                     width: '100%',
-                    maxWidth: 'min(320px, 62vw)',
-                    maxHeight: '45vh',
+                    maxWidth: compact ? '104px' : 'min(320px, 62vw)',
+                    maxHeight: compact ? '104px' : '45vh',
                 }}
             >
                 <svg
                     style={{
                         width: '100%',
                         height: 'auto',
-                        maxHeight: '45vh',
+                        maxHeight: compact ? '104px' : '45vh',
                     }}
                     viewBox="0 0 500 500"
                     fill="none"
@@ -192,11 +194,11 @@ export const LogoMark = ({
             {/* Texto Institucional (Clamp + whiteSpace nowrap) */}
             <div
                 style={{
-                    marginTop: 'clamp(12px, 3vh, 24px)',
+                    marginTop: compact ? '8px' : 'clamp(12px, 3vh, 24px)',
                     display: 'flex',
                     flexDirection: 'column',
                     alignItems: 'center',
-                    gap: '6px',
+                    gap: compact ? '3px' : '6px',
                     width: '100%',
                     textAlign: 'center',
                 }}
@@ -204,7 +206,7 @@ export const LogoMark = ({
                 <h1
                     style={{
                         margin: 0,
-                        fontSize: 'clamp(20px, 7.2vw, 36px)',
+                        fontSize: compact ? '18px' : 'clamp(20px, 7.2vw, 36px)',
                         fontWeight: 900,
                         whiteSpace: 'nowrap',
                         letterSpacing: `${titleTracking}em`,
@@ -223,10 +225,10 @@ export const LogoMark = ({
                 <p
                     style={{
                         margin: 0,
-                        fontSize: 'clamp(9px, 2.8vw, 13px)',
+                        fontSize: compact ? '9.5px' : 'clamp(9px, 2.8vw, 13px)',
                         fontWeight: 800,
                         whiteSpace: 'nowrap',
-                        letterSpacing: `${subTracking}em`,
+                        letterSpacing: `${compact ? subTracking * 0.78 : subTracking}em`,
                         color: computedSubColor,
                         textTransform: 'uppercase',
                         opacity: subOpacity,

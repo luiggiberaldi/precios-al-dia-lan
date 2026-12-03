@@ -78,7 +78,15 @@ export default function PaymentFooter({
                     faltaPorPagar > 0.01
                         ? <>FALTAN ${faltaPorPagar.toFixed(2)}</>
                         : changeAllocationComplete
-                            ? <><CheckCircle size={22} /> {totalUsd != null ? `COBRAR $${Number(totalUsd).toFixed(2)}` : 'COBRAR'}</>
+                            ? <>
+                                <CheckCircle size={22} />
+                                <span>{totalUsd != null ? `COBRAR $${Number(totalUsd).toFixed(2)}` : 'COBRAR'}</span>
+                                {isSide && (
+                                    <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-white/20 text-white">
+                                        F9
+                                    </span>
+                                )}
+                            </>
                             : <><Wallet size={20} /> CONFIRMA EL CAMBIO</>
                 )}
             </button>

@@ -47,29 +47,32 @@ function ChangeCard({
     };
 
     const sinCliente = !clienteSeleccionado;
+    // Mejora #1: en efectivo USD no circulan monedas/centavos. «Todo en $» solo se ofrece
+    // cuando el vuelto es un monto entero de dólares (ej. $5.00), evitando descuadres por $5.75.
+    const isWholeUsd = full >= 1 && Math.abs(full - Math.trunc(full)) < 0.005;
     const opciones = [
-        ...(sugerido ? [{ id: 'sugerido', label: `Sugerido: $${sugerido.usdPart} + Bs ${fmtBs(sugerido.bsPart)}`, Icon: Sparkles, tone: 'teal' }] : []),
-        { id: 'usd', label: 'Todo en $', sublabel: `$${full.toFixed(2)}`, Icon: DollarSign, tone: 'emerald' },
-        { id: 'bs', label: 'Todo en Bs', sublabel: `Bs ${fmtBs(fullBs)}`, Icon: Banknote, tone: 'blue' },
-        { id: 'mixto', label: 'En $ y Bs', Icon: Shuffle, tone: 'slate' },
-        { id: 'propina', label: 'Lo deja (propina)', Icon: HandCoins, tone: 'amber' },
-        { id: 'billetera', label: sinCliente ? 'Billetera: elige cliente' : 'A su billetera', Icon: Wallet, tone: 'brand', off: sinCliente },
+        ...(sugerido ? [{ id: 'sugerido', label: `Sugerido: $${sugerido.usdPart} + Bs ${fmtBs(sugerido.bsPart)}`, Icon: Sparkles, tone: 'teal', tier: 'hero' }] : []),
+        ...(isWholeUsd ? [{ id: 'usd', label: 'Todo en $', sublabel: `$${full.toFixed(2)}`, Icon: DollarSign, tone: 'emerald', tier: 'primary' }] : []),
+        { id: 'bs', label: 'Todo en Bs', sublabel: `Bs ${fmtBs(fullBs)}`, Icon: Banknote, tone: 'blue', tier: 'primary' },
+        { id: 'mixto', label: 'En $ y Bs', Icon: Shuffle, tone: 'slate', tier: 'secondary' },
+        { id: 'propina', label: 'Lo deja (propina)', Icon: HandCoins, tone: 'amber', tier: 'secondary' },
+        { id: 'billetera', label: sinCliente ? 'Billetera · elegir cliente →' : 'A su billetera', Icon: Wallet, tone: 'brand', tier: 'secondary', needsCustomer: sinCliente },
     ];
     const toneOn = {
-        teal: 'bg-teal-700 border-teal-700 text-white',
-        emerald: 'bg-emerald-600 border-emerald-600 text-white',
-        blue: 'bg-blue-600 border-blue-600 text-white',
+        teal: 'bg-teal-700 border-teal-700 text-white shadow-sm',
+        emerald: 'bg-emerald-600 border-emerald-600 text-white shadow-sm',
+        blue: 'bg-blue-600 border-blue-600 text-white shadow-sm',
         slate: 'bg-slate-700 border-slate-700 text-white',
         amber: 'bg-amber-500 border-amber-500 text-white',
         brand: 'bg-brand border-brand text-white',
     };
     const toneOff = {
-        teal: 'border-teal-400 text-teal-900 dark:text-teal-200',
-        emerald: 'border-emerald-300 text-emerald-800 dark:text-emerald-300',
-        blue: 'border-blue-300 text-blue-800 dark:text-blue-300',
-        slate: 'border-slate-300 text-slate-800 dark:text-slate-200',
-        amber: 'border-amber-300 text-amber-800 dark:text-amber-300',
-        brand: 'border-brand/40 text-brand-dark dark:text-brand',
+        teal: 'bg-teal-50/90 dark:bg-teal-950/40 border-teal-500 text-teal-950 dark:text-teal-100 hover:bg-teal-100/80 dark:hover:bg-teal-950/60',
+        emerald: 'bg-white dark:bg-slate-900 border-emerald-300 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-50/60',
+        blue: 'bg-white dark:bg-slate-900 border-blue-300 text-blue-800 dark:text-blue-300 hover:bg-blue-50/60',
+        slate: 'bg-white/80 dark:bg-slate-900/70 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-slate-300',
+        amber: 'bg-white/80 dark:bg-slate-900/70 border-amber-200 dark:border-amber-800/60 text-amber-800 dark:text-amber-300 hover:border-amber-300',
+        brand: 'bg-white/80 dark:bg-slate-900/70 border-brand/30 text-brand-dark dark:text-brand hover:border-brand/60',
     };
 
     const campo = (moneda) => {
@@ -136,21 +139,30 @@ function ChangeCard({
                 )}
             </div>
 
-            {/* Opciones de un toque: Sugerido sola arriba (es la más larga), luego 3 y 2 por fila */}
+            {/* Opciones de un toque con jerarquía en 2 niveles:
+                Principal (90% de las ventas): Sugerido + Todo en Bs (y Todo en $ solo si es entero).
+                Secundario (compacto): En $ y Bs · Lo deja (propina) · Billetera. */}
             {(() => {
-                const boton = ({ id, label, sublabel, Icon, tone, off }) => {
+                const boton = ({ id, label, sublabel, Icon, tone, tier }) => {
                     const on = elegida === id;
+                    const isSecondary = tier === 'secondary';
+                    const isHero = tier === 'hero';
                     return (
                         <button
                             key={id}
                             type="button"
                             onClick={() => elegir(id)}
                             aria-pressed={on}
-                            className={`min-h-[48px] px-2 xl:px-3 py-1.5 rounded-[12px] border-2 text-[12px] xl:text-[13px] font-black inline-flex items-center justify-center gap-1.5 xl:gap-2 text-center leading-tight transition-all active:scale-95
-                                ${on ? toneOn[tone] : `bg-white dark:bg-slate-900 ${toneOff[tone]}`}
-                                ${off ? 'opacity-60' : ''}`}
+                            className={`rounded-[12px] border-2 inline-flex items-center justify-center text-center leading-tight transition-all active:scale-95
+                                ${isHero
+                                    ? 'min-h-[50px] px-3 py-2 text-[13px] xl:text-sm font-black gap-2'
+                                    : isSecondary
+                                        ? 'min-h-[40px] px-2 py-1.5 text-[11px] font-bold gap-1'
+                                        : 'min-h-[48px] px-2.5 xl:px-3 py-1.5 text-[12px] xl:text-[13px] font-black gap-1.5 xl:gap-2'
+                                }
+                                ${on ? toneOn[tone] : toneOff[tone]}`}
                         >
-                            <Icon size={16} className="shrink-0" />
+                            <Icon size={isSecondary ? 14 : 16} className="shrink-0" />
                             <span className="flex flex-col items-center leading-tight">
                                 <span>{label}</span>
                                 {sublabel && (
@@ -162,14 +174,20 @@ function ChangeCard({
                         </button>
                     );
                 };
-                const sug = opciones.find(o => o.id === 'sugerido');
-                const fila1 = opciones.filter(o => ['usd', 'bs', 'mixto'].includes(o.id));
-                const fila2 = opciones.filter(o => ['propina', 'billetera'].includes(o.id));
+                const sug = opciones.find(o => o.tier === 'hero');
+                const primarias = opciones.filter(o => o.tier === 'primary');
+                const secundarias = opciones.filter(o => o.tier === 'secondary');
                 return (
                     <div className="mt-2.5 space-y-2">
                         {sug && <div className="grid grid-cols-1">{boton(sug)}</div>}
-                        <div className="grid grid-cols-3 gap-2">{fila1.map(boton)}</div>
-                        <div className="grid grid-cols-2 gap-2">{fila2.map(boton)}</div>
+                        {primarias.length > 0 && (
+                            <div className={`grid gap-2 ${primarias.length > 1 ? 'grid-cols-2' : 'grid-cols-1'}`}>
+                                {primarias.map(boton)}
+                            </div>
+                        )}
+                        <div className="pt-1 border-t border-emerald-200/60 dark:border-emerald-800/40 grid grid-cols-3 gap-1.5">
+                            {secundarias.map(boton)}
+                        </div>
                     </div>
                 );
             })()}

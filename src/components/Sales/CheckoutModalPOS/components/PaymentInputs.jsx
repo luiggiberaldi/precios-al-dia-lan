@@ -1,7 +1,8 @@
 import React from 'react';
 import {
-    DollarSign, Banknote, Smartphone, CreditCard, Wallet, Send, Bitcoin, Zap
+    DollarSign, Banknote, Smartphone, CreditCard, Wallet, Send, Bitcoin, Zap, X
 } from 'lucide-react';
+import { round2 } from '../../../../utils/dinero';
 
 const ICON_MAP = { CreditCard, Smartphone, Banknote, Wallet, Send, Bitcoin, DollarSign };
 
@@ -39,10 +40,19 @@ const getBrandStyles = (name, type) => {
 const InputPago = React.memo(React.forwardRef(({
     label, icon: Icon, value, onChange, onAutoFill, moneda, onKeyDown,
     requiereRef, pideRef = false, refFormat = 'digits', refSelected = false, methodId,
-    refPago, onChangeRef, tasa, isSelected, onFocus, onFocusRef, isTouch = false
+    refPago, onChangeRef, tasa, isSelected, onFocus, onFocusRef, isTouch = false,
+    faltaUsd = 0, faltaBs = 0, tasaCop = 0
 }, ref) => {
     const brand = getBrandStyles(label, moneda);
     const isActive = value && parseFloat(value) > 0;
+    const hasRemaining = faltaUsd > 0.01;
+    const fillAmountLabel = !hasRemaining
+        ? 'Cubierto'
+        : moneda === 'BS'
+            ? `Bs ${round2(faltaBs).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+            : moneda === 'COP' && tasaCop > 0
+                ? `${round2(faltaUsd * tasaCop).toLocaleString('es-CO', { maximumFractionDigits: 0 })}`
+                : `$${round2(faltaUsd).toFixed(2)}`;
     // Referencia (últimos 4): aparece en la fila del título solo si el método tiene monto. CASO-058.
     const showRef = (pideRef || requiereRef) && isActive;
     const refLen = String(refPago || '').length;
@@ -128,7 +138,7 @@ const InputPago = React.memo(React.forwardRef(({
                             }
                             if (onKeyDown) onKeyDown(e);
                         }}
-                        className={`w-full h-14 pl-9 pr-2 rounded-xl border-2 outline-none transition-all font-bold text-lg text-slate-800 dark:text-white shadow-sm
+                        className={`w-full h-14 pl-9 ${isActive ? 'pr-9' : 'pr-2'} rounded-xl border-2 outline-none transition-all font-bold text-lg text-slate-800 dark:text-white shadow-sm
                             ${isSelected
                                 ? `${brand.border} ${brand.bg} ring-4 ${brand.activeRing}`
                                 : isActive
@@ -136,20 +146,37 @@ const InputPago = React.memo(React.forwardRef(({
                                     : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-slate-300 focus:border-slate-400 focus:ring-4 focus:ring-slate-50 dark:focus:ring-slate-800'
                             }`}
                     />
+                    {isActive && (
+                        <button
+                            type="button"
+                            onClick={() => onChange({ target: { value: '' } })}
+                            aria-label={`Limpiar monto de ${label}`}
+                            title="Limpiar monto (Esc)"
+                            tabIndex={-1}
+                            className="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 dark:hover:text-white dark:hover:bg-slate-700/70 transition-colors active:scale-90"
+                        >
+                            <X size={14} strokeWidth={2.5} />
+                        </button>
+                    )}
                     {/* La moneda ya la dice la tarjeta (Divisas / Bolívares / COP); se quitó la etiqueta interna para que quepan montos en Bs. */}
                 </div>
 
-                {/* «Completar»: llena lo que falta en la moneda de esta fila (igual que la tecla Espacio). CASO-056 fase 2. */}
+                {/* «Completar»: muestra el monto exacto que falta en la moneda de esta fila; se atenúa cuando ya está cubierto. */}
                 <button
                     type="button"
                     onClick={onAutoFill}
-                    className={`shrink-0 h-14 min-w-[5.75rem] px-2 rounded-xl border-2 inline-flex items-center justify-center gap-1.5 text-sm font-black transition-all active:scale-95 ${brand.border} ${brand.text} bg-white dark:bg-slate-900 hover:brightness-95`}
-                    title="Llenar saldo restante"
+                    disabled={!hasRemaining}
+                    className={`shrink-0 h-14 min-w-[6.25rem] px-2.5 rounded-xl border-2 inline-flex items-center justify-center gap-1 text-xs font-black tabular-nums whitespace-nowrap transition-all
+                        ${hasRemaining
+                            ? `active:scale-95 ${brand.border} ${brand.text} bg-white dark:bg-slate-900 hover:brightness-95`
+                            : 'border-slate-200 dark:border-slate-800 text-slate-400 dark:text-slate-600 bg-slate-50/70 dark:bg-slate-900/40 opacity-45 cursor-default'
+                        }`}
+                    title={hasRemaining ? `Llenar saldo restante (${fillAmountLabel})` : 'Saldo ya cubierto'}
                     aria-label={`Completar lo que falta con ${label}`}
                     tabIndex={-1}
                 >
-                    <Zap size={15} fill="currentColor" />
-                    Completar
+                    {hasRemaining && <Zap size={13} fill="currentColor" className="shrink-0" />}
+                    <span>{fillAmountLabel}</span>
                 </button>
                 </div>
 
@@ -182,6 +209,9 @@ export default function PaymentInputs({
     onFocusRef,
     copEnabled = false,
     mobileCurrency = null,
+    faltaPorPagar = 0,
+    faltaPorPagarBS = 0,
+    tasaCop = 0,
 }) {
     const renderQuickCash = (id) => (
         <div className="grid grid-cols-6 gap-1.5 mt-2.5">
@@ -235,6 +265,9 @@ export default function PaymentInputs({
                                     onFocus={() => onFocusInput(m.id)}
                                     isSelected={activeInputId === m.id}
                                     onFocusRef={() => onFocusRef(m.id)}
+                                    faltaUsd={faltaPorPagar}
+                                    faltaBs={faltaPorPagarBS}
+                                    tasaCop={tasaCop}
                                 />
                                 {isEfectivo && renderQuickCash(m.id)}
                             </div>
@@ -278,6 +311,9 @@ export default function PaymentInputs({
                                 onFocus={() => onFocusInput(m.id)}
                                 isSelected={activeInputId === m.id}
                                 onFocusRef={() => onFocusRef(m.id)}
+                                faltaUsd={faltaPorPagar}
+                                faltaBs={faltaPorPagarBS}
+                                tasaCop={tasaCop}
                             />
                         );
                     })}
@@ -318,6 +354,9 @@ export default function PaymentInputs({
                                     onFocus={() => onFocusInput(m.id)}
                                     isSelected={activeInputId === m.id}
                                     onFocusRef={() => onFocusRef(m.id)}
+                                    faltaUsd={faltaPorPagar}
+                                    faltaBs={faltaPorPagarBS}
+                                    tasaCop={tasaCop}
                                 />
                             );
                         })}

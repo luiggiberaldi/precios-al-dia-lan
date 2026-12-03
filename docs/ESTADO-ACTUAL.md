@@ -1,6 +1,6 @@
 # Memoria Viva — Cómo funciona Precios al Día LAN hoy
 
-**Última actualización:** 2026-12-03 · **Versión actual:** `v2.2.3` · **Diagramas de flujo:** [FLUJOS-DEL-SISTEMA.md](sistema/FLUJOS-DEL-SISTEMA.md) · **Manual por pantallas:** [INICIO.md](sistema/INICIO.md)
+**Última actualización:** 2026-12-03 · **Versión actual:** `v2.2.4` · **Ficha técnica completa:** [FICHA-TECNICA.md](sistema/FICHA-TECNICA.md) · **Diagramas de flujo:** [FLUJOS-DEL-SISTEMA.md](sistema/FLUJOS-DEL-SISTEMA.md) · **Manual por pantallas:** [INICIO.md](sistema/INICIO.md)
 
 ## En resumen
 
@@ -13,7 +13,7 @@
 
 - **Monedas y cálculo:** el dinero se guarda en **USD** y los bolívares (`Bs`) se calculan con la tasa vigente (también soporta `COP`). Todos los cálculos pasan por un único motor financiero para evitar descuadres por redondeo.
 - **Pantalla de Venta:** fichas uniformes, buscador de 2 modos, cesta compacta con botón *"Vaciar"*, atajo de más vendidos y hora de la tasa visible.
-- **Cobro rápido:** resumen único, botón `COBRAR` junto al total, vueltos sugeridos de un toque, soporte de Biopago, referencia de pago, atajos (`F9` / `Enter`) y teclado táctil.
+- **Cobro rápido:** resumen único, botón `COBRAR` (`F9`) junto al total, botones de completar con monto exacto y botón limpiar (`✕`), vueltos sugeridos de un toque sin ofrecer `Todo en $` con centavos, confirmación inteligente de vuelto (directo en 1 toque con fondo suficiente `< $20`; confirma ante alertas de gaveta, reparto manual o vuelto alto), soporte de Biopago, referencia de pago, atajos (`F9` / `F10`) y teclado táctil.
 - **Sin internet:** la caja sigue vendiendo y también puede **anular ventas sin conexión** (se encolan y se sincronizan al volver la red).
 
 ## 2. Inventario, Presentaciones Multinivel y Fotos (`CASO-007`, `CASO-009`)
@@ -33,7 +33,7 @@
 
 ## 5. Red Local (LAN), Modo Supervisor y Nube (`CASO-006`, `CASO-010`)
 
-- **Arquitectura LAN + Offline-First:** una PC actúa como **Caja Principal** (servidor local con base SQLite) y las cajas secundarias se conectan por WiFi del local. Si cae la Principal o internet, las cajas siguen vendiendo sin congelarse.
+- **Arquitectura LAN + Offline-First:** una PC actúa como **Caja Principal** (servidor local con base **PGlite / PostgreSQL embebido**) y las cajas secundarias se conectan por WiFi del local. Si cae la Principal o internet, las cajas siguen vendiendo sin congelarse.
 - **Modo Supervisor / Consulta:** el dueño ve ventas, inventario y caja desde su celular o PC, con paridad visual estilo Bodega (5 pestañas móviles, edición de productos desde Caja Principal y sincronización WiFi instantánea).
 - **Web Supervisor PWA en Cloudflare:** instalable con QR de 1 toque y recarga automática cuando sale una versión nueva.
 - **Ahorro de datos en la nube (Egress):** los avisos en vivo viajan livianos en lugar de enviar documentos completos, y las pestañas ocultas sueltan la conexión en vivo para no gastar cuota de Supabase.

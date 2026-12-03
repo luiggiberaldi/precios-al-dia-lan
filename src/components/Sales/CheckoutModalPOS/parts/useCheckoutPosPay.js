@@ -7,6 +7,9 @@ import { FINANCIAL_EPSILON } from '../../../../utils/securityConstants';
 import { useEffect, useRef } from 'react';
 import { storageService } from '../../../../utils/storageService';
 import { nextDuplicateWarning, localDayKey } from '../../../../utils/paymentReference';
+import { evaluarFondoParaVuelto } from '../../../../utils/fondoGaveta';
+
+const HIGH_CHANGE_CONFIRM_THRESHOLD_USD = 20;
 
 export function useCheckoutPosPay({
     customers, clienteSeleccionado, pagos, cart, discountData, effectiveRate, tasaCop,
@@ -17,6 +20,7 @@ export function useCheckoutPosPay({
     tipCurrency, setChangeConfirmation, onConfirmSale, triggerHaptic,
     changeAllocationComplete = true,
     isProcessing = false, changeConfirmation = null,
+    currentFloatUsd = null, currentFloatBs = null, sugerido = null,
 }) {
     const selectedCustomer = customers.find(c => c.id === clienteSeleccionado);
 
@@ -222,13 +226,38 @@ export function useCheckoutPosPay({
                 skipReceipt: Boolean(uiOptions?.skipReceipt),
             };
 
-            // Si hay vuelto, se revisa la distribución en un modal final. No se
-            // registra nada hasta que el cajero confirme explícitamente.
-            // Decisión del dueño (2026-11-14): con vuelto, SIEMPRE se muestra la distribución
-            // para confirmar después de pulsar COBRAR. Ahí también sale el aviso de efectivo.
+            // Mejora #5 (Opción A — decisión del dueño 2026-12-03):
+            // Si el cajero ya eligió una opción clara de 1 toque (Sugerido, Todo en Bs,
+            // Todo en $, Propina o Billetera) y hay fondo suficiente en gaveta con vuelto < $20,
+            // cobra directo sin segunda ventana para evitar fatiga de confirmación.
+            // La ventana de confirmación SÍ aparece ante alertas reales:
+            //   1) Falta efectivo en la gaveta (USD o Bs)
+            //   2) Vuelto alto (>= $20)
+            //   3) Reparto manual (ambas monedas editadas a mano y distintas al Sugerido)
+            //   4) Mezcla parcial (propina o billetera combinada con entrega física)
             if (cambioUSD > FINANCIAL_EPSILON.PAYMENT_ZERO) {
-                setChangeConfirmation({ payments, saleOptions, imprimir });
-                return;
+                const fondo = evaluarFondoParaVuelto({
+                    usdGiven: saleOptions.changeUsdGiven,
+                    bsGiven: saleOptions.changeBsGiven,
+                    floatUsd: currentFloatUsd,
+                    floatBs: currentFloatBs,
+                });
+                const faltaFondo = fondo.evaluado && !fondo.alcanza;
+                const vueltoAlto = cambioUSD >= HIGH_CHANGE_CONFIRM_THRESHOLD_USD;
+                const usdNum = Math.max(0, Number(saleOptions.changeUsdGiven) || 0);
+                const bsNum = Math.max(0, Number(saleOptions.changeBsGiven) || 0);
+                const coincideConSugerido = Boolean(
+                    sugerido &&
+                    Math.abs(usdNum - sugerido.usdPart) < 0.01 &&
+                    Math.abs(bsNum - sugerido.bsPart) < 0.5
+                );
+                const esRepartoManual = usdNum > 0 && bsNum > 0 && !coincideConSugerido;
+                const esMezclaParcial = (tipEfectiva && changeToDeliverUsd > 0.01) || (isChangeCredited && (usdNum > 0 || bsNum > 0));
+
+                if (faltaFondo || vueltoAlto || esRepartoManual || esMezclaParcial || !changeAllocationComplete) {
+                    setChangeConfirmation({ payments, saleOptions, imprimir });
+                    return;
+                }
             }
 
             onConfirmSale(payments, saleOptions, imprimir);

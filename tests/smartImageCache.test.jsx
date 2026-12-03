@@ -61,7 +61,10 @@ describe('SmartImage · render síncrono sin parpadeo al fallback', () => {
     });
 
     it('reutiliza la resolución en caché al montar una nueva ficha sin volver a consultar ni mostrar fallback', async () => {
-        const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue({ ok: true });
+        const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+            ok: true,
+            headers: new Headers({ 'content-type': 'image/webp' }),
+        });
 
         await act(async () => {
             root.render(
@@ -75,7 +78,11 @@ describe('SmartImage · render síncrono sin parpadeo al fallback', () => {
             await Promise.resolve();
         });
 
-        expect(container.querySelector('img')?.getAttribute('src')).toBe('/images/catalog/arroz-test-cache.webp');
+        const firstImg = container.querySelector('img');
+        expect(firstImg?.getAttribute('src')).toBe('/images/catalog/arroz-test-cache.webp');
+        act(() => {
+            firstImg.dispatchEvent(new Event('load'));
+        });
         const callsAfterFirst = fetchMock.mock.calls.length;
         expect(callsAfterFirst).toBeGreaterThanOrEqual(1);
 

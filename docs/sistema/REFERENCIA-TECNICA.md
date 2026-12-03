@@ -13,7 +13,7 @@
 | Estilos | Tailwind CSS 3.4 + PostCSS |
 | Estado | Zustand 5 (con persist) |
 | Almacenamiento local | `localforage` (IndexedDB — arquitectura offline-first) |
-| Servidor local LAN | Node.js + SQLite en `desktop/` (`lanServer.mjs`) |
+| Servidor local LAN | Node.js + PGlite (PostgreSQL embebido en WASM) en `desktop/` (`lanServer.mjs`, `lanDb.mjs`) |
 | Nube (Sync / Licencias) | Supabase (Auth + Postgres + Realtime) |
 | Edge / PWA Web | Cloudflare Workers + Pages (`worker.js`, `wrangler.jsonc`, `wrangler.lan-web.jsonc`) |
 | App móvil | Capacitor 8 (Android) + `vite-plugin-pwa` (Workbox) |
@@ -60,8 +60,8 @@
 ## 5. Despliegue y base de datos
 
 - **Web / PWA (LAN Web y Supervisor):** Cloudflare Workers + Pages (`wrangler.jsonc`, `wrangler.lan-web.jsonc`). No asumir Vercel.
-- **Migraciones activas:** viven en `supabase/migrations/` (nube) y en `desktop/` (SQLite para servidor LAN).
-- **Archivos `.sql` en la raíz del proyecto:** corresponden a scripts históricos de setup base (`supabase_cloud_schema.sql`, `supabase_rls_hardening.sql`, `db_estacion_maestra_setup.sql` y parches previos de Supervisor). **No ejecutar ninguno a ciegas en producción** sin confirmar antes el proyecto destino, respaldo y si ya fue aplicado.
+- **Migraciones activas:** viven en `supabase/nube/migrations/` (nube y PGlite local en `desktop/`), `supabase/lan/` (puente Supervisor) y `supabase/migrations/` (legacy).
+- **Archivos `.sql` en la raíz del proyecto:** corresponden a scripts históricos de setup base (`supabase_cloud_schema.sql`, `supabase_rls_hardening.sql` y parches previos de Supervisor; `db_estacion_maestra_setup.sql` fue archivado en `docs/archivo/sql-historico/`). **No ejecutar ninguno a ciegas en producción** sin confirmar antes el proyecto destino, respaldo y si ya fue aplicado.
 
 ---
 

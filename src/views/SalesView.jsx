@@ -546,11 +546,13 @@ export default function SalesView({ triggerHaptic, isActive }) {
     const handleHoldCartRef = useRef(handleHoldCart);
     handleHoldCartRef.current = handleHoldCart;
 
-    // Escape cierra modales de caja (F2-F10 viven centralizados en useSalesKeyboard)
+    // Escape cierra modales de caja (F2-F10 viven centralizados en useSalesKeyboard).
+    // Se registra en fase de burbujeo para respetar inputs internos que consumen Esc
+    // (ej. PaymentInputs borra el monto antes de cerrar Procesar Pago, COBRO-002).
     useEffect(() => {
         if (isActive === false) return undefined;
         const handler = (e) => {
-            if (e.key === 'Escape') {
+            if (e.key === 'Escape' && !e.defaultPrevented) {
                 if (showCheckout) { e.preventDefault(); setShowCheckout(false); }
                 else if (showReceipt) { e.preventDefault(); setShowReceipt(null); setSelectedCustomerId(''); }
                 else if (showHoldsModal) { e.preventDefault(); setShowHoldsModal(false); }
@@ -558,8 +560,8 @@ export default function SalesView({ triggerHaptic, isActive }) {
                 else if (showDiscountModal) { e.preventDefault(); setShowDiscountModal(false); }
             }
         };
-        window.addEventListener('keydown', handler, true);
-        return () => window.removeEventListener('keydown', handler, true);
+        window.addEventListener('keydown', handler);
+        return () => window.removeEventListener('keydown', handler);
     }, [isActive, showCheckout, showReceipt, showHoldsModal, showCustomAmountModal, showDiscountModal]);
 
     // ── Checkout Flow Hook ──────────────────────────
