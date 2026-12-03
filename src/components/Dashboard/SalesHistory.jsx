@@ -35,7 +35,10 @@ export default function SalesHistory({
     tasaCop,
     // Nube (dueño / administrador): ventas de HOY de todas las cajas, ya juntadas por el Inicio.
     daySales = null,
-    daySalesStatus = null
+    daySalesStatus = null,
+    // Filtro opcional desde Medios de Pago (clic en un método para ver sus ventas).
+    paymentMethodFilter = null,
+    onClearPaymentMethodFilter = null,
 }) {
     const [expandedSaleId, setExpandedSaleId] = useState(null);
     const [printingId, setPrintingId] = useState(null);
@@ -81,10 +84,23 @@ export default function SalesHistory({
 
     const collectionCount = useMemo(() => filterHistoryByKind(tabSales, 'cobranzas').length, [tabSales]);
 
-    const currentBaseSales = useMemo(
-        () => filterHistoryByKind(tabSales, kindFilter),
-        [tabSales, kindFilter]
-    );
+    const currentBaseSales = useMemo(() => {
+        const byKind = filterHistoryByKind(tabSales, kindFilter);
+        if (!paymentMethodFilter?.id) return byKind;
+        const targetId = normalizeSearchText(paymentMethodFilter.id);
+        const targetLabel = normalizeSearchText(paymentMethodFilter.label || '');
+        return byKind.filter((sale) => {
+            if (Array.isArray(sale.payments) && sale.payments.length > 0) {
+                return sale.payments.some((p) => {
+                    const pid = normalizeSearchText(p.methodId || '');
+                    const plabel = normalizeSearchText(p.methodLabel || '');
+                    return pid === targetId || (targetLabel && plabel === targetLabel) || pid.includes(targetId);
+                });
+            }
+            const legacy = normalizeSearchText(sale.paymentMethod || '');
+            return legacy === targetId || (targetLabel && legacy.includes(targetLabel));
+        });
+    }, [tabSales, kindFilter, paymentMethodFilter]);
 
     // Motor de búsqueda inteligente con normalización y puntuación de relevancia
     const filteredSales = useMemo(() => {
@@ -359,6 +375,27 @@ export default function SalesHistory({
                 </button>
                 )}
             </div>
+
+            {paymentMethodFilter?.id && (
+                <div
+                    data-testid="sales-history-payment-filter"
+                    className="flex items-center justify-between gap-2 mb-3 px-3 py-2 rounded-xl bg-brand/10 dark:bg-brand/20 border border-brand/25 text-xs"
+                >
+                    <span className="font-bold text-brand-dark dark:text-brand truncate">
+                        Filtrado por método: {paymentMethodFilter.label || paymentMethodFilter.id} ({filteredSales.length})
+                    </span>
+                    {onClearPaymentMethodFilter && (
+                        <button
+                            type="button"
+                            onClick={onClearPaymentMethodFilter}
+                            aria-label="Quitar filtro de método de pago"
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white/80 dark:bg-slate-900/80 text-slate-600 dark:text-slate-300 hover:text-rose-600 font-bold transition-colors shrink-0"
+                        >
+                            <X size={12} /> Quitar
+                        </button>
+                    )}
+                </div>
+            )}
 
             {isDaySales && (
                 <div data-testid="history-dia-status" className="flex items-center justify-between gap-2 mb-3 px-1 text-[11px] text-slate-500">

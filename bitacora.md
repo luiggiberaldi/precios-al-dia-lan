@@ -199,3 +199,17 @@
 - `src/components/FullscreenButton.jsx`: texto corregido a `Pantalla normal` en lugar de `Salir de pantalla`.
 - `tests/sideNavUpgrades.test.jsx`: 4 pruebas unitarias cubriendo las 4 mejoras.
 **Verificación:** 4/4 pruebas unitarias, `eslint` (0 errores), `tsc --noEmit` (0 errores) y `docs:check`.
+
+## 2026-12-03 — Medios de Pago unificado (Inicio + Reportes), Gaveta vs Banco y filtro por clic
+
+**Contexto:** auditoría UX del bloque Medios de Pago (duplicado entre Inicio y Reportes, porcentajes que sumaban >100% por el vuelto y falta de separación Gaveta vs Banco).
+**Cambios:**
+- `src/components/Dashboard/DashboardPaymentBreakdown.jsx`:
+  - Quita barra y porcentaje de las filas de `Vuelto entregado` (ahora deducción limpia `↳ − monto`), dejando la suma de porcentajes de cobro en 100%.
+  - Muestra Bolívares y Dólares en 2 columnas lado a lado en escritorio (`lg:grid-cols-2`) con cifras alineadas (`tabular-nums`) y nombres naturales en español.
+  - Agrega pastillas resumen **`Gaveta` vs `Banco`** en Bolívares (y `Gaveta` vs `Digital` en Dólares) para cuadrar efectivo sin calculadora.
+  - Soporta clic en cada medio de pago (`onSelectMethod`) y detalle de Cuentas por Cobrar (`showReceivablesDetail`) para reutilizarse en Reportes.
+- `src/components/Reports/ReportsMetricsTab.jsx`: reemplaza ~230 líneas duplicadas por `<DashboardPaymentBreakdown showReceivablesDetail />`.
+- `src/views/DashboardView.jsx` y `src/components/Dashboard/SalesHistory.jsx`: tocar un medio de pago en Inicio filtra el historial de ventas justo debajo con pastilla removible.
+- `tests/paymentBreakdownUpgrades.test.jsx`: 3 pruebas unitarias cubriendo Gaveta vs Banco, deducción de vuelto sin `%` y filtro por clic.
+**Verificación:** pruebas unitarias de Medios de Pago / Reportes, `eslint` (0 errores), `tsc --noEmit` y `docs:check`.

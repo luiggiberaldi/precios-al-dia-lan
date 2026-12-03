@@ -7,6 +7,7 @@ import { buildReceivablesView } from '../../utils/receivablesReport';
 import { getPaymentLabel, getPaymentMethod, PAYMENT_ICONS, toTitleCase, getPaymentIcon } from '../../config/paymentMethods';
 import { generateTicketPDF, printThermalTicket } from '../../utils/ticketGenerator';
 import EmptyState from '../EmptyState';
+import DashboardPaymentBreakdown from '../Dashboard/DashboardPaymentBreakdown';
 import { BarChart3 } from 'lucide-react';
 import CasheaIcon from '../CasheaIcon';
 import { formatSaleItemQuantity } from '../../utils/granel';
@@ -369,243 +370,22 @@ export default function ReportsMetricsTab({
             {/* Payment Breakdown & Top Products Grid */}
             {!onlyHistory && (
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                    {/* Medios de Pago */}
+                    {/* Medios de Pago — componente unificado compartido con Inicio */}
                     {Object.keys(paymentBreakdown).length > 0 && (() => {
-                        // FIA-REPORT-001 (H4): el desglose se arma con el núcleo compartido
-                        // (src/utils/paymentBreakdownView). El denominador de los % son SOLO
-                        // medios de pago reales: el fiado, el crédito interno, la propina y el
-                        // vuelto ya no diluyen los porcentajes.
-                        const breakdownView = buildPaymentBreakdownRows(paymentBreakdown, { bcvRate, tasaCop });
-                        const allEntries = breakdownView.rows.map(row => [row.key, {
-                            ...paymentBreakdown[row.key],
-                            pct: row.pct,
-                            amountBs: row.amountBs,
-                            isReceivable: row.isReceivable,
-                            hasMovement: row.hasMovement,
-                        }]);
-                        // Paridad literal con DashboardPaymentBreakdown.jsx: Cashea es una
-                        // cuenta por cobrar (Cashea le remesa a la bodega), nunca ingreso USD.
-                        // TIP-005 (D1): la propina no es un método de pago. Ver
-                        // DashboardPaymentBreakdown.jsx para el razonamiento completo.
-                        // H1: la sección de cuentas por cobrar ya NO se deriva del bucket
-                        // `fiado` — el motor descarta un neto de 0 y antes la UI filtraba por
-                        // signo, así que desaparecía justo cuando había más cobranzas que fiado.
-                        // Ahora se arma con `receivables`, que conoce cada movimiento.
-                        // Flag de escape (G3): con `reportes_fiado_split=false` la sección vuelve
-                        // al comportamiento anterior (sin bloque de cuentas por cobrar) sin redeploy.
                         const fiadoSplitEnabled = typeof localStorage === 'undefined'
                             || localStorage.getItem('reportes_fiado_split') !== 'false';
-                        const receivablesView = buildReceivablesView(
-                            fiadoSplitEnabled ? receivables : null,
-                            { carteraUsd }
-                        );
-                        const internalCreditMethods = allEntries.filter(([, d]) => d.isInternalCredit || d.currency === 'INTERNAL_CREDIT');
-                        const internalCreditUsed = internalCreditMethods.filter(([, d]) => !d.isWalletCredit);
-                        const internalCreditGenerated = internalCreditMethods.filter(([, d]) => d.isWalletCredit);
-                        const bsMethods    = allEntries.filter(([, d]) => (d.currency === 'BS' || (!d.currency)) && !d.isChange && !d.isTip);
-                        const usdMethods   = allEntries.filter(([method, d]) => d.currency === 'USD' && method !== 'cashea' && !d.isChange && !d.isTip && !d.isInternalCredit);
-                        const copMethods   = allEntries.filter(([, d]) => d.currency === 'COP' && !d.isChange && !d.isTip);
-                        const vueltoBs     = allEntries.filter(([, d]) => d.isChange && d.currency === 'BS');
-                        const vueltoUsd    = allEntries.filter(([, d]) => d.isChange && d.currency === 'USD');
-                        const fmtCop = (v) => v.toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-
-                        const subtotalBs     = bsMethods.reduce((s, [, d]) => s + d.total, 0);
-                        const subtotalUsd    = usdMethods.reduce((s, [, d]) => s + d.total, 0);
-                        const subtotalCop    = copMethods.reduce((s, [, d]) => s + d.total, 0);
-                        const totalVueltoBs  = vueltoBs.reduce((s, [, d]) => s + d.total, 0);
-                        const totalVueltoUsd = vueltoUsd.reduce((s, [, d]) => s + d.total, 0);
-                        const netoBs  = subtotalBs - totalVueltoBs;
-                        const netoUsd = subtotalUsd - totalVueltoUsd;
-
-                        const toBsEquiv = (data) => (Number.isFinite(data?.amountBs)
-                            ? data.amountBs
-                            : toBsEquivalent(data, { bcvRate, tasaCop }));
-
-                        const grandTotalBsEquiv = breakdownView.denominatorBs;
-
-                        const renderMethod = ([method, data]) => {
-                            const label = toTitleCase(getPaymentLabel(method, data.label));
-                            const PayIcon = getPaymentIcon(method) || PAYMENT_ICONS[method];
-                            const bsEquiv = toBsEquiv(data);
-                            const pct = grandTotalBsEquiv > 0 ? (bsEquiv / grandTotalBsEquiv * 100) : 0;
-
-                            let displayAmount = `${formatBs(data.total)} Bs`;
-                            if (data.currency === 'FIADO' || data.currency === 'INTERNAL_CREDIT') displayAmount = `USD ${data.total.toFixed(2)}`;
-                            else if (data.currency === 'USD') displayAmount = `USD ${data.total.toFixed(2)}`;
-                            else if (data.currency === 'COP') displayAmount = `${fmtCop(data.total)} COP`;
-
-                            return (
-                                <div key={method}>
-                                    <div className="flex justify-between text-sm mb-1.5">
-                                        <span className="text-slate-600 dark:text-slate-300 font-medium flex items-center gap-1.5">
-                                            {PayIcon && <PayIcon size={14} className="text-slate-400" />}
-                                            {label}
-                                        </span>
-                                        <div className="text-right flex items-center gap-2">
-                                            <span className="font-bold text-slate-700 dark:text-white">{displayAmount}</span>
-                                            {data.currency !== 'FIADO' && !data.isInternalCredit && <span className="text-[10px] text-slate-500 dark:text-slate-400 font-medium w-8 text-right">{pct.toFixed(0)}%</span>}
-                                            {data.currency === 'FIADO' && (
-                                                <div className="text-[10px] text-slate-500 dark:text-slate-400 font-medium">{formatBs(bsEquiv)} Bs</div>
-                                            )}
-                                        </div>
-                                    </div>
-                                    {data.currency !== 'FIADO' && !data.isInternalCredit && (
-                                        <div className="w-full h-2.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
-                                            <div className="h-full bg-gradient-to-r from-brand via-cyan-400 to-teal-400 rounded-full transition-all" style={{ width: `${Math.min(pct, 100)}%` }} />
-                                        </div>
-                                    )}
-                                </div>
-                            );
-                        };
-
-                        const renderVuelto = ([method, data]) => {
-                            const bsEquiv = data.currency === 'USD' ? data.total * bcvRate : data.total;
-                            const pct = grandTotalBsEquiv > 0 ? (bsEquiv / grandTotalBsEquiv * 100) : 0;
-                            const isUsd = data.currency === 'USD';
-                            const displayAmount = isUsd ? `USD ${data.total.toFixed(2)}` : `${formatBs(data.total)} Bs`;
-
-                            return (
-                                <div key={method}>
-                                    <div className="flex justify-between text-sm mb-1.5">
-                                        <span className="text-orange-500 dark:text-orange-400 font-medium">{data.label || 'Vuelto entregado'}</span>
-                                        <div className="flex items-center gap-2">
-                                            <span className="font-bold text-orange-500 dark:text-orange-400">− {displayAmount}</span>
-                                            <span className="text-[10px] text-slate-500 dark:text-slate-400 font-medium w-8 text-right">{pct.toFixed(0)}%</span>
-                                        </div>
-                                    </div>
-                                    <div className="w-full h-2.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
-                                        <div className="h-full bg-gradient-to-r from-orange-400 to-amber-400 rounded-full transition-all" style={{ width: `${Math.min(pct, 100)}%` }} />
-                                    </div>
-                                </div>
-                            );
-                        };
-
                         return (
-                            <div className="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-100 dark:border-slate-800 shadow-sm h-full">
-                                <h3 className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest mb-4">
-                                    Medios de Pago
-                                </h3>
-
-                                {internalCreditMethods.length > 0 && (
-                                    <div className="mb-5">
-                                        <div className="flex items-center justify-between mb-3">
-                                            <span className="text-[11px] font-bold text-emerald-500 uppercase tracking-wider">Crédito interno</span>
-                                            <span className="text-xs font-black text-emerald-600 dark:text-emerald-400">
-                                                {internalCreditUsed.length > 0 && `USD ${internalCreditUsed.reduce((s, [,d]) => s + d.total, 0).toFixed(2)} aplicado`}
-                                                {internalCreditUsed.length > 0 && internalCreditGenerated.length > 0 && ' · '}
-                                                {internalCreditGenerated.length > 0 && `USD ${internalCreditGenerated.reduce((s, [,d]) => s + d.total, 0).toFixed(2)} generado`}
-                                            </span>
-                                        </div>
-                                        <div className="space-y-4">{internalCreditMethods.map(e => renderMethod(e))}</div>
-                                    </div>
-                                )}
-
-                                {receivablesView.hasMovement && (() => {
-                                    const netoRow = receivablesView.rows.find(r => r.key === 'neto');
-                                    const netoUsd = netoRow ? netoRow.amountUsd : 0;
-                                    return (
-                                        <div className="mb-5" data-testid="reporte-cuentas-por-cobrar">
-                                            <div className="flex items-center justify-between mb-3">
-                                                <span className="text-[11px] font-bold text-amber-500 uppercase tracking-wider">Cuentas por cobrar</span>
-                                                <span className={`text-xs font-black ${netoUsd < 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}>
-                                                    {netoUsd < 0 ? '−' : ''}USD {Math.abs(netoUsd).toFixed(2)} neto
-                                                </span>
-                                            </div>
-                                            <div className="space-y-2">
-                                                {receivablesView.rows.map(row => (
-                                                    <div key={row.key} data-testid={`cxc-${row.key}`} className={`flex items-center justify-between gap-2 ${row.isSub ? 'text-xs pl-3' : 'text-sm'}`}>
-                                                        <span className={`font-medium truncate ${row.isStock || row.isSub ? 'text-slate-500 dark:text-slate-400' : 'text-slate-600 dark:text-slate-300'}`}>
-                                                            {row.label}
-                                                            {row.count > 0 && <span className="text-[10px] text-slate-400"> ({row.count})</span>}
-                                                            <span className="block text-[9px] text-slate-400 font-normal">{row.hint}</span>
-                                                        </span>
-                                                        <span className={`font-bold shrink-0 ${row.amountUsd < 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-700 dark:text-white'}`}>
-                                                            {row.amountUsd < 0 ? '−' : ''}USD {Math.abs(row.amountUsd).toFixed(2)}
-                                                        </span>
-                                                    </div>
-                                                ))}
-                                            </div>
-                                            {receivablesView.cobranzas.length > 0 && (
-                                                <div className="mt-3 pt-3 border-t border-dashed border-amber-200 dark:border-amber-800/40">
-                                                    <p className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2">Detalle de cobranzas</p>
-                                                    <div className="space-y-1.5">
-                                                        {receivablesView.cobranzas.slice(0, 5).map(cobranza => (
-                                                            <div key={cobranza.saleId || `${cobranza.cliente}-${cobranza.timestamp}`} className="flex items-center justify-between text-xs gap-2">
-                                                                <span className="text-slate-500 dark:text-slate-400 truncate">
-                                                                    {cobranza.cliente}
-                                                                    {cobranza.saleNumber ? ` · #${cobranza.saleNumber}` : ''}
-                                                                    {(() => {
-                                                                        // F5: un abono mixto muestra todos sus métodos («Efectivo $ + Pago Móvil»).
-                                                                        const ids = cobranza.methodIds?.length ? cobranza.methodIds : (cobranza.methodId ? [cobranza.methodId] : []);
-                                                                        return ids.length ? ` · ${ids.map(id => toTitleCase(getPaymentLabel(id))).join(' + ')}` : '';
-                                                                    })()}
-                                                                </span>
-                                                                <span className="text-slate-600 dark:text-slate-300 font-medium shrink-0">
-                                                                    {formatBs(cobranza.montoBs)} Bs
-                                                                    {cobranza.saldoFavorGeneradoUsd > 0 && (
-                                                                        <span className="text-emerald-500 dark:text-emerald-400"> +USD {cobranza.saldoFavorGeneradoUsd.toFixed(2)} a favor</span>
-                                                                    )}
-                                                                </span>
-                                                            </div>
-                                                        ))}
-                                                        {receivablesView.cobranzas.length > 5 && (
-                                                            <p className="text-[10px] text-slate-400">y {receivablesView.cobranzas.length - 5} más…</p>
-                                                        )}
-                                                    </div>
-                                                </div>
-                                            )}
-                                        </div>
-                                    );
-                                })()}
-
-                                {(bsMethods.length > 0 || vueltoBs.length > 0) && (
-                                    <div className="mb-5">
-                                        <div className="flex items-center justify-between mb-3">
-                                            <span className="text-[11px] font-bold text-brand uppercase tracking-wider">Bolívares</span>
-                                            <span className={`text-xs font-black ${totalVueltoBs > 0 ? 'text-cyan-500 dark:text-cyan-400' : 'text-brand-dark dark:text-brand'}`}>
-                                                {totalVueltoBs > 0
-                                                    ? `${netoBs < 0 ? '−' : ''}${formatBs(Math.abs(netoBs))} Bs neto`
-                                                    : `${formatBs(subtotalBs)} Bs`}
-                                            </span>
-                                        </div>
-                                        <div className="space-y-4">
-                                            {bsMethods.map(e => renderMethod(e))}
-                                            {vueltoBs.map(e => renderVuelto(e))}
-                                        </div>
-                                    </div>
-                                )}
-
-                                {(usdMethods.length > 0 || vueltoUsd.length > 0) && (
-                                    <div className={copMethods.length > 0 ? 'mb-5' : ''}>
-                                        <div className="flex items-center justify-between mb-3">
-                                            <span className="text-[11px] font-bold text-emerald-500 uppercase tracking-wider">Dólares</span>
-                                            <span className={`text-xs font-black ${totalVueltoUsd > 0 ? 'text-emerald-500 dark:text-emerald-400' : copEnabled && copPrimary ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
-                                                {totalVueltoUsd > 0
-                                                    ? (copEnabled && copPrimary && tasaCop > 0
-                                                        ? `${netoUsd < 0 ? '−' : ''}${formatCop(Math.abs(netoUsd) * tasaCop)} COP neto`
-                                                        : `${netoUsd < 0 ? '−' : ''}USD ${Math.abs(netoUsd).toFixed(2)} neto`)
-                                                    : (copEnabled && copPrimary && tasaCop > 0
-                                                        ? `${formatCop(subtotalUsd * tasaCop)} COP`
-                                                        : `USD ${subtotalUsd.toFixed(2)}`)}
-                                            </span>
-                                        </div>
-                                        <div className="space-y-4">
-                                            {usdMethods.map(e => renderMethod(e))}
-                                            {vueltoUsd.map(e => renderVuelto(e))}
-                                        </div>
-                                    </div>
-                                )}
-
-                                {copEnabled && copMethods.length > 0 && (
-                                    <div>
-                                        <div className="flex items-center justify-between mb-3">
-                                            <span className="text-[11px] font-bold text-amber-500 uppercase tracking-wider">Pesos Colombianos</span>
-                                            <span className="text-xs font-black text-amber-600 dark:text-amber-400">{fmtCop(subtotalCop)} COP</span>
-                                        </div>
-                                        <div className="space-y-4">{copMethods.map(e => renderMethod(e))}</div>
-                                    </div>
-                                )}
-                            </div>
+                            <DashboardPaymentBreakdown
+                                paymentBreakdown={paymentBreakdown}
+                                receivables={fiadoSplitEnabled ? receivables : null}
+                                carteraUsd={carteraUsd}
+                                bcvRate={bcvRate}
+                                copEnabled={copEnabled}
+                                copPrimary={copPrimary}
+                                tasaCop={tasaCop}
+                                showReceivablesDetail={true}
+                                className="h-full"
+                            />
                         );
                     })()}
 

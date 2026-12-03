@@ -93,6 +93,7 @@ const extractAdvancesFromSales = (salesArray) => {
 };
 
 export default function DashboardView({ rates, triggerHaptic, onNavigate, theme, toggleTheme, isActive, isDemo, demoTimeLeft }) {
+    const [selectedPaymentFilter, setSelectedPaymentFilter] = useState(null);
     // Logo del negocio (Ajustes › Negocio) o, si no hay, el de fábrica claro/oscuro.
     const { logoSrc, isCustom: logoIsCustom } = useBrandLogo({ dark: theme === 'dark' });
     const { notifyCierrePendiente, requestPermission } = useNotifications();
@@ -713,6 +714,8 @@ export default function DashboardView({ rates, triggerHaptic, onNavigate, theme,
                         tasaCop={tasaCop}
                         daySales={isNubeManager ? allCajas.daySales : null}
                         daySalesStatus={isNubeManager ? { loading: allCajas.loading, loadedAt: allCajas.loadedAt, error: allCajas.error, refresh: allCajas.refresh } : null}
+                        paymentMethodFilter={selectedPaymentFilter}
+                        onClearPaymentMethodFilter={() => setSelectedPaymentFilter(null)}
                     />
                 );
 
@@ -844,6 +847,11 @@ export default function DashboardView({ rates, triggerHaptic, onNavigate, theme,
                                     copEnabled={copEnabled}
                                     copPrimary={copPrimary}
                                     tasaCop={tasaCop}
+                                    selectedMethodId={selectedPaymentFilter?.id || null}
+                                    onSelectMethod={(next) => {
+                                        triggerHaptic && triggerHaptic();
+                                        setSelectedPaymentFilter(next);
+                                    }}
                                 />
                                 {salesHistoryComponent}
                             </div>
