@@ -9,6 +9,7 @@ import { describe, it, expect, vi } from 'vitest';
 import NubeOwnerDashboard from '../../src/nube/NubeOwnerDashboard';
 import { loadStock, loadCustomers, normalizeSupervisorImage, normalizeClosureRecords } from '../../src/nube/ownerDashboard';
 import SupervisorLanProductModal from '../../src/nube/supervisor/SupervisorLanProductModal';
+import PresentationHierarchyBuilder from '../../src/components/Products/form/PresentationHierarchyBuilder';
 import SupervisorClosuresPanel from '../../src/nube/supervisor/SupervisorClosuresPanel';
 import SupervisorTodayPanel from '../../src/nube/supervisor/SupervisorTodayPanel';
 import SupervisorStockMoveModal from '../../src/nube/supervisor/SupervisorStockMoveModal';
@@ -450,5 +451,186 @@ describe('F7 · pantalla del panel', () => {
         expect(fbDone.pendingCount).toBe(0);
         expect(fbDone.productStates.p1).toMatchObject({ key: 'applied', tone: 'success' });
         expect(cloud.client.consumeOutcome()?.status).toBe('applied');
+    });
+
+    it('SupervisorLanProductModal sincroniza USD <-> Bs sin comas en inputs numéricos de niveles', async () => {
+        const prodToEdit = {
+            id: 'p-conv',
+            name: 'Producto Multinivel',
+            priceUsd: 1.9,
+            costUsd: 0.83,
+            unit: 'unidad',
+            unitsPerPackage: 6,
+            packagingMode: 'multilevel',
+            presentations: [
+                { id: 'unit', level: 1, name: 'Unidad', containsQty: 1, sellable: true, priceUsd: 1.9, costUsd: 0.83 },
+                { id: 'mid', level: 2, name: 'Paquete', containsQty: 6, sellable: true, priceUsd: 5.0, costUsd: 5.0 },
+                { id: 'pack', level: 3, name: 'Caja', containsQty: 4, sellable: true, priceUsd: 18.9934, costUsd: 20.0 },
+            ],
+        };
+        const setInput = (el, val) => {
+            const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+            setter.call(el, val);
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+            el.dispatchEvent(new Event('change', { bubbles: true }));
+        };
+
+        const container = document.createElement('div');
+        document.body.appendChild(container);
+        const root = createRoot(container);
+        await act(async () => {
+            root.render(
+                <SupervisorLanProductModal
+                    isOpen
+                    productToEdit={prodToEdit}
+                    products={[prodToEdit]}
+                    categories={[]}
+                    sedes={[]}
+                    rateInfo={{ rateMode: 'bcv', raw: { bcvRate: 880 } }}
+                    onClose={() => {}}
+                    onSave={() => {}}
+                />,
+            );
+        });
+
+        expect(container.querySelector('input[aria-label="Precio Bs de Unidad"]')?.value).toBe('1672.00');
+        expect(container.querySelector('input[aria-label="Precio Bs de Paquete"]')?.value).toBe('4400.00');
+        expect(container.querySelector('input[aria-label="Precio Bs de Caja"]')?.value).toBe('16714.19');
+
+        await act(async () => {
+            setInput(container.querySelector('input[aria-label="Precio Bs de Paquete"]'), '8800');
+        });
+        expect(container.querySelector('input[aria-label="Precio USD de Paquete"]')?.value).toBe('10.00');
+
+        await act(async () => {
+            setInput(container.querySelector('input[aria-label="Precio USD de Unidad"]'), '2.50');
+        });
+        expect(container.querySelector('input[aria-label="Precio Bs de Unidad"]')?.value).toBe('2200.00');
+
+        act(() => root.unmount());
+        container.remove();
+    });
+
+    it('SupervisorLanProductModal conserva el modo presentaciones aunque el padre re-renderice con una nueva referencia', async () => {
+        const container = document.createElement('div');
+        document.body.appendChild(container);
+        const root = createRoot(container);
+
+        await act(async () => {
+            root.render(
+                <SupervisorLanProductModal
+                    isOpen
+                    productToEdit={{ id: 'p1', name: '5 Especies Teres', priceUsd: 1.9, costUsd: 0 }}
+                    products={[{ id: 'p1', name: '5 Especies Teres' }]}
+                    categories={[]}
+                    sedes={[]}
+                    rateInfo={{ rateMode: 'bcv', raw: { bcvRate: 880 } }}
+                    onClose={() => {}}
+                    onSave={() => {}}
+                />,
+            );
+        });
+
+        const presBtn = Array.from(container.querySelectorAll('button[role="radio"]')).find(
+            (btn) => btn.textContent?.includes('Presentaciones'),
+        );
+        expect(presBtn).toBeTruthy();
+
+        await act(async () => {
+            presBtn.click();
+        });
+
+        expect(presBtn.getAttribute('aria-checked')).toBe('true');
+        expect(container.textContent).toContain('Plantillas rápidas');
+
+        // Re-render con nuevo literal productToEdit y nuevo array sedes/products (como tras polling/SSE/clear notice)
+        await act(async () => {
+            root.render(
+                <SupervisorLanProductModal
+                    isOpen
+                    productToEdit={{ id: 'p1', name: '5 Especies Teres', priceUsd: 1.9, costUsd: 0 }}
+                    products={[{ id: 'p1', name: '5 Especies Teres' }]}
+                    categories={[]}
+                    sedes={[{ id: 's1', name: 'Principal' }]}
+                    rateInfo={{ rateMode: 'bcv', raw: { bcvRate: 880 } }}
+                    onClose={() => {}}
+                    onSave={() => {}}
+                />,
+            );
+        });
+
+        const presBtnAfter = Array.from(container.querySelectorAll('button[role="radio"]')).find(
+            (btn) => btn.textContent?.includes('Presentaciones'),
+        );
+        expect(presBtnAfter?.getAttribute('aria-checked')).toBe('true');
+        expect(container.textContent).toContain('Plantillas rápidas');
+
+        act(() => root.unmount());
+        container.remove();
+    });
+
+    it('PresentationHierarchyBuilder permite borrar la cantidad de un nivel para escribir 10', async () => {
+        let latestPresentations = null;
+        function Wrapper() {
+            const [mode, setMode] = React.useState('multilevel');
+            const [presentations, setPresentations] = React.useState([
+                { id: 'unit', level: 1, name: 'Unidad', containsQty: 1, factorToBase: 1, sellable: true },
+                { id: 'pack', level: 2, name: 'Caja', containsQty: 2, factorToBase: 2, sellable: true },
+            ]);
+            latestPresentations = presentations;
+            return (
+                <PresentationHierarchyBuilder
+                    packagingMode={mode}
+                    onSelectMode={setMode}
+                    presentations={presentations}
+                    onChangePresentations={setPresentations}
+                />
+            );
+        }
+
+        const setInput = (el, val) => {
+            const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+            setter.call(el, val);
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+            el.dispatchEvent(new Event('change', { bubbles: true }));
+        };
+
+        const container = document.createElement('div');
+        document.body.appendChild(container);
+        const root = createRoot(container);
+        await act(async () => {
+            root.render(<Wrapper />);
+        });
+
+        const getQtyInput = () => container.querySelector('input[aria-label="Cantidad en Caja"]');
+        expect(getQtyInput()?.value).toBe('2');
+
+        await act(async () => {
+            setInput(getQtyInput(), '');
+        });
+        expect(getQtyInput()?.value).toBe('');
+
+        await act(async () => {
+            setInput(getQtyInput(), '1');
+        });
+        expect(getQtyInput()?.value).toBe('1');
+
+        await act(async () => {
+            setInput(getQtyInput(), '10');
+        });
+        expect(getQtyInput()?.value).toBe('10');
+        expect(latestPresentations?.find((p) => p.id === 'pack')?.containsQty).toBe(10);
+
+        await act(async () => {
+            setInput(getQtyInput(), '');
+        });
+        expect(getQtyInput()?.value).toBe('');
+        await act(async () => {
+            getQtyInput().dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+        });
+        expect(getQtyInput()?.value).toBe('2');
+
+        act(() => root.unmount());
+        container.remove();
     });
 });

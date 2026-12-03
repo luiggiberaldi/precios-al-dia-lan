@@ -195,7 +195,7 @@ export default function PricingLevelsMatrix({
     const displayedCostBs = costBsDraft !== null
         ? costBsDraft
         : (activeCostLevel?.costUsd > 0 && effectiveRate > 0
-            ? fmtUsd(activeCostLevel.costUsd * effectiveRate)
+            ? round2(activeCostLevel.costUsd * effectiveRate).toFixed(2)
             : (levels.length === 1 ? costBs : ''));
 
     const updateCostFromSourceUsd = (rawVal) => {
@@ -263,6 +263,7 @@ export default function PricingLevelsMatrix({
 
     const handleLevelBsChange = (lvlId, rawBs) => {
         setPriceBsDrafts((prev) => ({ ...prev, [lvlId]: rawBs }));
+        setPriceUsdDrafts((prev) => ({ ...prev, [lvlId]: undefined }));
         const amountBs = Number(String(rawBs).replace(/,/g, '.'));
         const nextUsd = Number.isFinite(amountBs) && amountBs > 0 && safeRate > 0
             ? round4(amountBs / safeRate)
@@ -297,6 +298,7 @@ export default function PricingLevelsMatrix({
         });
         if (!suggestion.priceUsd) return;
         setPriceBsDrafts((prev) => ({ ...prev, [lvlId]: undefined }));
+        setPriceUsdDrafts((prev) => ({ ...prev, [lvlId]: undefined }));
         const next = levels.map((l) => (
             l.id === lvlId
                 ? {
@@ -384,6 +386,7 @@ export default function PricingLevelsMatrix({
                             onChange={(e) => {
                                 const raw = e.target.value;
                                 setCostBsDraft(raw);
+                                setCostUsdDraft(null);
                                 const bsNum = parseFloat(raw.replace(/,/g, '.'));
                                 const nextUsd = Number.isFinite(bsNum) && bsNum > 0 && safeRate > 0 ? bsNum / safeRate : null;
                                 const cascaded = reconcileCostCascade(levels, activeCostLevel.id, nextUsd);
@@ -442,7 +445,7 @@ export default function PricingLevelsMatrix({
                     const canSuggestFromOther = Boolean(anchorLevel && anchorLevel.id !== lvl.id && anchorLevel.priceUsd > 0);
                     const bsShown = priceBsDrafts[lvl.id] !== undefined
                         ? priceBsDrafts[lvl.id]
-                        : (priceVal > 0 && effectiveRate > 0 ? fmtUsd(priceVal * effectiveRate) : '');
+                        : (priceVal > 0 && effectiveRate > 0 ? round2(priceVal * effectiveRate).toFixed(2) : '');
 
                     return (
                         <div

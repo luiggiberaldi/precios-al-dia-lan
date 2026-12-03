@@ -33,6 +33,7 @@ export default function PresentationHierarchyBuilder({
     granelMode = 'kg_lt',
 }) {
     const [openBarcodes, setOpenBarcodes] = useState({});
+    const [qtyDrafts, setQtyDrafts] = useState({});
 
     const normalized = computeFactorToBase(presentations);
     const hasPurchaseOnlyBulk = packagingMode === 'simple' && normalized.length > 1;
@@ -48,9 +49,33 @@ export default function PresentationHierarchyBuilder({
     };
 
     const handleQtyChange = (idx, nextVal) => {
-        const parsed = Math.max(2, Math.trunc(Number(nextVal) || 2));
-        const next = normalized.map((lvl, i) => (i === idx ? { ...lvl, containsQty: parsed } : lvl));
-        onChangePresentations(computeFactorToBase(next));
+        const lvl = normalized[idx];
+        if (!lvl) return;
+        setQtyDrafts((prev) => ({ ...prev, [lvl.id]: nextVal }));
+        if (nextVal === '') return;
+        const parsed = Math.trunc(Number(nextVal));
+        if (Number.isFinite(parsed) && parsed >= 2) {
+            const next = normalized.map((item, i) => (i === idx ? { ...item, containsQty: parsed } : item));
+            onChangePresentations(computeFactorToBase(next));
+        }
+    };
+
+    const handleQtyBlur = (idx) => {
+        const lvl = normalized[idx];
+        if (!lvl) return;
+        const raw = qtyDrafts[lvl.id];
+        setQtyDrafts((prev) => {
+            if (!(lvl.id in prev)) return prev;
+            const copy = { ...prev };
+            delete copy[lvl.id];
+            return copy;
+        });
+        if (raw === undefined) return;
+        const parsed = Math.max(2, Math.trunc(Number(raw) || 2));
+        if (parsed !== lvl.containsQty) {
+            const next = normalized.map((item, i) => (i === idx ? { ...item, containsQty: parsed } : item));
+            onChangePresentations(computeFactorToBase(next));
+        }
     };
 
     const handleToggleSellable = (idx) => {
@@ -67,6 +92,7 @@ export default function PresentationHierarchyBuilder({
     };
 
     const handleApplyPreset = (presetId) => {
+        setQtyDrafts({});
         const presetLevels = buildPresetPresentations(presetId);
         // Preservar precio/costo unitario si ya existían
         const oldUnit = normalized[0];
@@ -83,6 +109,7 @@ export default function PresentationHierarchyBuilder({
 
     const handleAddThirdLevel = () => {
         if (normalized.length >= 3) return;
+        setQtyDrafts({});
         const base = normalized[0] || { id: 'unit', level: 1, name: 'Unidad', containsQty: 1, sellable: true };
         const currentSecond = normalized[1] || { name: 'Paquete', containsQty: 6, sellable: true };
         const next = [
@@ -95,11 +122,13 @@ export default function PresentationHierarchyBuilder({
 
     const handleRemoveThirdLevel = () => {
         if (normalized.length <= 2) return;
+        setQtyDrafts({});
         const next = [normalized[0], { ...normalized[1], id: 'pack', level: 2 }];
         onChangePresentations(computeFactorToBase(next));
     };
 
     const handleTogglePurchaseBulkInSimple = () => {
+        setQtyDrafts({});
         if (hasPurchaseOnlyBulk) {
             onChangePresentations(computeFactorToBase([normalized[0]]));
         } else {
@@ -141,7 +170,10 @@ export default function PresentationHierarchyBuilder({
                                 type="button"
                                 role="radio"
                                 aria-checked={selected}
-                                onClick={() => onSelectMode(opt.id)}
+                                onClick={() => {
+                                    setQtyDrafts({});
+                                    onSelectMode(opt.id);
+                                }}
                                 className={`min-h-[60px] flex flex-col items-center justify-center gap-0.5 p-2.5 rounded-2xl border-2 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 ${
                                     selected
                                         ? 'border-brand bg-brand-light/70 dark:bg-surface-800 text-brand-dark dark:text-brand'
@@ -199,8 +231,9 @@ export default function PresentationHierarchyBuilder({
                                     step="1"
                                     inputMode="numeric"
                                     aria-label="Cantidad en Bulto"
-                                    value={normalized[1].containsQty}
+                                    value={qtyDrafts[normalized[1].id] !== undefined ? qtyDrafts[normalized[1].id] : normalized[1].containsQty}
                                     onChange={(e) => handleQtyChange(1, e.target.value)}
+                                    onBlur={() => handleQtyBlur(1)}
                                     className="w-full min-h-[44px] bg-white dark:bg-surface-900 px-3 rounded-xl font-mono font-bold text-sm text-surface-800 dark:text-white border border-surface-200 dark:border-surface-700 outline-none focus-visible:ring-2 focus-visible:ring-brand/50 tabular-nums"
                                 />
                             </div>
@@ -314,8 +347,9 @@ export default function PresentationHierarchyBuilder({
                                                         step="1"
                                                         inputMode="numeric"
                                                         aria-label={`Cantidad en ${lvl.name}`}
-                                                        value={lvl.containsQty}
+                                                        value={qtyDrafts[lvl.id] !== undefined ? qtyDrafts[lvl.id] : lvl.containsQty}
                                                         onChange={(e) => handleQtyChange(idx, e.target.value)}
+                                                        onBlur={() => handleQtyBlur(idx)}
                                                         className="w-20 min-h-[44px] text-center bg-surface-50 dark:bg-surface-800 px-2 rounded-xl font-mono font-black text-sm text-surface-800 dark:text-white border border-surface-200 dark:border-surface-700 outline-none focus-visible:ring-2 focus-visible:ring-brand/50 tabular-nums"
                                                     />
                                                     <span className="text-xs font-bold text-surface-600 dark:text-surface-300 truncate">

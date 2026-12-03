@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Loader2, Save } from 'lucide-react';
 import { Modal } from '../../components/Modal';
 import { ProductContext } from '../../context/ProductContext';
@@ -138,6 +138,7 @@ export default function SupervisorLanProductModal({
     const [sedeId, setSedeId] = useState(defaultSedeId || sedes?.[0]?.id || '');
 
     const [localError, setLocalError] = useState(null);
+    const initializedKeyRef = useRef(null);
 
     const productCtxValue = useMemo(() => ({
         products: products || [],
@@ -145,7 +146,14 @@ export default function SupervisorLanProductModal({
     }), [products, categories]);
 
     useEffect(() => {
-        if (!isOpen) return;
+        if (!isOpen) {
+            initializedKeyRef.current = null;
+            return;
+        }
+        const initKey = productToEdit?.id ? `edit:${productToEdit.id}` : 'new';
+        if (initializedKeyRef.current === initKey) return;
+        initializedKeyRef.current = initKey;
+
         setLocalError(null);
         setSedeId(defaultSedeId || sedes?.[0]?.id || '');
         if (productToEdit) {
