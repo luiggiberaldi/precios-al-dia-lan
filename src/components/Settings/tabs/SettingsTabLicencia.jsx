@@ -1,11 +1,243 @@
 import React, { useState, useEffect } from 'react';
-import { KeyRound, ShieldAlert, ShieldCheck, Clock, Calendar, Hash, Copy, Check } from 'lucide-react';
+import { KeyRound, ShieldAlert, ShieldCheck, Clock, Calendar, Hash, Copy, Check, Monitor } from 'lucide-react';
 import { SectionCard } from '../../SettingsShared';
 import { productPrice } from '../../../config/licensePolicy';
+import { isNubeAccountsEnabled } from '../../../nube/nubeSupabase';
+import { isLanModeEnabled } from '../../../lan/lanConfig';
+import { getNubeLicense, subscribeNubeLicense, isAccountLicenseValid, licenseExpiresAtMs } from '../../../nube/nubeLicense';
+import { readOfflinePassport } from '../../../lan/offlinePassport';
 
 // Precio de venta oficial: única fuente de verdad en config/licensePolicy.js.
 // Antes el número estaba escrito a mano aquí (y decía otra cosa en la Estación).
 const PERMANENT_PRICE_USD = productPrice('bodega', 'permanent');
+
+function formatDateVe(dateValue) {
+    if (!dateValue) return 'N/D';
+    try {
+        const date = new Date(dateValue);
+        return date.toLocaleDateString('es-VE', {
+            day: '2-digit',
+            month: 'long',
+            year: 'numeric'
+        });
+    } catch {
+        return 'N/D';
+    }
+}
+
+function getDaysRemainingMs(expiresAtMs) {
+    if (!expiresAtMs) return 0;
+    const diffTime = expiresAtMs - Date.now();
+    return Math.max(0, Math.floor(diffTime / (1000 * 60 * 60 * 24)));
+}
+
+function AccountLicenseTab({ deviceId, triggerHaptic }) {
+    const lanMode = isLanModeEnabled();
+    const [copied, setCopied] = useState(false);
+    const [license, setLicense] = useState(getNubeLicense);
+
+    useEffect(() => subscribeNubeLicense(setLicense), []);
+
+    const accountId = license?.account_id || (lanMode ? readOfflinePassport()?.account?.id : null) || null;
+    const expMs = licenseExpiresAtMs(license);
+    const isValid = isAccountLicenseValid(license);
+    const isPermanent = isValid && license?.status === 'active' && expMs === null;
+    const isTrial = isValid && license?.status === 'trial';
+    const isMonthly = isValid && license?.status === 'active' && expMs !== null;
+    const isSuspended = license?.status === 'suspended';
+    const daysLeft = expMs ? getDaysRemainingMs(expMs) : 0;
+    const maxCajas = license?.max_cajas ?? 2;
+    const maxSedes = license?.max_sedes ?? 1;
+
+    const copyText = (text) => {
+        if (!text) return;
+        navigator.clipboard?.writeText(text).then(() => {
+            setCopied(true);
+            triggerHaptic?.();
+            setTimeout(() => setCopied(false), 2000);
+        });
+    };
+
+    const badgeLabel = !license
+        ? 'Sin Licencia'
+        : isSuspended
+            ? 'Suspendida'
+            : !isValid
+                ? 'Vencida'
+                : isPermanent
+                    ? 'Permanente'
+                    : isTrial
+                        ? 'Prueba'
+                        : 'Activa';
+
+    const badgeClass = isValid
+        ? isTrial
+            ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/20 dark:text-amber-400'
+            : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/20 dark:text-emerald-400'
+        : 'bg-red-50 text-red-700 dark:bg-red-950/20 dark:text-red-400';
+
+    const openWhatsApp = () => {
+        triggerHaptic?.();
+        const bizName = typeof localStorage !== 'undefined' ? (localStorage.getItem('business_name') || '') : '';
+        const bizPhone = typeof localStorage !== 'undefined' ? (localStorage.getItem('business_phone') || '') : '';
+        const productLabel = lanMode ? 'Precios al Día LAN' : 'Precios al Día Nube';
+        const parts = [`Hola! Quiero activar o ampliar mi licencia de ${productLabel} (${maxCajas} caja(s)).`];
+        if (bizName) parts.push(`Negocio: ${bizName}`);
+        if (accountId) parts.push(`Código del negocio: ${accountId}`);
+        if (bizPhone) parts.push(`Mi teléfono: ${bizPhone}`);
+        window.open(`https://wa.me/584124051793?text=${encodeURIComponent(parts.join('\n'))}`, '_blank');
+    };
+
+    return (
+        <div className="cq-grid items-start">
+            <div>
+                <SectionCard
+                    icon={KeyRound}
+                    title={lanMode ? 'Licencia del Negocio (LAN)' : 'Licencia del Negocio (Nube)'}
+                    subtitle={lanMode ? 'Licencia offline multi-caja por negocio' : 'Licencia activa de tu cuenta'}
+                    iconColor="text-brand"
+                >
+                    <div className="space-y-4">
+                        <div className="flex justify-between items-center">
+                            <span className="text-xs font-bold text-slate-500">Estado</span>
+                            <span className={`text-xs font-black px-2.5 py-1 rounded-lg ${badgeClass}`}>
+                                {badgeLabel}
+                            </span>
+                        </div>
+
+                        {isPermanent && (
+                            <div className="p-4 bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-100 dark:border-emerald-800/30 rounded-2xl flex gap-3 items-start">
+                                <ShieldCheck className="text-emerald-500 shrink-0 mt-0.5" size={20} />
+                                <div>
+                                    <h4 className="text-sm font-black text-emerald-800 dark:text-emerald-400">Licencia Permanente Activa</h4>
+                                    <p className="text-xs text-emerald-700 dark:text-emerald-500 leading-normal mt-1">
+                                        Tu negocio cuenta con licencia sin vencimiento para hasta <strong>{maxCajas} {maxCajas === 1 ? 'caja' : 'cajas'}</strong>.
+                                    </p>
+                                </div>
+                            </div>
+                        )}
+
+                        {isMonthly && (
+                            <div className="p-4 bg-brand-light/50 dark:bg-surface-800/10 border border-brand/20 rounded-2xl flex gap-3 items-start">
+                                <ShieldCheck className="text-brand shrink-0 mt-0.5" size={20} />
+                                <div>
+                                    <h4 className="text-sm font-black text-brand-dark dark:text-brand">Licencia Activa</h4>
+                                    <p className="text-xs text-slate-600 dark:text-slate-400 leading-normal mt-1">
+                                        Tu negocio está al día y cubre hasta <strong>{maxCajas} {maxCajas === 1 ? 'caja' : 'cajas'}</strong> simultáneas.
+                                    </p>
+                                </div>
+                            </div>
+                        )}
+
+                        {isTrial && (
+                            <div className="p-4 bg-amber-50 dark:bg-amber-950/20 border border-amber-100 dark:border-amber-800/30 rounded-2xl flex gap-3 items-start">
+                                <Clock className="text-amber-500 shrink-0 mt-0.5" size={20} />
+                                <div>
+                                    <h4 className="text-sm font-black text-amber-800 dark:text-amber-400">Período de Prueba</h4>
+                                    <p className="text-xs text-amber-700 dark:text-amber-500 leading-normal mt-1">
+                                        Tienes acceso completo con hasta <strong>{maxCajas} {maxCajas === 1 ? 'caja' : 'cajas'}</strong> para evaluar el sistema.
+                                    </p>
+                                </div>
+                            </div>
+                        )}
+
+                        {!isValid && (
+                            <div className="p-4 bg-rose-50 dark:bg-rose-950/20 border border-rose-100 dark:border-rose-800/30 rounded-2xl flex gap-3 items-start">
+                                <ShieldAlert className="text-rose-500 shrink-0 mt-0.5" size={20} />
+                                <div>
+                                    <h4 className="text-sm font-black text-rose-800 dark:text-rose-400">
+                                        {isSuspended ? 'Licencia Suspendida' : 'Licencia Vencida o Inactiva'}
+                                    </h4>
+                                    <p className="text-xs text-rose-700 dark:text-rose-500 leading-normal mt-1">
+                                        {lanMode
+                                            ? 'Solicita una renovación y actívala en la Caja Principal (pestaña Licencia) con tu archivo .pdalic o código firmado.'
+                                            : 'Contacta a soporte para reactivar o renovar la licencia de tu negocio.'}
+                                    </p>
+                                </div>
+                            </div>
+                        )}
+
+                        <div className="grid grid-cols-2 gap-3">
+                            <div className="bg-slate-50 dark:bg-slate-800/30 border border-slate-100 dark:border-slate-800 p-3.5 rounded-2xl">
+                                <span className="text-[10px] uppercase tracking-wider font-bold text-slate-500 block mb-1 flex items-center gap-1">
+                                    <Monitor size={11} /> Cupo de Cajas
+                                </span>
+                                <span className="text-lg font-black text-slate-800 dark:text-white tabular-nums">
+                                    {maxCajas} {maxCajas === 1 ? 'caja' : 'cajas'}
+                                </span>
+                                <span className="block text-[10px] text-slate-400 mt-0.5">
+                                    {maxSedes} {maxSedes === 1 ? 'sede' : 'sedes'} · Consulta ilimitada
+                                </span>
+                            </div>
+                            <div className="bg-slate-50 dark:bg-slate-800/30 border border-slate-100 dark:border-slate-800 p-3.5 rounded-2xl">
+                                <span className="text-[10px] uppercase tracking-wider font-bold text-slate-500 block mb-1 flex items-center gap-1">
+                                    <Calendar size={11} /> Vigencia
+                                </span>
+                                <span className="text-sm font-black text-slate-800 dark:text-white block">
+                                    {isPermanent ? 'Sin vencimiento' : expMs ? formatDateVe(expMs) : 'N/D'}
+                                </span>
+                                {!isPermanent && expMs && isValid && (
+                                    <span className="block text-[10px] text-slate-400 mt-0.5 tabular-nums">
+                                        {daysLeft === 0 ? 'Vence hoy' : `${daysLeft} ${daysLeft === 1 ? 'día restante' : 'días restantes'}`}
+                                    </span>
+                                )}
+                            </div>
+                        </div>
+
+                        {lanMode && (
+                            <div className="rounded-xl border border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/20 p-3.5 space-y-1.5">
+                                <p className="text-xs font-bold text-slate-600 dark:text-slate-300">¿Cómo activar o ampliar cajas?</p>
+                                <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                                    Se activa <strong>una sola vez en la Caja Principal</strong> (botón <strong>Red Local → Licencia</strong>) cargando el archivo <code>.pdalic</code> o pegando el token firmado. Todas las demás cajas se actualizan automáticamente sin necesitar internet.
+                                </p>
+                            </div>
+                        )}
+
+                        <button
+                            type="button"
+                            onClick={openWhatsApp}
+                            className="w-full py-2.5 min-h-[44px] bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-black rounded-xl transition-all shadow-sm shadow-emerald-500/20 active:scale-[0.97] text-center"
+                        >
+                            {isPermanent ? 'Ampliar cajas por WhatsApp' : 'Solicitar o renovar licencia por WhatsApp'}
+                        </button>
+                    </div>
+                </SectionCard>
+            </div>
+
+            <div>
+                <SectionCard
+                    icon={Hash}
+                    title="Código del Negocio"
+                    subtitle="Identificador único para emitir tu licencia"
+                    iconColor="text-slate-500"
+                >
+                    <div className="flex items-start justify-between gap-2 bg-slate-50 dark:bg-slate-800/20 border border-slate-100 dark:border-slate-800 p-3 rounded-xl">
+                        <div className="min-w-0 flex-1">
+                            <p className="text-[11px] uppercase tracking-wider font-extrabold text-slate-500 dark:text-slate-400 mb-1">
+                                {accountId ? 'Código del Negocio (accountId)' : 'ID de Instalación'}
+                            </p>
+                            <p className="font-mono text-xs font-black text-slate-700 dark:text-slate-200 select-all break-all leading-relaxed">
+                                {accountId || deviceId || '...'}
+                            </p>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => copyText(accountId || deviceId)}
+                            className="shrink-0 p-2.5 min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-slate-400 hover:text-teal-500 hover:bg-teal-50 dark:hover:bg-teal-900/20 transition-all"
+                            title="Copiar código completo"
+                            aria-label="Copiar código del negocio"
+                        >
+                            {copied ? <Check size={14} className="text-emerald-500" /> : <Copy size={14} />}
+                        </button>
+                    </div>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 leading-normal mt-1">
+                        Envía este código al solicitar o renovar tu licencia. Al restaurar un respaldo en otra computadora, este código se conserva junto con tu licencia.
+                    </p>
+                </SectionCard>
+            </div>
+        </div>
+    );
+}
 
 function readCachedLicense() {
     if (typeof localStorage === 'undefined') return null;
@@ -19,6 +251,13 @@ function readCachedLicense() {
 }
 
 export default function SettingsTabLicencia({ deviceId, triggerHaptic }) {
+    if (isNubeAccountsEnabled()) {
+        return <AccountLicenseTab deviceId={deviceId} triggerHaptic={triggerHaptic} />;
+    }
+    return <LegacyDeviceLicenseTab deviceId={deviceId} triggerHaptic={triggerHaptic} />;
+}
+
+function LegacyDeviceLicenseTab({ deviceId, triggerHaptic }) {
     const [idCopied, setIdCopied] = useState(false);
     const [license, setLicense] = useState(readCachedLicense);
 

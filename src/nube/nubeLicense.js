@@ -39,6 +39,7 @@ export function getNubeLicense() {
 /** NubeGate publica la licencia leída del servidor (null = equipo sin cuenta). */
 export function setNubeLicense(license) {
     current = license ? {
+        account_id: license.account_id ?? null,
         status: license.status,
         max_cajas: license.max_cajas,
         max_sedes: license.max_sedes,

@@ -36,9 +36,12 @@ export default function CommandPalette({ isOpen, onClose, onToggle, navigateTo, 
             }
             if (e.key === 'Escape') {
                 if (isOpen) {
+                    e.preventDefault();
                     onClose();
                 } else {
-                    // Abrir solo si no hay un input/textarea/modal enfocado
+                    // Abrir solo si ningún modal consumió Escape y no hay input/modal abierto
+                    if (e.defaultPrevented) return;
+                    if (document.querySelector('[role="dialog"], [aria-modal="true"]')) return;
                     const tag = document.activeElement?.tagName;
                     if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') {
                         e.preventDefault();

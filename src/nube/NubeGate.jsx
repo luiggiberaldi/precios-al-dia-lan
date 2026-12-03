@@ -156,7 +156,7 @@ function NubeGateFlow({ children }) {
             setDeviceUserId(uid);
             const st = await svc.getDeviceStatus(device, uid);
             setStatus(st);
-            setNubeLicense(st?.license ?? null);
+            setNubeLicense(st?.license ? { ...st.license, account_id: st.account?.id ?? st.license.account_id ?? null } : null);
             setOfflineMode(false);
             if (!st) {
                 if (lanMode) {
@@ -210,7 +210,7 @@ function NubeGateFlow({ children }) {
                         license: passport.license,
                         sedes: passport.sedes,
                     });
-                    setNubeLicense(passport.license ?? null);
+                    setNubeLicense(passport.license ? { ...passport.license, account_id: passport.account?.id ?? passport.license.account_id ?? null } : null);
                     setMembers(passport.members);
                     setOfflineMode(true);
                     const saved = readMemberSession();
@@ -321,7 +321,7 @@ function NubeGateFlow({ children }) {
                 if (st) {
                     setStatus(st);
                     // La Estación pudo ampliar, suspender o vencer la licencia de la cuenta.
-                    setNubeLicense(st.license ?? null);
+                    setNubeLicense(st.license ? { ...st.license, account_id: st.account?.id ?? st.license.account_id ?? null } : null);
                     if (reloadMembers || phase === 'elegir') refreshMembers();
                     // Desde otra caja desactivaron a este empleado o le cambiaron el PIN: su
                     // sesión ya no vale y todo lo que haga quedaría sin subir. Vuelve al selector.

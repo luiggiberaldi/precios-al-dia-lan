@@ -103,7 +103,7 @@ export default function App() {
     setActiveTab(nextTab);
   }, []);
 
-  const { isPremium, isDemo, demoTimeLeft, demoExpiredMsg, dismissExpiredMsg, deviceId, isMonthlyGracePeriod, monthlyGraceDaysLeft, forceHeartbeat } = useSecurity();
+  const { isPremium, isDemo, demoTimeLeft, demoExpiredMsg, dismissExpiredMsg, deviceId, isMonthlyGracePeriod, monthlyGraceDaysLeft, forceHeartbeat, nubeLicense } = useSecurity();
   const { isOnline, cacheRates } = useOfflineQueue();
   // Respaldo remoto: planes de pago (permanente y mensual) según licensePolicy.
   // Nube: el respaldo remoto de Bodega (cloud_backups / relay de la Estación) no aplica;
@@ -504,8 +504,16 @@ export default function App() {
             </p>
             <button
               onClick={() => {
-                const msg = `Hola! Quiero adquirir la licencia Premium de PreciosAlDía. Acabo de terminar mi prueba gratuita.`;
-                window.open(`https://wa.me/584124051793?text=${encodeURIComponent(msg)}`, '_blank');
+                const isLan = isNubeAccountsEnabled();
+                const bizName = localStorage.getItem('business_name') || '';
+                const parts = [
+                  isLan
+                    ? 'Hola! Quiero activar la licencia de Precios al Día LAN. Acabo de terminar mi prueba gratuita.'
+                    : 'Hola! Quiero adquirir la licencia Premium de PreciosAlDía. Acabo de terminar mi prueba gratuita.',
+                ];
+                if (bizName) parts.push(`Negocio: ${bizName}`);
+                if (isLan && nubeLicense?.account_id) parts.push(`Código del negocio: ${nubeLicense.account_id}`);
+                window.open(`https://wa.me/584124051793?text=${encodeURIComponent(parts.join('\n'))}`, '_blank');
               }}
               className="w-full py-3 bg-brand text-white font-bold rounded-xl shadow-lg shadow-brand/20 active:scale-95 transition-transform text-sm mb-2"
             >

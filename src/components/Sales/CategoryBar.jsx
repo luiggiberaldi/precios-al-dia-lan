@@ -229,11 +229,11 @@ export default function CategoryBar({
                         </button>
                     )}
 
-                    {/* Avance Efectivo Button */}
+                    {/* Avance Efectivo Button (en PC vive dentro del menú Acciones para evitar redundancia) */}
                     {allowCashAdvance && (
                         <button
                             onClick={() => { triggerHaptic && triggerHaptic(); onOpenCashAdvance && onOpenCashAdvance(); }}
-                            className="shrink-0 flex items-center gap-1.5 px-3 py-2 min-h-[40px] rounded-lg text-xs font-black transition-all active:scale-95 bg-amber-50 dark:bg-amber-950/20 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-900/40 hover:bg-amber-100/50 shadow-sm"
+                            className="lg:hidden shrink-0 flex items-center gap-1.5 px-3 py-2 min-h-[40px] rounded-lg text-xs font-black transition-all active:scale-95 bg-amber-50 dark:bg-amber-950/20 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-900/40 hover:bg-amber-100/50 shadow-sm"
                         >
                             <DollarSign size={14} />
                             Avance Efectivo

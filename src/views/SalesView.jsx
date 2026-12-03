@@ -546,26 +546,21 @@ export default function SalesView({ triggerHaptic, isActive }) {
     const handleHoldCartRef = useRef(handleHoldCart);
     handleHoldCartRef.current = handleHoldCart;
 
-    // Global keybinds (F9 = checkout, F7 = hold/park, Escape = close modals)
+    // Escape cierra modales de caja (F2-F10 viven centralizados en useSalesKeyboard)
     useEffect(() => {
         if (isActive === false) return undefined;
         const handler = (e) => {
-            if (e.key === 'F9') { e.preventDefault(); if (canSell && cart.length > 0 && !showCheckout && !showReceipt) setShowCheckout(true); }
-            if (e.key === 'F7') {
-                e.preventDefault();
-                if (cart.length > 0 && !showCheckout && !showReceipt && !showHoldsModal) {
-                    handleHoldCartRef.current();
-                }
-            }
             if (e.key === 'Escape') {
-                if (showCheckout) { setShowCheckout(false); setSelectedCustomerId(''); }
-                else if (showReceipt) { setShowReceipt(null); setSelectedCustomerId(''); }
-                else if (showHoldsModal) { setShowHoldsModal(false); }
+                if (showCheckout) { e.preventDefault(); setShowCheckout(false); }
+                else if (showReceipt) { e.preventDefault(); setShowReceipt(null); setSelectedCustomerId(''); }
+                else if (showHoldsModal) { e.preventDefault(); setShowHoldsModal(false); }
+                else if (showCustomAmountModal) { e.preventDefault(); setShowCustomAmountModal(false); }
+                else if (showDiscountModal) { e.preventDefault(); setShowDiscountModal(false); }
             }
         };
-        window.addEventListener('keydown', handler);
-        return () => window.removeEventListener('keydown', handler);
-    }, [isActive, canSell, cart, showCheckout, showReceipt, showHoldsModal, pendingCarts]);
+        window.addEventListener('keydown', handler, true);
+        return () => window.removeEventListener('keydown', handler, true);
+    }, [isActive, showCheckout, showReceipt, showHoldsModal, showCustomAmountModal, showDiscountModal]);
 
     // ── Checkout Flow Hook ──────────────────────────
     const { handleCheckout, handleCreateCustomer, handleSaveApertura, handleSaveAporte, isProcessing } = useCheckoutFlow({
@@ -930,8 +925,15 @@ export default function SalesView({ triggerHaptic, isActive }) {
         isActive,
         todayAperturaData, showCheckout, showReceipt, hierarchyPending, weightPending,
         showClearCartConfirm, showCustomAmountModal, showRateConfig, showKeyboardHelp,
-        showDiscountModal, searchInputRef, setCartSelectedIndex, setShowClearCartConfirm,
-        cartRef, setShowCheckout, cartSelectedIndex, updateQty, removeFromCart
+        showDiscountModal, showHoldsModal, showCashAdvanceModal, showEmployeeGoodsModal,
+        searchInputRef, setCartSelectedIndex, setShowClearCartConfirm,
+        cartRef, setShowCheckout: canSell ? setShowCheckout : () => {}, cartSelectedIndex, updateQty, removeFromCart,
+        onOpenCustomAmount: canFreeAmount ? () => setShowCustomAmountModal(true) : null,
+        onOpenDiscount: canRequestDiscount ? handleRequestDiscount : null,
+        onHoldCart: () => handleHoldCartRef.current(''),
+        onOpenHolds: () => setShowHoldsModal(true),
+        onOpenLastReceipt: lastShiftSale ? () => setShowReceipt(lastShiftSale) : null,
+        onToggleKeyboardHelp: (next) => setShowKeyboardHelp((prev) => (typeof next === 'boolean' ? next : !prev)),
     });
 
     // ── Loading ───────────────────────────────────

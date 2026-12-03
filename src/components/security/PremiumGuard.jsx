@@ -4,27 +4,43 @@ import { Lock, Copy, Check, Star, Sparkles, Send, Store, CreditCard, Gift, BarCh
 import { useSecurity } from '../../hooks/useSecurity';
 import { Modal } from '../Modal';
 import { isNubeAccountsEnabled } from '../../nube/nubeSupabase';
+import { isLanModeEnabled } from '../../lan/lanConfig';
 
-// Nube: la licencia es del negocio y la administra la Estación Maestra.
+// Nube / LAN: la licencia es del negocio y la administra la Estación Maestra.
 function NubeLicenseBlocked({ license }) {
+    const lanMode = isLanModeEnabled();
     const suspended = license?.status === 'suspended';
     const text = !license
-        ? 'No se pudo leer la licencia de tu negocio. Conéctate a internet y vuelve a abrir la app.'
+        ? (lanMode
+            ? 'No se pudo leer la licencia de tu negocio en la Caja Principal.'
+            : 'No se pudo leer la licencia de tu negocio. Conéctate a internet y vuelve a abrir la app.')
         : suspended
             ? 'La licencia de tu negocio está suspendida.'
-            : 'La licencia de tu negocio venció.';
+            : (lanMode
+                ? 'La licencia de tu negocio venció. Activa tu nueva licencia en la Caja Principal (pestaña Licencia) con tu archivo .pdalic o token firmado.'
+                : 'La licencia de tu negocio venció.');
     const openWhatsApp = () => {
-        const message = `Hola! Quiero renovar la licencia de Precios al Día Nube. ${text}`;
-        window.open(`https://wa.me/584124051793?text=${encodeURIComponent(message)}`, '_blank');
+        const bizName = typeof localStorage !== 'undefined' ? (localStorage.getItem('business_name') || '') : '';
+        const parts = [
+            lanMode
+                ? `Hola! Quiero renovar la licencia de Precios al Día LAN.`
+                : `Hola! Quiero renovar la licencia de Precios al Día Nube. ${text}`,
+        ];
+        if (bizName) parts.push(`Negocio: ${bizName}`);
+        if (license?.account_id) parts.push(`Código del negocio: ${license.account_id}`);
+        if (license?.max_cajas) parts.push(`Cajas actuales: ${license.max_cajas}`);
+        window.open(`https://wa.me/584124051793?text=${encodeURIComponent(parts.join('\n'))}`, '_blank');
     };
     return (
         <div className="flex flex-col items-center justify-center h-full p-4 text-center">
-            <div className="w-full max-w-sm rounded-[2rem] p-6 bg-white border border-slate-200 shadow-tone-lg">
-                <div className="w-12 h-12 rounded-2xl flex items-center justify-center mx-auto mb-3 bg-slate-50 border border-slate-200">
+            <div className="w-full max-w-sm rounded-[2rem] p-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-tone-lg">
+                <div className="w-12 h-12 rounded-2xl flex items-center justify-center mx-auto mb-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
                     <Lock className="text-brand" size={24} />
                 </div>
-                <h2 className="text-xl font-black mb-2 text-slate-900">Licencia no activa</h2>
-                <p className="text-sm text-slate-500 mb-4">{text} Escríbenos para renovarla.</p>
+                <h2 className="text-xl font-black mb-2 text-slate-900 dark:text-white">
+                    {lanMode ? 'Licencia LAN no activa' : 'Licencia no activa'}
+                </h2>
+                <p className="text-sm text-slate-500 dark:text-slate-400 mb-4">{text} Escríbenos para renovarla.</p>
                 <button onClick={openWhatsApp}
                     className="w-full bg-brand hover:bg-brand-dark text-white font-bold py-3 px-4 rounded-xl flex items-center justify-center gap-2 text-sm">
                     <Send size={16} /> <span>Renovar licencia</span>
