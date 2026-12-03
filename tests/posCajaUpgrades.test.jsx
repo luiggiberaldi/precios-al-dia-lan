@@ -185,6 +185,57 @@ describe('Zona de Caja POS — Fases 1, 2 y 3', () => {
             await click(container.querySelector('[data-testid="cart-customer-clear"]'));
             expect(setSelectedCustomerId).toHaveBeenCalledWith('');
         });
+
+        it('permite crear un cliente nuevo al vuelo desde el popover y lo selecciona automáticamente', async () => {
+            const setSelectedCustomerId = vi.fn();
+            const onCreateCustomer = vi.fn().mockResolvedValue({ id: 'c-new', name: 'Pedro Pérez' });
+
+            await act(async () => {
+                root.render(createElement(CartPanel, {
+                    cart: [],
+                    effectiveRate: 400,
+                    cartSubtotalUsd: 0,
+                    cartSubtotalBs: 0,
+                    cartTotalUsd: 0,
+                    cartTotalBs: 0,
+                    cartTotalCop: 0,
+                    cartItemCount: 0,
+                    updateQty: vi.fn(),
+                    removeFromCart: vi.fn(),
+                    onCheckout: vi.fn(),
+                    customers: [],
+                    selectedCustomerId: '',
+                    setSelectedCustomerId,
+                    onCreateCustomer,
+                }));
+            });
+
+            await click(container.querySelector('[data-testid="cart-customer-btn"]'));
+            const searchInput = container.querySelector('[data-testid="cart-customer-popover"] input');
+            await act(async () => {
+                const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+                setter.call(searchInput, 'Pedro Pérez');
+                searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+            });
+
+            const createOpenBtn = container.querySelector('[data-testid="cart-customer-create-open"]');
+            expect(createOpenBtn.textContent).toContain('Pedro Pérez');
+            await click(createOpenBtn);
+
+            const nameInput = container.querySelector('[data-testid="cart-customer-new-name"]');
+            expect(nameInput.value).toBe('Pedro Pérez');
+
+            const phoneInput = container.querySelector('[data-testid="cart-customer-new-phone"]');
+            await act(async () => {
+                const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+                setter.call(phoneInput, '0414-5550000');
+                phoneInput.dispatchEvent(new Event('input', { bubbles: true }));
+            });
+
+            await click(container.querySelector('[data-testid="cart-customer-create-submit"]'));
+            expect(onCreateCustomer).toHaveBeenCalledWith('Pedro Pérez', '', '0414-5550000');
+            expect(setSelectedCustomerId).toHaveBeenCalledWith('c-new');
+        });
     });
 
     describe('Fase 3 › AperturaCajaModal (Repetir último fondo)', () => {

@@ -1197,6 +1197,7 @@ export default function SalesView({ triggerHaptic, isActive }) {
                         customers={customers}
                         selectedCustomerId={selectedCustomerId}
                         setSelectedCustomerId={setSelectedCustomerId}
+                        onCreateCustomer={handleCreateCustomer}
                     />
                 </div>
 

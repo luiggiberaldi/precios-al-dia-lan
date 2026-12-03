@@ -46,12 +46,18 @@ export default function CartPanel({
     customers = [],
     selectedCustomerId = '',
     setSelectedCustomerId = null,
+    onCreateCustomer = null,
 }) {
     const [editingQtyId, setEditingQtyId] = React.useState(null);
     const [tempQty, setTempQty] = React.useState('');
     const inputRef = React.useRef(null);
     const [customerPopoverOpen, setCustomerPopoverOpen] = React.useState(false);
     const [customerQuery, setCustomerQuery] = React.useState('');
+    const [creatingCustomer, setCreatingCustomer] = React.useState(false);
+    const [newCustName, setNewCustName] = React.useState('');
+    const [newCustPhone, setNewCustPhone] = React.useState('');
+    const [newCustDoc, setNewCustDoc] = React.useState('');
+    const [savingCustomer, setSavingCustomer] = React.useState(false);
     const customerPopoverRef = React.useRef(null);
     const [granelUnitMode] = useGranelUnitMode();
     // Ajustes → Ventas → «Cesta»: una sola línea por artículo (automática en pantallas bajas).
@@ -70,6 +76,7 @@ export default function CartPanel({
                 (c.name || '').toLowerCase().includes(q)
                 || (c.phone || '').toLowerCase().includes(q)
                 || (c.document || '').toLowerCase().includes(q)
+                || (c.documentId || '').toLowerCase().includes(q)
             )
             : customers;
         return list.slice(0, 8);
@@ -80,11 +87,39 @@ export default function CartPanel({
         const onDocClick = (e) => {
             if (customerPopoverRef.current && !customerPopoverRef.current.contains(e.target)) {
                 setCustomerPopoverOpen(false);
+                setCreatingCustomer(false);
             }
         };
         document.addEventListener('mousedown', onDocClick);
         return () => document.removeEventListener('mousedown', onDocClick);
     }, [customerPopoverOpen]);
+
+    const openCreateCustomerForm = () => {
+        triggerHaptic && triggerHaptic();
+        setNewCustName(customerQuery.trim());
+        setNewCustPhone('');
+        setNewCustDoc('');
+        setCreatingCustomer(true);
+    };
+
+    const handleQuickCreateCustomer = async (e) => {
+        e.preventDefault();
+        const trimmedName = newCustName.trim();
+        if (!trimmedName || !onCreateCustomer || savingCustomer) return;
+        setSavingCustomer(true);
+        try {
+            const created = await onCreateCustomer(trimmedName, newCustDoc.trim(), newCustPhone.trim());
+            if (created?.id) {
+                setSelectedCustomerId?.(created.id);
+                setCustomerQuery('');
+                setCreatingCustomer(false);
+                setCustomerPopoverOpen(false);
+                showToast(`Cliente «${created.name}» seleccionado`, 'success');
+            }
+        } finally {
+            setSavingCustomer(false);
+        }
+    };
 
     // Calcular el total en Bolívares para mostrar en la cesta usando la tasa de referencia si hay Doble Precio
     const displayCartTotalBs = React.useMemo(() => {
@@ -217,58 +252,128 @@ export default function CartPanel({
                                     data-testid="cart-customer-popover"
                                     className="absolute right-0 top-full mt-2 w-72 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl p-2.5 z-50 animate-in fade-in slide-in-from-top-1 duration-150"
                                 >
-                                    <div className="relative mb-2">
-                                        <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                                        <input
-                                            type="text"
-                                            value={customerQuery}
-                                            onChange={(e) => setCustomerQuery(e.target.value)}
-                                            placeholder="Buscar cliente por nombre o teléfono..."
-                                            className="w-full pl-8 pr-2.5 py-1.5 text-xs font-semibold rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand/30"
-                                            autoFocus
-                                        />
-                                    </div>
-                                    <div className="max-h-52 overflow-y-auto space-y-1">
-                                        {filteredCustomers.length === 0 ? (
-                                            <p className="text-[11px] text-slate-400 text-center py-3 font-medium">
-                                                {customers.length === 0 ? 'Sin clientes registrados' : 'Sin coincidencias'}
-                                            </p>
-                                        ) : (
-                                            filteredCustomers.map((c) => {
-                                                const isPicked = String(c.id) === String(selectedCustomerId);
-                                                const deuda = Number(c.deuda) || 0;
-                                                const favor = Number(c.favor) || 0;
-                                                return (
-                                                    <button
-                                                        key={c.id}
-                                                        type="button"
-                                                        onClick={() => {
-                                                            triggerHaptic && triggerHaptic();
-                                                            setSelectedCustomerId(c.id);
-                                                            setCustomerQuery('');
-                                                            setCustomerPopoverOpen(false);
-                                                        }}
-                                                        className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-left text-xs transition-colors ${
-                                                            isPicked
-                                                                ? 'bg-brand/10 text-brand-dark dark:text-brand font-black'
-                                                                : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold'
-                                                        }`}
-                                                    >
-                                                        <span className="truncate">{c.name}</span>
-                                                        {deuda > 0.009 ? (
-                                                            <span className="text-[10px] font-black text-rose-600 dark:text-rose-400 shrink-0">
-                                                                Debe ${formatUsd(deuda)}
-                                                            </span>
-                                                        ) : favor > 0.009 ? (
-                                                            <span className="text-[10px] font-black text-emerald-600 dark:text-emerald-400 shrink-0">
-                                                                +${formatUsd(favor)}
-                                                            </span>
-                                                        ) : null}
-                                                    </button>
-                                                );
-                                            })
-                                        )}
-                                    </div>
+                                    {creatingCustomer ? (
+                                        <form onSubmit={handleQuickCreateCustomer} className="space-y-2">
+                                            <div className="flex items-center justify-between pb-1 border-b border-slate-100 dark:border-slate-800">
+                                                <span className="text-xs font-black text-slate-800 dark:text-slate-100">
+                                                    Nuevo cliente
+                                                </span>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setCreatingCustomer(false)}
+                                                    className="text-[11px] font-bold text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                                                >
+                                                    Volver
+                                                </button>
+                                            </div>
+                                            <input
+                                                type="text"
+                                                data-testid="cart-customer-new-name"
+                                                value={newCustName}
+                                                onChange={(e) => setNewCustName(e.target.value)}
+                                                placeholder="Nombre y apellido *"
+                                                className="w-full px-2.5 py-2 text-xs font-semibold rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand/30"
+                                                autoFocus
+                                                required
+                                            />
+                                            <div className="grid grid-cols-2 gap-1.5">
+                                                <input
+                                                    type="text"
+                                                    data-testid="cart-customer-new-phone"
+                                                    value={newCustPhone}
+                                                    onChange={(e) => setNewCustPhone(e.target.value)}
+                                                    placeholder="Teléfono (opc.)"
+                                                    className="w-full px-2.5 py-1.5 text-xs font-medium rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand/30"
+                                                />
+                                                <input
+                                                    type="text"
+                                                    data-testid="cart-customer-new-doc"
+                                                    value={newCustDoc}
+                                                    onChange={(e) => setNewCustDoc(e.target.value)}
+                                                    placeholder="Cédula (opc.)"
+                                                    className="w-full px-2.5 py-1.5 text-xs font-medium rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand/30"
+                                                />
+                                            </div>
+                                            <button
+                                                type="submit"
+                                                data-testid="cart-customer-create-submit"
+                                                disabled={!newCustName.trim() || savingCustomer}
+                                                className="w-full py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 disabled:opacity-50 text-white text-xs font-black transition-all active:scale-[0.98]"
+                                            >
+                                                {savingCustomer ? 'Guardando...' : 'Guardar y seleccionar'}
+                                            </button>
+                                        </form>
+                                    ) : (
+                                        <>
+                                            <div className="relative mb-2">
+                                                <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                                                <input
+                                                    type="text"
+                                                    value={customerQuery}
+                                                    onChange={(e) => setCustomerQuery(e.target.value)}
+                                                    placeholder="Buscar cliente por nombre o teléfono..."
+                                                    className="w-full pl-8 pr-2.5 py-1.5 text-xs font-semibold rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand/30"
+                                                    autoFocus
+                                                />
+                                            </div>
+                                            <div className="max-h-52 overflow-y-auto space-y-1">
+                                                {filteredCustomers.length === 0 ? (
+                                                    <p className="text-[11px] text-slate-400 text-center py-2.5 font-medium">
+                                                        {customers.length === 0 ? 'Sin clientes registrados' : 'Sin coincidencias'}
+                                                    </p>
+                                                ) : (
+                                                    filteredCustomers.map((c) => {
+                                                        const isPicked = String(c.id) === String(selectedCustomerId);
+                                                        const deuda = Number(c.deuda) || 0;
+                                                        const favor = Number(c.favor) || 0;
+                                                        return (
+                                                            <button
+                                                                key={c.id}
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    triggerHaptic && triggerHaptic();
+                                                                    setSelectedCustomerId(c.id);
+                                                                    setCustomerQuery('');
+                                                                    setCustomerPopoverOpen(false);
+                                                                }}
+                                                                className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-left text-xs transition-colors ${
+                                                                    isPicked
+                                                                        ? 'bg-brand/10 text-brand-dark dark:text-brand font-black'
+                                                                        : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold'
+                                                                }`}
+                                                            >
+                                                                <span className="truncate">{c.name}</span>
+                                                                {deuda > 0.009 ? (
+                                                                    <span className="text-[10px] font-black text-rose-600 dark:text-rose-400 shrink-0">
+                                                                        Debe ${formatUsd(deuda)}
+                                                                    </span>
+                                                                ) : favor > 0.009 ? (
+                                                                    <span className="text-[10px] font-black text-emerald-600 dark:text-emerald-400 shrink-0">
+                                                                        +${formatUsd(favor)}
+                                                                    </span>
+                                                                ) : null}
+                                                            </button>
+                                                        );
+                                                    })
+                                                )}
+                                            </div>
+                                            {onCreateCustomer && (
+                                                <button
+                                                    type="button"
+                                                    data-testid="cart-customer-create-open"
+                                                    onClick={openCreateCustomerForm}
+                                                    className="mt-2 w-full flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 border border-emerald-200/80 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300 text-xs font-black transition-all active:scale-[0.98]"
+                                                >
+                                                    <UserPlus size={13} className="shrink-0" />
+                                                    <span className="truncate">
+                                                        {customerQuery.trim()
+                                                            ? `Crear «${customerQuery.trim()}»`
+                                                            : 'Nuevo cliente'}
+                                                    </span>
+                                                </button>
+                                            )}
+                                        </>
+                                    )}
                                 </div>
                             )}
                         </div>
