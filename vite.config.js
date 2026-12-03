@@ -11,11 +11,12 @@ import { buildChatSystemMessage, CHAT_TEMPERATURE, CHAT_MAX_TOKENS } from './src
 // Versión del package.json (en build Electron se toma desktop/package.json para coincidir con el .exe).
 import pkg from './package.json' with { type: 'json' };
 import desktopPkg from './desktop/package.json' with { type: 'json' };
-const APP_VERSION = process.env.ELECTRON_BUILD === 'true'
-  ? (desktopPkg.version || pkg.version || '1.0.0')
-  : (pkg.version || '1.0.0');
 
 export default defineConfig(({ mode }) => {
+  const isLanBuild = mode === 'lan' || process.env.ELECTRON_BUILD === 'true';
+  const appVersion = isLanBuild
+    ? (desktopPkg.version || pkg.version || '1.0.0')
+    : (pkg.version || '1.0.0');
   // Cargar TODAS las variables del .env (incluyendo las sin prefijo VITE_)
   const env = loadEnv(mode, process.cwd(), '');
   // Guard: el modo staging E2E anula credenciales de producción en el bundle.
@@ -37,7 +38,7 @@ export default defineConfig(({ mode }) => {
       },
     VitePWA({
       disable: process.env.ELECTRON_BUILD === 'true',
-      registerType: 'prompt', // SW prompt: no fuerza recargas abruptas durante operaciones POS (A-001/B-003).
+      registerType: mode === 'lan' ? 'autoUpdate' : 'prompt', // En Web LAN auto-actualiza al instante; en POS de escritorio/prompt evita recargas abruptas.
       includeAssets: [
         'pwa-splash-transparent-512.png',
         'transparent-splash-icon.png',
@@ -60,9 +61,9 @@ export default defineConfig(({ mode }) => {
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         // Letras autoalojadas (@fontsource) en el precache: se ven sin internet desde la primera carga.
         globPatterns: ['**/*.{js,css,html,woff2}'],
-        skipWaiting: false, // No forzar skipWaiting automático para evitar pérdida de datos en caja.
+        skipWaiting: mode === 'lan', // Auto-activar SW nuevo en Web Supervisor LAN; en POS Bodega requiere confirmación.
         clientsClaim: true,
-        cacheId: `preciosaldia-bodega-v${APP_VERSION}`,
+        cacheId: isLanBuild ? `preciosaldia-lan-v${appVersion}` : `preciosaldia-bodega-v${appVersion}`,
         navigateFallback: 'index.html',
         navigateFallbackDenylist: [/^\/api\//],
         // Las letras ya no vienen de Google Fonts (van en el precache): no hacen falta reglas para ellas.
@@ -459,7 +460,7 @@ export default defineConfig(({ mode }) => {
   // las credenciales de producción para que el build de staging no las contenga.
   // Versión visible en la app: package.json + commit corto (Vercel lo expone en el build).
   define: {
-    'import.meta.env.VITE_APP_VERSION': JSON.stringify(APP_VERSION),
+    'import.meta.env.VITE_APP_VERSION': JSON.stringify(appVersion),
     'import.meta.env.VITE_APP_BUILD': JSON.stringify((process.env.VERCEL_GIT_COMMIT_SHA || '').slice(0, 7)),
     'import.meta.env.VITE_NUBE_ACCOUNTS': JSON.stringify(env.VITE_NUBE_ACCOUNTS || (mode === 'test' ? 'false' : 'true')),
     'import.meta.env.VITE_LAN_MODE': JSON.stringify(env.VITE_LAN_MODE || (mode === 'test' ? 'false' : 'true')),

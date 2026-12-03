@@ -132,6 +132,25 @@ describe('F1 · equipos y licencia', () => {
         expect(again.caja_letter).toBe('A');
     });
 
+    it('permite volver a registrar el mismo equipo físico después de expulsarlo (como consulta o caja)', async () => {
+        const { owner, accountId } = await setupAccount(db, { name: 'Reconectar expulsado' });
+        await q(db, 'service', 'update public.account_licenses set max_cajas = 1 where account_id = $1', [accountId]);
+        const { device, row: first } = await registerDevice(db, owner, { label: 'Teléfono 1', role: 'caja' });
+        await q(db, owner, 'select public.revoke_device($1)', [first.id]);
+        expect((await q(db, device, 'select id from public.accounts')).length).toBe(0);
+
+        const [asConsulta] = await q(db, owner,
+            'select * from public.register_device($1, $2, $3)', [device.id, 'Consulta', 'consulta']);
+        expect(asConsulta.id).not.toBe(first.id);
+        expect(asConsulta.revoked_at).toBeNull();
+        expect(asConsulta.role).toBe('consulta');
+        expect((await q(db, device, 'select id from public.accounts')).length).toBe(1);
+
+        // La fila anterior sigue guardada como revocada en el historial
+        const [oldRow] = await q(db, 'service', 'select revoked_at from public.account_devices where id = $1', [first.id]);
+        expect(oldRow.revoked_at).not.toBeNull();
+    });
+
     it('un equipo o un cajero no pueden registrar equipos', async () => {
         const { owner } = await setupAccount(db, { name: 'Solo dueño' });
         const { device } = await registerDevice(db, owner);

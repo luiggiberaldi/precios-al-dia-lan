@@ -43,22 +43,24 @@ function Footer() {
 /** Marco común: fondo, logo arriba y tarjeta con título. */
 export function NubeShell({ title, subtitle, children, onBack, wide = false }) {
     return (
-        <div className="relative min-h-[100dvh] flex flex-col items-center justify-center bg-slate-50 dark:bg-slate-950 px-4 py-8 overflow-x-hidden">
+        <div className="relative min-h-[100dvh] flex flex-col items-center bg-slate-50 dark:bg-slate-950 px-3.5 sm:px-4 pt-[max(1.75rem,env(safe-area-inset-top))] pb-[max(1.75rem,env(safe-area-inset-bottom))] overflow-x-hidden">
             <Glow />
-            <div className="relative z-10 mb-6"><NubeLogo className="h-12 sm:h-14" /></div>
-            <div className={`relative z-10 w-full ${wide ? 'max-w-2xl' : 'max-w-md'} bg-white/95 dark:bg-slate-900/95 backdrop-blur rounded-3xl shadow-xl shadow-slate-900/5 border border-slate-200/70 dark:border-slate-800 p-6 sm:p-8`}>
-                <div className="flex items-center gap-3 mb-2">
-                    {onBack && (
-                        <button type="button" onClick={onBack} aria-label="Volver" className="p-2 -ml-2 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500">
-                            <ArrowLeft size={20} />
-                        </button>
-                    )}
-                    <h1 className="text-xl font-black text-slate-800 dark:text-white leading-tight">{title}</h1>
+            <div className="relative z-10 my-auto w-full flex flex-col items-center">
+                <div className="mb-5 sm:mb-6"><NubeLogo className="h-11 sm:h-14" /></div>
+                <div className={`w-full ${wide ? 'max-w-2xl' : 'max-w-md'} bg-white/95 dark:bg-slate-900/95 backdrop-blur rounded-3xl shadow-xl shadow-slate-900/5 border border-slate-200/70 dark:border-slate-800 p-5 sm:p-8`}>
+                    <div className="flex items-center gap-3 mb-2">
+                        {onBack && (
+                            <button type="button" onClick={onBack} aria-label="Volver" className="p-2 -ml-2 min-w-[40px] min-h-[40px] flex items-center justify-center rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 hover:text-slate-800 dark:hover:text-white cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40">
+                                <ArrowLeft size={20} />
+                            </button>
+                        )}
+                        <h1 className="text-xl font-black text-slate-800 dark:text-white leading-tight tracking-tight">{title}</h1>
+                    </div>
+                    {subtitle ? <p className="text-sm text-slate-500 dark:text-slate-400 mb-6">{subtitle}</p> : <div className="mb-4" />}
+                    {children}
                 </div>
-                {subtitle ? <p className="text-sm text-slate-500 dark:text-slate-400 mb-6">{subtitle}</p> : <div className="mb-4" />}
-                {children}
+                <Footer />
             </div>
-            <Footer />
         </div>
     );
 }
@@ -163,74 +165,94 @@ export function RegisterDeviceScreen({ account, sedes, devices = [], license = n
     const submit = (e) => { e.preventDefault(); onSubmit({ label, role, sedeId: sedeId || null }); };
     const cajas = devices.filter((d) => d.role === 'caja').length;
     const cajasFull = Boolean(license?.max_cajas) && cajas >= license.max_cajas;
-    const option = (value, Icon, title, text) => (
-        <button type="button" onClick={() => setRole(value)}
-            className={`flex-1 rounded-2xl border-2 p-3 text-left transition-colors ${role === value ? 'border-brand bg-brand-light' : 'border-slate-200 dark:border-slate-700'}`}>
-            <Icon size={20} className="text-brand mb-1" />
-            <p className="font-black text-sm text-slate-800 dark:text-white">{title}</p>
-            <p className="text-xs text-slate-500">{text}</p>
-        </button>
-    );
+    const option = (value, Icon, title, text) => {
+        const active = role === value;
+        return (
+            <button type="button" onClick={() => setRole(value)}
+                className={`rounded-2xl border-2 p-3 sm:p-3.5 text-left transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 ${active ? 'border-brand bg-brand-light shadow-xs' : 'border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600'}`}>
+                <div className={`w-9 h-9 rounded-xl flex items-center justify-center mb-2 ${active ? 'bg-brand text-white' : 'bg-brand/10 text-brand'}`}>
+                    <Icon size={18} />
+                </div>
+                <p className="font-black text-sm text-slate-800 dark:text-white leading-tight">{title}</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-snug">{text}</p>
+            </button>
+        );
+    };
     return (
         <NubeShell title="Este equipo es…" onBack={onBack} subtitle={account ? `Lo vas a sumar a «${account.name}».` : undefined}>
             <NubeError message={error} />
             <form onSubmit={submit} className="space-y-4">
-                <div className="flex gap-3">
+                <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
                     {option('caja', Monitor, 'Una caja', 'Vende y cobra. Cuenta para tu licencia.')}
                     {option('consulta', Smartphone, 'Solo consulta', 'Para el dueño. No ocupa caja.')}
                 </div>
-                <input className={INPUT} placeholder="Nombre (ej. Caja del frente)" value={label} onChange={(e) => setLabel(e.target.value)} required maxLength={40} />
+                <div>
+                    <label htmlFor="nube-register-label" className="block text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+                        Nombre de este equipo
+                    </label>
+                    <input id="nube-register-label" className={INPUT} placeholder="Ej. Caja del frente o Teléfono dueño" value={label} onChange={(e) => setLabel(e.target.value)} required maxLength={40} />
+                </div>
                 {sedes?.length > 1 && (
                     <select className={INPUT} value={sedeId} onChange={(e) => setSedeId(e.target.value)}>
                         {sedes.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
                     </select>
                 )}
                 {role === 'caja' && cajasFull && (
-                    <p className="text-xs font-bold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/20 rounded-xl px-3 py-2" role="status" data-testid="nube-register-full">
+                    <p className="text-xs font-bold text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/20 border border-amber-200/80 dark:border-amber-800/50 rounded-xl px-3.5 py-2.5 leading-relaxed" role="status" data-testid="nube-register-full">
                         Tu licencia permite {license.max_cajas} caja(s) y ya están en uso. {onRebind ? 'Reconecta una de abajo o desvincúlala para registrar esta.' : 'Desvincula una de abajo para registrar esta.'}
                     </p>
                 )}
-                <button className={BTN} disabled={busy} type="submit">{busy && <Loader2 className="animate-spin" size={18} />}Registrar este equipo</button>
+                <button className={`${BTN} cursor-pointer`} disabled={busy} type="submit">{busy && <Loader2 className="animate-spin" size={18} />}Registrar este equipo</button>
             </form>
 
             {devices.length > 0 && (
-                <div className="mt-6 border-t border-slate-100 dark:border-slate-800 pt-4" data-testid="nube-register-devices">
-                    <h2 className="text-xs font-black uppercase tracking-widest text-slate-400 mb-1">
-                        Equipos ya conectados{license?.max_cajas ? ` · ${cajas} de ${license.max_cajas} caja(s)` : ''}
-                    </h2>
+                <section className="mt-6 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/55 dark:bg-slate-950/40 p-3.5 sm:p-4" data-testid="nube-register-devices">
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                        <h2 className="text-xs font-black uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                            Equipos ya conectados{license?.max_cajas ? ` · ${cajas} de ${license.max_cajas} caja(s)` : ''}
+                        </h2>
+                    </div>
                     {onRebind && (
-                        <p className="text-[11px] text-slate-500 dark:text-slate-400 mb-2.5">
+                        <p className="text-xs text-slate-500 dark:text-slate-400 mb-3 leading-relaxed">
                             Si esta PC ya era una de estas cajas, pulsa <strong>Reconectar aquí</strong> en lugar de registrar otra.
                         </p>
                     )}
-                    <ul className="space-y-2">
+                    <ul className="space-y-2.5">
                         {devices.map((d) => (
-                            <li key={d.id} className="flex items-center gap-3 rounded-xl border border-slate-100 dark:border-slate-800 px-3 py-2">
-                                {d.role === 'caja' ? <Monitor size={18} className="text-brand shrink-0" /> : <Smartphone size={18} className="text-brand shrink-0" />}
-                                <div className="flex-1 min-w-0">
-                                    <p className="text-sm font-black text-slate-800 dark:text-white truncate">{describeDeviceLocation({ device: d }).device}</p>
-                                    <p className="text-[10px] text-slate-400 truncate">{d.role === 'caja' ? 'Caja' : 'Solo consulta'} · {lastSeen(d.last_seen_at)}</p>
+                            <li key={d.id} className="flex flex-col sm:flex-row sm:items-center gap-3 rounded-xl border border-slate-200/75 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 shadow-xs">
+                                <div className="flex items-center gap-3 min-w-0 flex-1">
+                                    <div className="w-9 h-9 rounded-xl bg-brand/10 text-brand flex items-center justify-center shrink-0">
+                                        {d.role === 'caja' ? <Monitor size={18} /> : <Smartphone size={18} />}
+                                    </div>
+                                    <div className="min-w-0 flex-1">
+                                        <p className="text-sm font-black text-slate-800 dark:text-white truncate">{describeDeviceLocation({ device: d }).device}</p>
+                                        <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                                            {d.role === 'caja' ? 'Caja' : 'Solo consulta'} · {lastSeen(d.last_seen_at)}
+                                        </p>
+                                    </div>
                                 </div>
-                                <div className="flex items-center gap-1 shrink-0">
-                                    {onRebind && (
-                                        <button type="button" disabled={busy} onClick={() => onRebind(d.id)}
-                                            className="text-xs font-black text-brand bg-brand-light hover:bg-brand/15 rounded-xl px-2.5 py-2 min-h-[38px]"
-                                            data-testid={`nube-rebind-${d.id}`}>
-                                            Reconectar aquí
-                                        </button>
-                                    )}
-                                    {onRevoke && (
-                                        <button type="button" disabled={busy} onClick={() => setRevoking(d)}
-                                            className="text-xs font-bold text-red-500 hover:text-red-600 flex items-center gap-1 px-2 py-2 min-h-[40px]"
-                                            aria-label={`Desvincular ${d.label}`}>
-                                            <Trash2 size={14} />Desvincular
-                                        </button>
-                                    )}
-                                </div>
+                                {(onRebind || onRevoke) && (
+                                    <div className="flex items-center gap-2 sm:shrink-0">
+                                        {onRebind && (
+                                            <button type="button" disabled={busy} onClick={() => onRebind(d.id)}
+                                                className="flex-1 sm:flex-initial justify-center inline-flex items-center gap-1.5 text-xs font-black text-brand bg-brand/10 hover:bg-brand/15 rounded-xl px-3 py-2 min-h-[40px] whitespace-nowrap cursor-pointer transition-colors disabled:opacity-50"
+                                                data-testid={`nube-rebind-${d.id}`}>
+                                                Reconectar aquí
+                                            </button>
+                                        )}
+                                        {onRevoke && (
+                                            <button type="button" disabled={busy} onClick={() => setRevoking(d)}
+                                                className="inline-flex items-center justify-center gap-1.5 text-xs font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-950/70 rounded-xl px-3 py-2 min-h-[40px] whitespace-nowrap cursor-pointer transition-colors disabled:opacity-50"
+                                                aria-label={`Desvincular ${d.label}`}>
+                                                <Trash2 size={14} />Desvincular
+                                            </button>
+                                        )}
+                                    </div>
+                                )}
                             </li>
                         ))}
                     </ul>
-                </div>
+                </section>
             )}
 
             {revoking && (
@@ -535,6 +557,14 @@ export function MemberPickerScreen({ status, members, onPick, onManage, onSignOu
  * Panel del dueño: equipos (renombrar, expulsar), empleados (agregar, editar, cambiar PIN,
  * desactivar) y su propio PIN. Las acciones de los modales lanzan si fallan (el modal muestra el error).
  */
+const ROLE_BADGE_CLASS = {
+    dueno: 'bg-brand/10 text-brand border-brand/20',
+    administrador: 'bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-500/20',
+    cajero: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/20',
+};
+
+const ICON_BTN = 'min-h-[38px] min-w-[38px] rounded-xl bg-slate-50 dark:bg-slate-800/80 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 hover:text-brand flex items-center justify-center cursor-pointer transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40';
+
 export function ManagePanel({
     license, devices, members, summary, currentDeviceId, onRename, onRevoke, onSaveMember, onSetOwnerPin,
     masterKeyStatus = null, onSaveMasterKey = null,
@@ -544,116 +574,212 @@ export function ManagePanel({
     const close = () => setModal(null);
     const done = (fn) => async (...args) => { await fn(...args); close(); };
     const cajas = devices.filter((d) => d.role === 'caja').length;
+    const maxCajas = Math.max(1, Number(license?.max_cajas) || 1);
+    const licensePct = Math.min(100, Math.round((cajas / maxCajas) * 100));
+    const isTrial = license?.status === 'trial';
     const activeMembers = members.filter((m) => m.active !== false);
     const inactiveMembers = members.filter((m) => m.active === false);
 
-    const memberRow = (m) => (
-        <li key={m.id} className={`flex items-center gap-3 rounded-xl border px-3 py-2 ${m.active === false ? 'border-dashed border-slate-200 dark:border-slate-700 opacity-70' : 'border-slate-100 dark:border-slate-800'}`}>
-            <LoginAvatar user={{ nombre: m.display_name, rol: toAppRole(m.role) }} size="sm" />
-            <div className="flex-1 min-w-0">
-                <p className="text-sm font-black text-slate-800 dark:text-white truncate">{m.display_name}</p>
-                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{roleLabel(m.role)}{m.active === false ? ' · desactivado' : ''}</p>
-            </div>
-            {m.role === 'dueno' ? (
-                onSetOwnerPin && (
-                    <button type="button" disabled={busy} className="text-xs font-bold text-brand flex items-center gap-1" onClick={() => setModal({ kind: 'ownerpin' })} data-testid="nube-owner-pin">
-                        <KeyRound size={14} />Mi PIN
-                    </button>
-                )
-            ) : (
-                <div className="flex items-center gap-1">
-                    {m.active !== false && (
-                        <>
-                            <button type="button" disabled={busy} className="p-2 text-slate-500 hover:text-brand" title="Cambiar PIN" aria-label={`Cambiar PIN de ${m.display_name}`}
-                                onClick={() => setModal({ kind: 'pin', member: m })}><KeyRound size={16} /></button>
-                            <button type="button" disabled={busy} className="p-2 text-slate-500 hover:text-brand" title="Editar" aria-label={`Editar a ${m.display_name}`}
-                                onClick={() => setModal({ kind: 'edit', member: m })}><Pencil size={16} /></button>
-                        </>
-                    )}
-                    <button type="button" disabled={busy} className={`p-2 ${m.active === false ? 'text-emerald-600' : 'text-rose-500'}`}
-                        title={m.active === false ? 'Reactivar' : 'Desactivar'} aria-label={`${m.active === false ? 'Reactivar' : 'Desactivar'} a ${m.display_name}`}
-                        onClick={() => setModal({ kind: 'toggle', member: m })}>{m.active === false ? <UserCheck size={16} /> : <UserX size={16} />}</button>
+    const memberRow = (m) => {
+        const inactive = m.active === false;
+        const badgeCls = inactive
+            ? 'bg-slate-100 dark:bg-slate-800 text-slate-500 border-slate-200 dark:border-slate-700'
+            : (ROLE_BADGE_CLASS[m.role] || 'bg-slate-100 text-slate-600 border-slate-200');
+        return (
+            <li key={m.id} className={`flex items-center gap-3 rounded-xl border bg-white dark:bg-slate-900 px-3.5 py-3 shadow-xs transition-colors ${inactive ? 'border-dashed border-slate-200 dark:border-slate-700 opacity-75' : 'border-slate-200/75 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'}`}>
+                <LoginAvatar user={{ nombre: m.display_name, rol: toAppRole(m.role) }} size="sm" />
+                <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                        <p className="text-sm font-black text-slate-800 dark:text-white truncate">{m.display_name}</p>
+                        <span className={`inline-flex items-center rounded-md border px-1.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider ${badgeCls}`}>
+                            {roleLabel(m.role)}
+                        </span>
+                        {inactive && (
+                            <span className="inline-flex items-center rounded-md bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-[10px] font-bold text-slate-500">
+                                Desactivado
+                            </span>
+                        )}
+                    </div>
                 </div>
-            )}
-        </li>
-    );
+                {m.role === 'dueno' ? (
+                    onSetOwnerPin && (
+                        <button type="button" disabled={busy} onClick={() => setModal({ kind: 'ownerpin' })} data-testid="nube-owner-pin"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[38px] rounded-xl bg-brand/10 hover:bg-brand/15 text-brand text-xs font-black cursor-pointer transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40">
+                            <KeyRound size={14} />Mi PIN
+                        </button>
+                    )
+                ) : (
+                    <div className="flex items-center gap-1.5 shrink-0">
+                        {!inactive && (
+                            <>
+                                <button type="button" disabled={busy} className={ICON_BTN} title="Cambiar PIN" aria-label={`Cambiar PIN de ${m.display_name}`}
+                                    onClick={() => setModal({ kind: 'pin', member: m })}><KeyRound size={16} /></button>
+                                <button type="button" disabled={busy} className={ICON_BTN} title="Editar" aria-label={`Editar a ${m.display_name}`}
+                                    onClick={() => setModal({ kind: 'edit', member: m })}><Pencil size={16} /></button>
+                            </>
+                        )}
+                        <button type="button" disabled={busy}
+                            className={`min-h-[38px] min-w-[38px] rounded-xl flex items-center justify-center cursor-pointer transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 ${inactive ? 'bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 text-emerald-600' : 'bg-slate-50 dark:bg-slate-800/80 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-slate-400 hover:text-rose-600'}`}
+                            title={inactive ? 'Reactivar' : 'Desactivar'} aria-label={`${inactive ? 'Reactivar' : 'Desactivar'} a ${m.display_name}`}
+                            onClick={() => setModal({ kind: 'toggle', member: m })}>{inactive ? <UserCheck size={16} /> : <UserX size={16} />}</button>
+                    </div>
+                )}
+            </li>
+        );
+    };
 
     return (
-        <NubeShell title="Equipos y empleados" onBack={onClose} wide
-            subtitle={license ? `Licencia: ${cajas} de ${license.max_cajas} caja(s) en uso · ${license.status === 'trial' ? 'prueba' : license.status}` : undefined}>
+        <NubeShell title="Equipos y empleados" onBack={onClose} wide>
+            {license && (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/75 dark:border-slate-700/70 px-4 py-2.5 mb-5">
+                    <div className="flex items-center gap-3 min-w-0">
+                        <p className="text-xs font-bold text-slate-600 dark:text-slate-300 tabular-nums">
+                            Licencia: <span className="font-black text-slate-900 dark:text-white">{cajas} de {license.max_cajas}</span> caja(s) en uso
+                        </p>
+                        <div className="hidden sm:block w-20 h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden" aria-hidden="true">
+                            <div
+                                className={`h-full rounded-full transition-all ${cajas >= maxCajas ? 'bg-amber-500' : 'bg-brand'}`}
+                                style={{ width: `${licensePct}%` }}
+                            />
+                        </div>
+                    </div>
+                    <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-black uppercase tracking-wider ${isTrial ? 'bg-sky-500/10 text-sky-700 dark:text-sky-300' : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'}`}>
+                        {isTrial ? 'Prueba' : license.status}
+                    </span>
+                </div>
+            )}
+
             <NubeError message={error} />
             <DaySummary rows={summary} />
-            <div className="flex items-center justify-between mb-2">
-                <h2 className="text-xs font-black uppercase tracking-widest text-slate-400">Equipos</h2>
-                {onOpenLanPairing && (
-                    <button type="button" disabled={busy} onClick={onOpenLanPairing} data-testid="lan-open-pairing"
-                        className="text-xs font-black text-brand flex items-center gap-1">
-                        <QrCode size={14} />Conectar caja / Respaldo
+
+            <section className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/55 dark:bg-slate-950/40 p-4 mb-5">
+                <div className="flex items-center justify-between gap-2 mb-3">
+                    <div className="flex items-center gap-2">
+                        <h2 className="text-xs font-black uppercase tracking-wider text-slate-600 dark:text-slate-300">Equipos</h2>
+                        <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-slate-200/80 dark:bg-slate-800 text-[11px] font-black text-slate-600 dark:text-slate-300 tabular-nums">
+                            {devices.length}
+                        </span>
+                    </div>
+                    {onOpenLanPairing && (
+                        <button type="button" disabled={busy} onClick={onOpenLanPairing} data-testid="lan-open-pairing"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded-xl bg-brand/10 hover:bg-brand/15 text-brand text-xs font-black cursor-pointer transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40">
+                            <QrCode size={14} />Conectar caja / Respaldo
+                        </button>
+                    )}
+                </div>
+                <ul className="space-y-2">
+                    {devices.map((d) => {
+                        const isThis = d.id === currentDeviceId;
+                        const shortId = String(d.id || '').length > 14 ? `…${String(d.id).slice(-8)}` : d.id;
+                        return (
+                            <li key={d.id} className="flex items-center gap-3 rounded-xl border border-slate-200/75 dark:border-slate-800 bg-white dark:bg-slate-900 px-3.5 py-3 shadow-xs hover:border-slate-300 dark:hover:border-slate-700 transition-colors">
+                                <div className="w-10 h-10 rounded-xl bg-brand/10 text-brand flex items-center justify-center shrink-0">
+                                    {d.role === 'caja' ? <Monitor size={18} /> : <Smartphone size={18} />}
+                                </div>
+                                <div className="flex-1 min-w-0">
+                                    <div className="flex items-center gap-2 flex-wrap">
+                                        <p className="text-sm font-black text-slate-800 dark:text-white truncate">
+                                            {describeDeviceLocation({ device: d }).device}
+                                        </p>
+                                        {isThis && (
+                                            <span className="inline-flex items-center rounded-md bg-emerald-500/10 border border-emerald-500/20 px-1.5 py-0.5 text-[10px] font-extrabold text-emerald-700 dark:text-emerald-300">
+                                                Este equipo
+                                            </span>
+                                        )}
+                                    </div>
+                                    <p className="text-[11px] text-slate-400 font-mono truncate mt-0.5" title={d.id}>
+                                        ID · {shortId}
+                                    </p>
+                                </div>
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                    <button type="button" disabled={busy} onClick={() => setModal({ kind: 'rename', device: d })}
+                                        className="px-3 py-1.5 min-h-[38px] rounded-xl bg-slate-100 hover:bg-slate-200/80 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40">
+                                        Renombrar
+                                    </button>
+                                    <button type="button" disabled={busy} aria-label="Expulsar" title="Expulsar equipo" onClick={() => setModal({ kind: 'revoke', device: d })}
+                                        className="min-h-[38px] min-w-[38px] rounded-xl bg-slate-50 dark:bg-slate-800/80 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-slate-400 hover:text-rose-600 flex items-center justify-center cursor-pointer transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400/40">
+                                        <Trash2 size={16} />
+                                    </button>
+                                </div>
+                            </li>
+                        );
+                    })}
+                </ul>
+            </section>
+
+            <section className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/55 dark:bg-slate-950/40 p-4 mb-5">
+                <div className="flex items-center justify-between gap-2 mb-3">
+                    <div className="flex items-center gap-2">
+                        <h2 className="text-xs font-black uppercase tracking-wider text-slate-600 dark:text-slate-300">Empleados</h2>
+                        <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-slate-200/80 dark:bg-slate-800 text-[11px] font-black text-slate-600 dark:text-slate-300 tabular-nums">
+                            {activeMembers.length}
+                        </span>
+                    </div>
+                    <button type="button" disabled={busy} onClick={() => setModal({ kind: 'create' })} data-testid="nube-manage-add"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded-xl bg-brand hover:bg-brand-dark text-white text-xs font-black shadow-sm shadow-brand/20 cursor-pointer transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40">
+                        <UserPlus size={14} />Agregar
                     </button>
+                </div>
+                <ul className="space-y-2">{activeMembers.map(memberRow)}</ul>
+                {inactiveMembers.length > 0 && (
+                    <>
+                        <p className="text-[11px] font-black uppercase tracking-wider text-slate-400 mt-4 mb-2">Desactivados</p>
+                        <ul className="space-y-2">{inactiveMembers.map(memberRow)}</ul>
+                    </>
                 )}
-            </div>
-            <ul className="space-y-2 mb-6">
-                {devices.map((d) => (
-                    <li key={d.id} className="flex items-center gap-3 rounded-xl border border-slate-100 dark:border-slate-800 px-3 py-2">
-                        {d.role === 'caja' ? <Monitor size={18} className="text-brand" /> : <Smartphone size={18} className="text-brand" />}
-                        <div className="flex-1 min-w-0">
-                            <p className="text-sm font-black text-slate-800 dark:text-white truncate">
-                                {describeDeviceLocation({ device: d }).device}{d.id === currentDeviceId ? ' (este)' : ''}
-                            </p>
-                            <p className="text-[10px] text-slate-400 font-mono truncate">{d.id}</p>
-                        </div>
-                        <button type="button" disabled={busy} className="text-xs font-bold text-brand" onClick={() => setModal({ kind: 'rename', device: d })}>Renombrar</button>
-                        <button type="button" disabled={busy} aria-label="Expulsar" className="p-1 text-red-500" onClick={() => setModal({ kind: 'revoke', device: d })}><Trash2 size={16} /></button>
-                    </li>
-                ))}
-            </ul>
-            <div className="flex items-center justify-between mb-2">
-                <h2 className="text-xs font-black uppercase tracking-widest text-slate-400">Empleados</h2>
-                <button type="button" disabled={busy} onClick={() => setModal({ kind: 'create' })} data-testid="nube-manage-add"
-                    className="text-xs font-black text-brand flex items-center gap-1"><UserPlus size={14} />Agregar</button>
-            </div>
-            <ul className="space-y-2 mb-2">{activeMembers.map(memberRow)}</ul>
-            {inactiveMembers.length > 0 && (
-                <>
-                    <p className="text-[10px] font-black uppercase tracking-widest text-slate-400 mt-4 mb-2">Desactivados</p>
-                    <ul className="space-y-2">{inactiveMembers.map(memberRow)}</ul>
-                </>
-            )}
+            </section>
+
             {onSaveMasterKey && (
-                <div className="mt-5 rounded-2xl border border-amber-500/25 bg-amber-500/5 dark:bg-amber-500/10 p-3.5 flex items-center justify-between gap-3" data-testid="lan-manage-master-key">
-                    <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                            <ShieldCheck size={15} className="text-amber-600 dark:text-amber-400 shrink-0" />
-                            <p className="text-xs font-black text-slate-800 dark:text-white">Clave Maestra de Emergencia</p>
-                            <span className={`text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded-md ${masterKeyStatus?.isCustom ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'}`}>
-                                {masterKeyStatus?.isCustom ? 'Personalizada' : 'Clave inicial'}
-                            </span>
+                <div className="mb-5 rounded-2xl border border-amber-200/90 dark:border-amber-800/60 bg-gradient-to-br from-amber-50/90 to-orange-50/40 dark:from-amber-950/30 dark:to-slate-900 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5" data-testid="lan-manage-master-key">
+                    <div className="flex items-start gap-3 min-w-0">
+                        <div className="w-10 h-10 rounded-xl bg-amber-500/15 text-amber-700 dark:text-amber-400 flex items-center justify-center shrink-0">
+                            <ShieldCheck size={18} />
                         </div>
-                        <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                            Permite entrar como dueño o cambiar tu PIN desde la pantalla de inicio si lo olvidas.
-                        </p>
+                        <div className="min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                                <p className="text-xs font-black text-slate-800 dark:text-white">Clave Maestra de Emergencia</p>
+                                <span className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md ${masterKeyStatus?.isCustom ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'}`}>
+                                    {masterKeyStatus?.isCustom ? 'Personalizada' : 'Clave inicial'}
+                                </span>
+                            </div>
+                            <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 leading-relaxed">
+                                Permite entrar como dueño o cambiar tu PIN desde la pantalla de inicio si lo olvidas.
+                            </p>
+                        </div>
                     </div>
                     <button
                         type="button"
                         disabled={busy}
                         onClick={() => setModal({ kind: 'masterkey' })}
                         data-testid="lan-manage-master-key-btn"
-                        className="shrink-0 px-3 py-2 min-h-[38px] rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-800 dark:text-amber-300 text-xs font-black"
+                        className="shrink-0 px-4 py-2 min-h-[40px] rounded-xl bg-white dark:bg-slate-800 border border-amber-300/80 dark:border-amber-700/70 hover:bg-amber-50 dark:hover:bg-amber-950/50 text-amber-900 dark:text-amber-200 text-xs font-black shadow-xs cursor-pointer transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50"
                     >
                         {masterKeyStatus?.isCustom ? 'Cambiar' : 'Configurar'}
                     </button>
                 </div>
             )}
+
             {onImport && (
-                <div className="mt-6 border-t border-slate-100 dark:border-slate-800 pt-4">
-                    <h2 className="text-xs font-black uppercase tracking-widest text-slate-400 mb-2">Traer datos de Precios al Día</h2>
-                    <p className="text-xs text-slate-500 mb-2">Sube el archivo de «Exportar respaldo» de tu Precios al Día actual: productos (con su stock), clientes (con su deuda o saldo a favor), proveedores, métodos de pago y categorías.</p>
-                    {importInfo && <p className="text-sm font-bold text-brand bg-brand-light rounded-xl px-3 py-2 mb-2" role="status">{importInfo}</p>}
-                    <label className={`${BTN} cursor-pointer`}>
-                        <Upload size={18} />Elegir archivo de respaldo
-                        <input type="file" accept=".json,application/json" className="hidden" disabled={busy}
-                            onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) onImport(f); }} />
-                    </label>
+                <div>
+                    {importInfo && <p className="text-sm font-bold text-brand bg-brand-light rounded-xl px-3.5 py-2.5 mb-3" role="status">{importInfo}</p>}
+                    <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
+                        <div className="flex items-start gap-3 min-w-0">
+                            <div className="w-10 h-10 rounded-xl bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center shrink-0">
+                                <Upload size={18} />
+                            </div>
+                            <div className="min-w-0">
+                                <h2 className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-200">Traer datos de Precios al Día</h2>
+                                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
+                                    Sube el archivo de «Exportar respaldo» de tu Precios al Día actual: productos (con su stock), clientes (con su deuda o saldo a favor), proveedores, métodos de pago y categorías.
+                                </p>
+                            </div>
+                        </div>
+                        <label className="shrink-0 inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[42px] rounded-xl bg-white dark:bg-slate-800 hover:bg-brand hover:text-white border border-slate-200 dark:border-slate-700 hover:border-brand text-slate-700 dark:text-slate-200 text-xs font-black shadow-xs cursor-pointer transition-colors">
+                            <Upload size={15} />Elegir archivo de respaldo
+                            <input type="file" accept=".json,application/json" className="hidden" disabled={busy}
+                                onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) onImport(f); }} />
+                        </label>
+                    </div>
                 </div>
             )}
 
@@ -713,29 +839,53 @@ export function DaySummary({ rows }) {
     }), { ventas: 0, ventas_usd: 0, cobros_usd: 0, egresos_usd: 0 });
     const abiertas = rows.filter((r) => r.caja_abierta).map((r) => `Caja ${r.caja_letter}`);
     return (
-        <div className="mb-6" data-testid="nube-day-summary">
-            <h2 className="text-xs font-black uppercase tracking-widest text-slate-400 mb-2">Hoy en todas las cajas</h2>
-            {abiertas.length > 0 && (
-                <p className="text-xs font-bold text-amber-700 bg-amber-50 dark:bg-amber-950/40 rounded-lg px-2 py-1 mb-2">Siguen abiertas: {abiertas.join(', ')}</p>
-            )}
-            <table className="w-full text-xs">
-                <thead><tr className="text-slate-400 text-left"><th className="py-1">Caja</th><th>Ventas</th><th className="text-right">Vendido</th><th className="text-right">Cobros</th><th className="text-right">Egresos</th></tr></thead>
-                <tbody>
-                    {rows.map((r) => (
-                        <tr key={r.device_id} className="border-t border-slate-100 dark:border-slate-800 text-slate-700 dark:text-slate-200">
-                            <td className="py-1 font-bold">{r.caja_letter} <span className="text-slate-400 font-normal">· {r.sede_name}</span></td>
-                            <td>{r.ventas}</td>
-                            <td className="text-right">{usd(r.ventas_usd)}</td>
-                            <td className="text-right">{usd(r.cobros_usd)}</td>
-                            <td className="text-right">{usd(r.egresos_usd)}</td>
+        <section className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/55 dark:bg-slate-950/40 p-4 mb-5" data-testid="nube-day-summary">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <h2 className="text-xs font-black uppercase tracking-wider text-slate-600 dark:text-slate-300">Hoy en todas las cajas</h2>
+                {abiertas.length > 0 && (
+                    <span className="inline-flex items-center gap-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200/80 dark:border-amber-800/50 px-2.5 py-1 text-[11px] font-bold text-amber-800 dark:text-amber-300">
+                        <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" aria-hidden="true" />
+                        Siguen abiertas: {abiertas.join(', ')}
+                    </span>
+                )}
+            </div>
+            <div className="rounded-xl border border-slate-200/75 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-x-auto">
+                <table className="w-full text-xs sm:text-[13px] tabular-nums">
+                    <thead>
+                        <tr className="bg-slate-50/90 dark:bg-slate-800/60 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 text-left">
+                            <th className="px-3 py-2.5">Caja</th>
+                            <th className="px-3 py-2.5 text-center">Ventas</th>
+                            <th className="px-3 py-2.5 text-right">Vendido</th>
+                            <th className="px-3 py-2.5 text-right">Cobros</th>
+                            <th className="px-3 py-2.5 text-right">Egresos</th>
                         </tr>
-                    ))}
-                    <tr className="border-t-2 border-slate-200 dark:border-slate-700 font-black text-slate-800 dark:text-white">
-                        <td className="py-1">Total</td><td>{total.ventas}</td>
-                        <td className="text-right">{usd(total.ventas_usd)}</td><td className="text-right">{usd(total.cobros_usd)}</td><td className="text-right">{usd(total.egresos_usd)}</td>
-                    </tr>
-                </tbody>
-            </table>
-        </div>
+                    </thead>
+                    <tbody>
+                        {rows.map((r, idx) => (
+                            <tr key={r.device_id || r.caja_letter || idx} className="border-t border-slate-100 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
+                                <td className="px-3 py-2.5 font-bold whitespace-nowrap">
+                                    <span className="inline-flex items-center gap-2">
+                                        <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${r.caja_abierta ? 'bg-amber-500' : 'bg-slate-300 dark:bg-slate-600'}`} aria-hidden="true" />
+                                        <span>{r.caja_letter || '—'}</span>
+                                        {r.sede_name && <span className="text-slate-400 font-medium">· {r.sede_name}</span>}
+                                    </span>
+                                </td>
+                                <td className="px-3 py-2.5 text-center font-semibold">{r.ventas ?? 0}</td>
+                                <td className="px-3 py-2.5 text-right font-semibold">{usd(r.ventas_usd)}</td>
+                                <td className="px-3 py-2.5 text-right text-slate-600 dark:text-slate-300">{usd(r.cobros_usd)}</td>
+                                <td className="px-3 py-2.5 text-right text-slate-600 dark:text-slate-300">{usd(r.egresos_usd)}</td>
+                            </tr>
+                        ))}
+                        <tr className="bg-slate-50/80 dark:bg-slate-800/50 border-t border-slate-200 dark:border-slate-700 font-black text-slate-900 dark:text-white">
+                            <td className="px-3 py-2.5">Total</td>
+                            <td className="px-3 py-2.5 text-center">{total.ventas}</td>
+                            <td className="px-3 py-2.5 text-right text-brand">{usd(total.ventas_usd)}</td>
+                            <td className="px-3 py-2.5 text-right">{usd(total.cobros_usd)}</td>
+                            <td className="px-3 py-2.5 text-right">{usd(total.egresos_usd)}</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
     );
 }
