@@ -22,7 +22,31 @@ export default function LanPairingModal({ client, accountId, onRestored, onLicen
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState(null);
     const [statusMsg, setStatusMsg] = useState(null);
+    const [codeCopied, setCodeCopied] = useState(false);
     const [licenseToken, setLicenseToken] = useState('');
+
+    const copyBusinessCode = async (code) => {
+        if (!code) return;
+        try {
+            if (navigator.clipboard?.writeText) {
+                await navigator.clipboard.writeText(code);
+            } else {
+                const ta = document.createElement('textarea');
+                ta.value = code;
+                ta.style.position = 'fixed';
+                ta.style.opacity = '0';
+                document.body.appendChild(ta);
+                ta.select();
+                document.execCommand('copy');
+                document.body.removeChild(ta);
+            }
+            setCodeCopied(true);
+            setStatusMsg('Código copiado al portapapeles.');
+            setTimeout(() => setCodeCopied(false), 2000);
+        } catch {
+            setError('No se pudo copiar automáticamente; selecciona el código.');
+        }
+    };
     const envCloud = getLanCloudBridgeConfig();
     const [bridgeStatus, setBridgeStatus] = useState(null);
     const [bridgeForm, setBridgeForm] = useState({
@@ -418,9 +442,21 @@ export default function LanPairingModal({ client, accountId, onRestored, onLicen
                                 )}
                             </div>
                             <div className="text-center py-1">
-                                <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">Código del negocio</p>
-                                <p className="text-2xl font-black tracking-widest text-brand font-mono" data-testid="lan-bridge-code">
-                                    {bridgeStatus.supervisorCode}
+                                <p className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1">Código del negocio</p>
+                                <button
+                                    type="button"
+                                    data-testid="lan-bridge-code"
+                                    onClick={() => copyBusinessCode(bridgeStatus.supervisorCode)}
+                                    title="Copiar código del negocio"
+                                    className="inline-flex items-center gap-2 rounded-xl px-3.5 py-1.5 bg-white/80 dark:bg-slate-900/70 hover:bg-white dark:hover:bg-slate-900 border border-emerald-200 dark:border-emerald-800/80 text-2xl font-black tracking-widest text-brand font-mono cursor-pointer transition-colors shadow-2xs"
+                                >
+                                    <span>{bridgeStatus.supervisorCode}</span>
+                                    {codeCopied
+                                        ? <CheckCircle2 size={18} className="text-emerald-600 shrink-0" />
+                                        : <Copy size={18} className="text-slate-400 shrink-0" />}
+                                </button>
+                                <p className="text-[10px] font-bold mt-1 text-emerald-700 dark:text-emerald-300">
+                                    {codeCopied ? '¡Código copiado!' : 'Toca para copiar'}
                                 </p>
                             </div>
                             {cloudSupervisorLink && (

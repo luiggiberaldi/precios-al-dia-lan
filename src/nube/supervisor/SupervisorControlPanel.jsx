@@ -30,19 +30,19 @@ export default function SupervisorControlPanel({ data, canEdit = true, onResolve
 
     return (
         <div className="space-y-4" data-testid="supervisor-control-panel">
-            <div className="grid grid-cols-3 gap-2.5">
-                <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 p-3">
-                    <p className="text-[10px] font-black uppercase text-slate-400">Cajas activas</p>
-                    <p className="text-lg font-black text-slate-800 dark:text-white mt-0.5">{devices.length}</p>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 p-3 min-w-0">
+                    <p className="text-[10px] font-black uppercase text-slate-400 truncate">Cajas activas</p>
+                    <p className="text-lg font-black text-slate-800 dark:text-white mt-0.5 tabular-nums">{devices.length}</p>
                 </div>
-                <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 p-3">
-                    <p className="text-[10px] font-black uppercase text-slate-400">Diferencias</p>
-                    <p className={`text-lg font-black mt-0.5 ${discrepancies.length > 0 ? 'text-amber-600' : 'text-emerald-600'}`}>
+                <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 p-3 min-w-0">
+                    <p className="text-[10px] font-black uppercase text-slate-400 truncate">Diferencias</p>
+                    <p className={`text-lg font-black mt-0.5 tabular-nums ${discrepancies.length > 0 ? 'text-amber-600' : 'text-emerald-600'}`}>
                         {discrepancies.length}
                     </p>
                 </div>
-                <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 p-3">
-                    <p className="text-[10px] font-black uppercase text-slate-400">Última nube</p>
+                <div className="col-span-2 sm:col-span-1 rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 p-3 min-w-0">
+                    <p className="text-[10px] font-black uppercase text-slate-400 truncate">Última nube</p>
                     <p className="text-sm font-black text-slate-800 dark:text-white mt-1 truncate">
                         {pushedAt ? hora(pushedAt) : 'Local / Directo'}
                     </p>
@@ -58,11 +58,11 @@ export default function SupervisorControlPanel({ data, canEdit = true, onResolve
                     <ul className="divide-y divide-slate-100 dark:divide-slate-800">
                         {devices.map((dev) => (
                             <li key={dev.id} className="py-2 flex items-center justify-between gap-2 text-xs">
-                                <div>
-                                    <p className="font-black text-slate-800 dark:text-white">{dev.label || dev.id}</p>
-                                    <p className="text-[11px] text-slate-400">{roleLabel(dev.role)}</p>
+                                <div className="min-w-0 flex-1">
+                                    <p className="font-black text-slate-800 dark:text-white truncate">{dev.label || dev.id}</p>
+                                    <p className="text-[11px] text-slate-400 truncate">{roleLabel(dev.role)}</p>
                                 </div>
-                                <span className="text-[11px] font-bold text-slate-500">
+                                <span className="text-[11px] font-bold text-slate-500 shrink-0">
                                     {dev.last_seen_at ? `Visto ${hora(dev.last_seen_at)}` : 'Registrado'}
                                 </span>
                             </li>
@@ -119,9 +119,9 @@ export default function SupervisorControlPanel({ data, canEdit = true, onResolve
                     <ul className="divide-y divide-slate-100 dark:divide-slate-800">
                         {discrepancies.map((d) => (
                             <li key={d.id} className="py-2.5 flex items-center justify-between gap-2 text-xs">
-                                <div>
-                                    <p className="font-black text-slate-800 dark:text-white">{d.name}</p>
-                                    <p className="text-[11px] text-slate-500">
+                                <div className="min-w-0 flex-1">
+                                    <p className="font-black text-slate-800 dark:text-white truncate">{d.name}</p>
+                                    <p className="text-[11px] text-slate-500 break-words">
                                         Vendidos {Number(d.sold_qty)} cuando había {Number(d.expected_qty)} · {hora(d.created_at)}
                                     </p>
                                 </div>

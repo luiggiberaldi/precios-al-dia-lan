@@ -849,7 +849,49 @@ export function DaySummary({ rows }) {
                     </span>
                 )}
             </div>
-            <div className="rounded-xl border border-slate-200/75 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-x-auto">
+            {/* Móvil (< sm): tarjetas apiladas sin scroll horizontal */}
+            <div className="sm:hidden space-y-2">
+                {rows.map((r, idx) => (
+                    <div key={r.device_id || r.caja_letter || idx} className="rounded-xl border border-slate-200/75 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 space-y-2">
+                        <div className="flex items-center justify-between gap-2 min-w-0">
+                            <span className="inline-flex items-center gap-2 font-black text-xs text-slate-800 dark:text-white min-w-0">
+                                <span className={`w-2 h-2 rounded-full shrink-0 ${r.caja_abierta ? 'bg-amber-500' : 'bg-slate-300 dark:bg-slate-600'}`} aria-hidden="true" />
+                                <span className="truncate">Caja {r.caja_letter || '—'}{r.sede_name ? ` · ${r.sede_name}` : ''}</span>
+                            </span>
+                            <span className={`text-[10px] font-black px-2 py-0.5 rounded-full shrink-0 ${r.caja_abierta ? 'bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300' : 'bg-slate-100 dark:bg-slate-800 text-slate-500'}`}>
+                                {r.caja_abierta ? 'Abierta' : 'Cerrada'}
+                            </span>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2 text-xs tabular-nums">
+                            <div className="rounded-lg bg-slate-50 dark:bg-slate-800/60 px-2.5 py-1.5">
+                                <span className="text-[10px] font-bold uppercase text-slate-400 block">Ventas</span>
+                                <span className="font-black text-slate-800 dark:text-white">{r.ventas ?? 0}</span>
+                            </div>
+                            <div className="rounded-lg bg-slate-50 dark:bg-slate-800/60 px-2.5 py-1.5">
+                                <span className="text-[10px] font-bold uppercase text-slate-400 block">Vendido</span>
+                                <span className="font-black text-brand">{usd(r.ventas_usd)}</span>
+                            </div>
+                            <div className="rounded-lg bg-slate-50 dark:bg-slate-800/60 px-2.5 py-1.5">
+                                <span className="text-[10px] font-bold uppercase text-slate-400 block">Cobros</span>
+                                <span className="font-bold text-emerald-600">{usd(r.cobros_usd)}</span>
+                            </div>
+                            <div className="rounded-lg bg-slate-50 dark:bg-slate-800/60 px-2.5 py-1.5">
+                                <span className="text-[10px] font-bold uppercase text-slate-400 block">Egresos</span>
+                                <span className="font-bold text-rose-600">{usd(r.egresos_usd)}</span>
+                            </div>
+                        </div>
+                    </div>
+                ))}
+                {rows.length > 1 && (
+                    <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-100/80 dark:bg-slate-800/70 p-3 flex items-center justify-between gap-2 text-xs font-black tabular-nums">
+                        <span className="text-slate-700 dark:text-slate-200">Total ({total.ventas} vtas)</span>
+                        <span className="text-brand">{usd(total.ventas_usd)}</span>
+                    </div>
+                )}
+            </div>
+
+            {/* Escritorio (sm+): tabla comparativa completa */}
+            <div className="hidden sm:block rounded-xl border border-slate-200/75 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-x-auto">
                 <table className="w-full text-xs sm:text-[13px] tabular-nums">
                     <thead>
                         <tr className="bg-slate-50/90 dark:bg-slate-800/60 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 text-left">

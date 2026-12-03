@@ -12,12 +12,20 @@ import { BODEGA_CATEGORIES } from '../config/categories';
 import { RATE_KEY, unwrapRateRecord, wrapRateRecord } from './rateSync';
 
 const PRIVATE_LAN_URL_RE = /^http:\/\/(?:127\.|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|localhost(?::|\/))/i;
+const SAFE_DATA_IMAGE_RE = /^data:image\/(?:png|jpe?g|webp|gif|avif);base64,/i;
+const MAX_DATA_IMAGE_LENGTH = 160_000;
 
 /** Normaliza rutas de imagen de catálogo/LAN para evitar miniaturas rotas en web remota. */
 export function normalizeSupervisorImage(raw, { isCloud = false } = {}) {
     if (typeof raw !== 'string') return null;
     const clean = raw.trim();
-    if (!clean || clean.startsWith('data:')) return null;
+    if (!clean) return null;
+    if (clean.startsWith('data:')) {
+        if (!SAFE_DATA_IMAGE_RE.test(clean) || clean.length > MAX_DATA_IMAGE_LENGTH) {
+            return null;
+        }
+        return clean;
+    }
     if (clean.startsWith('./images/')) return clean.slice(1);
     if (isCloud && (clean.startsWith('/lan/images/') || PRIVATE_LAN_URL_RE.test(clean))) {
         return null;
@@ -250,6 +258,60 @@ export async function loadSupervisorCustomers(client) {
     return items.sort((a, b) => a.balance - b.balance || a.name.localeCompare(b.name));
 }
 
+function normalizeClosurePaymentBreakdown(summary = {}, doc = {}) {
+    const rawBreakdown = summary.paymentBreakdown || doc.paymentBreakdown;
+    if (Array.isArray(rawBreakdown) && rawBreakdown.length > 0) {
+        return rawBreakdown
+            .map((entry) => {
+                if (Array.isArray(entry) && entry.length >= 2) {
+                    const [id, data] = entry;
+                    return [String(id || 'otros'), {
+                        label: data?.label || String(id || 'Otros'),
+                        totalUsd: round2(Number(data?.totalUsd) || 0),
+                        totalBs: round2(Number(data?.totalBs) || 0),
+                        count: Number(data?.count) || 0,
+                    }];
+                }
+                if (entry && typeof entry === 'object') {
+                    const id = String(entry.methodId || entry.id || entry.label || 'otros');
+                    return [id, {
+                        label: entry.label || entry.methodLabel || id,
+                        totalUsd: round2(Number(entry.totalUsd ?? entry.amountUsd ?? 0) || 0),
+                        totalBs: round2(Number(entry.totalBs ?? entry.amountBs ?? 0) || 0),
+                        count: Number(entry.count ?? 1) || 1,
+                    }];
+                }
+                return null;
+            })
+            .filter(Boolean);
+    }
+    if (rawBreakdown && typeof rawBreakdown === 'object' && !Array.isArray(rawBreakdown)) {
+        return Object.entries(rawBreakdown).map(([id, data]) => [id, {
+            label: data?.label || id,
+            totalUsd: round2(Number(data?.totalUsd) || 0),
+            totalBs: round2(Number(data?.totalBs) || 0),
+            count: Number(data?.count) || 0,
+        }]);
+    }
+    const rawPayments = Array.isArray(summary.payments || doc.payments) ? (summary.payments || doc.payments) : [];
+    if (!rawPayments.length) return [];
+    const grouped = new Map();
+    for (const p of rawPayments) {
+        const id = String(p?.methodId || p?.id || p?.label || p?.methodLabel || 'otros');
+        const cur = grouped.get(id) || {
+            label: p?.label || p?.methodLabel || id,
+            totalUsd: 0,
+            totalBs: 0,
+            count: 0,
+        };
+        cur.totalUsd = round2(cur.totalUsd + (Number(p?.totalUsd ?? p?.amountUsd ?? 0) || 0));
+        cur.totalBs = round2(cur.totalBs + (Number(p?.totalBs ?? p?.amountBs ?? 0) || 0));
+        cur.count += Number(p?.count ?? 1) || 1;
+        grouped.set(id, cur);
+    }
+    return [...grouped.entries()].sort((a, b) => b[1].totalUsd - a[1].totalUsd);
+}
+
 export function normalizeClosureRecords(records = [], limit = 40) {
     return (Array.isArray(records) ? records : [])
         .filter((rec) => {
@@ -260,7 +322,24 @@ export function normalizeClosureRecords(records = [], limit = 40) {
         .map((rec) => {
             const d = rec.data || {};
             const s = d.summary || {};
-            const recon = s.reconData || d.reconData || null;
+            const rawRecon = s.reconData || d.reconData || null;
+            const totalUsd = Number(s.todayTotalUsd ?? s.totalUsd ?? d.totalUsd ?? 0) || 0;
+            const totalBs = Number(s.todayTotalBs ?? s.totalBs ?? d.totalBs ?? 0) || 0;
+            const reconData = rawRecon && typeof rawRecon === 'object'
+                ? {
+                    expectedUsd: rawRecon.expectedUsd != null ? Number(rawRecon.expectedUsd) : totalUsd,
+                    expectedBs: rawRecon.expectedBs != null ? Number(rawRecon.expectedBs) : totalBs,
+                    expectedCop: rawRecon.expectedCop != null ? Number(rawRecon.expectedCop) : 0,
+                    cashUsd: rawRecon.cashUsd ?? rawRecon.declaredUsd ?? null,
+                    cashBs: rawRecon.cashBs ?? rawRecon.declaredBs ?? null,
+                    cashCop: rawRecon.cashCop ?? rawRecon.declaredCop ?? null,
+                    diffUsd: rawRecon.diffUsd != null ? Number(rawRecon.diffUsd) : null,
+                    diffBs: rawRecon.diffBs != null ? Number(rawRecon.diffBs) : null,
+                }
+                : null;
+            if (reconData && reconData.cashUsd != null) reconData.cashUsd = Number(reconData.cashUsd);
+            if (reconData && reconData.cashBs != null) reconData.cashBs = Number(reconData.cashBs);
+            if (reconData && reconData.cashCop != null) reconData.cashCop = Number(reconData.cashCop);
             const cashierObj = s.cashier || d.cashier || null;
             const cashier = typeof cashierObj === 'string'
                 ? cashierObj
@@ -269,15 +348,17 @@ export function normalizeClosureRecords(records = [], limit = 40) {
                 id: rec.id || `cierre-${d.cierreId || d.timestamp || ''}`,
                 cierreNumber: d.cierreNumber ?? null,
                 timestamp: d.timestamp || rec.updated_at || null,
-                totalUsd: Number(s.todayTotalUsd ?? s.totalUsd ?? d.totalUsd ?? 0) || 0,
-                totalBs: Number(s.todayTotalBs ?? s.totalBs ?? d.totalBs ?? 0) || 0,
+                totalUsd,
+                totalBs,
                 profitUsd: Number(s.todayProfit ?? d.profitUsd ?? 0) || 0,
                 salesCount: Number(s.todayItemsSold ?? s.salesCount ?? d.salesCount ?? 0) || 0,
                 cashier,
                 deviceLabel: d.deviceLabel || d.caja || s.deviceLabel || '',
                 payments: Array.isArray(s.payments || d.payments) ? (s.payments || d.payments) : [],
-                diffUsd: recon?.diffUsd != null ? Number(recon.diffUsd) : null,
-                diffBs: recon?.diffBs != null ? Number(recon.diffBs) : null,
+                paymentBreakdown: normalizeClosurePaymentBreakdown(s, d),
+                reconData,
+                diffUsd: reconData?.diffUsd ?? (reconData?.cashUsd != null ? round2(reconData.cashUsd - reconData.expectedUsd) : null),
+                diffBs: reconData?.diffBs ?? (reconData?.cashBs != null ? round2(reconData.cashBs - reconData.expectedBs) : null),
                 raw: d,
             };
         });
@@ -441,6 +522,10 @@ export async function saveSupervisorProduct(client, sessionToken, {
     }
 
     const extra = fullPayload && typeof fullPayload === 'object' ? fullPayload : {};
+    const hasExplicitImage = Object.prototype.hasOwnProperty.call(extra, 'image');
+    const resolvedImagePath = hasExplicitImage
+        ? (extra.image && !String(extra.image).startsWith('data:') ? (extra.image_path ?? baseData.image_path ?? null) : null)
+        : (baseData.image_path ?? null);
     const nextData = {
         ...baseData,
         ...extra,
@@ -450,6 +535,7 @@ export async function saveSupervisorProduct(client, sessionToken, {
         priceUsdt: numPrice,
         priceUsd: numPrice,
         costUsd: numCost,
+        image_path: resolvedImagePath,
         unit: String(unit || extra.unit || baseData.unit || 'unidad'),
         category: String(category || extra.category || baseData.category || 'otros'),
         lowStockAlert: Math.max(0, Number(lowStockAlert ?? extra.lowStockAlert ?? baseData.lowStockAlert ?? baseData.minStock ?? 5) || 0),

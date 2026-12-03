@@ -30,7 +30,7 @@ export const Modal = ({ isOpen, onClose, title, children, className = '', size =
 
         {/* Body con Scroll Mejorado */}
         {/* ✅ CAMBIO: max-h-[85vh] para más espacio y pb-8/10 para margen inferior seguro */}
-        <div className="p-4 sm:p-6 max-h-[85vh] overflow-y-auto custom-scrollbar pb-8 sm:pb-10">
+        <div className="p-4 sm:p-6 max-h-[85vh] overflow-y-auto overflow-x-hidden custom-scrollbar pb-[max(2rem,env(safe-area-inset-bottom))] sm:pb-10">
           {children}
         </div>
       </div>

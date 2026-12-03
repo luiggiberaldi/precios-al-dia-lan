@@ -16,13 +16,60 @@ import {
 import { prepareProductFormState } from '../../hooks/useProductForm';
 import { getGranelUnitMode } from '../../utils/granel';
 import { findOtherProductWithCode } from '../../utils/barcodeAssign';
-import {
-    searchProductImages,
-    resolveImageChoiceToDataUri,
-} from '../../services/productImageSearchService';
-import { showToast } from '../../components/Toast';
 
-const MAX_IMAGE_BYTES = 1024 * 1024;
+const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
+const MAX_COMPRESSED_DIM = 400;
+const MAX_DATA_URL_LENGTH = 155_000;
+
+function readFileAsDataUrl(file) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onloadend = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error('No se pudo leer la imagen seleccionada.'));
+        reader.readAsDataURL(file);
+    });
+}
+
+/** Comprime fotos locales a WebP/JPEG ≤400 px para guardarlas livianas en catálogo y nube. */
+async function compressImageFileToDataUri(file) {
+    const rawDataUrl = await readFileAsDataUrl(file);
+    if (typeof Image === 'undefined' || typeof document === 'undefined') {
+        return rawDataUrl;
+    }
+    try {
+        const img = await new Promise((resolve, reject) => {
+            const el = new Image();
+            el.onload = () => resolve(el);
+            el.onerror = () => reject(new Error('Imagen inválida.'));
+            el.src = rawDataUrl;
+        });
+        const w = img.naturalWidth || img.width || MAX_COMPRESSED_DIM;
+        const h = img.naturalHeight || img.height || MAX_COMPRESSED_DIM;
+        const scale = Math.min(1, MAX_COMPRESSED_DIM / Math.max(w, h));
+        const targetW = Math.max(1, Math.round(w * scale));
+        const targetH = Math.max(1, Math.round(h * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = targetW;
+        canvas.height = targetH;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return rawDataUrl;
+        ctx.drawImage(img, 0, 0, targetW, targetH);
+
+        for (const [mime, quality] of [
+            ['image/webp', 0.78],
+            ['image/jpeg', 0.78],
+            ['image/jpeg', 0.6],
+        ]) {
+            const out = canvas.toDataURL(mime, quality);
+            if (out && out.startsWith(`data:${mime}`) && out.length <= MAX_DATA_URL_LENGTH) {
+                return out;
+            }
+        }
+        return canvas.toDataURL('image/jpeg', 0.5);
+    } catch {
+        return rawDataUrl;
+    }
+}
 
 function resolveEffectiveRate(rateInfo) {
     if (!rateInfo) return 1;
@@ -39,12 +86,14 @@ function resolveEffectiveRate(rateInfo) {
     return 1;
 }
 
+const EMPTY_LIST = [];
+
 export default function SupervisorLanProductModal({
     isOpen,
     productToEdit = null,
-    products = [],
-    categories = [],
-    sedes = [],
+    products = EMPTY_LIST,
+    categories = EMPTY_LIST,
+    sedes = EMPTY_LIST,
     defaultSedeId = '',
     rateInfo = null,
     saving = false,
@@ -88,8 +137,6 @@ export default function SupervisorLanProductModal({
     const [unitPriceCop, setUnitPriceCop] = useState('');
     const [sedeId, setSedeId] = useState(defaultSedeId || sedes?.[0]?.id || '');
 
-    const [isSearchingImage, setIsSearchingImage] = useState(false);
-    const [imageMatches, setImageMatches] = useState([]);
     const [localError, setLocalError] = useState(null);
 
     const productCtxValue = useMemo(() => ({
@@ -121,8 +168,6 @@ export default function SupervisorLanProductModal({
             setStock(formState.stock !== undefined && formState.stock !== null ? String(formState.stock) : '0');
             setLowStockAlert(String(formState.lowStockAlert ?? 5));
             setImage(formState.image || null);
-            setImageMatches([]);
-            setIsSearchingImage(false);
 
             setPackagingType(formState.packagingType || 'suelto');
             setPackagingMode(formState.packagingMode || 'simple');
@@ -154,8 +199,6 @@ export default function SupervisorLanProductModal({
             setStock('');
             setLowStockAlert('5');
             setImage(null);
-            setImageMatches([]);
-            setIsSearchingImage(false);
 
             setPackagingType('suelto');
             setPackagingMode('simple');
@@ -230,54 +273,26 @@ export default function SupervisorLanProductModal({
         }
     };
 
-    const handleImageUpload = (e) => {
+    const handleImageUpload = async (e) => {
         const file = e.target.files?.[0];
         if (!file) return;
-        if (file.size > MAX_IMAGE_BYTES) {
-            setLocalError('La imagen supera 1 MB; elige una más liviana.');
+        if (file.size > MAX_UPLOAD_BYTES) {
+            setLocalError('La imagen supera 5 MB; elige una más liviana.');
             e.target.value = '';
             return;
         }
-        const reader = new FileReader();
-        reader.onloadend = () => setImage(reader.result);
-        reader.readAsDataURL(file);
-    };
-
-    const handleAutoSearchImage = async (productName) => {
-        if (!productName || productName.trim().length < 3) {
-            showToast('Ingresa el nombre del producto (mín. 3 letras) para buscar automáticamente', 'warning');
-            return;
-        }
-        setIsSearchingImage(true);
-        setImageMatches([]);
         try {
-            const matches = await searchProductImages(productName.trim());
-            if (matches.length > 0) {
-                setImageMatches(matches);
-                showToast(`Encontramos ${matches.length} fotos. Elige la correcta.`, 'info');
-            } else {
-                showToast('No encontramos una foto para este producto', 'info');
+            const compressed = await compressImageFileToDataUri(file);
+            if (!compressed || compressed.length > MAX_DATA_URL_LENGTH) {
+                setLocalError('La foto es demasiado pesada incluso comprimida; intenta con otra imagen.');
+                return;
             }
-        } catch (err) {
-            showToast(err?.message || 'No se pudo buscar la foto automáticamente', 'error');
-        } finally {
-            setIsSearchingImage(false);
-        }
-    };
-
-    const handleSelectImage = async (imageUrl) => {
-        if (!imageUrl) return;
-        setIsSearchingImage(true);
-        try {
-            const compressed = await resolveImageChoiceToDataUri(imageUrl);
+            setLocalError(null);
             setImage(compressed);
-            setImageMatches([]);
-            showToast('Foto seleccionada', 'success');
         } catch (err) {
-            setImageMatches((prev) => prev.filter((m) => m.dataUri !== imageUrl));
-            showToast(err?.message || 'No se pudo procesar la foto elegida', 'error');
+            setLocalError(err?.message || 'No se pudo procesar la foto.');
         } finally {
-            setIsSearchingImage(false);
+            e.target.value = '';
         }
     };
 
@@ -386,7 +401,7 @@ export default function SupervisorLanProductModal({
             title={productToEdit ? `Editar «${productToEdit.name}»` : 'Nuevo producto'}
             size="max-w-4xl"
         >
-            <form onSubmit={handleSubmit} className="space-y-4" data-testid="supervisor-product-form">
+            <form onSubmit={handleSubmit} className="space-y-4 overflow-x-hidden" data-testid="supervisor-product-form">
                 {localError && (
                     <p role="alert" className="text-xs font-bold text-rose-600 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 rounded-xl px-3 py-2">
                         {localError}
@@ -447,15 +462,11 @@ export default function SupervisorLanProductModal({
                     tasaCop={tasaCop}
                     handleImageUpload={handleImageUpload}
                     categories={categories || []}
-                    isSearchingImage={isSearchingImage}
-                    handleAutoSearchImage={handleAutoSearchImage}
-                    imageMatches={imageMatches}
-                        setImageMatches={setImageMatches}
-                        handleSelectImage={handleSelectImage}
+                    handleAutoSearchImage={null}
                     />
                 </ProductContext.Provider>
 
-                <div className="sticky bottom-0 -mx-4 -mb-8 sm:-mx-6 sm:-mb-10 px-4 py-3 sm:px-6 sm:py-4 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-100 dark:border-slate-800 flex gap-2.5 sm:gap-3 z-10">
+                <div className="sticky bottom-0 -mx-4 -mb-8 sm:-mx-6 sm:-mb-10 px-4 pt-3 pb-[max(0.85rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-4 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-100 dark:border-slate-800 flex gap-2.5 sm:gap-3 z-10">
                     <button
                         type="button"
                         onClick={onClose}

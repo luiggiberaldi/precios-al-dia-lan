@@ -351,6 +351,10 @@ export function createCloudSupervisorClient({
             if (!String(input.name || '').trim()) throw new Error('Escribe el nombre del producto.');
             if (!Number.isFinite(numPrice) || numPrice < 0) throw new Error('Precio USD inválido.');
             const extra = input.fullPayload && typeof input.fullPayload === 'object' ? input.fullPayload : {};
+            const hasExplicitImage = Object.prototype.hasOwnProperty.call(extra, 'image');
+            const resolvedImagePath = hasExplicitImage
+                ? (extra.image && !String(extra.image).startsWith('data:') ? (extra.image_path ?? existing?.data?.image_path ?? null) : null)
+                : (existing?.data?.image_path ?? null);
             const nextData = {
                 ...(existing?.data || {}),
                 ...extra,
@@ -360,6 +364,7 @@ export function createCloudSupervisorClient({
                 priceUsdt: numPrice,
                 priceUsd: numPrice,
                 costUsd: round2(Number(input.costUsd) || 0),
+                image_path: resolvedImagePath,
                 unit: String(input.unit || extra.unit || existing?.data?.unit || 'unidad'),
                 category: String(input.category || extra.category || existing?.data?.category || 'otros'),
                 lowStockAlert: Math.max(0, Number(input.lowStockAlert ?? extra.lowStockAlert ?? existing?.data?.lowStockAlert ?? existing?.data?.minStock ?? 5) || 0),

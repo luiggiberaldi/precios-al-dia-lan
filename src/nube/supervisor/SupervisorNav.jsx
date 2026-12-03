@@ -73,9 +73,9 @@ export default function SupervisorNav({ activeLeaf, discrepanciesCount = 0, onSe
             </nav>
 
             {subs && (
-                <div className="max-w-4xl mx-auto px-4 pt-3">
+                <div className="max-w-4xl mx-auto px-3 sm:px-4 pt-3">
                     <div
-                        className="inline-flex flex-wrap gap-1 rounded-2xl bg-slate-200/60 dark:bg-slate-900/70 p-1"
+                        className="inline-flex flex-wrap max-w-full gap-1 rounded-2xl bg-slate-200/60 dark:bg-slate-900/70 p-1"
                         data-testid={`supervisor-subnav-${activePrimary}`}
                     >
                         {subs.map((sub) => {

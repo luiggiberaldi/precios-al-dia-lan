@@ -7,18 +7,20 @@ import BarcodeDuplicateHint from '../BarcodeDuplicateHint';
 import SimilarNameHint from '../SimilarNameHint';
 import SmartImage from '../../SmartImage';
 
+const EMPTY_MATCHES = [];
+
 export default function ProductIdentitySection({
     editingId = null,
     image, setImage,
     name, setName,
     barcode, setBarcode,
     category, setCategory,
-    categories = [],
+    categories = EMPTY_MATCHES,
     ivaMode, setIvaMode,
     handleImageUpload,
     isSearchingImage = false,
     handleAutoSearchImage,
-    imageMatches = [],
+    imageMatches = EMPTY_MATCHES,
     setImageMatches,
     handleSelectImage,
 }) {
@@ -31,7 +33,7 @@ export default function ProductIdentitySection({
     const [brokenMatchUrls, setBrokenMatchUrls] = useState(() => new Set());
 
     useEffect(() => {
-        setBrokenMatchUrls(new Set());
+        setBrokenMatchUrls((prev) => (prev.size === 0 ? prev : new Set()));
     }, [imageMatches]);
 
     const visibleMatches = Array.isArray(imageMatches)
@@ -113,24 +115,26 @@ export default function ProductIdentitySection({
                         )}
                     </div>
 
-                    <button
-                        type="button"
-                        onClick={() => {
-                            if (!name || name.trim().length < 3) {
-                                showToast('Ingresa el nombre del producto (mín. 3 letras) para buscar automáticamente', 'warning');
-                                return;
-                            }
-                            handleAutoSearchImage?.(name);
-                        }}
-                        className="min-h-[36px] px-2 rounded-xl border border-amber-300/70 dark:border-amber-700/50 bg-amber-50/70 dark:bg-amber-900/20 hover:bg-amber-100/80 text-amber-800 dark:text-amber-300 text-[10px] font-black uppercase tracking-wide flex items-center justify-center gap-1 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/50"
-                    >
-                        {isSearchingImage ? (
-                            <span className="animate-spin rounded-full h-3.5 w-3.5 border-2 border-amber-600 border-t-transparent" />
-                        ) : (
-                            <Sparkles size={12} aria-hidden="true" />
-                        )}
-                        <span>{isSearchingImage ? 'Buscando' : 'Auto-foto'}</span>
-                    </button>
+                    {typeof handleAutoSearchImage === 'function' && (
+                        <button
+                            type="button"
+                            onClick={() => {
+                                if (!name || name.trim().length < 3) {
+                                    showToast('Ingresa el nombre del producto (mín. 3 letras) para buscar automáticamente', 'warning');
+                                    return;
+                                }
+                                handleAutoSearchImage(name);
+                            }}
+                            className="min-h-[36px] px-2 rounded-xl border border-amber-300/70 dark:border-amber-700/50 bg-amber-50/70 dark:bg-amber-900/20 hover:bg-amber-100/80 text-amber-800 dark:text-amber-300 text-[10px] font-black uppercase tracking-wide flex items-center justify-center gap-1 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/50"
+                        >
+                            {isSearchingImage ? (
+                                <span className="animate-spin rounded-full h-3.5 w-3.5 border-2 border-amber-600 border-t-transparent" />
+                            ) : (
+                                <Sparkles size={12} aria-hidden="true" />
+                            )}
+                            <span>{isSearchingImage ? 'Buscando' : 'Auto-foto'}</span>
+                        </button>
+                    )}
                 </div>
 
                 {/* Nombre principal */}

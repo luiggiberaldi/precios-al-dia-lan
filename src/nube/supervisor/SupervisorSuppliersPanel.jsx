@@ -34,18 +34,18 @@ export default function SupervisorSuppliersPanel({ data, search, onSearchChange 
 
     return (
         <div className="space-y-3" data-testid="supervisor-suppliers-panel">
-            <div className="grid grid-cols-3 gap-2.5">
-                <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 p-3">
-                    <p className="text-[10px] font-black uppercase text-slate-400">Por pagar</p>
-                    <p className="text-lg font-black text-rose-600 mt-0.5">{usd(totalDebtUsd)}</p>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 p-3 min-w-0">
+                    <p className="text-[10px] font-black uppercase text-slate-400 truncate">Por pagar</p>
+                    <p className="text-lg font-black text-rose-600 mt-0.5 tabular-nums truncate">{usd(totalDebtUsd)}</p>
                 </div>
-                <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 p-3">
-                    <p className="text-[10px] font-black uppercase text-slate-400">Con deuda</p>
-                    <p className="text-lg font-black text-slate-800 dark:text-white mt-0.5">{debtorsCount}</p>
+                <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 p-3 min-w-0">
+                    <p className="text-[10px] font-black uppercase text-slate-400 truncate">Con deuda</p>
+                    <p className="text-lg font-black text-slate-800 dark:text-white mt-0.5 tabular-nums">{debtorsCount}</p>
                 </div>
-                <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 p-3">
-                    <p className="text-[10px] font-black uppercase text-slate-400">Compras rec.</p>
-                    <p className="text-lg font-black text-brand mt-0.5">{purchases.length}</p>
+                <div className="col-span-2 sm:col-span-1 rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 p-3 min-w-0">
+                    <p className="text-[10px] font-black uppercase text-slate-400 truncate">Compras rec.</p>
+                    <p className="text-lg font-black text-brand mt-0.5 tabular-nums">{purchases.length}</p>
                 </div>
             </div>
 

@@ -89,7 +89,7 @@ export default function SupervisorBatchStockModal({
             aria-label="Movimiento de stock por lote"
             data-testid="supervisor-batch-modal"
         >
-            <div className="w-full sm:max-w-lg bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border border-slate-100 dark:border-slate-800 max-h-[92vh] overflow-y-auto">
+            <div className="w-full sm:max-w-lg bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-3xl p-4 sm:p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl border border-slate-100 dark:border-slate-800 max-h-[92vh] overflow-y-auto overflow-x-hidden">
                 <div className="flex items-center justify-between gap-2 mb-4">
                     <div className="flex items-center gap-2">
                         <PackagePlus size={18} className="text-brand" />

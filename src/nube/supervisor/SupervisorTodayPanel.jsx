@@ -1,9 +1,12 @@
 import { useMemo } from 'react';
-import { TrendingUp, DollarSign, Receipt, Wallet, AlertTriangle, PackageX } from 'lucide-react';
+import {
+    TrendingUp, DollarSign, Receipt, Wallet, AlertTriangle, PackageX,
+    Clock, ShoppingBag, ChevronRight, Users,
+} from 'lucide-react';
 import { DaySummary } from '../NubeScreens';
 import { calculateSalesProfit } from '../../services/supervisorMetrics';
 import { calculateSupervisorPaymentBreakdown } from '../../services/supervisorFinancials';
-import { usd, bs } from './SupervisorPagination';
+import { usd, bs, hora } from './SupervisorPagination';
 
 function isTodayIso(iso) {
     if (!iso) return false;
@@ -19,8 +22,11 @@ export default function SupervisorTodayPanel({
     daySummary = [],
     sales = [],
     products = [],
+    customers = [],
+    bcvRate = 0,
     discrepanciesCount = 0,
     onJumpTab,
+    onInspectSale,
 }) {
     const metrics = useMemo(() => {
         const rows = Array.isArray(daySummary) ? daySummary : [];
@@ -28,6 +34,7 @@ export default function SupervisorTodayPanel({
         const daySalesUsd = rows.reduce((s, r) => s + (Number(r.ventas_usd) || 0), 0);
         const cobrosUsd = rows.reduce((s, r) => s + (Number(r.cobros_usd) || 0), 0);
         const egresosUsd = rows.reduce((s, r) => s + (Number(r.egresos_usd) || 0), 0);
+        const openRegisters = rows.filter((r) => Boolean(r.caja_abierta));
 
         const activeSales = (Array.isArray(sales) ? sales : []).filter((s) => {
             const st = String(s?.status || '').toLowerCase();
@@ -41,13 +48,13 @@ export default function SupervisorTodayPanel({
                 status: 'COMPLETADA',
                 totalUsd: Number(s.total_usd ?? p.totalUsd ?? 0) || 0,
                 totalBs: Number(s.total_bs ?? p.totalBs ?? 0) || 0,
-                rate: Number(s.rate ?? p.rate ?? 1) || 1,
+                rate: Number(s.rate ?? p.rate ?? bcvRate ?? 1) || 1,
                 items: Array.isArray(p.items) ? p.items : [],
                 payments: Array.isArray(p.payments) ? p.payments : undefined,
             };
         });
 
-        const avgRate = activeSales.find((s) => Number(s.rate) > 0)?.rate || 1;
+        const effectiveRate = Number(activeSales.find((s) => Number(s.rate) > 0)?.rate || bcvRate || 0);
         const catalogForProfit = (Array.isArray(products) ? products : []).map((p) => ({
             id: p.id,
             name: p.name,
@@ -57,20 +64,48 @@ export default function SupervisorTodayPanel({
         }));
         const hasDetailedItems = saleInputs.some((s) => s.items.length > 0);
         const profitStats = hasDetailedItems
-            ? calculateSalesProfit(saleInputs, catalogForProfit, Number(avgRate) || 1)
+            ? calculateSalesProfit(saleInputs, catalogForProfit, effectiveRate > 0 ? effectiveRate : 1)
             : { profitUsd: 0, revenueUsd: daySalesUsd, revenueBs: 0 };
 
         const totalSalesUsd = daySalesUsd > 0 ? daySalesUsd : profitStats.revenueUsd;
-        const totalSalesBs = saleInputs.reduce((sum, s) => sum + (Number(s.totalBs) || 0), 0);
+        const computedSalesBs = saleInputs.reduce((sum, s) => sum + (Number(s.totalBs) || 0), 0);
+        const totalSalesBs = computedSalesBs > 0 ? computedSalesBs : (effectiveRate > 0 ? totalSalesUsd * effectiveRate : 0);
         const marginPct = totalSalesUsd > 0 && hasDetailedItems
             ? Math.round((profitStats.profitUsd / totalSalesUsd) * 1000) / 10
             : 0;
         const avgTicketUsd = txCount > 0 ? totalSalesUsd / txCount : 0;
+        const netFlowUsd = totalSalesUsd + cobrosUsd - egresosUsd;
 
         const hasPaymentDetails = saleInputs.some((s) => (s.payments && s.payments.length > 0) || s.paymentMethod || s.metodoPago);
         const paymentBreakdown = hasPaymentDetails
-            ? calculateSupervisorPaymentBreakdown(saleInputs, Number(avgRate) || 1)
+            ? calculateSupervisorPaymentBreakdown(saleInputs, effectiveRate > 0 ? effectiveRate : 1)
             : [];
+        const totalPaymentsUsd = paymentBreakdown.reduce((sum, [, item]) => sum + Math.max(0, Number(item.totalUsd) || 0), 0);
+
+        const productMap = new Map((Array.isArray(products) ? products : []).map((p) => [p.id, p]));
+        const topMap = new Map();
+        for (const s of activeSales) {
+            const items = Array.isArray(s?.payload?.items) ? s.payload.items : [];
+            for (const it of items) {
+                const pid = it.productId || it.product_id || it.id || it.name;
+                if (!pid) continue;
+                const prod = productMap.get(pid);
+                const qty = Number(it.qty ?? it.quantity ?? 0) || 0;
+                const unitPrice = Number(it.priceUsd ?? it.price_usd ?? it.unitPrice ?? prod?.priceUsd ?? 0) || 0;
+                const cur = topMap.get(pid) || {
+                    id: String(pid),
+                    name: it.name || prod?.name || String(pid),
+                    qty: 0,
+                    revenueUsd: 0,
+                };
+                cur.qty += qty;
+                cur.revenueUsd += qty * unitPrice;
+                topMap.set(pid, cur);
+            }
+        }
+        const topProducts = [...topMap.values()]
+            .sort((a, b) => b.revenueUsd - a.revenueUsd || b.qty - a.qty)
+            .slice(0, 5);
 
         const prodList = Array.isArray(products) ? products : [];
         let outOfStockCount = 0;
@@ -82,69 +117,112 @@ export default function SupervisorTodayPanel({
             else if (st <= alert) lowStockCount += 1;
         }
 
+        let receivablesUsd = 0;
+        for (const c of (Array.isArray(customers) ? customers : [])) {
+            const bal = Number(c?.balance) || 0;
+            if (bal < 0) receivablesUsd += -bal;
+        }
+
         return {
             txCount,
             totalSalesUsd,
             totalSalesBs,
+            effectiveRate,
             cobrosUsd,
             egresosUsd,
+            netFlowUsd,
+            openRegisters,
             hasDetailedItems,
             profitUsd: profitStats.profitUsd,
             marginPct,
             avgTicketUsd,
             paymentBreakdown,
+            totalPaymentsUsd,
+            topProducts,
+            latestSales: activeSales.slice(0, 5),
             outOfStockCount,
             lowStockCount,
+            receivablesUsd,
         };
-    }, [daySummary, sales, products]);
+    }, [daySummary, sales, products, customers, bcvRate]);
 
-    const hasAlerts = metrics.outOfStockCount > 0 || metrics.lowStockCount > 0 || discrepanciesCount > 0;
+    const hasAlerts = metrics.outOfStockCount > 0 || metrics.lowStockCount > 0 || discrepanciesCount > 0 || metrics.receivablesUsd > 0;
+    const shiftOpen = metrics.openRegisters.length > 0;
 
     return (
         <div className="space-y-4">
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3" data-testid="supervisor-today-kpis">
-                <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 p-3.5">
-                    <div className="flex items-center justify-between text-slate-400 text-[11px] font-black uppercase">
-                        <span>Ventas hoy</span>
-                        <DollarSign size={14} className="text-brand" />
+            {/* Barra de Estado de Turno / Cajas */}
+            <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2" data-testid="supervisor-today-shift-bar">
+                <div className="flex items-center gap-2.5 min-w-0">
+                    <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${shiftOpen ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'}`} aria-hidden="true" />
+                    <div className="min-w-0">
+                        <p className="text-xs font-black text-slate-800 dark:text-white truncate">
+                            {shiftOpen
+                                ? `Turno en curso (${metrics.openRegisters.map((r) => `Caja ${r.caja_letter || '—'}`).join(', ')})`
+                                : 'Sin turno activo en cajas'}
+                        </p>
+                        <p className="text-[11px] text-slate-400 font-medium truncate">
+                            {metrics.txCount} venta{metrics.txCount === 1 ? '' : 's'} hoy
+                            {metrics.effectiveRate > 0 ? ` · Tasa: ${bs(metrics.effectiveRate)}` : ''}
+                        </p>
                     </div>
-                    <p className="text-xl font-black text-slate-800 dark:text-white mt-1">{usd(metrics.totalSalesUsd)}</p>
-                    <p className="text-[11px] font-bold text-slate-400 mt-0.5">
+                </div>
+                <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-black uppercase tracking-wider shrink-0 ${
+                    shiftOpen
+                        ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-500'
+                }`}>
+                    <Clock size={11} />
+                    {shiftOpen ? 'Abierta' : 'Cerrada'}
+                </span>
+            </div>
+
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3" data-testid="supervisor-today-kpis">
+                <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 p-3.5 min-w-0">
+                    <div className="flex items-center justify-between text-slate-400 text-[11px] font-black uppercase">
+                        <span className="truncate">Ventas hoy</span>
+                        <DollarSign size={14} className="text-brand shrink-0" />
+                    </div>
+                    <p className="text-xl font-black text-slate-800 dark:text-white mt-1 tabular-nums truncate">{usd(metrics.totalSalesUsd)}</p>
+                    <p className="text-[11px] font-bold text-slate-400 mt-0.5 tabular-nums truncate">
                         {metrics.totalSalesBs > 0 ? bs(metrics.totalSalesBs) : `${metrics.txCount} venta${metrics.txCount === 1 ? '' : 's'}`}
                     </p>
                 </div>
 
-                <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 p-3.5">
+                <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 p-3.5 min-w-0">
                     <div className="flex items-center justify-between text-slate-400 text-[11px] font-black uppercase">
-                        <span>Ganancia est.</span>
-                        <TrendingUp size={14} className="text-emerald-600" />
+                        <span className="truncate">Ganancia est.</span>
+                        <TrendingUp size={14} className="text-emerald-600 shrink-0" />
                     </div>
-                    <p className="text-xl font-black text-emerald-600 mt-1">
+                    <p className="text-xl font-black text-emerald-600 mt-1 tabular-nums truncate">
                         {metrics.hasDetailedItems ? usd(metrics.profitUsd) : '—'}
                     </p>
-                    <p className="text-[11px] font-bold text-slate-400 mt-0.5">
+                    <p className="text-[11px] font-bold text-slate-400 mt-0.5 truncate">
                         {metrics.hasDetailedItems ? `Margen: ${metrics.marginPct}%` : 'Según ventas con detalle'}
                     </p>
                 </div>
 
-                <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 p-3.5">
+                <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 p-3.5 min-w-0">
                     <div className="flex items-center justify-between text-slate-400 text-[11px] font-black uppercase">
-                        <span>Ticket prom.</span>
-                        <Receipt size={14} className="text-sky-600" />
+                        <span className="truncate">Ticket prom.</span>
+                        <Receipt size={14} className="text-sky-600 shrink-0" />
                     </div>
-                    <p className="text-xl font-black text-slate-800 dark:text-white mt-1">{usd(metrics.avgTicketUsd)}</p>
-                    <p className="text-[11px] font-bold text-slate-400 mt-0.5">
+                    <p className="text-xl font-black text-slate-800 dark:text-white mt-1 tabular-nums truncate">{usd(metrics.avgTicketUsd)}</p>
+                    <p className="text-[11px] font-bold text-slate-400 mt-0.5 truncate">
                         {metrics.txCount} transacción{metrics.txCount === 1 ? '' : 'es'}
                     </p>
                 </div>
 
-                <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 p-3.5">
+                <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 p-3.5 min-w-0">
                     <div className="flex items-center justify-between text-slate-400 text-[11px] font-black uppercase">
-                        <span>Cobros / Egresos</span>
-                        <Wallet size={14} className="text-amber-600" />
+                        <span className="truncate">Cobros / Egresos</span>
+                        <Wallet size={14} className="text-amber-600 shrink-0" />
                     </div>
-                    <p className="text-sm font-black text-emerald-600 mt-1">+{usd(metrics.cobrosUsd)} cobros</p>
-                    <p className="text-sm font-black text-rose-600">-{usd(metrics.egresosUsd)} egresos</p>
+                    <p className="text-xs sm:text-sm font-black text-emerald-600 mt-1 tabular-nums truncate">+{usd(metrics.cobrosUsd)} cobros</p>
+                    <p className="text-xs sm:text-sm font-black text-rose-600 tabular-nums truncate">-{usd(metrics.egresosUsd)} egresos</p>
+                    <p className="text-[10px] font-bold text-slate-400 mt-0.5 tabular-nums truncate">
+                        Flujo neto: {usd(metrics.netFlowUsd)}
+                    </p>
                 </div>
             </div>
 
@@ -177,6 +255,16 @@ export default function SupervisorTodayPanel({
                             <AlertTriangle size={13} /> {discrepanciesCount} diferencia{discrepanciesCount === 1 ? '' : 's'}
                         </button>
                     )}
+                    {metrics.receivablesUsd > 0 && (
+                        <button
+                            type="button"
+                            onClick={() => onJumpTab?.('clientes')}
+                            data-testid="supervisor-today-receivables"
+                            className="inline-flex items-center gap-1.5 rounded-full bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-900 px-3 py-1.5 text-xs font-black text-sky-700 dark:text-sky-300 cursor-pointer"
+                        >
+                            <Users size={13} /> Por cobrar: {usd(metrics.receivablesUsd)}
+                        </button>
+                    )}
                 </div>
             )}
 
@@ -184,20 +272,100 @@ export default function SupervisorTodayPanel({
                 <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 p-4 space-y-2.5" data-testid="supervisor-today-payments">
                     <p className="text-[11px] font-black uppercase tracking-wider text-slate-400">Desglose por método de pago (hoy)</p>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        {metrics.paymentBreakdown.map(([id, item]) => (
-                            <div key={id} className="flex items-center justify-between rounded-xl bg-slate-50 dark:bg-slate-800/70 px-3 py-2 text-xs">
-                                <span className="font-bold text-slate-700 dark:text-slate-200 truncate">
-                                    {item.label} <span className="text-slate-400">({item.count})</span>
-                                </span>
-                                <div className="text-right shrink-0">
-                                    <span className="font-black text-slate-800 dark:text-white">{usd(item.totalUsd)}</span>
-                                    {item.totalBs > 0 && (
-                                        <span className="block text-[10px] font-bold text-slate-400">{bs(item.totalBs)}</span>
+                        {metrics.paymentBreakdown.map(([id, item]) => {
+                            const pct = metrics.totalPaymentsUsd > 0 && item.totalUsd > 0
+                                ? Math.round((item.totalUsd / metrics.totalPaymentsUsd) * 100)
+                                : 0;
+                            return (
+                                <div key={id} className="rounded-xl bg-slate-50 dark:bg-slate-800/70 px-3 py-2 text-xs space-y-1.5 min-w-0">
+                                    <div className="flex items-center justify-between gap-2 min-w-0">
+                                        <span className="font-bold text-slate-700 dark:text-slate-200 truncate">
+                                            {item.label} <span className="text-slate-400">({item.count}{pct > 0 ? ` · ${pct}%` : ''})</span>
+                                        </span>
+                                        <div className="text-right shrink-0 tabular-nums">
+                                            <span className="font-black text-slate-800 dark:text-white">{usd(item.totalUsd)}</span>
+                                            {item.totalBs > 0 && (
+                                                <span className="block text-[10px] font-bold text-slate-400">{bs(item.totalBs)}</span>
+                                            )}
+                                        </div>
+                                    </div>
+                                    {pct > 0 && (
+                                        <div className="h-1 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+                                            <div className="h-full rounded-full bg-brand" style={{ width: `${Math.min(100, pct)}%` }} />
+                                        </div>
                                     )}
                                 </div>
-                            </div>
-                        ))}
+                            );
+                        })}
                     </div>
+                </div>
+            )}
+
+            {(metrics.topProducts.length > 0 || metrics.latestSales.length > 0) && (
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                    {metrics.topProducts.length > 0 && (
+                        <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 p-4 space-y-2.5 min-w-0" data-testid="supervisor-today-top-products">
+                            <p className="text-[11px] font-black uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+                                <ShoppingBag size={13} className="text-brand" /> Top productos hoy
+                            </p>
+                            <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+                                {metrics.topProducts.map((tp, idx) => (
+                                    <li key={tp.id} className="py-2 flex items-center justify-between gap-2 text-xs min-w-0">
+                                        <div className="flex items-center gap-2 min-w-0 flex-1">
+                                            <span className="w-5 h-5 rounded-lg bg-slate-100 dark:bg-slate-800 text-[10px] font-black text-slate-500 flex items-center justify-center shrink-0">
+                                                {idx + 1}
+                                            </span>
+                                            <span className="font-bold text-slate-800 dark:text-white truncate">{tp.name}</span>
+                                        </div>
+                                        <div className="text-right shrink-0 tabular-nums">
+                                            <span className="font-black text-slate-800 dark:text-white">{usd(tp.revenueUsd)}</span>
+                                            <span className="block text-[10px] text-slate-400 font-bold">{tp.qty} u.</span>
+                                        </div>
+                                    </li>
+                                ))}
+                            </ul>
+                        </div>
+                    )}
+
+                    {metrics.latestSales.length > 0 && (
+                        <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 p-4 space-y-2.5 min-w-0" data-testid="supervisor-today-recent-sales">
+                            <div className="flex items-center justify-between gap-2">
+                                <p className="text-[11px] font-black uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+                                    <Receipt size={13} className="text-brand" /> Últimas ventas hoy
+                                </p>
+                                {onJumpTab && (
+                                    <button
+                                        type="button"
+                                        onClick={() => onJumpTab('ventas')}
+                                        className="text-[11px] font-black text-brand hover:underline cursor-pointer"
+                                    >
+                                        Ver todas
+                                    </button>
+                                )}
+                            </div>
+                            <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+                                {metrics.latestSales.map((sale) => (
+                                    <li key={sale.id}>
+                                        <button
+                                            type="button"
+                                            data-testid={`supervisor-today-sale-${sale.id}`}
+                                            onClick={() => onInspectSale?.(sale)}
+                                            className="w-full py-2 flex items-center justify-between gap-2 text-xs text-left hover:bg-slate-50 dark:hover:bg-slate-800/50 rounded-lg px-1 transition-colors cursor-pointer"
+                                        >
+                                            <div className="min-w-0 flex-1">
+                                                <span className="font-black text-slate-800 dark:text-white block truncate">{sale.number}</span>
+                                                <span className="text-[10px] text-slate-400 block truncate">{hora(sale.server_at)}</span>
+                                            </div>
+                                            <div className="flex items-center gap-1.5 shrink-0">
+                                                <span className="font-black text-brand tabular-nums">{usd(sale.total_usd)}</span>
+                                                <ChevronRight size={13} className="text-slate-300 dark:text-slate-600" aria-hidden="true" />
+                                            </div>
+                                        </button>
+                                    </li>
+                                ))}
+                            </ul>
+                        </div>
+                    )}
                 </div>
             )}
 

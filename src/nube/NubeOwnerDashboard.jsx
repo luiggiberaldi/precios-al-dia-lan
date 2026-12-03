@@ -5,13 +5,12 @@
  */
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
-    RefreshCw, LogOut, Loader2, Plus, Pencil, PackagePlus, Package, AlertTriangle,
-    Ban, Wallet, DollarSign, Wifi, CheckCircle2, Search, Trash2, X, ChevronRight,
+    RefreshCw, LogOut, Loader2, Plus, PackagePlus, AlertTriangle,
+    Ban, Wallet, DollarSign, Wifi, CheckCircle2, Search, X, ChevronRight,
 } from 'lucide-react';
 import { NUBE_BRAND } from './brand';
 import { keepChannel } from './realtimeChannel';
 import SafeImg, { APP_ICON_SRC } from '../components/SafeImg';
-import SmartImage from '../components/SmartImage';
 import { calculateInventoryMetrics } from '../services/supervisorMetrics';
 import SupervisorNav from './supervisor/SupervisorNav';
 import SupervisorTodayPanel from './supervisor/SupervisorTodayPanel';
@@ -21,6 +20,7 @@ import SupervisorBatchStockModal from './supervisor/SupervisorBatchStockModal';
 import SupervisorControlPanel from './supervisor/SupervisorControlPanel';
 import SupervisorLanProductModal from './supervisor/SupervisorLanProductModal';
 import SupervisorSaleDetailModal from './supervisor/SupervisorSaleDetailModal';
+import SupervisorProductCard from './supervisor/SupervisorProductCard';
 import { LoadMoreFooter, PAGE_SIZE, usd, bs, hora } from './supervisor/SupervisorPagination';
 import {
     loadDaySummary,
@@ -49,10 +49,10 @@ const TAB_STALE_MS = 12_000;
 function ModalFrame({ title, onClose, children }) {
     return (
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/60 p-0 sm:p-4" role="dialog" aria-modal="true" aria-label={title}>
-            <div className="w-full sm:max-w-md bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border border-slate-100 dark:border-slate-800 max-h-[90vh] overflow-y-auto">
+            <div className="w-full sm:max-w-md bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-3xl p-4 sm:p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl border border-slate-100 dark:border-slate-800 max-h-[90vh] overflow-y-auto overflow-x-hidden">
                 <div className="flex items-center justify-between gap-2 mb-4">
-                    <h2 className="text-base font-black text-slate-800 dark:text-white">{title}</h2>
-                    <button type="button" onClick={onClose} aria-label="Cerrar" className="p-2 rounded-full text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
+                    <h2 className="text-base font-black text-slate-800 dark:text-white truncate">{title}</h2>
+                    <button type="button" onClick={onClose} aria-label="Cerrar" className="p-2 rounded-full text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0">
                         <X size={18} />
                     </button>
                 </div>
@@ -177,28 +177,31 @@ export default function NubeOwnerDashboard({
 
     useEffect(() => {
         load(tab);
-        if (tab === 'hoy') {
-            const canQuery = typeof client?.from === 'function';
-            const background = [
+        const canQuery = typeof client?.from === 'function';
+        const background = tab === 'hoy'
+            ? [
                 ['ventas', Boolean(loaders.loadRecentSales || canQuery)],
                 ['productos', Boolean(loaders.loadSupervisorProducts || canQuery)],
+                ['clientes', Boolean(loaders.loadCustomers || loaders.loadSupervisorCustomers || canQuery)],
                 ['diferencias', Boolean(loaders.loadDiscrepancies || canQuery)],
                 ['tasa', Boolean(loaders.loadCurrentRate || canQuery)],
-            ];
-            for (const [bgTab, allowed] of background) {
-                if (!allowed) continue;
-                if (dataRef.current[bgTab] !== undefined && (Date.now() - (loadedAtRef.current[bgTab] || 0)) < TAB_STALE_MS) {
-                    continue;
-                }
-                fetchTabData(bgTab, { force: false })
-                    .then((value) => {
-                        if (value !== undefined) {
-                            loadedAtRef.current[bgTab] = Date.now();
-                            setData((d) => ({ ...d, [bgTab]: value }));
-                        }
-                    })
-                    .catch(() => {});
+            ]
+            : tab === 'productos'
+                ? [['tasa', Boolean(loaders.loadCurrentRate || canQuery)]]
+                : [];
+        for (const [bgTab, allowed] of background) {
+            if (!allowed) continue;
+            if (dataRef.current[bgTab] !== undefined && (Date.now() - (loadedAtRef.current[bgTab] || 0)) < TAB_STALE_MS) {
+                continue;
             }
+            fetchTabData(bgTab, { force: false })
+                .then((value) => {
+                    if (value !== undefined) {
+                        loadedAtRef.current[bgTab] = Date.now();
+                        setData((d) => ({ ...d, [bgTab]: value }));
+                    }
+                })
+                .catch(() => {});
         }
     }, [load, tab, client, loaders, fetchTabData]);
 
@@ -382,23 +385,24 @@ export default function NubeOwnerDashboard({
     const rateChipMode = ({ bcv: 'BCV', euro: 'Euro', usdt: 'USDT', manual: 'Manual' })[data.tasa?.rateMode] || 'Tasa';
 
     return (
-        <div className="min-h-screen bg-slate-50 dark:bg-slate-950 pb-24 sm:pb-10">
-            <header className="sticky top-0 z-20 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-b border-slate-100 dark:border-slate-800 px-3.5 sm:px-4 py-2.5 flex items-center gap-2.5 sm:gap-3">
-                <div className="shrink-0 flex items-center">
+        <div className="min-h-screen overflow-x-clip bg-slate-50 dark:bg-slate-950 pb-24 sm:pb-10">
+            <header className="sticky top-0 z-20 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-b border-slate-100 dark:border-slate-800 px-3 sm:px-4 py-2.5 flex flex-wrap items-center gap-x-2 gap-y-2">
+                <div className="order-1 shrink-0 flex items-center">
+                    <img src={APP_ICON_SRC} alt={NUBE_BRAND.name} className="h-8 w-8 rounded-xl object-contain sm:hidden select-none" />
                     <SafeImg
                         src="./logo-lan-mark.png"
                         alt={NUBE_BRAND.name}
-                        className="h-7 sm:h-8 w-auto object-contain dark:hidden select-none"
+                        className="hidden sm:block h-8 w-auto object-contain dark:hidden select-none"
                         fallback={<img src={APP_ICON_SRC} alt={NUBE_BRAND.name} className="h-8 w-8 rounded-xl object-contain" />}
                     />
                     <SafeImg
                         src="./logo-lan-mark-dark.png"
                         alt={NUBE_BRAND.name}
-                        className="hidden dark:block h-7 sm:h-8 w-auto object-contain select-none"
+                        className="hidden sm:dark:block h-8 w-auto object-contain select-none"
                         fallback={<img src={APP_ICON_SRC} alt={NUBE_BRAND.name} className="h-8 w-8 rounded-xl object-contain" />}
                     />
                 </div>
-                <div className="flex-1 min-w-0">
+                <div className="order-2 flex-1 min-w-0">
                     <div className="flex items-center gap-1.5 flex-wrap">
                         <span className="text-[10px] font-black uppercase tracking-widest text-brand">LAN</span>
                         {liveUp && (
@@ -409,42 +413,49 @@ export default function NubeOwnerDashboard({
                     </div>
                     <p className="text-xs sm:text-sm font-black text-slate-800 dark:text-white truncate">{accountName} · {memberName}</p>
                 </div>
-                {discrepanciesCount > 0 && tab !== 'control' && tab !== 'tasa' && tab !== 'diferencias' && (
+                <div className="order-3 sm:order-4 flex items-center gap-0.5 shrink-0">
+                    <button type="button" aria-label="Actualizar" onClick={() => { rateDirtyRef.current = false; load(tab, { forceRateReset: true, force: true }); }} className="p-2 rounded-full text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer shrink-0">
+                        {busy ? <Loader2 size={18} className="animate-spin" /> : <RefreshCw size={18} />}
+                    </button>
+                    <button type="button" aria-label="Salir" onClick={onLogout} className="p-2 rounded-full text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer shrink-0">
+                        <LogOut size={18} />
+                    </button>
+                </div>
+                <div className="order-4 sm:order-3 w-full sm:w-auto flex flex-wrap items-center gap-1.5 pt-1.5 sm:pt-0 border-t border-slate-100 dark:border-slate-800/70 sm:border-0">
+                    {discrepanciesCount > 0 && tab !== 'control' && tab !== 'tasa' && tab !== 'diferencias' && (
+                        <button
+                            type="button"
+                            onClick={() => handleJumpTab('diferencias')}
+                            data-testid="owner-tab-diferencias"
+                            className="px-2.5 py-1 rounded-full bg-amber-50 dark:bg-amber-950/50 border border-amber-200/80 dark:border-amber-800/50 text-amber-800 dark:text-amber-300 text-[11px] font-black flex items-center gap-1 shrink-0 cursor-pointer"
+                            title="Diferencias de stock pendientes"
+                        >
+                            <AlertTriangle size={12} />{discrepanciesCount} dif.
+                        </button>
+                    )}
                     <button
                         type="button"
-                        onClick={() => handleJumpTab('diferencias')}
-                        data-testid="owner-tab-diferencias"
-                        className="px-2.5 py-1.5 rounded-full bg-amber-50 dark:bg-amber-950/50 border border-amber-200/80 dark:border-amber-800/50 text-amber-800 dark:text-amber-300 text-[11px] font-black flex items-center gap-1 shrink-0 cursor-pointer"
-                        title="Diferencias de stock pendientes"
+                        onClick={() => handleJumpTab('tasa')}
+                        data-testid="owner-tab-tasa"
+                        className={`px-2.5 py-1 rounded-full text-[11px] font-black flex items-center gap-1 shrink-0 max-w-full cursor-pointer border transition-colors ${
+                            tab === 'tasa'
+                                ? 'bg-brand text-white border-brand'
+                                : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200/70 dark:border-slate-700 hover:border-brand/50'
+                        }`}
+                        title="Configurar tasa compartida"
                     >
-                        <AlertTriangle size={12} />{discrepanciesCount}
+                        <DollarSign size={12} className={tab === 'tasa' ? 'text-white' : 'text-brand'} />
+                        <span className="truncate tabular-nums">
+                            <span className="sm:hidden text-slate-400 font-bold mr-1">Tasa:</span>
+                            {rateChipNum > 0 ? bs(rateChipNum) : rateChipMode}
+                        </span>
                     </button>
-                )}
-                <button
-                    type="button"
-                    onClick={() => handleJumpTab('tasa')}
-                    data-testid="owner-tab-tasa"
-                    className={`px-2.5 py-1.5 rounded-full text-[11px] font-black flex items-center gap-1 shrink-0 cursor-pointer border transition-colors ${
-                        tab === 'tasa'
-                            ? 'bg-brand text-white border-brand'
-                            : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200/70 dark:border-slate-700 hover:border-brand/50'
-                    }`}
-                    title="Configurar tasa compartida"
-                >
-                    <DollarSign size={12} className={tab === 'tasa' ? 'text-white' : 'text-brand'} />
-                    <span className="tabular-nums">{rateChipNum > 0 ? bs(rateChipNum) : rateChipMode}</span>
-                </button>
-                <button type="button" aria-label="Actualizar" onClick={() => { rateDirtyRef.current = false; load(tab, { forceRateReset: true, force: true }); }} className="p-2 rounded-full text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer shrink-0">
-                    {busy ? <Loader2 size={18} className="animate-spin" /> : <RefreshCw size={18} />}
-                </button>
-                <button type="button" aria-label="Salir" onClick={onLogout} className="p-2 rounded-full text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer shrink-0">
-                    <LogOut size={18} />
-                </button>
+                </div>
             </header>
 
             <SupervisorNav activeLeaf={tab} discrepanciesCount={discrepanciesCount} onSelectTab={handleJumpTab} />
 
-            <main className="p-4 max-w-4xl mx-auto">
+            <main className="p-3 sm:p-4 max-w-4xl mx-auto">
                 {error && <p role="alert" className="text-sm font-bold text-red-600 bg-red-50 dark:bg-red-950/30 rounded-xl px-3 py-2 mb-3">{error}</p>}
                 {notice && (
                     <p role="status" className="text-sm font-bold text-emerald-700 bg-emerald-50 dark:bg-emerald-950/30 rounded-xl px-3 py-2 mb-3 flex items-center gap-2">
@@ -459,8 +470,11 @@ export default function NubeOwnerDashboard({
                         daySummary={current}
                         sales={data.ventas || []}
                         products={data.productos?.products || []}
+                        customers={Array.isArray(data.clientes) ? data.clientes : []}
+                        bcvRate={rateChipNum}
                         discrepanciesCount={Array.isArray(data.diferencias) ? data.diferencias.length : 0}
                         onJumpTab={handleJumpTab}
+                        onInspectSale={(sale) => setModal({ kind: 'saleDetail', sale })}
                     />
                 )}
 
@@ -485,8 +499,8 @@ export default function NubeOwnerDashboard({
                                     data-testid={`supervisor-sale-row-${s.id}`}
                                     className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors"
                                 >
-                                    <div className="min-w-0">
-                                        <span className="font-black text-slate-800 dark:text-white">{s.number}{s.offline ? ' · sin internet' : ''}</span>
+                                    <div className="min-w-0 flex-1">
+                                        <span className="font-black text-slate-800 dark:text-white block truncate">{s.number}{s.offline ? ' · sin internet' : ''}</span>
                                         <span className="block text-slate-400 text-xs truncate">
                                             {hora(s.server_at)}
                                             {itemsCount > 0 ? ` · ${itemsCount} prod.` : ''}
@@ -625,7 +639,7 @@ export default function NubeOwnerDashboard({
                                     onChange={(e) => setCategoryFilter(e.target.value)}
                                     data-testid="supervisor-filter-category"
                                     aria-label="Filtrar por categoría"
-                                    className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs font-bold text-slate-700 dark:text-slate-200 outline-none focus:border-brand"
+                                    className="max-w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs font-bold text-slate-700 dark:text-slate-200 outline-none focus:border-brand"
                                 >
                                     <option value="all">Todas las categorías</option>
                                     {productCategories.map((cat) => (
@@ -637,97 +651,50 @@ export default function NubeOwnerDashboard({
 
                         {filteredProducts.length ? (
                             <>
-                                <ul className="divide-y divide-slate-100 dark:divide-slate-800 bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800">
-                                    {filteredProducts.slice(0, visibleCount).map((p) => {
-                                        const st = Number(p.totalStock) || 0;
-                                        const alert = Number(p.lowStockAlert ?? 5);
-                                        const marginPct = p.costUsd > 0 && p.priceUsd > 0
-                                            ? Math.round(((p.priceUsd - p.costUsd) / p.priceUsd) * 100)
-                                            : null;
-                                        return (
-                                            <li key={p.id} className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                                                <div className="flex items-center gap-3 min-w-0">
-                                                    <SmartImage
-                                                        src={p.image}
-                                                        product={{ image: p.image, image_path: p.raw?.image_path }}
-                                                        alt=""
-                                                        className="w-10 h-10 rounded-xl object-cover bg-slate-100 dark:bg-slate-800 shrink-0"
-                                                        fallbackIcon={
-                                                            <div className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-400 flex items-center justify-center shrink-0">
-                                                                <Package size={16} />
-                                                            </div>
-                                                        }
-                                                    />
-                                                    <div className="min-w-0">
-                                                        <div className="flex items-center gap-1.5 flex-wrap">
-                                                            <p className="font-black text-sm text-slate-800 dark:text-white truncate">{p.name}</p>
-                                                            {st <= 0 ? (
-                                                                <span className="text-[10px] font-black px-1.5 py-0.5 rounded-full bg-rose-50 dark:bg-rose-950/50 text-rose-600">Agotado</span>
-                                                            ) : st <= alert && (
-                                                                <span className="text-[10px] font-black px-1.5 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/50 text-amber-700">Stock bajo</span>
-                                                            )}
-                                                        </div>
-                                                        <p className="text-xs text-slate-500">
-                                                            Precio: <strong className="text-brand">{usd(p.priceUsd)}</strong>
-                                                            {p.costUsd > 0 ? ` · Costo: ${usd(p.costUsd)}` : ''}
-                                                            {marginPct !== null ? ` (${marginPct}%)` : ''}
-                                                            {' · '}Stock total: <strong className={st <= 0 ? 'text-rose-600' : 'text-slate-700 dark:text-slate-200'}>{st}</strong>
-                                                            {current.sedes?.length > 1 && ` (${current.sedes.map((s) => `${s.name}: ${p.stockBySedeId[s.id] ?? 0}`).join(', ')})`}
-                                                        </p>
-                                                    </div>
-                                                </div>
-                                                {canEdit && (
-                                                    <div className="flex flex-wrap gap-1.5 shrink-0">
-                                                        <button
-                                                            type="button"
-                                                            data-testid={`supervisor-stock-${p.id}`}
-                                                            onClick={() => setModal({
-                                                                kind: 'stock',
-                                                                product: p,
-                                                                reason: 'COMPRA',
-                                                                qty: '',
-                                                                note: '',
-                                                                sedeId: current.sedes?.[0]?.id || sedeId || '',
-                                                            })}
-                                                            className="px-2.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-black flex items-center gap-1 cursor-pointer"
-                                                        >
-                                                            <PackagePlus size={14} />Stock
-                                                        </button>
-                                                        <button
-                                                            type="button"
-                                                            data-testid={`supervisor-edit-${p.id}`}
-                                                            onClick={() => setModal({
-                                                                kind: 'product',
-                                                                product: p,
-                                                                name: p.name,
-                                                                priceUsd: String(p.priceUsd),
-                                                                costUsd: p.costUsd ? String(p.costUsd) : '',
-                                                                barcode: p.barcode || '',
-                                                                category: p.category || 'otros',
-                                                                unit: p.unit || 'unidad',
-                                                                unitsPerPackage: String(p.unitsPerPackage ?? 1),
-                                                                lowStockAlert: String(p.lowStockAlert ?? 5),
-                                                                initialStock: '',
-                                                                sedeId: current.sedes?.[0]?.id || sedeId || '',
-                                                            })}
-                                                            className="px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-black flex items-center gap-1 cursor-pointer"
-                                                        >
-                                                            <Pencil size={14} />Editar
-                                                        </button>
-                                                        <button
-                                                            type="button"
-                                                            aria-label={`Eliminar ${p.name}`}
-                                                            data-testid={`supervisor-delete-${p.id}`}
-                                                            onClick={() => setModal({ kind: 'deleteProduct', product: p })}
-                                                            className="p-2 rounded-xl text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
-                                                        >
-                                                            <Trash2 size={14} />
-                                                        </button>
-                                                    </div>
-                                                )}
-                                            </li>
-                                        );
-                                    })}
+                                <ul className="space-y-2.5">
+                                    {filteredProducts.slice(0, visibleCount).map((p) => (
+                                        <SupervisorProductCard
+                                            key={p.id}
+                                            product={p}
+                                            sedes={current.sedes || []}
+                                            bcvRate={rateChipNum}
+                                            canEdit={canEdit}
+                                            onOpenStockModal={(prod) => setModal({
+                                                kind: 'stock',
+                                                product: prod,
+                                                reason: 'COMPRA',
+                                                qty: '',
+                                                note: '',
+                                                sedeId: current.sedes?.[0]?.id || sedeId || '',
+                                            })}
+                                            onQuickStock={(prod, targetQty) => runAction(
+                                                () => L.adjustSupervisorStock(client, sessionToken, {
+                                                    productId: prod.id,
+                                                    reason: 'CONTEO',
+                                                    qty: targetQty,
+                                                    note: 'Edición rápida desde Supervisor',
+                                                    sedeId: current.sedes?.[0]?.id || sedeId || null,
+                                                }),
+                                                `Stock de «${prod.name}» actualizado a ${targetQty}.`,
+                                                ['productos'],
+                                            )}
+                                            onEdit={(prod) => setModal({
+                                                kind: 'product',
+                                                product: prod,
+                                                name: prod.name,
+                                                priceUsd: String(prod.priceUsd),
+                                                costUsd: prod.costUsd ? String(prod.costUsd) : '',
+                                                barcode: prod.barcode || '',
+                                                category: prod.category || 'otros',
+                                                unit: prod.unit || 'unidad',
+                                                unitsPerPackage: String(prod.unitsPerPackage ?? 1),
+                                                lowStockAlert: String(prod.lowStockAlert ?? 5),
+                                                initialStock: '',
+                                                sedeId: current.sedes?.[0]?.id || sedeId || '',
+                                            })}
+                                            onDelete={(prod) => setModal({ kind: 'deleteProduct', product: prod })}
+                                        />
+                                    ))}
                                 </ul>
                                 <LoadMoreFooter
                                     shown={Math.min(visibleCount, filteredProducts.length)}
@@ -754,7 +721,28 @@ export default function NubeOwnerDashboard({
                                 data-testid="supervisor-inventory-search"
                             />
                         </div>
-                        <div className="overflow-x-auto bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800">
+                        {/* Móvil (< sm): tarjetas por producto y sede sin scroll horizontal */}
+                        <ul className="sm:hidden space-y-2">
+                            {filteredInventory.slice(0, visibleCount).map((p) => (
+                                <li key={p.productId} className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 p-3 space-y-2">
+                                    <div className="flex items-center justify-between gap-2 min-w-0">
+                                        <span className="font-bold text-xs text-slate-800 dark:text-white truncate">{p.name}</span>
+                                        <span className={`px-2 py-0.5 rounded-full text-[11px] font-black shrink-0 tabular-nums ${p.total <= 0 ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-600' : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200'}`}>
+                                            Total: {p.total}
+                                        </span>
+                                    </div>
+                                    <div className="flex flex-wrap gap-1.5">
+                                        {current.sedes.map((s) => (
+                                            <span key={s} className={`rounded-lg bg-slate-50 dark:bg-slate-800/60 px-2 py-1 text-[11px] font-bold tabular-nums ${(p.sedes[s] ?? 0) < 0 ? 'text-rose-600' : 'text-slate-600 dark:text-slate-300'}`}>
+                                                {s}: {p.sedes[s] ?? 0}
+                                            </span>
+                                        ))}
+                                    </div>
+                                </li>
+                            ))}
+                        </ul>
+                        {/* Escritorio (sm+): tabla comparativa por sede */}
+                        <div className="hidden sm:block overflow-x-auto bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800">
                             <table className="w-full text-xs">
                                 <thead>
                                     <tr className="text-slate-400 text-left">
@@ -787,18 +775,18 @@ export default function NubeOwnerDashboard({
                 {tab === 'clientes' && current && (
                     <div className="space-y-3" data-testid="supervisor-customers-panel">
                         {Array.isArray(current) && current.length > 0 && (
-                            <div className="grid grid-cols-3 gap-2.5" data-testid="supervisor-customers-kpis">
-                                <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 p-3">
-                                    <p className="text-[10px] font-black uppercase text-slate-400">Por cobrar</p>
-                                    <p className="text-lg font-black text-rose-600 mt-0.5">{usd(customerTotals.totalDebt)}</p>
+                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5" data-testid="supervisor-customers-kpis">
+                                <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 p-3 min-w-0">
+                                    <p className="text-[10px] font-black uppercase text-slate-400 truncate">Por cobrar</p>
+                                    <p className="text-lg font-black text-rose-600 mt-0.5 tabular-nums truncate">{usd(customerTotals.totalDebt)}</p>
                                 </div>
-                                <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 p-3">
-                                    <p className="text-[10px] font-black uppercase text-slate-400">A favor</p>
-                                    <p className="text-lg font-black text-emerald-600 mt-0.5">{usd(customerTotals.totalCredit)}</p>
+                                <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 p-3 min-w-0">
+                                    <p className="text-[10px] font-black uppercase text-slate-400 truncate">A favor</p>
+                                    <p className="text-lg font-black text-emerald-600 mt-0.5 tabular-nums truncate">{usd(customerTotals.totalCredit)}</p>
                                 </div>
-                                <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 p-3">
-                                    <p className="text-[10px] font-black uppercase text-slate-400">Deudores</p>
-                                    <p className="text-lg font-black text-slate-800 dark:text-white mt-0.5">{customerTotals.debtorsCount}</p>
+                                <div className="col-span-2 sm:col-span-1 rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 p-3 min-w-0">
+                                    <p className="text-[10px] font-black uppercase text-slate-400 truncate">Deudores</p>
+                                    <p className="text-lg font-black text-slate-800 dark:text-white mt-0.5 tabular-nums">{customerTotals.debtorsCount}</p>
                                 </div>
                             </div>
                         )}
@@ -841,9 +829,9 @@ export default function NubeOwnerDashboard({
                                 <ul className="divide-y divide-slate-100 dark:divide-slate-800 bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800">
                                     {filteredCustomers.slice(0, visibleCount).map((c) => (
                                         <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
-                                            <div>
-                                                <span className="font-bold text-slate-700 dark:text-slate-200">{c.name}</span>
-                                                {c.phone && <span className="block text-xs text-slate-400">{c.phone}</span>}
+                                            <div className="min-w-0 flex-1">
+                                                <span className="font-bold text-slate-700 dark:text-slate-200 block truncate">{c.name}</span>
+                                                {c.phone && <span className="block text-xs text-slate-400 truncate">{c.phone}</span>}
                                             </div>
                                             <div className="flex items-center gap-2">
                                                 <span className={`font-black ${c.balance < 0 ? 'text-red-600' : c.balance > 0 ? 'text-emerald-600' : 'text-slate-400'}`}>
@@ -964,9 +952,9 @@ export default function NubeOwnerDashboard({
                     <ul className="space-y-2">
                         {current.map((d) => (
                             <li key={d.id} className="bg-white dark:bg-slate-900 rounded-2xl px-4 py-3 text-sm flex items-center justify-between gap-3 border border-slate-100 dark:border-slate-800">
-                                <div>
-                                    <p className="font-black text-slate-800 dark:text-white">{d.name}</p>
-                                    <p className="text-xs text-slate-500">Se vendieron {Number(d.sold_qty)} sin internet cuando había {Number(d.expected_qty)} · {hora(d.created_at)}</p>
+                                <div className="min-w-0 flex-1">
+                                    <p className="font-black text-slate-800 dark:text-white truncate">{d.name}</p>
+                                    <p className="text-xs text-slate-500 break-words">Se vendieron {Number(d.sold_qty)} sin internet cuando había {Number(d.expected_qty)} · {hora(d.created_at)}</p>
                                 </div>
                                 {canEdit && typeof client?.rpc === 'function' && (
                                     <button
