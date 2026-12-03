@@ -187,14 +187,25 @@ export default function LanPairingModal({ client, accountId, onRestored, onLicen
         }
     };
 
-    const handleActivateLicense = async (e) => {
-        e.preventDefault();
-        if (!licenseToken.trim()) return;
+    const applyLicenseValue = async (rawInput) => {
+        const trimmed = String(rawInput ?? '').trim();
+        if (!trimmed) return;
+        let tokenToApply = trimmed;
+        if (trimmed.startsWith('{')) {
+            try {
+                const parsed = JSON.parse(trimmed);
+                if (typeof parsed?.token === 'string' && parsed.token.trim()) {
+                    tokenToApply = parsed.token.trim();
+                }
+            } catch {
+                // Dejar que el servidor rechace el formato inválido
+            }
+        }
         setBusy(true);
         setError(null);
         setStatusMsg(null);
         try {
-            const res = await client.lan.applyLicense(licenseToken.trim());
+            const res = await client.lan.applyLicense(tokenToApply);
             const max = res?.license?.max_cajas || '';
             setStatusMsg(`Licencia activada${max ? ` (${max} cajas permitidas)` : ''}.`);
             setLicenseToken('');
@@ -203,6 +214,21 @@ export default function LanPairingModal({ client, accountId, onRestored, onLicen
             setError(err?.message || 'No se pudo activar ese código de licencia.');
         } finally {
             setBusy(false);
+        }
+    };
+
+    const handleActivateLicense = async (e) => {
+        e.preventDefault();
+        await applyLicenseValue(licenseToken);
+    };
+
+    const handleLicenseFile = async (file) => {
+        if (!file) return;
+        try {
+            const text = await file.text();
+            await applyLicenseValue(text);
+        } catch (err) {
+            setError(err?.message || 'No se pudo leer el archivo de licencia.');
         }
     };
 
@@ -630,19 +656,48 @@ export default function LanPairingModal({ client, accountId, onRestored, onLicen
             {tab === 'licencia' && (
                 <form onSubmit={handleActivateLicense} className="space-y-3">
                     <p className="text-xs text-slate-500 leading-relaxed">
-                        Pega aquí el token firmado de tu licencia para ampliar la cantidad de cajas LAN sin necesitar internet.
+                        Activa tu licencia una sola vez aquí en la Caja Principal; todas las cajas conectadas quedan cubiertas automáticamente sin necesitar internet.
                     </p>
                     {accountId && (
-                        <p className="text-xs text-slate-500 leading-relaxed" data-testid="lan-license-account-id">
-                            Código de tu negocio (envíalo al pedir la licencia; solo sirve para este negocio):{' '}
-                            <span className="font-mono select-all break-all text-slate-700 dark:text-slate-200">{accountId}</span>
-                        </p>
+                        <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/60 p-2.5 space-y-1.5" data-testid="lan-license-account-id">
+                            <div className="flex items-center justify-between gap-2">
+                                <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                                    Código de tu negocio (envíalo al pedir tu licencia):
+                                </span>
+                                <button
+                                    type="button"
+                                    onClick={() => copyBusinessCode(accountId)}
+                                    data-testid="lan-copy-account-id"
+                                    className="shrink-0 inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1 text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:border-brand"
+                                >
+                                    <Copy size={12} /> {codeCopied ? 'Copiado' : 'Copiar'}
+                                </button>
+                            </div>
+                            <p className="font-mono text-[11px] select-all break-all text-slate-700 dark:text-slate-200">
+                                {accountId}
+                            </p>
+                        </div>
                     )}
+                    <label className="w-full rounded-xl border-2 border-dashed border-brand/40 bg-brand-light/20 hover:bg-brand-light/40 text-brand py-2.5 text-xs font-black flex items-center justify-center gap-2 cursor-pointer">
+                        <Upload size={14} /> Cargar archivo de licencia (.pdalic)
+                        <input
+                            type="file"
+                            accept=".pdalic,.json,.txt,application/json,text/plain"
+                            className="hidden"
+                            disabled={busy}
+                            data-testid="lan-license-file-input"
+                            onChange={(e) => {
+                                const f = e.target.files?.[0];
+                                e.target.value = '';
+                                handleLicenseFile(f);
+                            }}
+                        />
+                    </label>
                     <textarea
                         rows={4}
                         value={licenseToken}
                         onChange={(e) => setLicenseToken(e.target.value)}
-                        placeholder="Pega el código de licencia firmado (base64.firma)"
+                        placeholder="O pega el código de licencia firmado (base64.firma)"
                         data-testid="lan-license-input"
                         className="w-full rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-3 text-xs font-mono outline-none focus:border-brand"
                     />

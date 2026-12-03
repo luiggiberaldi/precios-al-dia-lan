@@ -126,7 +126,7 @@ export const OFFLINE_PIN_ITERATIONS = 20000;
 // Misma clave pública RSA que src/security/tokenCrypto.js (Estación Maestra)
 const DEFAULT_PUBLIC_KEY_JWK = {
     kty: 'RSA',
-    n: '-Gh3FwCQ0uA4uHjdfnA6JQtVRZ6oG1bS6LDngpmB2AZY4Zbewed9cBVWI_Gh7NOoTcSRfwcqMUE_6IaEYLMgY2J-6vSbfCX3unuTn4ZHk9qKUPtUeBl6xJVHpMh-vGd3cqQiMHUvxEOMKQcOJDJyhf1sVR2ODKnVuVJvsX9-uYuUhLC4DrrrJe56PMW0gJwKnri5a9PEAJs0Ku-GeTbbE-3_gvGgsRaRDI8bgfwfxtussO_JYNM-gqMf8HiMPopNMW05NZQ-BrHIxRHBJRli6Q8ptsP5iH_qw46T7LXdsM0UqGSwxwRTfrxb5T4fgLwIE2rqIyFtJvaFiPRDWnNBjw',
+    n: 'ofTKHxHipZ4Yyl_c2QV2qYfOkywQ3XbqHS34XhtC4h6zn2eVcNYzGAh_OhB1TaSqIGIfpw3FgiY8tqAoR_YqcxkzVSz_00U0gNmLBpBwx6sz54tiWMclAJgcYC_7J6qkm0QpdktfH4JO0VEcnpSbclzF0s4bkk1dA-AiTTsCuIf-YlgWXOCennuO7scjvB4pdXxYRHM2Kep47EDL1rQ54VC5e7FVRQo4PIOTcteyMOVr1QqETrkWdQ74VNcooYhL5Ms7KJYKSZ--Nc-TTxuOxN3Z2RiYh5PFbjEMVjSFwdqD8mGiE1OSvbzKg7KHOwyFYPtJ6LsKgWDSFYQgB69QIw',
     e: 'AQAB',
 };
 
