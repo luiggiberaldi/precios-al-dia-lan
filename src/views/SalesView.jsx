@@ -12,7 +12,7 @@ import { normalizeBarcode, isLikelyBarcode } from '../utils/barcodeNormalizer';
 import { findProductAndPresentationByCode } from '../utils/barcodeAssign';
 import { getSellablePresentations, resolveProductPresentations } from '../utils/presentations';
 import { showToast } from '../components/Toast';
-import { ShoppingCart, X, DollarSign, CheckCircle2, Trash2, ShoppingBag } from 'lucide-react';
+import { ShoppingCart, X, DollarSign, CheckCircle2, Trash2, ShoppingBag, MoreHorizontal, Wallet } from 'lucide-react';
 import { useCart } from '../context/CartContext';
 import { useProductContext } from '../context/ProductContext';
 import { isGranelProduct, parseCartQuantity, adjustStockValue, parseEan13ScaleBarcode, calculateItemStockDeduction } from '../utils/granel'; // GRANEL-001
@@ -164,6 +164,40 @@ export default function SalesView({ triggerHaptic, isActive }) {
     } = useSalesData({ setCart, cartRef, isActive });
 
     const isLoading = isLoadingProducts || isLoadingLocal;
+    const [actionsMenuOpen, setActionsMenuOpen] = useState(false);
+    const actionsMenuRef = useRef(null);
+
+    useEffect(() => {
+        if (!actionsMenuOpen) return undefined;
+        const onDocClick = (e) => {
+            if (actionsMenuRef.current && !actionsMenuRef.current.contains(e.target)) {
+                setActionsMenuOpen(false);
+            }
+        };
+        document.addEventListener('mousedown', onDocClick);
+        return () => document.removeEventListener('mousedown', onDocClick);
+    }, [actionsMenuOpen]);
+
+    const lastClosedShift = useMemo(() => {
+        if (!Array.isArray(salesData) || salesData.length === 0) return null;
+        return salesData.find((s) => s?.tipo === 'APERTURA_CAJA' && s.cajaCerrada)
+            || salesData.find((s) => s?.tipo === 'APERTURA_CAJA')
+            || null;
+    }, [salesData]);
+
+    const lastShiftSale = useMemo(() => {
+        if (!Array.isArray(salesData) || salesData.length === 0) return null;
+        const shiftStart = todayAperturaData?.timestamp ? Date.parse(todayAperturaData.timestamp) : 0;
+        return salesData.find((s) => {
+            if (!s || s.status === 'ANULADA') return false;
+            if (s.tipo && s.tipo !== 'VENTA') return false;
+            if (shiftStart > 0 && s.timestamp) {
+                const ts = Date.parse(s.timestamp);
+                if (Number.isFinite(ts) && ts < shiftStart) return false;
+            }
+            return true;
+        }) || null;
+    }, [salesData, todayAperturaData]);
     const { can } = usePermissions();
     const canRegistrarAporte = !!todayAperturaData && can(PERMISSIONS.CASH_MANAGE);
     const canEditRate = can(PERMISSIONS.RATES_ADJUST);
@@ -955,6 +989,10 @@ export default function SalesView({ triggerHaptic, isActive }) {
                 <CajaCerradaOverlay
                     cartCount={cart.length}
                     onOpenApertura={() => setIsAperturaOpen(true)}
+                    usuarioActivo={usuarioActivo}
+                    effectiveRate={effectiveRate}
+                    rateMode={rateMode}
+                    lastShift={lastClosedShift}
                 />
             ) : (
                 <>
@@ -988,39 +1026,112 @@ export default function SalesView({ triggerHaptic, isActive }) {
                                     />
                                 </div>
 
-                                {/* Botón directo: Consumo de empleado con cargo a sueldo */}
-                                {canStaffGoods && (
-                                    <button
-                                        type="button"
-                                        onClick={() => {
-                                            triggerHaptic?.();
-                                            setShowEmployeeGoodsModal(true);
-                                        }}
-                                        data-testid="pos-employee-consumption"
-                                        title="Registrar mercancía a empleado (se descuenta de su sueldo)"
-                                        className="hidden lg:flex shrink-0 flex-col items-center justify-center rounded-2xl sm:rounded-3xl px-3.5 border border-amber-200/80 dark:border-amber-800/50 bg-amber-50/70 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 shadow-xs transition-all min-w-[104px] gap-0.5 cursor-pointer hover:border-amber-400 hover:bg-amber-50 active:scale-95"
-                                    >
-                                        <div className="flex items-center gap-1.5 font-black text-xs">
-                                            <ShoppingBag size={14} />
-                                            <span>Personal</span>
-                                        </div>
-                                        <span className="text-[10px] font-bold opacity-80">Con sueldo</span>
-                                    </button>
+                                {/* Menú compacto de acciones secundarias de caja (Personal, Avance, Aporte) */}
+                                {(canStaffGoods || canCashAdvance || canRegistrarAporte) && (
+                                    <div ref={actionsMenuRef} className="hidden lg:flex relative shrink-0">
+                                        <button
+                                            type="button"
+                                            data-testid="pos-actions-menu-btn"
+                                            onClick={() => {
+                                                triggerHaptic?.();
+                                                setActionsMenuOpen((v) => !v);
+                                            }}
+                                            title="Acciones de caja (Personal, Avance, Aporte)"
+                                            className={`flex flex-col items-center justify-center rounded-2xl sm:rounded-3xl px-3.5 border shadow-xs transition-all min-w-[82px] gap-0.5 cursor-pointer active:scale-95 ${
+                                                actionsMenuOpen
+                                                    ? 'border-brand bg-brand/5 text-brand-dark dark:text-brand'
+                                                    : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:border-slate-300'
+                                            }`}
+                                        >
+                                            <MoreHorizontal size={16} />
+                                            <span className="text-[10px] font-black">Acciones</span>
+                                        </button>
+
+                                        {actionsMenuOpen && (
+                                            <div
+                                                data-testid="pos-actions-menu"
+                                                className="absolute right-0 top-full mt-2 w-56 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl p-1.5 z-50 animate-in fade-in slide-in-from-top-1 duration-150 space-y-1"
+                                            >
+                                                {canRegistrarAporte && (
+                                                    <button
+                                                        type="button"
+                                                        data-testid="pos-action-aporte"
+                                                        onClick={() => {
+                                                            triggerHaptic?.();
+                                                            setActionsMenuOpen(false);
+                                                            setIsAporteOpen(true);
+                                                        }}
+                                                        className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 hover:text-emerald-700 dark:hover:text-emerald-300 transition-colors"
+                                                    >
+                                                        <Wallet size={15} className="text-emerald-600 shrink-0" />
+                                                        <div>
+                                                            <div>Aporte a Caja</div>
+                                                            <div className="text-[10px] font-medium text-slate-400">Ingresar sencillo a gaveta</div>
+                                                        </div>
+                                                    </button>
+                                                )}
+                                                {canCashAdvance && (
+                                                    <button
+                                                        type="button"
+                                                        data-testid="pos-action-advance"
+                                                        onClick={() => {
+                                                            triggerHaptic?.();
+                                                            setActionsMenuOpen(false);
+                                                            setShowCashAdvanceModal(true);
+                                                        }}
+                                                        className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-amber-50 dark:hover:bg-amber-950/30 hover:text-amber-700 dark:hover:text-amber-300 transition-colors"
+                                                    >
+                                                        <DollarSign size={15} className="text-amber-600 shrink-0" />
+                                                        <div>
+                                                            <div>Avance de Efectivo</div>
+                                                            <div className="text-[10px] font-medium text-slate-400">Registrar entrega con comisión</div>
+                                                        </div>
+                                                    </button>
+                                                )}
+                                                {canStaffGoods && (
+                                                    <button
+                                                        type="button"
+                                                        data-testid="pos-employee-consumption"
+                                                        onClick={() => {
+                                                            triggerHaptic?.();
+                                                            setActionsMenuOpen(false);
+                                                            setShowEmployeeGoodsModal(true);
+                                                        }}
+                                                        className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-amber-50 dark:hover:bg-amber-950/30 hover:text-amber-700 dark:hover:text-amber-300 transition-colors"
+                                                    >
+                                                        <ShoppingBag size={15} className="text-amber-600 shrink-0" />
+                                                        <div>
+                                                            <div>Personal (Con sueldo)</div>
+                                                            <div className="text-[10px] font-medium text-slate-400">Mercancía a descontar</div>
+                                                        </div>
+                                                    </button>
+                                                )}
+                                            </div>
+                                        )}
+                                    </div>
                                 )}
 
                                 {/* Tasa de Referencia Flotante (estilo Listo POS 2026) — solo visible en desktop (lg:flex) */}
                                 {canEditRate && (
                                 <button
+                                    type="button"
+                                    data-testid="pos-rate-chip"
                                     onClick={() => setShowRateConfig(v => !v)}
                                     className="hidden lg:flex shrink-0 flex-col items-center justify-center bg-white dark:bg-slate-900 rounded-2xl sm:rounded-3xl px-5 border border-slate-100 dark:border-slate-800 shadow-sm hover:border-brand/40 transition-all min-w-[100px] gap-0.5"
                                 >
-                                    <span className="text-[9px] font-black uppercase tracking-widest text-slate-400">
-                                        {copEnabled && copPrimary ? 'TASA COP' : 'TASA BCV'}
-                                    </span>
+                                    {copEnabled && copPrimary ? (
+                                        <span className="text-[9px] font-black uppercase tracking-widest text-slate-400">
+                                            TASA COP
+                                        </span>
+                                    ) : (rateMode === 'bcv' || rateMode === 'euro') ? (
+                                        <span className="text-[9px] font-black uppercase tracking-widest text-slate-400">
+                                            TASA BCV
+                                        </span>
+                                    ) : null}
                                     <span className="text-base font-black text-brand leading-none tabular-nums">
                                         {copEnabled && copPrimary
                                             ? Math.round(tasaCop).toLocaleString('es-CO')
-                                            : formatBs(effectiveRate).replace('.', ',')}
+                                            : formatBs(effectiveRate)}
                                     </span>
                                     {!useAutoRate && <span className="text-[8px] bg-brand-light dark:bg-surface-800/30 text-brand-dark dark:text-brand px-1 rounded font-bold">MAN</span>}
                                     {useAutoRate && formatRateStamp(rates?.lastUpdate) && (
@@ -1065,7 +1176,7 @@ export default function SalesView({ triggerHaptic, isActive }) {
                 <div className="hidden lg:flex lg:w-[360px] xl:w-[400px] 2xl:w-[450px] lg:shrink-0 lg:flex-col">
                     <CartPanel
                         cart={cart} effectiveRate={effectiveRate}
-                        canRegistrarAporte={canRegistrarAporte} onOpenAporte={() => setIsAporteOpen(true)}
+                        canRegistrarAporte={false} onOpenAporte={() => setIsAporteOpen(true)}
                         cartSubtotalUsd={cartSubtotalUsd} cartSubtotalBs={cartSubtotalBs}
                         cartBaseUsd={cartBaseUsd} cartIvaUsd={cartIvaUsd}
                         cartTotalUsd={cartTotalUsd} cartTotalBs={cartTotalBs} cartTotalCop={cartTotalCop} cartItemCount={cartItemCount}
@@ -1081,6 +1192,11 @@ export default function SalesView({ triggerHaptic, isActive }) {
                         tasaCop={tasaCop}
                         frequentProducts={frequentProducts}
                         onAddFrequent={addToCart}
+                        lastSale={lastShiftSale}
+                        onOpenLastReceipt={lastShiftSale ? () => setShowReceipt(lastShiftSale) : null}
+                        customers={customers}
+                        selectedCustomerId={selectedCustomerId}
+                        setSelectedCustomerId={setSelectedCustomerId}
                     />
                 </div>
 
@@ -1179,7 +1295,7 @@ export default function SalesView({ triggerHaptic, isActive }) {
             {/* Checkout Modal — modo dinámico según preferencia del usuario */}
             {showCheckout && (() => {
                 const sharedProps = {
-                    onClose: () => { setShowCheckout(false); setSelectedCustomerId(''); },
+                    onClose: () => { setShowCheckout(false); },
                     cart,
                     cartSubtotalUsd, cartSubtotalBs: cartSubtotalUsd * effectiveRate,
                     cartTotalUsd, cartTotalBs, cartTotalCop,
@@ -1301,6 +1417,7 @@ export default function SalesView({ triggerHaptic, isActive }) {
                 copEnabled={copEnabled}
                 copPrimary={copPrimary}
                 effectiveRate={effectiveRate}
+                lastOpening={lastClosedShift}
             />
 
             {/* Aporte de Efectivo Modal */}

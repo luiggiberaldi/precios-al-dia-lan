@@ -24,9 +24,14 @@ function BrandLogo({ src, box, img, isCustom }) {
 }
 
 export default function DashboardSummary({
-    isScrolled, logoSrc, logoIsCustom, triggerHaptic, onOpenRateModal, canEditRate = false, bcvRate, onNavigate,
+    isScrolled, logoSrc, logoIsCustom, triggerHaptic, onOpenRateModal, canEditRate = false, bcvRate, rateMode = 'bcv', onNavigate,
     requireLogin, usuarioActivo, logout, timeString, formattedDate, copEnabled, tasaCop
 }) {
+    const showBcvLabel = rateMode === 'bcv' || rateMode === 'euro';
+    const rateChipTitle = showBcvLabel
+        ? (canEditRate ? 'Cambiar o ajustar tasa BCV' : 'Tasa BCV activa')
+        : (canEditRate ? 'Cambiar o ajustar tasa de cambio' : 'Tasa de cambio activa');
+
     const goSell = () => { if (onNavigate) { triggerHaptic && triggerHaptic(); onNavigate('ventas'); } };
     const openRates = () => {
         if (!canEditRate || !onOpenRateModal) return;
@@ -52,16 +57,18 @@ export default function DashboardSummary({
                     <SafeImg src={APP_ICON_SRC} alt="Precios Al Día" className="h-9 w-9 sm:h-10 sm:w-10 rounded-xl object-contain shrink-0" />
                 </div>
 
-                {/* Chip de tasa BCV: abre el ajuste rápido de tasa */}
+                {/* Chip de tasa activa: abre el ajuste rápido de tasa */}
                 <button
                     type="button"
                     onClick={openRates}
                     disabled={!canEditRate}
                     className={`flex items-center gap-1 px-1.5 min-[400px]:px-2 py-1 bg-white dark:bg-surface-900 border border-slate-200/90 dark:border-slate-800 rounded-lg shadow-sm shrink-0 ${canEditRate ? 'active:scale-95 cursor-pointer' : 'cursor-default'}`}
-                    title={canEditRate ? 'Cambiar o ajustar tasa BCV' : 'Tasa BCV activa'}
+                    title={rateChipTitle}
                 >
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
-                    <span className="text-[9px] font-extrabold uppercase text-slate-400 dark:text-slate-500 hidden min-[400px]:inline">BCV</span>
+                    {showBcvLabel && (
+                        <span className="text-[9px] font-extrabold uppercase text-slate-400 dark:text-slate-500 hidden min-[400px]:inline">BCV</span>
+                    )}
                     <span className="text-[11px] min-[400px]:text-xs font-black text-emerald-600 dark:text-emerald-400 font-outfit whitespace-nowrap">
                         {formatBs(bcvRate)}
                     </span>
@@ -116,12 +123,14 @@ export default function DashboardSummary({
                         disabled={!canEditRate}
                         data-testid="header-bcv-chip"
                         className={`flex items-center gap-1.5 px-2 lg:px-3 py-1.5 bg-white dark:bg-surface-900 border border-slate-200/90 dark:border-slate-800 rounded-xl shadow-sm transition-all group shrink-0 ${canEditRate ? 'hover:border-emerald-500/50 hover:bg-emerald-50/40 dark:hover:bg-emerald-950/20 active:scale-95 cursor-pointer' : 'cursor-default'}`}
-                        title={canEditRate ? 'Cambiar o ajustar tasa BCV' : 'Tasa BCV activa'}
+                        title={rateChipTitle}
                     >
                         <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
-                        <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 dark:text-slate-500 group-hover:text-emerald-600 transition-colors">
-                            BCV
-                        </span>
+                        {showBcvLabel && (
+                            <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 dark:text-slate-500 group-hover:text-emerald-600 transition-colors">
+                                BCV
+                            </span>
+                        )}
                         <span className="text-xs lg:text-sm font-black text-emerald-600 dark:text-emerald-400 font-outfit whitespace-nowrap">
                             {formatBs(bcvRate)} Bs
                         </span>

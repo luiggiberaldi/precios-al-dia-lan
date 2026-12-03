@@ -21,7 +21,13 @@ function probeLocalCandidate(candidate) {
         cache: 'force-cache',
         credentials: 'same-origin',
     })
-        .then((res) => Boolean(res?.ok))
+        .then((res) => {
+            if (!res?.ok) return false;
+            const ct = res.headers?.get('content-type') || '';
+            // Evita falsos positivos cuando el servidor SPA devuelve index.html (200 text/html)
+            if (ct && !ct.toLowerCase().startsWith('image/')) return false;
+            return true;
+        })
         .catch(() => false);
     headProbeCache.set(candidate, req);
     return req;
@@ -102,7 +108,6 @@ export default function SmartImage({
             const match = await findLoadableCandidate(candidates, 0);
             if (!isMounted) return;
             if (match) {
-                resolvedSrcCache.set(cacheKey, match.url);
                 setAsyncState({ key: cacheKey, url: match.url, candidateIndex: match.index, failed: false });
             } else {
                 failedKeySet.add(cacheKey);
@@ -131,9 +136,10 @@ export default function SmartImage({
     const handleError = async () => {
         if (cacheKey) resolvedSrcCache.delete(cacheKey);
         const startIndex = activeIndex + 1;
+        // Ocultar de inmediato el <img> roto mientras se prueba el siguiente candidato
+        setAsyncState({ key: cacheKey, url: null, candidateIndex: startIndex, failed: true });
         const match = await findLoadableCandidate(candidates, startIndex);
         if (match) {
-            if (cacheKey) resolvedSrcCache.set(cacheKey, match.url);
             setAsyncState({ key: cacheKey, url: match.url, candidateIndex: match.index, failed: false });
         } else {
             if (cacheKey) failedKeySet.add(cacheKey);

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Lock, X, Check, AlertTriangle, ArrowLeftRight, ArrowDown } from 'lucide-react';
+import { Lock, X, Check, AlertTriangle, ArrowLeftRight, ArrowDown, RotateCcw } from 'lucide-react';
 import { analyzeAperturaAmounts, sanitizeNonNegativeAmount } from '../../utils/aperturaGuard';
 import { formatBs, formatCop, formatUsd } from '../../utils/calculatorUtils';
 
@@ -10,6 +10,7 @@ export default function AperturaCajaModal({
     copEnabled,
     copPrimary,
     effectiveRate = 0,
+    lastOpening = null,
 }) {
     const [usd, setUsd] = useState('');
     const [bs, setBs] = useState('');
@@ -75,6 +76,18 @@ export default function AperturaCajaModal({
             return;
         }
         await executeConfirm();
+    };
+
+    const lastUsd = sanitizeNonNegativeAmount(lastOpening?.openingUsd);
+    const lastBs = sanitizeNonNegativeAmount(lastOpening?.openingBs);
+    const lastCop = copEnabled ? sanitizeNonNegativeAmount(lastOpening?.openingCop) : 0;
+    const hasLastOpening = lastUsd > 0 || lastBs > 0 || lastCop > 0;
+
+    const handleApplyLastOpening = () => {
+        setUsd(lastUsd > 0 ? String(lastUsd) : '');
+        setBs(lastBs > 0 ? String(lastBs) : '');
+        if (copEnabled) setCop(lastCop > 0 ? String(lastCop) : '');
+        setConfirmStep(false);
     };
 
     const quickFixLabel =
@@ -237,6 +250,28 @@ export default function AperturaCajaModal({
                     </div>
                 ) : (
                     <div className="space-y-4">
+                        {/* Sugerencia rápida: repetir fondo del último turno */}
+                        {hasLastOpening && (
+                            <button
+                                type="button"
+                                data-testid="apertura-repeat-last"
+                                onClick={handleApplyLastOpening}
+                                className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-800/50 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100/70 dark:hover:bg-emerald-900/40 active:scale-[0.99] transition-all text-left"
+                            >
+                                <span className="flex items-center gap-1.5 text-[11px] font-bold">
+                                    <RotateCcw size={13} className="shrink-0" />
+                                    Usar último fondo
+                                </span>
+                                <span className="text-[11px] font-black tabular-nums truncate">
+                                    {[
+                                        lastUsd > 0 ? `$${formatUsd(lastUsd)}` : null,
+                                        lastBs > 0 ? `Bs ${formatBs(lastBs)}` : null,
+                                        lastCop > 0 ? `${formatCop(lastCop)} COP` : null,
+                                    ].filter(Boolean).join(' · ')}
+                                </span>
+                            </button>
+                        )}
+
                         {/* COP Opening - FIRST when copPrimary */}
                         {copEnabled && copPrimary && (
                             <div>

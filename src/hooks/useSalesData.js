@@ -120,6 +120,14 @@ export function useSalesData({ setCart, cartRef, isActive }) {
             }
         };
 
+        const syncShiftOnly = () => {
+            storageService.getItem(SALES_KEY, []).then((savedSales) => {
+                setSalesData(savedSales);
+                const apertura = findOpenCashShift(savedSales);
+                setTodayAperturaData(apertura || null);
+            }).catch(err => console.error('[useSalesData] Error al sincronizar turno:', err));
+        };
+
         const onStorageUpdate = (e) => {
             if (e.detail && (
                 e.detail.key === SALES_KEY
@@ -127,12 +135,18 @@ export function useSalesData({ setCart, cartRef, isActive }) {
                 || e.detail.key === 'bodega_payment_methods_v1'
                 || e.detail.key === 'cash_drawer_mode'
             )) {
+                // Si el cambio es de ventas/turno, sincronizar siempre el estado de apertura
+                // incluso en segundo plano para no mostrar "Caja Cerrada" al volver a Ventas.
+                if (!isActive && (e.detail.key === SALES_KEY || e.detail.key === 'cash_drawer_mode')) {
+                    setTimeout(syncShiftOnly, 50);
+                    return;
+                }
                 // Pequeño timeout para dar margen a que IndexedDB haya persistido los datos
                 setTimeout(handleReloadContent, 50);
             }
         };
         const onRemoteCashUpdated = () => {
-            setTimeout(handleReloadContent, 80);
+            setTimeout(isActive ? handleReloadContent : syncShiftOnly, 80);
         };
 
         document.addEventListener('visibilitychange', onVisibilityChange);
@@ -146,7 +160,7 @@ export function useSalesData({ setCart, cartRef, isActive }) {
             window.removeEventListener('app_storage_update', onStorageUpdate);
             window.removeEventListener('pdn_remote_cash_updated', onRemoteCashUpdated);
         };
-    }, [handleReloadContent]);
+    }, [handleReloadContent, isActive]);
 
     return {
         customers, setCustomers,

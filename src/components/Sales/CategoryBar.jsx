@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
-import { Package, Calculator, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, Clock, HelpCircle, Trash2, X, DollarSign, Grid } from 'lucide-react';
+import { Package, Calculator, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, Clock, HelpCircle, Trash2, X, DollarSign, Grid, EyeOff, Eye, Star } from 'lucide-react';
 import { BODEGA_CATEGORIES, CATEGORY_COLORS } from '../../config/categories';
 import { formatCop, formatBs, formatUsd, getCop, getUsd } from '../../utils/calculatorUtils';
 import { productMatchesSearch } from '../../utils/searchMatch';
@@ -7,8 +7,9 @@ import SmartImage from '../SmartImage';
 import { formatStockDisplay, granelStockUnitLabel, isGranelProduct, isLowStockProduct } from '../../utils/granel';
 import { showToast } from '../Toast';
 import { productInitials } from '../../utils/productInitials';
-import { bumpHot, sortByHot } from '../../utils/hotProducts';
+import { bumpHot, sortByHot, topHotProducts } from '../../utils/hotProducts';
 import { getSellablePresentations, resolveProductPresentations } from '../../utils/presentations';
+import { storageService } from '../../utils/storageService';
 
 const PAGE_SIZE = 30;
 
@@ -47,7 +48,19 @@ export default function CategoryBar({
     const categoryScrollRef = useRef(null);
     const [showNoteInput, setShowNoteInput] = useState(false);
     const [holdNote, setHoldNote] = useState('');
-    const [imgErrorMap, setImgErrorMap] = useState({});
+    const [hideOutOfStock, setHideOutOfStock] = useState(() => {
+        try { return localStorage.getItem('pos_hide_out_of_stock') === 'true'; } catch { return false; }
+    });
+    const [showHotOnly, setShowHotOnly] = useState(false);
+
+    const toggleHideOutOfStock = () => {
+        triggerHaptic && triggerHaptic();
+        setHideOutOfStock((prev) => {
+            const next = !prev;
+            storageService.setItem('pos_hide_out_of_stock', String(next));
+            return next;
+        });
+    };
 
     // PC / Desktop optimization states
     const [canScrollLeft, setCanScrollLeft] = useState(false);
@@ -115,12 +128,41 @@ export default function CategoryBar({
     // en híbrido/galería el grid permanece visible y se filtra en vivo.
     const showGrid = posSearchViewMode !== 'list' || !hasSearchTerm;
 
+    const allowNegativeStock = localStorage.getItem('allow_negative_stock') === 'true';
+    const hotProductsList = useMemo(() => topHotProducts(products, 20), [products]);
+    const outOfStockCount = useMemo(
+        () => filteredByCategory.filter(p => (p.stock ?? 0) <= 0).length,
+        [filteredByCategory]
+    );
+
     const searchFilteredProducts = useMemo(() => {
-        // Sin búsqueda: los más agregados a la cesta primero (se reordena al cambiar el filtro,
-        // no en cada venta, para que las fichas no salten mientras se cobra).
-        if (!hasSearchTerm) return sortByHot(filteredByCategory);
-        return filteredByCategory.filter(p => productMatchesSearch(p, activeSearchTerm));
-    }, [filteredByCategory, activeSearchTerm, hasSearchTerm]);
+        const partitionByStock = (list) => {
+            if (allowNegativeStock) return list;
+            const inStock = [];
+            const outOfStock = [];
+            for (const item of list) {
+                if ((item.stock ?? 0) > 0) inStock.push(item);
+                else outOfStock.push(item);
+            }
+            return [...inStock, ...outOfStock];
+        };
+
+        if (hasSearchTerm) {
+            const matched = filteredByCategory.filter(p => productMatchesSearch(p, activeSearchTerm));
+            return partitionByStock(matched);
+        }
+
+        // Sin búsqueda: pestaña "Más vendidos" o categoría ordenada por frecuencia,
+        // siempre empujando agotados al final (u ocultándolos si el toggle está activo).
+        const baseList = showHotOnly && hotProductsList.length > 0
+            ? hotProductsList
+            : sortByHot(filteredByCategory);
+
+        if (hideOutOfStock && !allowNegativeStock) {
+            return baseList.filter(p => (p.stock ?? 0) > 0);
+        }
+        return partitionByStock(baseList);
+    }, [filteredByCategory, activeSearchTerm, hasSearchTerm, showHotOnly, hotProductsList, hideOutOfStock, allowNegativeStock]);
 
     // Un producto sin precio no se vende: se avisa en vez de cobrar $0.00.
     const hasNoPrice = (p) => (
@@ -139,7 +181,6 @@ export default function CategoryBar({
 
     const visibleProducts = searchFilteredProducts.slice(0, visibleCount);
     const hasMore = searchFilteredProducts.length > visibleCount;
-    const allowNegativeStock = localStorage.getItem('allow_negative_stock') === 'true';
 
     // Fallback to static config if no categories passed from context
     const categoryList = categories && categories.length > 0 ? categories : BODEGA_CATEGORIES;
@@ -200,20 +241,48 @@ export default function CategoryBar({
                     )}
 
                     {/* Divider */}
-                    {showCategoryChips && (onOpenCustomAmount || allowCashAdvance) && (
+                    {(showCategoryChips || hotProductsList.length > 0) && (onOpenCustomAmount || allowCashAdvance) && (
                         <div className="w-px h-6 bg-slate-200 dark:bg-slate-700 my-auto mx-0.5 rounded-full shrink-0" />
+                    )}
+
+                    {/* Pestaña rápida: Más vendidos (cuando existen ventas previas) */}
+                    {hotProductsList.length > 0 && (
+                        <button
+                            type="button"
+                            data-testid="pos-hot-tab"
+                            onClick={() => {
+                                triggerHaptic && triggerHaptic();
+                                setShowHotOnly((v) => !v);
+                                if (!showHotOnly) setSelectedCategory('todos');
+                            }}
+                            className={`shrink-0 flex items-center gap-1.5 px-3 py-2 min-h-[40px] rounded-lg text-xs font-bold transition-all active:scale-95 border ${
+                                showHotOnly
+                                    ? 'bg-amber-500 text-white border-transparent shadow-sm'
+                                    : 'bg-white dark:bg-slate-900 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-900/50 hover:border-amber-400'
+                            }`}
+                        >
+                            <Star size={13} className={showHotOnly ? 'fill-white' : 'fill-amber-400 text-amber-500'} />
+                            Más vendidos
+                            <span className={`text-[10px] ${showHotOnly ? 'opacity-90' : 'text-amber-500/80'}`}>
+                                · {hotProductsList.length}
+                            </span>
+                        </button>
                     )}
 
                     {/* Show categories with products */}
                     {showCategoryChips && activeCategories.map(cat => {
-                        const isActive = selectedCategory === cat.id;
+                        const isActive = !showHotOnly && selectedCategory === cat.id;
                         const count = products.filter(p => cat.id === 'todos' ? true : p.category === cat.id).length;
                         const catColorClass = CATEGORY_COLORS[cat.color] || 'bg-emerald-500 text-white';
 
                         return (
                             <button
                                 key={cat.id}
-                                onClick={() => { triggerHaptic && triggerHaptic(); setSelectedCategory(isActive && cat.id !== 'todos' ? 'todos' : cat.id); }}
+                                onClick={() => {
+                                    triggerHaptic && triggerHaptic();
+                                    setShowHotOnly(false);
+                                    setSelectedCategory(isActive && cat.id !== 'todos' ? 'todos' : cat.id);
+                                }}
                                 className={`shrink-0 flex items-center gap-1.5 px-3 py-2 min-h-[40px] rounded-lg text-xs font-bold transition-all active:scale-95 border ${
                                     isActive
                                         ? `${catColorClass} shadow-sm border-transparent`
@@ -257,6 +326,23 @@ export default function CategoryBar({
             <div className="shrink-0 ml-auto flex items-center gap-2 relative flex-wrap">
                 {/* Izquierda: acciones de venta */}
                 <div className="flex items-center gap-2 flex-wrap">
+                    {outOfStockCount > 0 && !allowNegativeStock && (
+                        <button
+                            type="button"
+                            data-testid="pos-toggle-out-of-stock"
+                            onClick={toggleHideOutOfStock}
+                            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[10px] font-black uppercase tracking-wide transition-all active:scale-95 ${
+                                hideOutOfStock
+                                    ? 'border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300'
+                                    : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:border-slate-300 hover:text-slate-700'
+                            }`}
+                            title={hideOutOfStock ? 'Mostrar productos agotados al final' : 'Ocultar productos agotados de la grilla'}
+                        >
+                            {hideOutOfStock ? <Eye size={12} /> : <EyeOff size={12} />}
+                            <span>{hideOutOfStock ? `Agotados ocultos (${outOfStockCount})` : `Ocultar agotados (${outOfStockCount})`}</span>
+                        </button>
+                    )}
+
                     {onOpenHelp && (
                         <button
                             onClick={() => { triggerHaptic && triggerHaptic(); onOpenHelp(); }}
@@ -335,8 +421,8 @@ export default function CategoryBar({
             {/* Product Grid */}
             {showGrid && (
                 <div className="flex-1 overflow-y-auto scroll-pane-stable min-h-0 pb-2">
-                    {/* En escritorio caben las tarjetas que entren (mín. 170 px), no 5 fijas */}
-                    <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-2 lg:gap-3 short:gap-2">
+                    {/* Ergonomía POS 80 cm: 4-5 columnas legibles en desktop (mín. 195 px) */}
+                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-[repeat(auto-fill,minmax(195px,1fr))] gap-2.5 lg:gap-3 short:gap-2">
                         {visibleProducts.map(p => {
                             const isOut = (p.stock ?? 0) <= 0;
                             const isDisabled = isOut && !allowNegativeStock;
@@ -528,8 +614,8 @@ export default function CategoryBar({
                                                 )}
                                             </div>
 
-                                            {/* Precio Bs: pequeño, color teal / brand */}
-                                            <p className="text-[11px] font-bold text-teal-600 dark:text-teal-400 leading-none mt-0.5">
+                                            {/* Precio Bs: legible a 80 cm, color teal / brand */}
+                                            <p className="text-xs font-bold text-teal-700 dark:text-teal-400 leading-none mt-1">
                                                 Bs {formatBs(
                                                     p.pricingMode === 'dual_usd' && parseFloat(p.priceBsUsdRef) > 0
                                                         ? parseFloat(p.priceBsUsdRef) * (effectiveRate || 0)
@@ -570,16 +656,17 @@ export default function CategoryBar({
                 )}
             {/* ── FOOTER DE ATAJOS DE TECLADO (anclado abajo en PC) ── */}
             {showGrid && showShortcuts && (
-                <div className="shrink-0 mt-2 flex items-center justify-center gap-3 flex-wrap py-2 border-t border-slate-100 dark:border-slate-800/60">
+                <div className="shrink-0 mt-2 flex items-center justify-center gap-4 flex-wrap py-2 border-t border-slate-200/70 dark:border-slate-800/80">
                     {[
-                        { key: 'F2', label: 'BUSCAR' },
-                        { key: '*', label: 'CICLAR UNIDAD' },
-                        { key: 'ENTER', label: 'AGREGAR' },
-                        { key: 'F9', label: 'COBRAR' },
+                        { key: 'F2', label: 'Buscar' },
+                        { key: '*', label: 'Ciclar unidad' },
+                        { key: 'Enter', label: 'Agregar' },
+                        { key: 'F7', label: 'Estacionar' },
+                        { key: 'F9', label: 'Cobrar' },
                     ].map(({ key, label }) => (
-                        <span key={key} className="flex items-center gap-1 text-[9px] font-bold text-slate-400">
-                            <kbd className="bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded px-1.5 py-0.5 font-mono text-slate-500 dark:text-slate-300 shadow-sm">{key}</kbd>
-                            {label}
+                        <span key={key} className="flex items-center gap-1.5 text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                            <kbd className="bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-md px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-slate-700 dark:text-slate-200 shadow-2xs">{key}</kbd>
+                            <span>{label}</span>
                         </span>
                     ))}
                 </div>

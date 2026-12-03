@@ -21,6 +21,7 @@ import { shareSaleWhatsApp } from '../utils/dashboardActions';
 import { generateDailyClosePDF, printThermalDailyClose } from '../utils/dailyCloseGenerator';
 import { useNotifications } from '../hooks/useNotifications';
 import { useProductContext } from '../context/ProductContext';
+import { useRateContext } from '../context/RateContext';
 import { useCart } from '../context/CartContext';
 import { useSecurity } from '../hooks/useSecurity';
 import { useAudit } from '../hooks/useAudit';
@@ -107,6 +108,7 @@ export default function DashboardView({ rates, triggerHaptic, onNavigate, theme,
     const canViewAllCajas = can(PERMISSIONS.SALES_VIEW_ALL_CAJAS);
     const { log: auditLog } = useAudit();
     const { products, setProducts, isLoadingProducts, effectiveRate: bcvRate, copEnabled, copPrimary, tasaCop } = useProductContext();
+    const { rateMode } = useRateContext();
     const { loadCart } = useCart();
 
     // Data loading
@@ -662,7 +664,7 @@ export default function DashboardView({ rates, triggerHaptic, onNavigate, theme,
                 isScrolled, logoSrc, logoIsCustom, triggerHaptic,
                 onOpenRateModal: canEditRate ? () => setIsRateModalOpen(true) : null,
                 canEditRate,
-                bcvRate, onNavigate,
+                bcvRate, rateMode, onNavigate,
                 requireLogin, usuarioActivo, logout: () => useAuthStore.getState().logout(), timeString, formattedDate, copEnabled, tasaCop
             }} />
 

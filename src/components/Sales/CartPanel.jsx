@@ -1,5 +1,5 @@
 import React from 'react';
-import { ShoppingCart, Plus, Minus, X, CheckCircle, Package, Trash2, DollarSign, Percent, Search, Pause, Wallet } from 'lucide-react';
+import { ShoppingCart, Plus, Minus, X, CheckCircle, Package, Trash2, DollarSign, Percent, Search, Pause, Wallet, UserPlus, UserCheck, Receipt } from 'lucide-react';
 import { formatBs, formatCop, getCop, formatUsd } from '../../utils/calculatorUtils';
 import { mulR, round3 } from '../../utils/dinero';
 import SmartImage from '../SmartImage';
@@ -40,13 +40,51 @@ export default function CartPanel({
     // Cesta vacía: productos frecuentes para agregar con un toque (solo la caja principal).
     frequentProducts = [],
     onAddFrequent,
+    // Fase 2/3 POS Pro: último ticket y selector rápido de cliente (0 px extra en cabecera).
+    lastSale = null,
+    onOpenLastReceipt = null,
+    customers = [],
+    selectedCustomerId = '',
+    setSelectedCustomerId = null,
 }) {
     const [editingQtyId, setEditingQtyId] = React.useState(null);
     const [tempQty, setTempQty] = React.useState('');
     const inputRef = React.useRef(null);
+    const [customerPopoverOpen, setCustomerPopoverOpen] = React.useState(false);
+    const [customerQuery, setCustomerQuery] = React.useState('');
+    const customerPopoverRef = React.useRef(null);
     const [granelUnitMode] = useGranelUnitMode();
     // Ajustes → Ventas → «Cesta»: una sola línea por artículo (automática en pantallas bajas).
     const { compact } = useCartCompact();
+
+    const selectedCustomer = React.useMemo(
+        () => (selectedCustomerId ? customers.find((c) => String(c.id) === String(selectedCustomerId)) || null : null),
+        [customers, selectedCustomerId]
+    );
+
+    const filteredCustomers = React.useMemo(() => {
+        if (!customerPopoverOpen) return [];
+        const q = customerQuery.trim().toLowerCase();
+        const list = q
+            ? customers.filter((c) =>
+                (c.name || '').toLowerCase().includes(q)
+                || (c.phone || '').toLowerCase().includes(q)
+                || (c.document || '').toLowerCase().includes(q)
+            )
+            : customers;
+        return list.slice(0, 8);
+    }, [customers, customerQuery, customerPopoverOpen]);
+
+    React.useEffect(() => {
+        if (!customerPopoverOpen) return undefined;
+        const onDocClick = (e) => {
+            if (customerPopoverRef.current && !customerPopoverRef.current.contains(e.target)) {
+                setCustomerPopoverOpen(false);
+            }
+        };
+        document.addEventListener('mousedown', onDocClick);
+        return () => document.removeEventListener('mousedown', onDocClick);
+    }, [customerPopoverOpen]);
 
     // Calcular el total en Bolívares para mostrar en la cesta usando la tasa de referencia si hay Doble Precio
     const displayCartTotalBs = React.useMemo(() => {
@@ -126,16 +164,134 @@ export default function CartPanel({
         <div className="flex-1 min-h-0 flex flex-col lg:bg-white lg:dark:bg-slate-900 lg:rounded-2xl lg:sm:rounded-3xl lg:border lg:border-slate-100 lg:dark:border-slate-800 lg:shadow-sm bg-transparent border-0 shadow-none">
 
             {/* Header */}
-            <div className="shrink-0 hidden lg:block px-4 py-4 border-b border-slate-100 dark:border-slate-800 bg-brand dark:bg-brand rounded-t-2xl sm:rounded-t-3xl">
-                <div className="flex items-center justify-between">
-                    <span className="text-sm font-black text-white flex items-center gap-2">
+            <div className="relative shrink-0 hidden lg:block px-4 py-3.5 border-b border-slate-100 dark:border-slate-800 bg-brand dark:bg-brand rounded-t-2xl sm:rounded-t-3xl">
+                <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-black text-white flex items-center gap-2 shrink-0">
                         <ShoppingCart size={16} className="opacity-80" />
                         Cesta ({cartItemCount})
                     </span>
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                    {/* Selector rápido de cliente: vive en la misma barra azul (0 px extra de altura) */}
+                    {setSelectedCustomerId && (
+                        <div ref={customerPopoverRef} className="relative flex items-center">
+                            {selectedCustomer ? (
+                                <div
+                                    data-testid="cart-customer-chip"
+                                    className="flex items-center gap-1 pl-2 pr-1 py-1 rounded-xl bg-white/20 text-white text-xs font-bold max-w-[140px]"
+                                    title={`Cliente: ${selectedCustomer.name}`}
+                                >
+                                    <button
+                                        type="button"
+                                        onClick={() => { triggerHaptic && triggerHaptic(); setCustomerPopoverOpen((v) => !v); }}
+                                        className="flex items-center gap-1 min-w-0"
+                                    >
+                                        <UserCheck size={13} className="shrink-0 text-emerald-200" />
+                                        <span className="truncate">{selectedCustomer.name}</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        data-testid="cart-customer-clear"
+                                        onClick={() => { triggerHaptic && triggerHaptic(); setSelectedCustomerId(''); setCustomerPopoverOpen(false); }}
+                                        className="p-0.5 rounded-lg hover:bg-white/25 transition-colors shrink-0"
+                                        title="Quitar cliente"
+                                        aria-label="Quitar cliente"
+                                    >
+                                        <X size={12} />
+                                    </button>
+                                </div>
+                            ) : (
+                                <button
+                                    type="button"
+                                    data-testid="cart-customer-btn"
+                                    onClick={() => { triggerHaptic && triggerHaptic(); setCustomerPopoverOpen((v) => !v); }}
+                                    className="flex items-center gap-1 px-2 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold active:scale-95 transition-all"
+                                    title="Asignar cliente a la cesta"
+                                >
+                                    <UserPlus size={14} />
+                                    <span className="hidden xl:inline">Cliente</span>
+                                </button>
+                            )}
+
+                            {customerPopoverOpen && (
+                                <div
+                                    data-testid="cart-customer-popover"
+                                    className="absolute right-0 top-full mt-2 w-72 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl p-2.5 z-50 animate-in fade-in slide-in-from-top-1 duration-150"
+                                >
+                                    <div className="relative mb-2">
+                                        <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                                        <input
+                                            type="text"
+                                            value={customerQuery}
+                                            onChange={(e) => setCustomerQuery(e.target.value)}
+                                            placeholder="Buscar cliente por nombre o teléfono..."
+                                            className="w-full pl-8 pr-2.5 py-1.5 text-xs font-semibold rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand/30"
+                                            autoFocus
+                                        />
+                                    </div>
+                                    <div className="max-h-52 overflow-y-auto space-y-1">
+                                        {filteredCustomers.length === 0 ? (
+                                            <p className="text-[11px] text-slate-400 text-center py-3 font-medium">
+                                                {customers.length === 0 ? 'Sin clientes registrados' : 'Sin coincidencias'}
+                                            </p>
+                                        ) : (
+                                            filteredCustomers.map((c) => {
+                                                const isPicked = String(c.id) === String(selectedCustomerId);
+                                                const deuda = Number(c.deuda) || 0;
+                                                const favor = Number(c.favor) || 0;
+                                                return (
+                                                    <button
+                                                        key={c.id}
+                                                        type="button"
+                                                        onClick={() => {
+                                                            triggerHaptic && triggerHaptic();
+                                                            setSelectedCustomerId(c.id);
+                                                            setCustomerQuery('');
+                                                            setCustomerPopoverOpen(false);
+                                                        }}
+                                                        className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-left text-xs transition-colors ${
+                                                            isPicked
+                                                                ? 'bg-brand/10 text-brand-dark dark:text-brand font-black'
+                                                                : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold'
+                                                        }`}
+                                                    >
+                                                        <span className="truncate">{c.name}</span>
+                                                        {deuda > 0.009 ? (
+                                                            <span className="text-[10px] font-black text-rose-600 dark:text-rose-400 shrink-0">
+                                                                Debe ${formatUsd(deuda)}
+                                                            </span>
+                                                        ) : favor > 0.009 ? (
+                                                            <span className="text-[10px] font-black text-emerald-600 dark:text-emerald-400 shrink-0">
+                                                                +${formatUsd(favor)}
+                                                            </span>
+                                                        ) : null}
+                                                    </button>
+                                                );
+                                            })
+                                        )}
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                    )}
+
+                    {/* Último ticket del turno (reimprimir / ver vuelto en 1 clic) */}
+                    {lastSale && onOpenLastReceipt && (
+                        <button
+                            type="button"
+                            data-testid="cart-last-receipt-btn"
+                            onClick={() => { triggerHaptic && triggerHaptic(); onOpenLastReceipt(); }}
+                            className="flex items-center justify-center p-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white active:scale-95 transition-all"
+                            title="Ver / reimprimir último ticket"
+                            aria-label="Ver o reimprimir último ticket"
+                        >
+                            <Receipt size={14} />
+                        </button>
+                    )}
+
                     {/* Vaciar cesta en el encabezado (igual que Farmacia); en teléfono/tablet sigue en la barra de arriba */}
                     {onClearCart && cart.length > 0 && (
                         <button
+                            type="button"
                             onClick={onClearCart}
                             className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white/15 hover:bg-rose-500/80 text-white text-xs font-bold active:scale-95 transition-all"
                             title="Vaciar toda la cesta (F4)"
@@ -146,6 +302,7 @@ export default function CartPanel({
                     )}
                     {canRegistrarAporte && onOpenAporte && (
                         <button
+                            type="button"
                             onClick={() => { triggerHaptic && triggerHaptic(); onOpenAporte(); }}
                             className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold active:scale-95 transition-all"
                         >
