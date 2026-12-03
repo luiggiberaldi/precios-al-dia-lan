@@ -121,8 +121,26 @@ export default function NubeOwnerDashboard({
     const [customerFilter, setCustomerFilter] = useState('all'); // all | debt | credit
     const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
     const [modal, setModal] = useState(null);
+    const [syncFeedback, setSyncFeedback] = useState({ pendingCount: 0, productStates: {} });
     const [rateDraft, setRateDraft] = useState({ rateMode: 'bcv', customRate: '', copEnabled: false, tasaCop: '' });
     const rateDirtyRef = useRef(false);
+    const noticeTimerRef = useRef(null);
+
+    const refreshSyncFeedback = useCallback(() => {
+        if (typeof client?.getSyncFeedback === 'function') {
+            setSyncFeedback(client.getSyncFeedback());
+        }
+    }, [client]);
+
+    const showTimedNotice = useCallback((msg, durationMs = 5000) => {
+        if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
+        setNotice(msg || null);
+        if (msg && durationMs > 0) {
+            noticeTimerRef.current = setTimeout(() => {
+                setNotice((cur) => (cur === msg ? null : cur));
+            }, durationMs);
+        }
+    }, []);
 
     useEffect(() => {
         setVisibleCount(PAGE_SIZE);
@@ -169,12 +187,13 @@ export default function NubeOwnerDashboard({
                 loadedAtRef.current[which] = Date.now();
                 setData((d) => ({ ...d, [which]: value }));
             }
+            refreshSyncFeedback();
         } catch (e) {
             setError(e?.message || 'No se pudieron cargar los datos.');
         } finally {
             setBusy(false);
         }
-    }, [fetchTabData]);
+    }, [fetchTabData, refreshSyncFeedback]);
 
     useEffect(() => {
         load(tab);
@@ -208,13 +227,41 @@ export default function NubeOwnerDashboard({
 
     const tabRef = useRef(tab);
     const loadRef = useRef(load);
-    const cloudSyncTimerRef = useRef(null);
     tabRef.current = tab;
     loadRef.current = load;
 
     useEffect(() => () => {
-        if (cloudSyncTimerRef.current) clearTimeout(cloudSyncTimerRef.current);
+        if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
     }, []);
+
+    useEffect(() => {
+        if (!client?.isCloudSupervisor || syncFeedback.pendingCount <= 0) return undefined;
+        let attempts = 0;
+        const interval = setInterval(async () => {
+            attempts += 1;
+            if (attempts > 12) {
+                clearInterval(interval);
+                return;
+            }
+            loadedAtRef.current = {};
+            await loadRef.current?.(tabRef.current, { force: true });
+            const outcome = client?.consumeOutcome?.();
+            if (outcome?.status === 'applied') {
+                setError(null);
+                showTimedNotice(outcome.message || 'Confirmado: cambio aplicado en la Caja Principal.', 5000);
+            } else if (outcome?.status === 'failed') {
+                setNotice(null);
+                setError(outcome.message || 'No se pudo aplicar el cambio en la Caja Principal.');
+            } else {
+                const rollbackErr = client?.consumeRollbackError?.();
+                if (rollbackErr) {
+                    setNotice(null);
+                    setError(rollbackErr);
+                }
+            }
+        }, 2500);
+        return () => clearInterval(interval);
+    }, [client, syncFeedback.pendingCount, showTimedNotice]);
 
     useEffect(() => {
         if (typeof window === 'undefined' && typeof document === 'undefined') return undefined;
@@ -278,25 +325,21 @@ export default function NubeOwnerDashboard({
             for (const t of refreshTabs) {
                 await load(t, { force: true });
             }
-            const immediateRollback = client?.consumeRollbackError?.();
+            refreshSyncFeedback();
+            const outcome = client?.consumeOutcome?.();
+            const immediateRollback = outcome?.status === 'failed' ? outcome.message : client?.consumeRollbackError?.();
             if (immediateRollback) {
                 setError(immediateRollback);
                 setModal(null);
                 return;
             }
             setModal(null);
-            if (successMsg) setNotice(successMsg);
-            if (client?.isCloudSupervisor) {
-                if (cloudSyncTimerRef.current) clearTimeout(cloudSyncTimerRef.current);
-                cloudSyncTimerRef.current = setTimeout(async () => {
-                    loadedAtRef.current = {};
-                    await loadRef.current?.(tabRef.current, { force: true });
-                    const delayedRollback = client?.consumeRollbackError?.();
-                    if (delayedRollback) {
-                        setNotice(null);
-                        setError(delayedRollback);
-                    }
-                }, 4500);
+            if (outcome?.status === 'applied') {
+                showTimedNotice(outcome.message || successMsg || 'Cambio aplicado en la Caja Principal.', 5000);
+            } else if (client?.isCloudSupervisor) {
+                showTimedNotice(successMsg ? `${successMsg} Esperando confirmación de Caja Principal…` : 'Enviado · esperando confirmación de Caja Principal…', 6000);
+            } else if (successMsg) {
+                showTimedNotice(`${successMsg} Aplicado en tiempo real.`, 4500);
             }
         } catch (e) {
             setError(e?.message || 'No se pudo completar la operación.');
@@ -477,14 +520,49 @@ export default function NubeOwnerDashboard({
                 </div>
             </header>
 
-            <SupervisorNav activeLeaf={tab} discrepanciesCount={discrepanciesCount} onSelectTab={handleJumpTab} />
+            <SupervisorNav
+                activeLeaf={tab}
+                discrepanciesCount={discrepanciesCount}
+                sedesCount={data.productos?.sedes?.length ?? 0}
+                onSelectTab={handleJumpTab}
+            />
 
             <main className="p-3 sm:p-4 max-w-4xl mx-auto">
-                {error && <p role="alert" className="text-sm font-bold text-red-600 bg-red-50 dark:bg-red-950/30 rounded-xl px-3 py-2 mb-3">{error}</p>}
+                {syncFeedback.pendingCount > 0 && (
+                    <div
+                        role="status"
+                        data-testid="supervisor-pending-sync-banner"
+                        className="text-xs sm:text-sm font-black text-amber-800 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 rounded-2xl px-3.5 py-2.5 mb-3 flex items-center justify-between gap-2"
+                    >
+                        <span className="flex items-center gap-2 min-w-0">
+                            <Loader2 size={15} className="animate-spin shrink-0 text-amber-600" />
+                            <span className="truncate">
+                                Esperando confirmación de la Caja Principal ({syncFeedback.pendingCount} cambio{syncFeedback.pendingCount === 1 ? '' : 's'} pendiente{syncFeedback.pendingCount === 1 ? '' : 's'})…
+                            </span>
+                        </span>
+                    </div>
+                )}
+                {error && (
+                    <div role="alert" className="text-sm font-bold text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-950/30 border border-red-200/80 dark:border-red-900/50 rounded-2xl px-3.5 py-2.5 mb-3 flex items-center justify-between gap-2">
+                        <span className="flex items-center gap-2 min-w-0">
+                            <AlertTriangle size={16} className="shrink-0" />
+                            <span>{error}</span>
+                        </span>
+                        <button type="button" aria-label="Cerrar error" onClick={() => setError(null)} className="p-1 rounded-full hover:bg-red-100 dark:hover:bg-red-900/40 shrink-0 cursor-pointer">
+                            <X size={14} />
+                        </button>
+                    </div>
+                )}
                 {notice && (
-                    <p role="status" className="text-sm font-bold text-emerald-700 bg-emerald-50 dark:bg-emerald-950/30 rounded-xl px-3 py-2 mb-3 flex items-center gap-2">
-                        <CheckCircle2 size={16} />{notice}
-                    </p>
+                    <div role="status" className="text-sm font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-900/50 rounded-2xl px-3.5 py-2.5 mb-3 flex items-center justify-between gap-2">
+                        <span className="flex items-center gap-2 min-w-0">
+                            <CheckCircle2 size={16} className="shrink-0" />
+                            <span>{notice}</span>
+                        </span>
+                        <button type="button" aria-label="Cerrar aviso" onClick={() => setNotice(null)} className="p-1 rounded-full hover:bg-emerald-100 dark:hover:bg-emerald-900/40 shrink-0 cursor-pointer">
+                            <X size={14} />
+                        </button>
+                    </div>
                 )}
 
                 {!current && busy && <div className="flex justify-center py-10 text-brand"><Loader2 className="animate-spin" /></div>}
@@ -683,6 +761,7 @@ export default function NubeOwnerDashboard({
                                             sedes={current.sedes || []}
                                             bcvRate={rateChipNum}
                                             canEdit={canEdit}
+                                            syncState={syncFeedback.productStates?.[p.id] || null}
                                             onOpenStockModal={(prod) => setModal({
                                                 kind: 'stock',
                                                 product: prod,

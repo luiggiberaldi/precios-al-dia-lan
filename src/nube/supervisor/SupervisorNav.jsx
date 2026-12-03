@@ -34,9 +34,10 @@ export function getPrimaryTabForLeaf(leaf) {
     return 'resumen';
 }
 
-export default function SupervisorNav({ activeLeaf, discrepanciesCount = 0, onSelectTab }) {
+export default function SupervisorNav({ activeLeaf, discrepanciesCount = 0, sedesCount = 0, onSelectTab }) {
     const activePrimary = getPrimaryTabForLeaf(activeLeaf);
-    const subs = SUB_TABS[activePrimary] || null;
+    const hideProductosSub = activePrimary === 'productos' && sedesCount === 1 && activeLeaf === 'productos';
+    const subs = hideProductosSub ? null : (SUB_TABS[activePrimary] || null);
 
     return (
         <>

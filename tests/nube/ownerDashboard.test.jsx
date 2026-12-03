@@ -368,4 +368,87 @@ describe('F7 · pantalla del panel', () => {
         expect(afterFailure.products[0].totalStock).toBe(3);
         expect(rollbackClient.client.consumeRollbackError()).toContain('Stock insuficiente');
     });
+
+    it('loadStock y cloudSupervisorClient.loadStock omiten UUIDs huérfanos eliminados del catálogo', async () => {
+        const directClient = fakeClient({
+            stock_levels: [
+                { product_id: 'p1', sede_id: 's1', qty: '5' },
+                { product_id: '0b71e9f8-aebb-409f-8216-55ceb77a2454', sede_id: 's1', qty: '0' },
+            ],
+            account_records: [{ id: 'p1', name: 'Harina' }],
+            sedes: [{ id: 's1', name: 'Principal' }],
+        });
+        const directRes = await loadStock(directClient);
+        expect(directRes.products.map((p) => p.productId)).toEqual(['p1']);
+
+        const cloud = createCloudSupervisorClient({
+            sessionToken: 'tok-stock',
+            rpcCaller: async () => [{
+                account_id: 'acc-1',
+                account_name: 'Tienda',
+                pushed_at: '2026-12-02T22:00:00Z',
+                snapshot: {
+                    sedes: [{ id: 's1', name: 'Principal' }],
+                    products: [{ id: 'p1', data: { id: 'p1', name: 'Harina' } }],
+                    stockLevels: [
+                        { product_id: 'p1', sede_id: 's1', qty: 5 },
+                        { product_id: '0b71e9f8-aebb-409f-8216-55ceb77a2454', sede_id: 's1', qty: 6 },
+                    ],
+                },
+                recent_commands: [],
+            }],
+        });
+        const cloudRes = await cloud.loaders.loadStock(cloud.client, { force: true });
+        expect(cloudRes.products.map((p) => p.productId)).toEqual(['p1']);
+    });
+
+    it('getSyncFeedback reporta estado pendiente y luego aplicado en caja al confirmar snapshot', async () => {
+        let serverCommands = [];
+        let pushedAt = '2026-12-02T22:00:00Z';
+        let capturedId = null;
+        const cloud = createCloudSupervisorClient({
+            sessionToken: 'tok-fb',
+            rpcCaller: async (fn, args) => {
+                if (fn === 'lan_supervisor_get_snapshot') {
+                    return [{
+                        account_id: 'acc-1',
+                        account_name: 'Tienda',
+                        pushed_at: pushedAt,
+                        snapshot: {
+                            sedes: [{ id: 's1', name: 'Principal' }],
+                            products: [{ id: 'p1', version: 1, data: { id: 'p1', name: 'Café', priceUsd: 2 } }],
+                            stockLevels: [{ product_id: 'p1', sede_id: 's1', qty: 3 }],
+                        },
+                        recent_commands: serverCommands,
+                    }];
+                }
+                if (fn === 'lan_supervisor_enqueue') {
+                    capturedId = args.p_id;
+                    return [{ id: capturedId, status: 'pending' }];
+                }
+                return null;
+            },
+        });
+
+        await cloud.loaders.loadSupervisorProducts(cloud.client, { force: true });
+        await cloud.loaders.adjustSupervisorStock(cloud.client, 'tok-fb', {
+            productId: 'p1',
+            reason: 'AJUSTE',
+            qty: 2,
+            sedeId: 's1',
+        });
+
+        const fbPending = cloud.client.getSyncFeedback();
+        expect(fbPending.pendingCount).toBe(1);
+        expect(fbPending.productStates.p1).toMatchObject({ key: 'pending', tone: 'warning' });
+
+        serverCommands = [{ id: capturedId, action: 'adjust_stock', status: 'applied' }];
+        pushedAt = '2026-12-02T22:00:05Z';
+        await cloud.loaders.loadSupervisorProducts(cloud.client, { force: true });
+
+        const fbDone = cloud.client.getSyncFeedback();
+        expect(fbDone.pendingCount).toBe(0);
+        expect(fbDone.productStates.p1).toMatchObject({ key: 'applied', tone: 'success' });
+        expect(cloud.client.consumeOutcome()?.status).toBe('applied');
+    });
 });

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Package, PackagePlus, Pencil, Trash2, Check, X, Hash } from 'lucide-react';
 import SmartImage from '../../components/SmartImage';
+import ProductStateBadge from '../../components/Monitor/ProductStateBadge';
 import { usd, bs } from './SupervisorPagination';
 
 function toTitleCase(value) {
@@ -14,6 +15,7 @@ export default function SupervisorProductCard({
     sedes = [],
     bcvRate = 0,
     canEdit = true,
+    syncState = null,
     onOpenStockModal,
     onQuickStock,
     onEdit,
@@ -98,6 +100,7 @@ export default function SupervisorProductCard({
                             <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full shrink-0 ${statusBadgeClass}`}>
                                 {statusLabel}
                             </span>
+                            {syncState && <ProductStateBadge state={syncState} />}
                         </div>
                         <div className="flex items-center gap-2 text-[11px] text-slate-400 font-semibold flex-wrap">
                             {product.barcode && (

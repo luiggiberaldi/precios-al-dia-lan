@@ -110,6 +110,7 @@ export async function loadStock(client) {
     const sedeName = Object.fromEntries(sedes.map((s) => [s.id, s.name]));
     const byProduct = new Map();
     for (const l of levels) {
+        if (!Object.prototype.hasOwnProperty.call(names, l.product_id)) continue;
         if (!byProduct.has(l.product_id)) byProduct.set(l.product_id, { productId: l.product_id, name: names[l.product_id] || l.product_id, total: 0, sedes: {} });
         const p = byProduct.get(l.product_id);
         p.sedes[sedeName[l.sede_id] || l.sede_id] = Number(l.qty);

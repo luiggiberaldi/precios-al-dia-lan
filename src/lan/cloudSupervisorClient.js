@@ -20,6 +20,17 @@ export const CLOUD_SUPERVISOR_LAST_CODE_KEY = 'pdn_lan_cloud_last_code_v1';
 export const DEFAULT_CLOUD_SUPERVISOR_WEB_URL = 'https://preciosaldia-lan-supervisor.luigistorelogistics.workers.dev';
 
 const OPTIMISTIC_TTL_MS = 120_000;
+const CONFIRMATION_TTL_MS = 8_000;
+
+function extractAffectedProductIds(action, payload = {}) {
+    if (action === 'save_product' || action === 'delete_product') {
+        return payload?.id ? [String(payload.id)] : [];
+    }
+    if (action === 'adjust_stock' && Array.isArray(payload?.movements)) {
+        return [...new Set(payload.movements.map((m) => m?.product_id).filter(Boolean).map(String))];
+    }
+    return [];
+}
 
 /** Aplica mutaciones pendientes optimistas sobre el snapshot sin mutar el objeto recibido. */
 export function applyOptimisticOverlay(snapshot = {}, pendingOps = []) {
@@ -228,11 +239,17 @@ export function createCloudSupervisorClient({
     let lastFetchedAt = 0;
     let inFlightRefresh = null;
     let pendingOptimistic = [];
+    let recentlyConfirmed = [];
     let lastRollbackError = null;
+    let lastOutcome = null;
 
     const invoke = (fn, args) => {
         if (typeof rpcCaller === 'function') return rpcCaller(fn, args);
         return callCloudSupervisorRpc(url, key, fn, args, fetchImpl);
+    };
+
+    const pruneRecentlyConfirmed = (now = Date.now()) => {
+        recentlyConfirmed = recentlyConfirmed.filter((item) => (now - item.at) <= CONFIRMATION_TTL_MS);
     };
 
     async function refreshSnapshot() {
@@ -245,18 +262,44 @@ export function createCloudSupervisorClient({
             const recentCommands = Array.isArray(row.recent_commands) ? row.recent_commands : [];
             const cmdMap = new Map(recentCommands.map((c) => [c.id, c]));
             const now = Date.now();
+            pruneRecentlyConfirmed(now);
             const remaining = [];
             for (const op of pendingOptimistic) {
                 if (now - op.createdAt > OPTIMISTIC_TTL_MS) continue;
                 const matched = cmdMap.get(op.commandId);
                 if (matched?.status === 'error' || matched?.status === 'failed') {
-                    lastRollbackError = matched.error || 'No se pudo aplicar el cambio en la Caja Principal.';
+                    const errMsg = matched.error || 'No se pudo aplicar el cambio en la Caja Principal.';
+                    lastRollbackError = errMsg;
+                    lastOutcome = { id: op.commandId, status: 'failed', message: errMsg };
+                    for (const pid of (op.productIds || [])) {
+                        recentlyConfirmed.push({
+                            commandId: op.commandId,
+                            productId: pid,
+                            status: 'failed',
+                            error: errMsg,
+                            at: now,
+                        });
+                    }
                     continue;
                 }
                 const snapshotAdvanced = op.baselinePushedAt
                     ? Boolean(row.pushed_at && row.pushed_at !== op.baselinePushedAt)
                     : false;
                 if ((matched?.status === 'done' || matched?.status === 'applied') && snapshotAdvanced) {
+                    lastOutcome = {
+                        id: op.commandId,
+                        status: 'applied',
+                        message: 'Confirmado: el cambio ya se aplicó en la Caja Principal.',
+                    };
+                    for (const pid of (op.productIds || [])) {
+                        recentlyConfirmed.push({
+                            commandId: op.commandId,
+                            productId: pid,
+                            status: 'applied',
+                            error: null,
+                            at: now,
+                        });
+                    }
                     continue;
                 }
                 remaining.push(op);
@@ -313,7 +356,9 @@ export function createCloudSupervisorClient({
         latestState = null;
         lastFetchedAt = 0;
         pendingOptimistic = [];
+        recentlyConfirmed = [];
         lastRollbackError = null;
+        lastOutcome = null;
         saveCloudSupervisorSession(null);
         if (activeToken) {
             await invoke('lan_supervisor_logout', { p_session: activeToken }).catch(() => {});
@@ -323,18 +368,21 @@ export function createCloudSupervisorClient({
     async function enqueue(action, payload) {
         if (!token) throw new Error('Sesión de supervisor remoto vencida.');
         const commandId = safeUuid();
+        const productIds = extractAffectedProductIds(action, payload);
         const rows = await invoke('lan_supervisor_enqueue', {
             p_session: token,
             p_id: commandId,
             p_action: action,
             p_payload: payload,
         });
+        lastOutcome = null;
         pendingOptimistic = [
             ...pendingOptimistic,
             {
                 commandId,
                 action,
                 payload,
+                productIds,
                 createdAt: Date.now(),
                 baselinePushedAt: latestState?.pushedAt || null,
             },
@@ -367,6 +415,7 @@ export function createCloudSupervisorClient({
             const sedeName = Object.fromEntries(sedes.map((s) => [s.id, s.name]));
             const byProduct = new Map();
             for (const l of levels) {
+                if (!Object.prototype.hasOwnProperty.call(names, l.product_id)) continue;
                 if (!byProduct.has(l.product_id)) {
                     const pname = names[l.product_id] || l.product_id;
                     byProduct.set(l.product_id, {
@@ -626,6 +675,35 @@ export function createCloudSupervisorClient({
             const msg = lastRollbackError;
             lastRollbackError = null;
             return msg;
+        },
+        consumeOutcome() {
+            const out = lastOutcome;
+            lastOutcome = null;
+            return out;
+        },
+        getSyncFeedback() {
+            pruneRecentlyConfirmed();
+            const productStates = {};
+            for (const item of recentlyConfirmed) {
+                if (!item.productId) continue;
+                productStates[item.productId] = item.status === 'failed'
+                    ? { key: 'failed', label: 'No se pudo aplicar', tone: 'error' }
+                    : { key: 'applied', label: 'Aplicado en caja', tone: 'success' };
+            }
+            for (const op of pendingOptimistic) {
+                for (const pid of (op.productIds || [])) {
+                    productStates[pid] = {
+                        key: 'pending',
+                        label: 'Esperando a la caja',
+                        tone: 'warning',
+                    };
+                }
+            }
+            return {
+                pendingCount: pendingOptimistic.length,
+                productStates,
+                lastOutcome,
+            };
         },
         async rpc() {
             return { data: null, error: null };
