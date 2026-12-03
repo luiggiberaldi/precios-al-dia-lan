@@ -6,7 +6,7 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
     RefreshCw, LogOut, Loader2, Plus, Pencil, PackagePlus, Package, AlertTriangle,
-    Ban, Wallet, DollarSign, Wifi, CheckCircle2, Search, Trash2, X,
+    Ban, Wallet, DollarSign, Wifi, CheckCircle2, Search, Trash2, X, ChevronRight,
 } from 'lucide-react';
 import { NUBE_BRAND } from './brand';
 import { keepChannel } from './realtimeChannel';
@@ -20,6 +20,7 @@ import SupervisorSuppliersPanel from './supervisor/SupervisorSuppliersPanel';
 import SupervisorBatchStockModal from './supervisor/SupervisorBatchStockModal';
 import SupervisorControlPanel from './supervisor/SupervisorControlPanel';
 import SupervisorLanProductModal from './supervisor/SupervisorLanProductModal';
+import SupervisorSaleDetailModal from './supervisor/SupervisorSaleDetailModal';
 import { LoadMoreFooter, PAGE_SIZE, usd, bs, hora } from './supervisor/SupervisorPagination';
 import {
     loadDaySummary,
@@ -472,40 +473,55 @@ export default function NubeOwnerDashboard({
                 )}
 
                 {tab === 'ventas' && current && (current.length ? (
-                    <ul className="divide-y divide-slate-100 dark:divide-slate-800 bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800">
-                        {current.map((s) => (
-                            <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
-                                <div>
-                                    <span className="font-black text-slate-800 dark:text-white">{s.number}{s.offline ? ' · sin internet' : ''}</span>
-                                    <span className="block text-slate-400 text-xs">{hora(s.server_at)}</span>
-                                </div>
-                                <div className="flex items-center gap-2">
-                                    <span className={`font-bold ${s.status === 'anulada' ? 'line-through text-slate-400' : 'text-slate-700 dark:text-slate-200'}`}>
-                                        {usd(s.total_usd)}
-                                    </span>
-                                    {s.status === 'anulada' ? (
-                                        <span
-                                            title={s.void_reason || ''}
-                                            data-testid={`supervisor-voided-${s.id}`}
-                                            className={`text-[10px] font-black uppercase px-2 py-1 rounded-full ${s.voided_offline ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200' : 'bg-slate-100 dark:bg-slate-800 text-slate-500'}`}
-                                        >
-                                            {s.voided_offline
-                                                ? `Anulada sin conexión${s.void_auth_method === 'badge' ? ' · carnet' : s.void_auth_method === 'pin' ? ' · PIN' : ''}`
-                                                : 'Anulada'}
+                    <ul className="divide-y divide-slate-100 dark:divide-slate-800 bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 overflow-hidden">
+                        {current.map((s) => {
+                            const p = s.payload && typeof s.payload === 'object' ? s.payload : {};
+                            const itemsCount = Array.isArray(p.items) ? p.items.length : 0;
+                            const customerName = p.customerName || p.cliente || '';
+                            return (
+                                <li
+                                    key={s.id}
+                                    onClick={() => setModal({ kind: 'saleDetail', sale: s })}
+                                    data-testid={`supervisor-sale-row-${s.id}`}
+                                    className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors"
+                                >
+                                    <div className="min-w-0">
+                                        <span className="font-black text-slate-800 dark:text-white">{s.number}{s.offline ? ' · sin internet' : ''}</span>
+                                        <span className="block text-slate-400 text-xs truncate">
+                                            {hora(s.server_at)}
+                                            {itemsCount > 0 ? ` · ${itemsCount} prod.` : ''}
+                                            {customerName ? ` · ${customerName}` : ''}
                                         </span>
-                                    ) : canEdit && typeof client?.rpc === 'function' && (
-                                        <button
-                                            type="button"
-                                            data-testid={`supervisor-void-${s.id}`}
-                                            onClick={() => setModal({ kind: 'void', sale: s, reason: '' })}
-                                            className="px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-black flex items-center gap-1 cursor-pointer"
-                                        >
-                                            <Ban size={13} />Anular
-                                        </button>
-                                    )}
-                                </div>
-                            </li>
-                        ))}
+                                    </div>
+                                    <div className="flex items-center gap-2">
+                                        <span className={`font-bold tabular-nums ${s.status === 'anulada' ? 'line-through text-slate-400' : 'text-slate-700 dark:text-slate-200'}`}>
+                                            {usd(s.total_usd)}
+                                        </span>
+                                        {s.status === 'anulada' ? (
+                                            <span
+                                                title={s.void_reason || ''}
+                                                data-testid={`supervisor-voided-${s.id}`}
+                                                className={`text-[10px] font-black uppercase px-2 py-1 rounded-full ${s.voided_offline ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200' : 'bg-slate-100 dark:bg-slate-800 text-slate-500'}`}
+                                            >
+                                                {s.voided_offline
+                                                    ? `Anulada sin conexión${s.void_auth_method === 'badge' ? ' · carnet' : s.void_auth_method === 'pin' ? ' · PIN' : ''}`
+                                                    : 'Anulada'}
+                                            </span>
+                                        ) : canEdit && typeof client?.rpc === 'function' && (
+                                            <button
+                                                type="button"
+                                                data-testid={`supervisor-void-${s.id}`}
+                                                onClick={(e) => { e.stopPropagation(); setModal({ kind: 'void', sale: s, reason: '' }); }}
+                                                className="px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-black flex items-center gap-1 cursor-pointer"
+                                            >
+                                                <Ban size={13} />Anular
+                                            </button>
+                                        )}
+                                        <ChevronRight size={15} className="text-slate-300 dark:text-slate-600 shrink-0" aria-hidden="true" />
+                                    </div>
+                                </li>
+                            );
+                        })}
                     </ul>
                 ) : <Empty text="Todavía no hay ventas registradas." />)}
 
@@ -1087,6 +1103,16 @@ export default function NubeOwnerDashboard({
                         Eliminar producto
                     </button>
                 </ModalFrame>
+            )}
+
+            {modal?.kind === 'saleDetail' && (
+                <SupervisorSaleDetailModal
+                    sale={modal.sale}
+                    products={data.productos?.products || []}
+                    canEdit={canEdit && typeof client?.rpc === 'function'}
+                    onClose={() => setModal(null)}
+                    onVoid={(sale) => setModal({ kind: 'void', sale, reason: '' })}
+                />
             )}
 
             {modal?.kind === 'void' && (

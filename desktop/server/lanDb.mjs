@@ -1403,7 +1403,7 @@ export async function createLanDb({
                 const [daySummary, sales, sedes, products, customers, stockLevels, balances, discrepancies, settings, categoriesRec, closures, suppliers, supplierBalances, purchases, devices] = await Promise.all([
                     tx.query('select * from public.cash_day_summary()', [], { parsers: TIMESTAMP_AS_TEXT }),
                     tx.query(
-                        'select id, number, total_usd, total_bs, rate, payload, status, offline, server_at, device_id, sede_id from public.sales order by server_at desc limit 50',
+                        'select id, number, total_usd, total_bs, rate, payload, status, offline, server_at, device_id, sede_id, voided_offline, void_auth_method, void_reason from public.sales order by server_at desc limit 50',
                         [],
                         { parsers: TIMESTAMP_AS_TEXT },
                     ),

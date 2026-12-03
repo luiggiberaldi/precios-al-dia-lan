@@ -277,6 +277,75 @@ describe('NubeOwnerDashboard v2.0 - Navegacion 5 pestanas, Logo, Modal Caja Prin
         expect(screen.queryByTestId('supervisor-control-resolve-disc1')).toBeNull();
     });
 
+    it('al pulsar una venta abre el detalle completo con productos, pagos, cliente, Bs y ganancia; oculta Anular en consulta', async () => {
+        const nowIso = new Date().toISOString();
+        const loaders = makeBaseLoaders({
+            loadRecentSales: vi.fn(async () => [{
+                id: 'sale-det-1',
+                number: '#A-00015',
+                total_usd: 6.4,
+                total_bs: 611.2,
+                rate: 95.5,
+                status: 'completada',
+                offline: false,
+                server_at: nowIso,
+                payload: {
+                    customerName: 'María López',
+                    items: [{ id: 'p1', name: 'Harina PAN 1kg', qty: 4, priceUsd: 1.6 }],
+                    payments: [
+                        { methodLabel: 'Pago Móvil', currency: 'BS', amountBs: 611.2, amountUsd: 6.4 },
+                    ],
+                },
+            }]),
+        });
+        const { unmount } = render(
+            <NubeOwnerDashboard
+                client={{ rpc: vi.fn(), from: vi.fn() }}
+                accountName="Bodega Central"
+                memberName="Supervisor"
+                memberRole="dueno"
+                sessionToken="tok-6"
+                onLogout={vi.fn()}
+                loaders={loaders}
+            />,
+        );
+
+        await screen.findByTestId('supervisor-today-kpis');
+        fireEvent.click(screen.getByTestId('owner-tab-ventas'));
+        const saleRow = await screen.findByTestId('supervisor-sale-row-sale-det-1');
+        fireEvent.click(saleRow);
+
+        const modal = await screen.findByTestId('supervisor-sale-detail-modal');
+        expect(screen.getByRole('dialog').textContent).toContain('Venta #A-00015');
+        expect(modal.textContent).toContain('María López');
+        expect(modal.textContent).toContain('Harina PAN 1kg');
+        expect(modal.textContent).toContain('4 × $1,60');
+        expect(modal.textContent).toContain('Pago Móvil');
+        expect(modal.textContent).toContain('$2,40');
+        expect(screen.getByTestId('supervisor-detail-void')).toBeTruthy();
+
+        unmount();
+
+        render(
+            <NubeOwnerDashboard
+                client={{ rpc: vi.fn(), from: vi.fn() }}
+                accountName="Bodega Central"
+                memberName="Consulta"
+                memberRole="consulta"
+                sessionToken="tok-7"
+                onLogout={vi.fn()}
+                loaders={loaders}
+            />,
+        );
+        await screen.findByTestId('supervisor-today-kpis');
+        fireEvent.click(screen.getByTestId('owner-tab-ventas'));
+        fireEvent.click(await screen.findByTestId('supervisor-sale-row-sale-det-1'));
+        const roModal = await screen.findByTestId('supervisor-sale-detail-modal');
+        expect(roModal.textContent).toContain('Harina PAN 1kg');
+        expect(roModal.textContent).toContain('$2,40');
+        expect(screen.queryByTestId('supervisor-detail-void')).toBeNull();
+    });
+
     it('createLanClient reconecta el stream SSE inmediatamente al volver online en WiFi', async () => {
         let openCount = 0;
         const fetchMock = vi.fn(async (url, opts) => {

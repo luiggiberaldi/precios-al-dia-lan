@@ -5,6 +5,11 @@ Aprendizajes reutilizables van a `inteligencia.md`.
 
 ---
 
+## 2026-12-02 — Detalle completo de ventas y auto-reload PWA en LAN Web (v2.0.1)
+- **Modal de detalle de venta ([SupervisorSaleDetailModal.jsx](src/nube/supervisor/SupervisorSaleDetailModal.jsx), [NubeOwnerDashboard.jsx](src/nube/NubeOwnerDashboard.jsx)):** al tocar cualquier venta en la lista de Ventas se abre el recibo completo con cliente, cajero, estado/offline/motivo de anulación, Total USD/Bs, tasa aplicada, ganancia estimada, productos vendidos (`qty × precio`), métodos de pago, fiado y vuelto; también visible en Modo Consulta sin el botón **Anular venta**.
+- **Snapshot LAN ([lanDb.mjs](desktop/server/lanDb.mjs)):** `buildSupervisorSnapshot` agrega `voided_offline`, `void_auth_method` y `void_reason` a `sales`.
+- **Auto-reload al activar nuevo SW ([src/main.jsx](src/main.jsx)):** en `--mode lan`, escucha `controllerchange` para recargar automáticamente al activarse un nuevo Service Worker tras un deploy web.
+
 ## 2026-12-02 — Modo Supervisor/Consulta estilo Bodega: 5 pestañas móviles, logo real, editor de productos Caja Principal y sync WiFi instantáneo (v2.0.0)
 - **Navegación móvil de 5 pestañas + Header oficial (`SupervisorNav.jsx`, `NubeOwnerDashboard.jsx`):** reorganizadas las 10 pestañas originales en 5 principales (**Resumen**, **Productos**, **Clientes**, **Proveedores**, **Control**) con barra inferior fija en móvil (`pb-[max(0.5rem,env(safe-area-inset-bottom))]`), sub-tabs arriba, logo real `logo-lan-mark.png`, chip interactivo de tasa activa y chip de alertas pendientes.
 - **Editor completo de productos idéntico a Caja Principal (`SupervisorLanProductModal.jsx`):** reutiliza `ProductFormQuick` conectado a `ProductContext.Provider` con categorías reales del negocio (`my_categories_v1` en `buildSupervisorSnapshot` y `loadSupervisorProducts`), conversión USD ↔ Bs ↔ COP, factor de costo/margen, presentaciones multi-nivel/bultos/granel, IVA, buscador de foto y vista previa viva guardando `fullPayload` completo.

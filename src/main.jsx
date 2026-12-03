@@ -86,6 +86,19 @@ const updateSW = registerSW({
 
 window.__pdaUpdateSW = updateSW;
 
+if (import.meta.env.VITE_LAN_MODE === 'true' && typeof navigator !== 'undefined' && navigator.serviceWorker) {
+  let reloading = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (reloading) return;
+    const last = parseInt(sessionStorage.getItem('__pda_sw_controller_reload') || '0', 10);
+    if (Date.now() - last > 8000) {
+      reloading = true;
+      sessionStorage.setItem('__pda_sw_controller_reload', String(Date.now()));
+      window.location.reload();
+    }
+  });
+}
+
 // ── Manejo global de chunks obsoletos tras nuevos despliegues en Vercel/PWA ──
 window.addEventListener('vite:preloadError', (event) => {
   console.warn('[Vite] Error al precargar chunk dinámico (nueva versión desplegada). Recargando...', event);
