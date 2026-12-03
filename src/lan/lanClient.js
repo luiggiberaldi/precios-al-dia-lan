@@ -691,6 +691,20 @@ export function createLanClient({
                 if (!res.ok) throw new Error(res.error?.message || 'No se pudo sincronizar ahora');
                 return res.data;
             },
+            async listPrinters() {
+                const res = await requestJson('/lan/printers', { method: 'GET', timeoutMs: 5000 });
+                if (!res.ok) throw new Error(res.error?.message || 'No se pudieron consultar las impresoras LAN');
+                return res.data;
+            },
+            async printTicketHtml({ html, deviceName = '', paperWidth = '58' } = {}) {
+                const res = await requestJson('/lan/print', {
+                    method: 'POST',
+                    body: { html, deviceName, paperWidth },
+                    timeoutMs: 18_000,
+                });
+                if (!res.ok) throw new Error(res.error?.message || 'No se pudo imprimir en la Caja Principal');
+                return res.data;
+            },
         },
     };
 

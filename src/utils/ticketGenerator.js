@@ -8,7 +8,7 @@ import {
     getPaperConfig,
 } from './ticketConstants';
 import { buildTicketHtml, buildIvaTicketRows, isExemptLine } from './ticketHtmlTemplate';
-import { openPrintWindow } from './printerUtils';
+import { printHtmlSmart } from './printerUtils';
 import { mulR, divR } from './dinero';
 import { getGranelUnitMode, formatGranelDisplay, isGranelProduct } from './granel';
 
@@ -434,5 +434,5 @@ export function printThermalTicket(sale, bcvRate) {
     };
 
     const html = buildTicketHtml(sale, bcvRate, paperConfig, settings);
-    openPrintWindow(html);
+    return printHtmlSmart(html, { paperWidth });
 }

@@ -26,6 +26,7 @@ import CategoryBar from '../components/Sales/CategoryBar';
 import { productMatchesSearch } from '../utils/searchMatch';
 import CartPanel from '../components/Sales/CartPanel';
 import ReceiptModal from '../components/Sales/ReceiptModal';
+import SaleSuccessOverlay from '../components/Sales/SaleSuccessOverlay';
 import CheckoutModal from '../components/Sales/CheckoutModal';
 import CheckoutModalPOS from '../components/Sales/CheckoutModalPOS';
 import CustomAmountModal from '../components/Sales/CustomAmountModal';
@@ -135,6 +136,7 @@ export default function SalesView({ triggerHaptic, isActive }) {
     // Modals
     const [showCheckout, setShowCheckout] = useState(false);
     const [showReceipt, setShowReceipt] = useState(null);
+    const [saleSuccess, setSaleSuccess] = useState(null);
     const [hierarchyPending, setHierarchyPending] = useState(null);
     const [weightPending, setWeightPending] = useState(null);
     const [selectedCustomerId, setSelectedCustomerId] = useState('');
@@ -353,6 +355,7 @@ export default function SalesView({ triggerHaptic, isActive }) {
     useBarcodeScanner({
         onScan: (barcode) => {
             if (showCheckout || showReceipt || showClearCartConfirm) return;
+            if (saleSuccess) setSaleSuccess(null);
             const normalized = normalizeBarcode(barcode, products);
 
             // Pesa electrónica con PLU
@@ -501,7 +504,7 @@ export default function SalesView({ triggerHaptic, isActive }) {
     }
 
     // Return focus after closing modals
-    useEffect(() => { if (!showCheckout && !showReceipt && searchInputRef.current) searchInputRef.current.focus(); }, [showCheckout, showReceipt]);
+    useEffect(() => { if (!showCheckout && !showReceipt && !saleSuccess && searchInputRef.current) searchInputRef.current.focus(); }, [showCheckout, showReceipt, saleSuccess]);
 
     // Cesta vacía: atajos a los productos que más se agregan en esta caja (como Farmacia).
     const frequentProducts = useMemo(() => (cart.length === 0 ? topHotProducts((products || []).filter((p) => Number(p.priceUsdt ?? p.priceUsd) > 0 || Number(p.priceCop) > 0), 6) : []), [cart.length, products]);
@@ -535,7 +538,7 @@ export default function SalesView({ triggerHaptic, isActive }) {
         cart, cartTotalUsd, cartTotalBs, cartSubtotalUsd, cartBaseUsd, cartIvaUsd,
         selectedCustomerId, customers, setCustomers, products, setProducts,
         effectiveRate, tasaCop, copEnabled, discountData, useAutoRate, granelUnitMode,
-        setSalesData, setShowReceipt, setShowCheckout, setSelectedCustomerId,
+        setSalesData, setShowReceipt, setSaleSuccess, setShowCheckout, setSelectedCustomerId,
         setCart, setCartSelectedIndex, setShowConfetti, setTodayAperturaData, setIsAperturaOpen,
         playCheckout, playError, notifyLowStock, notifySaleComplete, triggerHaptic
     });
@@ -1208,6 +1211,12 @@ export default function SalesView({ triggerHaptic, isActive }) {
                 onShareWhatsApp={(r) => { window.open(buildReceiptWhatsAppUrl(r, effectiveRate), '_blank'); }}
                 currentRate={effectiveRate}
                 copPrimary={copPrimary}
+            />
+
+            {/* Confirmación rápida de venta exitosa (solo PC) */}
+            <SaleSuccessOverlay
+                saleSuccess={saleSuccess}
+                onClose={() => setSaleSuccess(null)}
             />
 
             {/* Custom Amount Modal */}

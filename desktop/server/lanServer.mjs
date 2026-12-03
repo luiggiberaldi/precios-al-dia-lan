@@ -207,6 +207,8 @@ export async function createLanServer({
     enableWebImageFallback = true,
     imageSearchFetch = undefined,
     localAdminSecret = crypto.randomBytes(24).toString('hex'),
+    listPrinters = null,
+    printHtmlSilent = null,
 } = {}) {
     const lanDb = await createLanDb({ dataDir, migrationsDir });
     const hasValidLocalSecret = (req) => isLocalhostRequest(req) && safeSecretMatch(req.headers['x-pdn-local-secret'], localAdminSecret);
@@ -745,6 +747,50 @@ export async function createLanServer({
                 if (req.method === 'POST' && pathname === '/lan/bridge/sync') {
                     const resSync = await cloudBridge.syncOnce();
                     sendJson(res, 200, { ok: true, ...resSync, status: cloudBridge.getPublicStatus() });
+                    return;
+                }
+            }
+
+            // ── Impresión silenciosa centralizada en la Caja Principal (LAN) ─
+            if (pathname === '/lan/printers' || pathname === '/lan/print') {
+                const token = bearerToken(req, urlObj);
+                const session = await lanDb.getSessionByToken(token);
+                if (!session && !hasValidLocalSecret(req)) {
+                    sendJson(res, 401, { error: 'Sesión LAN requerida para usar la impresora.' });
+                    return;
+                }
+                if (req.method === 'GET' && pathname === '/lan/printers') {
+                    if (typeof listPrinters !== 'function') {
+                        sendJson(res, 200, { supported: false, printers: [] });
+                        return;
+                    }
+                    const printers = await listPrinters();
+                    sendJson(res, 200, { supported: true, printers: Array.isArray(printers) ? printers : [] });
+                    return;
+                }
+                if (req.method === 'POST' && pathname === '/lan/print') {
+                    if (typeof printHtmlSilent !== 'function') {
+                        sendJson(res, 501, { ok: false, error: 'La Caja Principal no tiene impresión silenciosa disponible.' });
+                        return;
+                    }
+                    const body = await readJsonBody(req);
+                    const html = typeof body?.html === 'string' ? body.html : '';
+                    const deviceName = typeof body?.deviceName === 'string' ? body.deviceName : '';
+                    const paperWidth = body?.paperWidth === '80' ? '80' : '58';
+                    if (!html.trim()) {
+                        sendJson(res, 400, { ok: false, error: 'Falta el HTML del ticket a imprimir.' });
+                        return;
+                    }
+                    if (html.length > 512_000) {
+                        sendJson(res, 413, { ok: false, error: 'El ticket excede el tamaño máximo permitido.' });
+                        return;
+                    }
+                    const printResult = await printHtmlSilent({ html, deviceName, paperWidth });
+                    if (!printResult?.ok) {
+                        sendJson(res, 500, { ok: false, error: printResult?.error || 'Error imprimiendo en la Caja Principal.' });
+                        return;
+                    }
+                    sendJson(res, 200, { ok: true });
                     return;
                 }
             }

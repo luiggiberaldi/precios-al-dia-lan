@@ -10,6 +10,121 @@ let lanServerHandle = null;
 let startingServerPromise = null;
 let backupTimer = null;
 let updaterCtrl = null;
+let cachedDefaultLogoDataUrl = undefined;
+
+function getDefaultLogoDataUrl() {
+  if (cachedDefaultLogoDataUrl !== undefined) return cachedDefaultLogoDataUrl;
+  try {
+    const staticDir = resolveStaticDistDir();
+    if (!staticDir) {
+      cachedDefaultLogoDataUrl = null;
+      return null;
+    }
+    const logoPath = path.join(staticDir, 'logo.png');
+    if (!fs.existsSync(logoPath)) {
+      cachedDefaultLogoDataUrl = null;
+      return null;
+    }
+    const buf = fs.readFileSync(logoPath);
+    cachedDefaultLogoDataUrl = `data:image/png;base64,${buf.toString('base64')}`;
+    return cachedDefaultLogoDataUrl;
+  } catch {
+    cachedDefaultLogoDataUrl = null;
+    return null;
+  }
+}
+
+async function listSystemPrinters() {
+  try {
+    const wc = mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents : null;
+    if (!wc) return [];
+    const raw = typeof wc.getPrintersAsync === 'function'
+      ? await wc.getPrintersAsync()
+      : (typeof wc.getPrinters === 'function' ? wc.getPrinters() : []);
+    return (Array.isArray(raw) ? raw : []).map((p) => ({
+      name: String(p.name || ''),
+      displayName: String(p.displayName || p.name || ''),
+      isDefault: Boolean(p.isDefault),
+      status: p.status ?? 0,
+    })).filter((p) => p.name);
+  } catch (err) {
+    console.error('[PRINTER] Error listando impresoras:', err);
+    return [];
+  }
+}
+
+async function printHtmlSilentInElectron({ html, deviceName = '', paperWidth = '58' } = {}) {
+  if (typeof html !== 'string' || !html.trim()) {
+    return { ok: false, error: 'HTML de ticket vacío.' };
+  }
+  if (html.length > 512_000) {
+    return { ok: false, error: 'El ticket excede el tamaño máximo permitido.' };
+  }
+
+  let preparedHtml = html;
+  const defaultLogo = getDefaultLogoDataUrl();
+  if (defaultLogo) {
+    preparedHtml = preparedHtml.replace(/src=(["'])(?:\.\/|\/)logo\.png\1/gi, `src="${defaultLogo}"`);
+  }
+
+  const widthPx = String(paperWidth) === '80' ? 320 : 240;
+  const printWin = new BrowserWindow({
+    show: false,
+    width: widthPx,
+    height: 600,
+    webPreferences: {
+      nodeIntegration: false,
+      contextIsolation: true,
+      sandbox: true,
+      javascript: false,
+    },
+  });
+
+  try {
+    await printWin.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(preparedHtml)}`);
+    // Dar un pequeño margen para renderizado de fuentes/imágenes antes de imprimir
+    await new Promise((r) => setTimeout(r, 120));
+
+    const printOptions = {
+      silent: true,
+      printBackground: true,
+      margins: { marginType: 'none' },
+    };
+    const trimmedDevice = String(deviceName || '').trim();
+    if (trimmedDevice) {
+      printOptions.deviceName = trimmedDevice;
+    }
+
+    const result = await new Promise((resolve) => {
+      let settled = false;
+      const timer = setTimeout(() => {
+        if (!settled) {
+          settled = true;
+          resolve({ ok: false, error: 'Tiempo de espera agotado al imprimir.' });
+        }
+      }, 15_000);
+
+      printWin.webContents.print(printOptions, (success, failureReason) => {
+        clearTimeout(timer);
+        if (settled) return;
+        settled = true;
+        if (success) {
+          resolve({ ok: true });
+        } else {
+          resolve({ ok: false, error: failureReason || 'No se pudo enviar el ticket a la impresora.' });
+        }
+      });
+    });
+
+    return result;
+  } catch (err) {
+    return { ok: false, error: err?.message || 'Error inesperado al imprimir.' };
+  } finally {
+    try {
+      if (!printWin.isDestroyed()) printWin.close();
+    } catch { /* ignore */ }
+  }
+}
 
 function getElectronAutoUpdater() {
   try {
@@ -81,6 +196,8 @@ async function startMasterServer(port = 47800) {
         staticDir,
         cloudUrl: process.env.PDN_CLOUD_BRIDGE_URL || process.env.VITE_LAN_CLOUD_URL || '',
         cloudAnonKey: process.env.PDN_CLOUD_BRIDGE_KEY || process.env.VITE_LAN_CLOUD_KEY || '',
+        listPrinters: listSystemPrinters,
+        printHtmlSilent: printHtmlSilentInElectron,
       });
       // T14 (C20): Respaldo atómico cada 30 minutos solo si hubo mutaciones locales.
       backupTimer = setInterval(() => {
@@ -239,6 +356,14 @@ function repairWindowsFirewallRules() {
   ipcMain.handle('app:installUpdateNow', async () => {
     if (!updaterCtrl) return { ok: false, error: 'Actualizador no disponible.' };
     return updaterCtrl.installUpdateNow();
+  });
+
+  ipcMain.handle('printer:list', async () => {
+    return listSystemPrinters();
+  });
+
+  ipcMain.handle('printer:printSilent', async (_event, opts = {}) => {
+    return printHtmlSilentInElectron(opts);
   });
 }
 

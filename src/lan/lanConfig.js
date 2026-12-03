@@ -37,6 +37,11 @@ export function getElectronUpdaterApi() {
     return window.electronAPI?.updater || null;
 }
 
+export function getElectronPrinterApi() {
+    if (typeof window === 'undefined') return null;
+    return window.electronAPI?.printer || null;
+}
+
 export const LAN_MANUAL_UPDATE_EVENT = 'pdn:manual-update-check';
 
 export function triggerManualUpdateCheck() {

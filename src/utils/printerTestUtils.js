@@ -3,7 +3,7 @@
  *
  * @module utils/printerTestUtils
  */
-import { openPrintWindow, escapeHtml } from './printerUtils';
+import { printHtmlSmart, escapeHtml } from './printerUtils';
 import { getPaperConfig } from './ticketConstants';
 
 /**
@@ -100,5 +100,5 @@ export function imprimirTicketPrueba(paperWidth = '58') {
 </body>
 </html>`;
 
-    openPrintWindow(html);
+    return printHtmlSmart(html, { paperWidth });
 }

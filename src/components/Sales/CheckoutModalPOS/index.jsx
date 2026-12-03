@@ -164,12 +164,16 @@ export default function CheckoutModalPOS({
         triggerHaptic && triggerHaptic();
     }, [metodoActivo, pagos, handleInputChange, handleVueltoDistChange, distVueltoUSD, distVueltoBS, triggerHaptic, activeInputType, referencias, handleRefChange]);
 
-    // COBRO fase 6: F9 cobra dentro del cobro (antes solo lo abría desde Vender).
+    // COBRO fase 6: F9 cobra y F10 cobra e imprime dentro del cobro (en PC cierra directo a nueva venta).
     useEffect(() => {
         const onKey = (e) => {
-            if (e.key !== 'F9') return;
-            e.preventDefault();
-            cobrarConTeclado();
+            if (e.key === 'F9') {
+                e.preventDefault();
+                cobrarConTeclado(false);
+            } else if (e.key === 'F10') {
+                e.preventDefault();
+                cobrarConTeclado(true);
+            }
         };
         window.addEventListener('keydown', onKey);
         return () => window.removeEventListener('keydown', onKey);

@@ -83,7 +83,7 @@ export function useCheckoutPosPay({
     };
 
     // ─── PROCESAR PAGO ──────────────────────────────────────
-    const procesarPago = (imprimir = false) => {
+    const procesarPago = (imprimir = false, uiOptions = {}) => {
         try {
             // Validaciones
             // M-2: la tasa se valida PRIMERO — sin tasa válida nada de lo demás tiene sentido.
@@ -218,6 +218,8 @@ export function useCheckoutPosPay({
                     ? { amountUsd: cashKeptUsd, amountBs: tipCurrency === 'BS' ? round2(mulR(cashKeptUsd, tasaSegura)) : 0, currency: tipCurrency }
                     : null,
                 changeAllocationExplicit: hasExplicitSplit || tipEfectiva || isChangeCredited,
+                autoPrint: Boolean(imprimir),
+                skipReceipt: Boolean(uiOptions?.skipReceipt),
             };
 
             // Si hay vuelto, se revisa la distribución en un modal final. No se
@@ -237,14 +239,17 @@ export function useCheckoutPosPay({
         }
     };
 
-    // COBRO fase 6: F9 y Enter (en el último campo) cobran con el mismo camino que el botón.
-    function cobrarConTeclado() {
+    // COBRO fase 6: F9 cobra, F10 cobra e imprime (en PC cierra directo a nueva venta).
+    function cobrarConTeclado(imprimir = false) {
         if (isProcessing || changeConfirmation) return;
         if (modo === 'contado' && faltaPorPagar <= 0.01 && !changeAllocationComplete) {
             showToast('Elige cómo entregas el vuelto antes de cobrar', 'warning');
             return;
         }
-        procesarPago(false);
+        const isDesktop = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+            ? window.matchMedia('(min-width: 1024px)').matches
+            : false;
+        procesarPago(Boolean(imprimir), { skipReceipt: isDesktop });
     }
 
     return {

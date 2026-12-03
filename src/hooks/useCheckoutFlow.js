@@ -13,24 +13,28 @@ import { findOpenCashShift } from '../utils/cashShift';
 import { appendCustomerLocked } from '../utils/customerHistory';
 import { isSharedCashDrawerMode } from '../utils/cashDrawerMode';
 import { hasSharedCashShiftBridge, openSharedShiftRemote } from '../nube/sharedCashShiftBridge';
+import { printThermalTicket } from '../utils/ticketGenerator';
 
 export function useCheckoutFlow({
     cart, cartTotalUsd, cartTotalBs, cartSubtotalUsd, cartBaseUsd, cartIvaUsd,
     selectedCustomerId, customers, setCustomers, products, setProducts,
     effectiveRate, tasaCop, copEnabled, discountData, useAutoRate, granelUnitMode,
-    setSalesData, setShowReceipt, setShowCheckout, setSelectedCustomerId,
+    setSalesData, setShowReceipt, setSaleSuccess, setShowCheckout, setSelectedCustomerId,
     setCart, setCartSelectedIndex, setShowConfetti, setTodayAperturaData, setIsAperturaOpen,
     playCheckout, playError, notifyLowStock, notifySaleComplete, triggerHaptic
 }) {
     const [isProcessing, setIsProcessing] = useState(false);
     const isProcessingRef = useRef(false);
 
-    const handleCheckout = async (payments, changeBreakdown) => {
+    const handleCheckout = async (payments, changeBreakdown, imprimir = false) => {
         if (isProcessingRef.current) return;
         isProcessingRef.current = true;
         setIsProcessing(true);
 
         triggerHaptic && triggerHaptic();
+
+        const autoPrint = Boolean(changeBreakdown?.autoPrint || imprimir);
+        const skipReceipt = Boolean(changeBreakdown?.skipReceipt);
 
         const opts = {
             cart, cartTotalUsd, cartTotalBs, cartSubtotalUsd, cartBaseUsd, cartIvaUsd, payments, changeBreakdown,
@@ -64,7 +68,34 @@ export function useCheckoutFlow({
         if (result.updatedCustomers) setCustomers(result.updatedCustomers);
         setSalesData(prev => [result.sale, ...prev]);
 
-        setShowReceipt(result.sale);
+        if (autoPrint) {
+            Promise.resolve(printThermalTicket(result.sale, effectiveRate)).catch((err) => {
+                console.warn('[checkout] Error al imprimir ticket:', err);
+                showToast('Venta guardada, pero hubo un error al imprimir el ticket.', 'warning');
+            });
+        }
+
+        if (skipReceipt) {
+            if (typeof setSaleSuccess === 'function') {
+                setSaleSuccess({
+                    id: result.sale?.id,
+                    saleNumber: result.sale?.saleNumber,
+                    autoPrint,
+                });
+            } else {
+                const saleNum = result.sale?.saleNumber
+                    ? `#${String(result.sale.saleNumber).padStart(7, '0')}`
+                    : '';
+                showToast(
+                    autoPrint
+                        ? `Venta ${saleNum} cobrada · Imprimiendo ticket…`.replace(/\s+/g, ' ')
+                        : `Venta ${saleNum} cobrada · Listo para nueva venta`.replace(/\s+/g, ' '),
+                    'success',
+                );
+            }
+        } else {
+            setShowReceipt(result.sale);
+        }
         playCheckout();
         setShowConfetti(true);
         notifyLowStock(result.updatedProducts);

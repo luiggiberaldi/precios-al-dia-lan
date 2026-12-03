@@ -25,6 +25,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
       return () => ipcRenderer.removeListener('app:updateState', listener);
     },
   },
+  printer: {
+    list: () => ipcRenderer.invoke('printer:list'),
+    printSilent: (opts) => ipcRenderer.invoke('printer:printSilent', opts),
+  },
 });
 
 window.addEventListener('DOMContentLoaded', () => {

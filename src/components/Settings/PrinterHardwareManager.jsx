@@ -7,11 +7,75 @@
  *  - showToast    (msg: string, type: string) => void
  *  - triggerHaptic () => void
  */
-import React from 'react';
-import { Printer, Download, HelpCircle, Check } from 'lucide-react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { Printer, Download, HelpCircle, Check, RefreshCw, Zap, Wifi } from 'lucide-react';
 import { imprimirTicketPrueba } from '../../utils/printerTestUtils';
+import {
+    isSilentPrintEnabled,
+    setSilentPrintEnabled,
+    getSavedPrinterName,
+    setSavedPrinterName,
+    isLanPrintEnabled,
+    setLanPrintEnabled,
+    getSavedLanPrinterName,
+    setSavedLanPrinterName,
+} from '../../utils/printerUtils';
+import { getElectronPrinterApi, isLanModeEnabled } from '../../lan/lanConfig';
+import { getDeviceClient } from '../../nube/nubeSupabase';
 
 export default function PrinterHardwareManager({ paperWidth, setPaperWidth, showToast, triggerHaptic }) {
+    const electronPrinter = getElectronPrinterApi();
+    const hasElectronPrinter = Boolean(electronPrinter?.printSilent);
+    const lanEnabled = isLanModeEnabled();
+
+    const [silentEnabled, setSilentEnabledState] = useState(() => isSilentPrintEnabled());
+    const [selectedPrinter, setSelectedPrinterState] = useState(() => getSavedPrinterName());
+    const [localPrinters, setLocalPrinters] = useState([]);
+    const [loadingLocal, setLoadingLocal] = useState(false);
+
+    const [lanPrintOn, setLanPrintOnState] = useState(() => isLanPrintEnabled());
+    const [selectedLanPrinter, setSelectedLanPrinterState] = useState(() => getSavedLanPrinterName());
+    const [lanPrinters, setLanPrinters] = useState([]);
+    const [lanPrinterSupported, setLanPrinterSupported] = useState(false);
+    const [loadingLan, setLoadingLan] = useState(false);
+
+    const loadLocalPrinters = useCallback(async () => {
+        if (!electronPrinter?.list) return;
+        setLoadingLocal(true);
+        try {
+            const list = await electronPrinter.list();
+            setLocalPrinters(Array.isArray(list) ? list : []);
+        } catch {
+            setLocalPrinters([]);
+        } finally {
+            setLoadingLocal(false);
+        }
+    }, [electronPrinter]);
+
+    const loadLanPrinters = useCallback(async () => {
+        if (!lanEnabled) return;
+        const client = getDeviceClient();
+        if (!client?.lan?.listPrinters) return;
+        setLoadingLan(true);
+        try {
+            const res = await client.lan.listPrinters();
+            setLanPrinterSupported(Boolean(res?.supported));
+            setLanPrinters(Array.isArray(res?.printers) ? res.printers : []);
+        } catch {
+            setLanPrinterSupported(false);
+            setLanPrinters([]);
+        } finally {
+            setLoadingLan(false);
+        }
+    }, [lanEnabled]);
+
+    useEffect(() => {
+        if (hasElectronPrinter) loadLocalPrinters();
+    }, [hasElectronPrinter, loadLocalPrinters]);
+
+    useEffect(() => {
+        if (lanEnabled && lanPrintOn) loadLanPrinters();
+    }, [lanEnabled, lanPrintOn, loadLanPrinters]);
 
     const handlePaperWidthChange = (width) => {
         setPaperWidth(width);
@@ -20,10 +84,52 @@ export default function PrinterHardwareManager({ paperWidth, setPaperWidth, show
         showToast?.(`Formato de ticket configurado en ${width} mm`, 'success');
     };
 
-    const handlePrintTest = () => {
+    const handleToggleSilent = () => {
+        const next = !silentEnabled;
+        setSilentEnabledState(next);
+        setSilentPrintEnabled(next);
         triggerHaptic?.();
-        imprimirTicketPrueba(paperWidth);
-        showToast?.('Enviando ticket de prueba a la impresora…', 'info');
+        showToast?.(next ? 'Impresión directa sin diálogo activada' : 'Se mostrará el diálogo de Windows al imprimir', 'info');
+    };
+
+    const handleSelectLocalPrinter = (e) => {
+        const val = e.target.value;
+        setSelectedPrinterState(val);
+        setSavedPrinterName(val);
+        triggerHaptic?.();
+        showToast?.(val ? `Ticketera seleccionada: ${val}` : 'Usando impresora predeterminada de Windows', 'success');
+    };
+
+    const handleToggleLanPrint = () => {
+        const next = !lanPrintOn;
+        setLanPrintOnState(next);
+        setLanPrintEnabled(next);
+        triggerHaptic?.();
+        if (next) loadLanPrinters();
+        showToast?.(
+            next ? 'Los tickets se enviarán a la ticketera de la Caja Principal (LAN)' : 'Impresión por red LAN desactivada',
+            'info',
+        );
+    };
+
+    const handleSelectLanPrinter = (e) => {
+        const val = e.target.value;
+        setSelectedLanPrinterState(val);
+        setSavedLanPrinterName(val);
+        triggerHaptic?.();
+        showToast?.(val ? `Ticketera LAN seleccionada: ${val}` : 'Usando predeterminada de la Caja Principal', 'success');
+    };
+
+    const handlePrintTest = async () => {
+        triggerHaptic?.();
+        const res = await imprimirTicketPrueba(paperWidth);
+        if (res?.mode === 'lan') {
+            showToast?.('Ticket de prueba enviado a la Caja Principal (LAN)', 'success');
+        } else if (res?.mode === 'electron') {
+            showToast?.('Ticket de prueba enviado directo a la impresora', 'success');
+        } else {
+            showToast?.('Enviando ticket de prueba a la impresora…', 'info');
+        }
     };
 
     return (
@@ -64,6 +170,130 @@ export default function PrinterHardwareManager({ paperWidth, setPaperWidth, show
                     ))}
                 </div>
             </div>
+
+            {/* ── Impresión directa silenciosa (Electron PC) ── */}
+            {hasElectronPrinter && (
+                <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-3">
+                    <div className="flex items-center justify-between gap-3">
+                        <div className="flex items-start gap-2">
+                            <Zap size={16} className="text-emerald-500 shrink-0 mt-0.5" />
+                            <div>
+                                <div className="text-xs font-black text-slate-800 dark:text-white">
+                                    Impresión directa (sin pantalla de Windows)
+                                </div>
+                                <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                                    Envía el ticket al instante al pulsar Imprimir o F10.
+                                </div>
+                            </div>
+                        </div>
+                        <button
+                            type="button"
+                            role="switch"
+                            aria-checked={silentEnabled}
+                            onClick={handleToggleSilent}
+                            className={`relative inline-flex h-6 w-11 shrink-0 rounded-full transition-colors ${
+                                silentEnabled ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-700'
+                            }`}
+                        >
+                            <span
+                                className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform mt-0.5 ${
+                                    silentEnabled ? 'translate-x-5' : 'translate-x-0.5'
+                                }`}
+                            />
+                        </button>
+                    </div>
+
+                    {silentEnabled && (
+                        <div className="flex items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                            <select
+                                aria-label="Ticketera local"
+                                value={selectedPrinter}
+                                onChange={handleSelectLocalPrinter}
+                                className="flex-1 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 px-2.5 py-2"
+                            >
+                                <option value="">Impresora predeterminada de Windows</option>
+                                {localPrinters.map((p) => (
+                                    <option key={p.name} value={p.name}>
+                                        {p.displayName || p.name}{p.isDefault ? ' (Predeterminada)' : ''}
+                                    </option>
+                                ))}
+                            </select>
+                            <button
+                                type="button"
+                                onClick={loadLocalPrinters}
+                                disabled={loadingLocal}
+                                title="Actualizar lista de impresoras"
+                                className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                            >
+                                <RefreshCw size={14} className={loadingLocal ? 'animate-spin' : ''} />
+                            </button>
+                        </div>
+                    )}
+                </div>
+            )}
+
+            {/* ── Impresión remota hacia Caja Principal (LAN) ── */}
+            {lanEnabled && (
+                <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 space-y-3">
+                    <div className="flex items-center justify-between gap-3">
+                        <div className="flex items-start gap-2">
+                            <Wifi size={16} className="text-blue-500 shrink-0 mt-0.5" />
+                            <div>
+                                <div className="text-xs font-black text-slate-800 dark:text-white">
+                                    Imprimir en ticketera de Caja Principal (LAN)
+                                </div>
+                                <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                                    Útil en cajas secundarias o navegadores en red sin ticketera propia.
+                                </div>
+                            </div>
+                        </div>
+                        <button
+                            type="button"
+                            role="switch"
+                            aria-checked={lanPrintOn}
+                            onClick={handleToggleLanPrint}
+                            className={`relative inline-flex h-6 w-11 shrink-0 rounded-full transition-colors ${
+                                lanPrintOn ? 'bg-blue-600' : 'bg-slate-300 dark:bg-slate-700'
+                            }`}
+                        >
+                            <span
+                                className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform mt-0.5 ${
+                                    lanPrintOn ? 'translate-x-5' : 'translate-x-0.5'
+                                }`}
+                            />
+                        </button>
+                    </div>
+
+                    {lanPrintOn && (
+                        <div className="flex items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                            <select
+                                aria-label="Ticketera de Caja Principal"
+                                value={selectedLanPrinter}
+                                onChange={handleSelectLanPrinter}
+                                className="flex-1 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 px-2.5 py-2"
+                            >
+                                <option value="">
+                                    {lanPrinterSupported ? 'Predeterminada de la Caja Principal' : 'Caja Principal (predeterminada)'}
+                                </option>
+                                {lanPrinters.map((p) => (
+                                    <option key={p.name} value={p.name}>
+                                        {p.displayName || p.name}{p.isDefault ? ' (Predeterminada)' : ''}
+                                    </option>
+                                ))}
+                            </select>
+                            <button
+                                type="button"
+                                onClick={loadLanPrinters}
+                                disabled={loadingLan}
+                                title="Consultar impresoras de la Caja Principal"
+                                className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                            >
+                                <RefreshCw size={14} className={loadingLan ? 'animate-spin' : ''} />
+                            </button>
+                        </div>
+                    )}
+                </div>
+            )}
 
             {/* ── Acciones: descarga e impresión de prueba ── */}
             <div className="flex flex-col sm:flex-row gap-2 pt-2 border-t border-slate-100 dark:border-slate-800/80">
