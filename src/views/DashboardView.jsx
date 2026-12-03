@@ -9,8 +9,9 @@ import { formatBs, formatCop } from '../utils/calculatorUtils';
 import DashboardStats from '../components/Dashboard/DashboardStats';
 import DashboardPaymentBreakdown from '../components/Dashboard/DashboardPaymentBreakdown';
 import DashboardCashControls from '../components/Dashboard/DashboardCashControls';
+import DashboardActionAlerts from '../components/Dashboard/DashboardActionAlerts';
+import DashboardExecutiveSection from '../components/Dashboard/DashboardExecutiveSection';
 import SalesHistory from '../components/Dashboard/SalesHistory';
-import SalesChart from '../components/Dashboard/SalesChart';
 import ConfirmModal from '../components/ConfirmModal';
 import CierreCajaWizard from '../components/Dashboard/CierreCajaWizard';
 import CierreCajaSummaryModal from '../components/Dashboard/CierreCajaSummaryModal';
@@ -779,253 +780,115 @@ export default function DashboardView({ rates, triggerHaptic, onNavigate, theme,
                         {salesHistoryComponent}
                     </div>
                 ) : (
-                    <div className={`${(outOfStockProducts.length > 0 || lowStockProducts.length > 0 || topProducts.length > 0 || (inventoryMetrics && inventoryMetrics.totalRetailUsd > 0)) ? 'xl:grid xl:grid-cols-[minmax(0,1fr)_320px] 2xl:grid-cols-[minmax(0,1fr)_380px] xl:gap-6 xl:items-start' : ''}`}>
+                    <div className="space-y-1">
+                        {/* Zona 1 · Barra operativa compacta de caja */}
+                        <DashboardCashControls
+                            isAdmin={isAdmin}
+                            canManageCash={canManageCash}
+                            canRegisterExpenses={canRegisterExpenses}
+                            copEnabled={copEnabled}
+                            copPrimary={copPrimary}
+                            tasaCop={tasaCop}
+                            todayCashFlow={todayCashFlow}
+                            todayApertura={todayApertura}
+                            todaySales={todaySales}
+                            todayTotalUsd={todayTotalUsd}
+                            todayTotalCop={todayTotalCop}
+                            onDailyClose={handleDailyClose}
+                            onOpenGasto={canRegisterExpenses ? () => setIsAddGastoOpen(true) : null}
+                            onOpenAporte={canManageCash && todayApertura ? () => setIsAporteOpen(true) : null}
+                            triggerHaptic={triggerHaptic}
+                        />
 
-                {/* LEFT: Resumen financiero + controles de caja + actividad */}
-                <div>
-                {/* Stats Cards */}
-                <DashboardStats
-                    isDemo={isDemo}
-                    demoTimeLeft={demoTimeLeft}
-                    deviceId={deviceId}
-                    todayTotalUsd={view.todayTotalUsd}
-                    todayTotalBs={view.todayTotalBs}
-                    todayTotalCop={view.todayTotalCop}
-                    todaySales={view.todaySales}
-                    todayItemsSold={view.todayItemsSold}
-                    todayExpenses={view.todayExpenses}
-                    todayExpensesUsd={view.todayExpensesUsd}
-                    todayGastosUsd={view.todayGastosUsd}
-                    todayProfit={view.todayProfit}
-                    bcvRate={bcvRate}
-                    totalDeudas={totalDeudas}
-                    showTopDeudas={showTopDeudas}
-                    setShowTopDeudas={setShowTopDeudas}
-                    triggerHaptic={triggerHaptic}
-                    copEnabled={copEnabled}
-                    tasaCop={tasaCop}
-                    canViewProfit={canViewProfit}
-                />
+                        {/* Zona 2 · Franja de 4 KPIs del día (Regla de los 5 Segundos) */}
+                        <DashboardStats
+                            isDemo={isDemo}
+                            demoTimeLeft={demoTimeLeft}
+                            deviceId={deviceId}
+                            todayTotalUsd={view.todayTotalUsd}
+                            todayTotalBs={view.todayTotalBs}
+                            todayTotalCop={view.todayTotalCop}
+                            todaySales={view.todaySales}
+                            todayItemsSold={view.todayItemsSold}
+                            todayExpenses={view.todayExpenses}
+                            todayExpensesUsd={view.todayExpensesUsd}
+                            todayGastosUsd={view.todayGastosUsd}
+                            todayProfit={view.todayProfit}
+                            bcvRate={bcvRate}
+                            triggerHaptic={triggerHaptic}
+                            copEnabled={copEnabled}
+                            copPrimary={copPrimary}
+                            tasaCop={tasaCop}
+                            canViewProfit={canViewProfit}
+                            canManageCash={canManageCash}
+                            paymentBreakdown={paymentBreakdown}
+                            fondoBreakdown={fondoBreakdown}
+                        />
 
-                <DashboardCashControls
-                    isAdmin={isAdmin}
-                    canManageCash={canManageCash}
-                    canRegisterExpenses={canRegisterExpenses}
-                    canEditRate={canEditRate}
-                    paymentBreakdown={paymentBreakdown}
-                    fondoBreakdown={fondoBreakdown}
-                    copEnabled={copEnabled}
-                    copPrimary={copPrimary}
-                    tasaCop={tasaCop}
-                    bcvRate={bcvRate}
-                    todayCashFlow={todayCashFlow}
-                    todayApertura={todayApertura}
-                    todaySales={todaySales}
-                    todayTotalUsd={todayTotalUsd}
-                    todayTotalCop={todayTotalCop}
-                    onDailyClose={handleDailyClose}
-                    onOpenGasto={canRegisterExpenses ? () => setIsAddGastoOpen(true) : null}
-                    onOpenAporte={canManageCash && todayApertura ? () => setIsAporteOpen(true) : null}
-                    onTasaClick={() => setShowMonitor(true)}
-                    triggerHaptic={triggerHaptic}
-                />
-
-                {isNubeManager && allCajas.summary && (
-                    <DashboardPorCaja
-                        cajas={allCajas.summary.cajas}
-                        loading={allCajas.loading}
-                        loadedAt={allCajas.loadedAt}
-                        error={allCajas.error}
-                        onRefresh={allCajas.refresh}
-                    />
-                )}
-
-                {/* Resumen operativo en dos columnas cuando hay ancho suficiente. */}
-                <div className={`grid grid-cols-1 ${(outOfStockProducts.length > 0 || lowStockProducts.length > 0 || topProducts.length > 0 || (inventoryMetrics && inventoryMetrics.totalRetailUsd > 0)) ? 'md:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2' : 'md:grid-cols-2'} gap-4 mb-5 items-start`}>
-                    <DashboardPaymentBreakdown
-                        paymentBreakdown={view.paymentBreakdown}
-                        fondoBreakdown={view.fondoBreakdown}
-                        receivables={view.todayReceivables}
-                        todayTotalBs={view.todayTotalBs}
-                        bcvRate={bcvRate}
-                        copEnabled={copEnabled}
-                        copPrimary={copPrimary}
-                        tasaCop={tasaCop}
-                    />
-                    <div className={Object.keys(view.paymentBreakdown || {}).length === 0 ? 'col-span-full' : ''}>
-                    <SalesChart
-                        weekData={effectiveWeekData}
-                        selectedDate={selectedChartDate}
-                        copEnabled={copEnabled}
-                        copPrimary={copPrimary}
-                        tasaCop={tasaCop}
-                        bcvRate={bcvRate}
-                        onDayClick={(date) => {
-                            triggerHaptic();
-                            setSelectedChartDate(prev => prev === date ? null : date);
-                            setTimeout(() => {
-                                window.scrollBy({ top: 150, behavior: 'smooth' });
-                            }, 50);
-                        }}
-                    />
-                    </div>
-                </div>
-
-                {/* Historial de ventas — integrado en la columna izquierda para eliminar espacios vacíos */}
-                {salesHistoryComponent}
-
-                </div>{/* end LEFT column */}
-
-            {/* RIGHT: Inventory Valuation + Out of stock + Low stock + Top products */}
-            <div>
-            {/* Valoración del Inventario — Tarjeta Ejecutiva */}
-            {inventoryMetrics && inventoryMetrics.totalRetailUsd > 0 && (
-                <div className="bg-surface dark:bg-surface-100 rounded-2xl p-4 border border-emerald-200 dark:border-emerald-800/30 shadow-tone-sm mb-5 relative overflow-hidden">
-                    <div className="absolute -right-4 -top-4 w-16 h-16 bg-emerald-50 dark:bg-emerald-900/10 rounded-full blur-2xl"></div>
-                    <div className="flex items-center justify-between mb-2 relative z-10">
-                        <div className="flex items-center gap-2">
-                            <div className="w-8 h-8 rounded-lg bg-emerald-100 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-black">
-                                $
+                        {/* Zona 3 · Centro operativo (2 columnas limpias) */}
+                        <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_340px] 2xl:grid-cols-[minmax(0,1fr)_380px] gap-4 xl:gap-5 items-start">
+                            {/* Izquierda: Desglose de pagos + Actividad/Ventas de hoy */}
+                            <div className="space-y-4 min-w-0">
+                                <DashboardPaymentBreakdown
+                                    paymentBreakdown={view.paymentBreakdown}
+                                    fondoBreakdown={view.fondoBreakdown}
+                                    receivables={view.todayReceivables}
+                                    todayTotalBs={view.todayTotalBs}
+                                    bcvRate={bcvRate}
+                                    copEnabled={copEnabled}
+                                    copPrimary={copPrimary}
+                                    tasaCop={tasaCop}
+                                />
+                                {salesHistoryComponent}
                             </div>
-                            <div>
-                                <h3 className="text-xs font-bold text-slate-700 dark:text-slate-200 uppercase">Capital en Inventario</h3>
-                                <p className="text-[10px] text-slate-400">Valoración total a PVP</p>
+
+                            {/* Derecha: Centro de alertas accionables + Multi-caja */}
+                            <div className="min-w-0">
+                                <DashboardActionAlerts
+                                    outOfStockProducts={outOfStockProducts}
+                                    lowStockProducts={lowStockProducts}
+                                    totalDeudas={totalDeudas}
+                                    showTopDeudas={showTopDeudas}
+                                    setShowTopDeudas={setShowTopDeudas}
+                                    bcvRate={bcvRate}
+                                    copEnabled={copEnabled}
+                                    copPrimary={copPrimary}
+                                    tasaCop={tasaCop}
+                                    onNavigate={onNavigate}
+                                    triggerHaptic={triggerHaptic}
+                                />
+
+                                {isNubeManager && allCajas.summary && (
+                                    <DashboardPorCaja
+                                        cajas={allCajas.summary.cajas}
+                                        loading={allCajas.loading}
+                                        loadedAt={allCajas.loadedAt}
+                                        error={allCajas.error}
+                                        onRefresh={allCajas.refresh}
+                                    />
+                                )}
                             </div>
                         </div>
-                        <span className="text-[10px] font-extrabold bg-emerald-100 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400 px-2 py-0.5 rounded-full">
-                            {inventoryMetrics.marginPct.toFixed(1)}% Margen
-                        </span>
-                    </div>
 
-                    <div className="mt-3 relative z-10">
-                        <p className="text-2xl font-outfit font-black text-slate-800 dark:text-white">
-                            ${inventoryMetrics.totalRetailUsd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                        </p>
-                        {copEnabled && tasaCop > 0 ? (
-                            <p className="text-[10px] text-slate-400 mt-0.5">
-                                {formatCop(inventoryMetrics.totalRetailUsd * tasaCop)} COP · {formatBs(inventoryMetrics.totalRetailUsd * bcvRate)} Bs
-                            </p>
-                        ) : (
-                            <p className="text-[10px] text-slate-400 mt-0.5">{formatBs(inventoryMetrics.totalRetailUsd * bcvRate)} Bs</p>
-                        )}
-
-                        <div className="mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800/80 grid grid-cols-2 gap-2 text-[10px]">
-                            <div>
-                                <span className="text-slate-400 font-medium block">Costo Inversión:</span>
-                                <span className="font-bold text-slate-600 dark:text-slate-300">
-                                    ${inventoryMetrics.totalCostUsd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                                </span>
-                            </div>
-                            <div>
-                                <span className="text-emerald-500 font-medium block">Ganancia Proyectada:</span>
-                                <span className="font-bold text-emerald-600 dark:text-emerald-400">
-                                    +${inventoryMetrics.totalProfitUsd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                                </span>
-                            </div>
-                        </div>
+                        {/* Zona 4 · Divulgación progresiva: Análisis del negocio (colapsable) */}
+                        <DashboardExecutiveSection
+                            weekData={effectiveWeekData}
+                            selectedChartDate={selectedChartDate}
+                            onDayClick={(date) => {
+                                triggerHaptic();
+                                setSelectedChartDate(prev => prev === date ? null : date);
+                            }}
+                            inventoryMetrics={inventoryMetrics}
+                            topProducts={effectiveTopProducts}
+                            bcvRate={bcvRate}
+                            copEnabled={copEnabled}
+                            copPrimary={copPrimary}
+                            tasaCop={tasaCop}
+                            onNavigate={onNavigate}
+                            triggerHaptic={triggerHaptic}
+                        />
                     </div>
-                </div>
-            )}
-            {/* Sin Stock — Tarjeta Roja */}
-            {outOfStockProducts.length > 0 && (
-                <div className="bg-surface dark:bg-surface-100 rounded-2xl p-4 border border-red-200 dark:border-red-800/30 shadow-tone-sm mb-5">
-                    <h3 className="text-xs font-bold text-red-500 uppercase mb-3 flex items-center gap-1">
-                        <AlertTriangle size={12} className="text-red-500" /> Sin Stock ({outOfStockProducts.length})
-                    </h3>
-                    <div className="space-y-2">
-                        {outOfStockProducts.map(p => (
-                            <div key={p.id} className="flex items-center gap-3">
-                                <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center shrink-0 overflow-hidden">
-                                    <SmartImage
-                                        src={p.image}
-                                        product={p}
-                                        alt={p.name}
-                                        className="w-full h-full object-contain"
-                                        fallbackIcon={<Package size={14} className="text-slate-400" />}
-                                    />
-                                </div>
-                                <div className="flex-1 min-w-0">
-                                    <p className="text-sm font-medium text-slate-700 dark:text-slate-200 truncate">{p.name}</p>
-                                </div>
-                                <span className="text-xs font-black px-2 py-0.5 rounded-full bg-red-100 text-red-600 dark:bg-red-900/20 dark:text-red-400">
-                                    {p.stock ?? 0} {p.unit === 'kg' ? 'kg' : p.unit === 'litro' ? 'lt' : 'ud'}
-                                </span>
-                            </div>
-                        ))}
-                    </div>
-                </div>
-            )}
-
-            {/* Bajo Stock — Tarjeta Ámbar */}
-            {lowStockProducts.length > 0 && (
-                <div className="bg-surface dark:bg-surface-100 rounded-2xl p-4 border border-amber-200 dark:border-amber-800/30 shadow-tone-sm mb-5">
-                    <h3 className="text-xs font-bold text-amber-500 uppercase mb-3 flex items-center gap-1">
-                        <AlertTriangle size={12} className="text-amber-500" /> Bajo Stock ({lowStockProducts.length})
-                    </h3>
-                    <div className="space-y-2">
-                        {lowStockProducts.map(p => (
-                            <div key={p.id} className="flex items-center gap-3">
-                                <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center shrink-0 overflow-hidden">
-                                    <SmartImage
-                                        src={p.image}
-                                        product={p}
-                                        alt={p.name}
-                                        className="w-full h-full object-contain"
-                                        fallbackIcon={<Package size={14} className="text-slate-400" />}
-                                    />
-                                </div>
-                                <div className="flex-1 min-w-0">
-                                    <p className="text-sm font-medium text-slate-700 dark:text-slate-200 truncate">{p.name}</p>
-                                </div>
-                                <span className="text-xs font-black px-2 py-0.5 rounded-full bg-amber-100 text-amber-600 dark:bg-amber-900/20 dark:text-amber-400">
-                                    {p.stock ?? 0} {p.unit === 'kg' ? 'kg' : p.unit === 'litro' ? 'lt' : 'ud'}
-                                </span>
-                            </div>
-                        ))}
-                    </div>
-                </div>
-            )}
-
-            {/* Top Productos — v1.2.0: reveal + shadow-tone-sm, text-accent para Bs (BCV-derived) */}
-            {effectiveTopProducts.length > 0 && (
-                <div className="bg-surface dark:bg-surface-100 rounded-2xl p-4 border border-surface-200 dark:border-surface-700 shadow-tone-sm mb-5">
-                    <h3 className="text-xs font-bold text-slate-400 uppercase mb-3 flex items-center gap-1">
-                        <TrendingUp size={12} /> Más Vendidos
-                    </h3>
-                    <div className="space-y-2">
-                        {effectiveTopProducts.map((p, i) => (
-                            <div key={p.name} className="flex items-center gap-3">
-                                <span className={`w-6 h-6 rounded-lg flex items-center justify-center text-xs font-black ${i === 0 ? 'bg-amber-100 text-amber-600' : i === 1 ? 'bg-slate-200 text-slate-500' : 'bg-orange-50 text-orange-400'
-                                    }`}>{i + 1}</span>
-                                <div className="flex-1 min-w-0">
-                                    <p className="text-sm font-medium text-slate-700 dark:text-slate-200 truncate">{p.name}</p>
-                                </div>
-                                <div className="text-right">
-                                    <p className="text-xs font-bold text-slate-600 dark:text-slate-300">{p.qty} vendidos</p>
-                                    <p className={`text-[10px] ${copEnabled && copPrimary ? 'text-amber-600 dark:text-amber-400' : 'text-slate-400'}`}>
-                                        {copEnabled && copPrimary && tasaCop > 0
-                                            ? `${formatCop(p.revenue * tasaCop)} COP`
-                                            : `$${p.revenue.toFixed(2)}`}
-                                    </p>
-                                    {/* v1.2.0: Bs (BCV-derived) destacado con text-accent-600 */}
-                                    {copEnabled && tasaCop > 0
-                                        ? <p className="text-[10px] text-accent-600 dark:text-accent-400">
-                                            {copPrimary
-                                                ? `$${p.revenue.toFixed(2)} · ${formatBs(p.revenue * bcvRate)} Bs`
-                                                : `${formatCop(p.revenue * tasaCop)} COP · ${formatBs(p.revenue * bcvRate)} Bs`}
-                                           </p>
-                                        : <p className="text-[10px] text-accent-600 dark:text-accent-400">{formatBs(p.revenue * bcvRate)} Bs</p>
-                                    }
-                                </div>
-                            </div>
-                        ))}
-                    </div>
-                </div>
-            )}
-
-            </div>
-            </div>
-        );
+                );
     })()}
 
             {/* Empty state */}

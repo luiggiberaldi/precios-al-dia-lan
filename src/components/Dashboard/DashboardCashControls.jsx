@@ -1,20 +1,21 @@
 import React from 'react';
-import { CheckCircle2, LockIcon, Plus, Wallet } from 'lucide-react';
+import { CheckCircle2, LockIcon, Plus, Wallet, Banknote } from 'lucide-react';
 import { formatCop } from '../../utils/calculatorUtils';
-import EfectivoEsperadoCard from './EfectivoEsperadoCard';
-import TasaOficialCard from './TasaOficialCard';
 
+/**
+ * DashboardCashControls — Barra operativa compacta de 1 fila (Ley de Fitts + Cero Redundancia).
+ *
+ * Muestra el estado actual del turno de caja a la izquierda y las acciones diarias
+ * (Registrar Gasto, Aporte a Caja, Cerrar Caja) en botones compactos a la derecha.
+ * La tasa BCV ya vive siempre visible y clicable en el encabezado (DashboardSummary).
+ */
 export default function DashboardCashControls({
     isAdmin,
     canManageCash = isAdmin,
     canRegisterExpenses = true,
-    canEditRate = isAdmin,
-    paymentBreakdown,
-    fondoBreakdown,
     copEnabled,
     copPrimary,
     tasaCop,
-    bcvRate,
     todayCashFlow = [],
     todayApertura,
     todaySales = [],
@@ -22,119 +23,87 @@ export default function DashboardCashControls({
     todayTotalCop,
     onDailyClose,
     onOpenGasto,
-    onTasaClick,
     onOpenAporte,
     onGoVentas,
     triggerHaptic,
 }) {
+    const hasMovements = todayCashFlow.length > 0 || todaySales.length > 0;
+    const openedTime = todayApertura?.timestamp
+        ? new Date(todayApertura.timestamp).toLocaleTimeString('es-VE', { hour: '2-digit', minute: '2-digit' })
+        : null;
+
+    const totalSummaryLabel = copEnabled && copPrimary && tasaCop > 0
+        ? `${formatCop(todayTotalCop || Math.round(todayTotalUsd * tasaCop))} COP`
+        : `$${todayTotalUsd.toFixed(2)}`;
+
     return (
-        <section className="space-y-3.5 mb-5" aria-label="Resumen y controles de caja">
-            {/* Fila 1: Métricas de Caja (Efectivo Esperado y Tasa Oficial en ancho completo ~440px en laptop) */}
-            <div className={`grid grid-cols-1 ${canManageCash ? 'sm:grid-cols-2' : ''} gap-3.5`}>
-                {canManageCash && (
-                    <EfectivoEsperadoCard
-                        paymentBreakdown={paymentBreakdown}
-                        fondoBreakdown={fondoBreakdown}
-                        copEnabled={copEnabled}
-                        bcvRate={bcvRate}
-                        tasaCop={tasaCop}
-                        triggerHaptic={triggerHaptic}
-                    />
-                )}
-                <TasaOficialCard
-                    canEditRate={canEditRate}
-                    bcvRate={bcvRate}
-                    copEnabled={copEnabled}
-                    tasaCop={tasaCop}
-                    triggerHaptic={triggerHaptic}
-                />
+        <section
+            aria-label="Barra operativa de caja"
+            data-testid="dashboard-cash-bar"
+            className="bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 rounded-2xl px-4 py-3 shadow-sm flex flex-wrap items-center justify-between gap-3 mb-4"
+        >
+            {/* Estado del turno */}
+            <div className="flex items-center gap-2.5 min-w-0">
+                <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${todayApertura || hasMovements ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-600'}`} />
+                <div className="min-w-0">
+                    <p className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100 leading-tight truncate">
+                        {todayApertura
+                            ? `Caja abierta${openedTime ? ` · desde ${openedTime}` : ''}`
+                            : hasMovements
+                                ? 'Turno con movimientos'
+                                : 'Caja lista · Sin ventas pendientes'}
+                    </p>
+                    <p className="text-[11px] text-slate-400 dark:text-slate-500 truncate">
+                        {hasMovements
+                            ? `${todaySales.length} ${todaySales.length === 1 ? 'venta' : 'ventas'} · ${totalSummaryLabel} acumulado`
+                            : 'Todo limpio para iniciar la jornada'}
+                    </p>
+                </div>
             </div>
 
-            {/* Fila 2: Acciones Operativas de Caja */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 items-stretch">
-                {(todayCashFlow.length > 0 || todaySales.length > 0) ? (
+            {/* Acciones operativas de 1 clic */}
+            <div className="flex flex-wrap items-center gap-2">
+                {canRegisterExpenses && onOpenGasto && (
+                    <button
+                        type="button"
+                        onClick={() => { triggerHaptic && triggerHaptic(); onOpenGasto(); }}
+                        className="h-10 px-3.5 rounded-xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/50 text-rose-600 dark:text-rose-400 border border-rose-200/70 dark:border-rose-900/50 text-xs font-bold flex items-center gap-1.5 transition-all active:scale-95"
+                    >
+                        <Wallet size={15} />
+                        <span>Registrar Gasto</span>
+                    </button>
+                )}
+
+                {canManageCash && todayApertura && (onOpenAporte || onGoVentas) && (
+                    <button
+                        type="button"
+                        onClick={() => {
+                            triggerHaptic && triggerHaptic();
+                            if (onOpenAporte) onOpenAporte();
+                            else if (onGoVentas) onGoVentas();
+                        }}
+                        className="h-10 px-3.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-400 border border-emerald-200/70 dark:border-emerald-900/50 text-xs font-bold flex items-center gap-1.5 transition-all active:scale-95"
+                    >
+                        <Banknote size={15} />
+                        <span>{onOpenAporte ? 'Aporte a Caja' : 'Ir a Vender'}</span>
+                        <Plus size={13} className="opacity-70" />
+                    </button>
+                )}
+
+                {hasMovements ? (
                     <button
                         type="button"
                         onClick={onDailyClose}
-                        className="w-full min-h-[88px] bg-gradient-to-r from-orange-500 to-red-500 hover:from-orange-600 hover:to-red-600 text-white rounded-2xl p-4 shadow-lg shadow-red-500/20 active:scale-[0.98] transition-all flex items-center justify-between group"
+                        className="h-10 px-4 rounded-xl bg-gradient-to-r from-orange-500 to-red-500 hover:from-orange-600 hover:to-red-600 text-white text-xs font-black flex items-center gap-1.5 shadow-sm shadow-red-500/20 transition-all active:scale-95"
                     >
-                        <span className="flex items-center gap-3.5 min-w-0">
-                            <span className="w-11 h-11 bg-white/20 rounded-xl flex items-center justify-center backdrop-blur-sm shrink-0">
-                                <LockIcon size={22} />
-                            </span>
-                            <span className="text-left min-w-0">
-                                <span className="block text-sm font-black">Cerrar Caja</span>
-                                <span className="block text-[11px] font-medium text-white/80 truncate">
-                                    {copEnabled && copPrimary && tasaCop > 0
-                                        ? `${formatCop(todayTotalCop || Math.round(todayTotalUsd * tasaCop))} COP · $${todayTotalUsd.toFixed(2)}`
-                                        : `$${todayTotalUsd.toFixed(2)}${copEnabled && tasaCop > 0 ? ` · ${formatCop(todayTotalCop || Math.round(todayTotalUsd * tasaCop))} COP` : ''}`}
-                                    {' · '}{todaySales.length} {todaySales.length === 1 ? 'venta' : 'ventas'}
-                                </span>
-                            </span>
-                        </span>
-                        <span className="w-8 h-8 bg-white/20 rounded-lg flex items-center justify-center group-hover:translate-x-1 transition-transform shrink-0">
-                            <LockIcon size={16} />
-                        </span>
+                        <LockIcon size={14} />
+                        <span>Cerrar Caja</span>
                     </button>
                 ) : (
-                    <div className="w-full min-h-[88px] bg-slate-100 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-2xl p-4 flex items-center gap-3">
-                        <span className="w-10 h-10 bg-emerald-100 dark:bg-emerald-900/30 rounded-xl flex items-center justify-center shrink-0">
-                            <CheckCircle2 size={20} className="text-emerald-500" />
-                        </span>
-                        <span>
-                            <span className="block text-sm font-bold text-slate-500 dark:text-slate-400">Sin ventas pendientes</span>
-                            <span className="block text-[11px] text-slate-400 dark:text-slate-500">La caja está limpia</span>
-                        </span>
-                    </div>
-                )}
-
-                {(canRegisterExpenses || (canManageCash && todayApertura && (onOpenAporte || onGoVentas))) && (
-                <div className={`grid grid-cols-1 ${canRegisterExpenses && canManageCash && todayApertura && (onOpenAporte || onGoVentas) ? 'grid-cols-2' : ''} gap-3`}>
-                    {canRegisterExpenses && (
-                    <button
-                        type="button"
-                        onClick={() => { triggerHaptic && triggerHaptic(); onOpenGasto && onOpenGasto(); }}
-                        className="w-full min-h-[84px] sm:min-h-[88px] bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-600 dark:text-rose-400 border border-rose-200/70 dark:border-rose-900/50 rounded-2xl p-3 sm:p-3.5 shadow-sm active:scale-[0.98] transition-all flex flex-col justify-between group text-left"
-                    >
-                        <div className="flex items-center justify-between w-full">
-                            <span className="w-8 h-8 sm:w-9 sm:h-9 bg-rose-100 dark:bg-rose-900/40 rounded-xl flex items-center justify-center shadow-inner shrink-0">
-                                <Wallet size={18} className="text-rose-600 dark:text-rose-400" />
-                            </span>
-                            <span className="w-6 h-6 sm:w-7 sm:h-7 bg-rose-100 dark:bg-rose-900/40 rounded-lg flex items-center justify-center group-hover:scale-110 transition-transform shrink-0">
-                                <Plus size={14} className="text-rose-600 dark:text-rose-400" />
-                            </span>
-                        </div>
-                        <div className="mt-2 min-w-0">
-                            <span className="block text-xs sm:text-sm font-black truncate">Registrar Gasto</span>
-                            <span className="block text-[10px] text-rose-500/80 font-bold truncate">Compras, insumos</span>
-                        </div>
-                    </button>
-                    )}
-                    {canManageCash && todayApertura && (onOpenAporte || onGoVentas) && (
-                        <button
-                            type="button"
-                            onClick={() => {
-                                triggerHaptic && triggerHaptic();
-                                if (onOpenAporte) onOpenAporte();
-                                else if (onGoVentas) onGoVentas();
-                            }}
-                            className="w-full min-h-[84px] sm:min-h-[88px] bg-emerald-50 dark:bg-emerald-950/30 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-900/50 rounded-2xl p-3 sm:p-3.5 shadow-sm active:scale-[0.98] transition-all flex flex-col justify-between group text-left"
-                        >
-                            <div className="flex items-center justify-between w-full">
-                                <span className="w-8 h-8 sm:w-9 sm:h-9 bg-emerald-100 dark:bg-emerald-900/40 rounded-xl flex items-center justify-center shadow-inner shrink-0">
-                                    <Wallet size={18} className="text-emerald-600 dark:text-emerald-400" />
-                                </span>
-                                <span className="w-6 h-6 sm:w-7 sm:h-7 bg-emerald-100 dark:bg-emerald-900/40 rounded-lg flex items-center justify-center group-hover:scale-110 transition-transform shrink-0">
-                                    <Plus size={14} className="text-emerald-600 dark:text-emerald-400" />
-                                </span>
-                            </div>
-                            <div className="mt-2 min-w-0">
-                                <span className="block text-xs sm:text-sm font-black truncate">Registrar Aporte</span>
-                                <span className="block text-[10px] text-emerald-600/80 dark:text-emerald-400/80 font-bold truncate">Efectivo turno</span>
-                            </div>
-                        </button>
-                    )}
-                </div>
+                    <span className="h-10 px-3 rounded-xl bg-slate-100 dark:bg-slate-800/70 text-slate-500 dark:text-slate-400 text-xs font-semibold inline-flex items-center gap-1.5">
+                        <CheckCircle2 size={14} className="text-emerald-500" />
+                        <span>Sin cierre pendiente</span>
+                    </span>
                 )}
             </div>
         </section>
