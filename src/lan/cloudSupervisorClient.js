@@ -8,7 +8,12 @@
 import { safeUuid } from '../utils/safeUuid';
 import { round2, round4 } from '../utils/dinero';
 import { RATE_KEY, unwrapRateRecord, wrapRateRecord } from '../nube/rateSync';
-import { normalizeClosureRecords, normalizeSupplierOverview } from '../nube/ownerDashboard';
+import {
+    normalizeClosureRecords,
+    normalizeSupplierOverview,
+    normalizeSupervisorImage,
+    extractCategoriesList,
+} from '../nube/ownerDashboard';
 
 export const CLOUD_SUPERVISOR_SESSION_KEY = 'pdn_lan_cloud_supervisor_v1';
 export const CLOUD_SUPERVISOR_LAST_CODE_KEY = 'pdn_lan_cloud_last_code_v1';
@@ -293,9 +298,7 @@ export function createCloudSupervisorClient({
                     category,
                     lowStockAlert: Number(d.lowStockAlert ?? d.minStock ?? 5),
                     unitsPerPackage: Number(d.unitsPerPackage) || 1,
-                    image: typeof d.image === 'string' && !d.image.startsWith('data:')
-                        ? d.image
-                        : (typeof d.imageUrl === 'string' && !d.imageUrl.startsWith('data:') ? d.imageUrl : null),
+                    image: normalizeSupervisorImage(d.image || d.imageUrl, { isCloud: true }),
                     version: rec.version,
                     raw: d,
                     searchText: `${name} ${barcode} ${category}`.toLowerCase(),
@@ -304,7 +307,8 @@ export function createCloudSupervisorClient({
                     stockBySedeName: stockInfo.bySedeName,
                 };
             }).sort((a, b) => a.name.localeCompare(b.name));
-            return { products, sedes };
+            const categories = extractCategoriesList(st.snapshot?.categoriesRecord || null, products);
+            return { products, sedes, categories };
         },
         async loadSupervisorClosures(_client, opts = {}) {
             const st = await ensureSnapshot({ force: Boolean(opts?.force) });
@@ -346,18 +350,20 @@ export function createCloudSupervisorClient({
             const numPrice = round4(Number(input.priceUsd));
             if (!String(input.name || '').trim()) throw new Error('Escribe el nombre del producto.');
             if (!Number.isFinite(numPrice) || numPrice < 0) throw new Error('Precio USD inválido.');
+            const extra = input.fullPayload && typeof input.fullPayload === 'object' ? input.fullPayload : {};
             const nextData = {
                 ...(existing?.data || {}),
+                ...extra,
                 id: productId,
                 name: String(input.name).trim(),
-                barcode: String(input.barcode || '').trim(),
+                barcode: String(input.barcode ?? extra.barcode ?? '').trim(),
                 priceUsdt: numPrice,
                 priceUsd: numPrice,
                 costUsd: round2(Number(input.costUsd) || 0),
-                unit: String(input.unit || existing?.data?.unit || 'unidad'),
-                category: String(input.category || existing?.data?.category || 'otros'),
-                lowStockAlert: Math.max(0, Number(input.lowStockAlert ?? existing?.data?.lowStockAlert ?? existing?.data?.minStock ?? 5) || 0),
-                unitsPerPackage: Math.max(1, Number(input.unitsPerPackage ?? existing?.data?.unitsPerPackage ?? 1) || 1),
+                unit: String(input.unit || extra.unit || existing?.data?.unit || 'unidad'),
+                category: String(input.category || extra.category || existing?.data?.category || 'otros'),
+                lowStockAlert: Math.max(0, Number(input.lowStockAlert ?? extra.lowStockAlert ?? existing?.data?.lowStockAlert ?? existing?.data?.minStock ?? 5) || 0),
+                unitsPerPackage: Math.max(1, Number(input.unitsPerPackage ?? extra.unitsPerPackage ?? existing?.data?.unitsPerPackage ?? 1) || 1),
                 updatedAt: new Date().toISOString(),
             };
             return enqueue('save_product', {

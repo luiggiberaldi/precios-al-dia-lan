@@ -1400,7 +1400,7 @@ export async function createLanDb({
             const ownerUser = { id: acc.owner_user_id, anonymous: false };
 
             const data = await asUser(ownerUser, async (tx) => {
-                const [daySummary, sales, sedes, products, customers, stockLevels, balances, discrepancies, settings, closures, suppliers, supplierBalances, purchases, devices] = await Promise.all([
+                const [daySummary, sales, sedes, products, customers, stockLevels, balances, discrepancies, settings, categoriesRec, closures, suppliers, supplierBalances, purchases, devices] = await Promise.all([
                     tx.query('select * from public.cash_day_summary()', [], { parsers: TIMESTAMP_AS_TEXT }),
                     tx.query(
                         'select id, number, total_usd, total_bs, rate, payload, status, offline, server_at, device_id, sede_id from public.sales order by server_at desc limit 50',
@@ -1427,6 +1427,11 @@ export async function createLanDb({
                     ),
                     tx.query(
                         "select id, data, version, updated_at from public.account_records where collection = 'settings' and id = 'pdn_rate_v1' and deleted_at is null limit 1",
+                        [],
+                        { parsers: TIMESTAMP_AS_TEXT },
+                    ),
+                    tx.query(
+                        "select id, data, version, updated_at from public.account_records where collection = 'settings' and id = 'my_categories_v1' and deleted_at is null limit 1",
                         [],
                         { parsers: TIMESTAMP_AS_TEXT },
                     ),
@@ -1466,6 +1471,7 @@ export async function createLanDb({
                     customerBalances: balances.rows.map((b) => ({ ...b, balance_usd: Number(b.balance_usd) || 0 })),
                     discrepancies: discrepancies.rows,
                     rateRecord: settings.rows[0] || null,
+                    categoriesRecord: categoriesRec.rows[0] || null,
                     closures: closures.rows,
                     suppliers: suppliers.rows,
                     supplierBalances: supplierBalances.rows.map((s) => ({ ...s, debt_usd: Number(s.debt_usd) || 0 })),

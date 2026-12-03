@@ -312,6 +312,10 @@ describe('Fase 2 · Paridad completa Supervisor y Modo Consulta', () => {
         expect(container.querySelector('[data-testid^="supervisor-delete-"]')).toBeNull();
 
         await act(async () => {
+            container.querySelector('[data-testid="owner-primary-resumen"]').click();
+        });
+        await flush(30);
+        await act(async () => {
             container.querySelector('[data-testid="owner-tab-ventas"]').click();
         });
         await flush(50);

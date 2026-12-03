@@ -5,6 +5,12 @@ Aprendizajes reutilizables van a `inteligencia.md`.
 
 ---
 
+## 2026-12-02 — Modo Supervisor/Consulta estilo Bodega: 5 pestañas móviles, logo real, editor de productos Caja Principal y sync WiFi instantáneo (v2.0.0)
+- **Navegación móvil de 5 pestañas + Header oficial (`SupervisorNav.jsx`, `NubeOwnerDashboard.jsx`):** reorganizadas las 10 pestañas originales en 5 principales (**Resumen**, **Productos**, **Clientes**, **Proveedores**, **Control**) con barra inferior fija en móvil (`pb-[max(0.5rem,env(safe-area-inset-bottom))]`), sub-tabs arriba, logo real `logo-lan-mark.png`, chip interactivo de tasa activa y chip de alertas pendientes.
+- **Editor completo de productos idéntico a Caja Principal (`SupervisorLanProductModal.jsx`):** reutiliza `ProductFormQuick` conectado a `ProductContext.Provider` con categorías reales del negocio (`my_categories_v1` en `buildSupervisorSnapshot` y `loadSupervisorProducts`), conversión USD ↔ Bs ↔ COP, factor de costo/margen, presentaciones multi-nivel/bultos/granel, IVA, buscador de foto y vista previa viva guardando `fullPayload` completo.
+- **Imágenes sin roturas y sync WiFi instantáneo:** miniaturas migradas a `SmartImage` con fallback limpio (`normalizeSupervisorImage`), `lanClient.js` reconecta el stream SSE inmediatamente al volver `online` o despertar la pantalla (`visibilitychange`), y `NubeOwnerDashboard` refresca la vista activa al retomar el navegador móvil.
+- Verificación: `eslint` (`0` errores), `tsc --noEmit` (`0` errores), `6` archivos de prueba / `19` tests en verde (`lanSupervisorFase3`, `lanSupervisorFase2`, `lanSupervisorPerformance`, `lanSupervisorActions`, `lanCloudBridgeRelay`, `ownerDashboard`).
+
 ## 2026-12-02 — UX Equipos/Empleados, móvil «Este equipo es…», reconexión de expulsados y auto-actualización PWA LAN (v1.9.1)
 - **Rediseño `ManagePanel` + `DaySummary` ([NubeScreens.jsx](src/nube/NubeScreens.jsx)):** barra de licencia con progreso, tarjetas con jerarquía visual, cifras tabulares (`tabular-nums`), IDs compactos, badges semánticos de rol, tarjeta de Clave Maestra elevada y dropzone equilibrado de respaldo.
 - **Correcciones móviles (`NubeShell` + `RegisterDeviceScreen`):** safe-area superior (`pt-[max(1.75rem,env(safe-area-inset-top))]`) + `my-auto` para evitar recorte del logo bajo la barra de estado, y filas apiladas en móvil para que los nombres de equipos no se compriman ni corten.

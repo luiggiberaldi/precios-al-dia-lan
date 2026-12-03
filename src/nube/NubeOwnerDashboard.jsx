@@ -5,18 +5,22 @@
  */
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
-    Cloud, RefreshCw, LogOut, Loader2, Plus, Pencil, PackagePlus,
+    RefreshCw, LogOut, Loader2, Plus, Pencil, PackagePlus, Package, AlertTriangle,
     Ban, Wallet, DollarSign, Wifi, CheckCircle2, Search, Trash2, X,
 } from 'lucide-react';
 import { NUBE_BRAND } from './brand';
 import { keepChannel } from './realtimeChannel';
+import SafeImg, { APP_ICON_SRC } from '../components/SafeImg';
+import SmartImage from '../components/SmartImage';
 import { calculateInventoryMetrics } from '../services/supervisorMetrics';
+import SupervisorNav from './supervisor/SupervisorNav';
 import SupervisorTodayPanel from './supervisor/SupervisorTodayPanel';
 import SupervisorClosuresPanel from './supervisor/SupervisorClosuresPanel';
 import SupervisorSuppliersPanel from './supervisor/SupervisorSuppliersPanel';
 import SupervisorBatchStockModal from './supervisor/SupervisorBatchStockModal';
 import SupervisorControlPanel from './supervisor/SupervisorControlPanel';
-import { LoadMoreFooter, PAGE_SIZE, usd, hora } from './supervisor/SupervisorPagination';
+import SupervisorLanProductModal from './supervisor/SupervisorLanProductModal';
+import { LoadMoreFooter, PAGE_SIZE, usd, bs, hora } from './supervisor/SupervisorPagination';
 import {
     loadDaySummary,
     loadRecentSales,
@@ -38,19 +42,6 @@ import {
     recordSupervisorCustomerPayment,
     resolveSupervisorDiscrepancy,
 } from './ownerDashboard';
-
-const BASE_TABS = [
-    ['hoy', 'Hoy'],
-    ['ventas', 'Ventas'],
-    ['cierres', 'Cierres'],
-    ['productos', 'Productos'],
-    ['inventario', 'Inventario'],
-    ['clientes', 'Clientes'],
-    ['proveedores', 'Proveedores'],
-    ['tasa', 'Tasa'],
-    ['diferencias', 'Diferencias'],
-    ['control', 'Control'],
-];
 
 const TAB_STALE_MS = 12_000;
 
@@ -191,6 +182,7 @@ export default function NubeOwnerDashboard({
                 ['ventas', Boolean(loaders.loadRecentSales || canQuery)],
                 ['productos', Boolean(loaders.loadSupervisorProducts || canQuery)],
                 ['diferencias', Boolean(loaders.loadDiscrepancies || canQuery)],
+                ['tasa', Boolean(loaders.loadCurrentRate || canQuery)],
             ];
             for (const [bgTab, allowed] of background) {
                 if (!allowed) continue;
@@ -213,6 +205,21 @@ export default function NubeOwnerDashboard({
     const loadRef = useRef(load);
     tabRef.current = tab;
     loadRef.current = load;
+
+    useEffect(() => {
+        if (typeof window === 'undefined' && typeof document === 'undefined') return undefined;
+        const refreshOnWake = () => {
+            if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+            loadedAtRef.current = {};
+            loadRef.current?.(tabRef.current, { force: true });
+        };
+        window?.addEventListener?.('online', refreshOnWake);
+        document?.addEventListener?.('visibilitychange', refreshOnWake);
+        return () => {
+            window?.removeEventListener?.('online', refreshOnWake);
+            document?.removeEventListener?.('visibilitychange', refreshOnWake);
+        };
+    }, []);
 
     // Actualización en vivo por SSE / Realtime cuando alguna caja registra cambios.
     useEffect(() => {
@@ -369,44 +376,72 @@ export default function NubeOwnerDashboard({
         setTab(nextTab);
     }, []);
 
+    const discrepanciesCount = Array.isArray(data.diferencias) ? data.diferencias.length : 0;
+    const rateChipNum = Number(data.tasa?.rateMode === 'manual' ? data.tasa?.customRate : (data.tasa?.raw?.bcvRate || data.tasa?.raw?.effectiveRate || data.tasa?.customRate)) || 0;
+    const rateChipMode = ({ bcv: 'BCV', euro: 'Euro', usdt: 'USDT', manual: 'Manual' })[data.tasa?.rateMode] || 'Tasa';
+
     return (
-        <div className="min-h-screen bg-slate-50 dark:bg-slate-950 pb-10">
-            <header className="sticky top-0 z-20 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-b border-slate-100 dark:border-slate-800 px-4 py-3 flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-brand text-white flex items-center justify-center shrink-0">
-                    <Cloud size={18} />
+        <div className="min-h-screen bg-slate-50 dark:bg-slate-950 pb-24 sm:pb-10">
+            <header className="sticky top-0 z-20 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-b border-slate-100 dark:border-slate-800 px-3.5 sm:px-4 py-2.5 flex items-center gap-2.5 sm:gap-3">
+                <div className="shrink-0 flex items-center">
+                    <SafeImg
+                        src="./logo-lan-mark.png"
+                        alt={NUBE_BRAND.name}
+                        className="h-7 sm:h-8 w-auto object-contain dark:hidden select-none"
+                        fallback={<img src={APP_ICON_SRC} alt={NUBE_BRAND.name} className="h-8 w-8 rounded-xl object-contain" />}
+                    />
+                    <SafeImg
+                        src="./logo-lan-mark-dark.png"
+                        alt={NUBE_BRAND.name}
+                        className="hidden dark:block h-7 sm:h-8 w-auto object-contain select-none"
+                        fallback={<img src={APP_ICON_SRC} alt={NUBE_BRAND.name} className="h-8 w-8 rounded-xl object-contain" />}
+                    />
                 </div>
                 <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2">
-                        <p className="text-[10px] font-black uppercase tracking-widest text-brand">{NUBE_BRAND.name}</p>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-[10px] font-black uppercase tracking-widest text-brand">LAN</span>
                         {liveUp && (
                             <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 text-[10px] font-black px-2 py-0.5" data-testid="supervisor-live-badge">
                                 <Wifi size={10} />En vivo
                             </span>
                         )}
                     </div>
-                    <p className="text-sm font-black text-slate-800 dark:text-white truncate">{accountName} · {memberName}</p>
+                    <p className="text-xs sm:text-sm font-black text-slate-800 dark:text-white truncate">{accountName} · {memberName}</p>
                 </div>
-                <button type="button" aria-label="Actualizar" onClick={() => { rateDirtyRef.current = false; load(tab, { forceRateReset: true, force: true }); }} className="p-2.5 rounded-full text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800">
+                {discrepanciesCount > 0 && tab !== 'control' && tab !== 'tasa' && tab !== 'diferencias' && (
+                    <button
+                        type="button"
+                        onClick={() => handleJumpTab('diferencias')}
+                        data-testid="owner-tab-diferencias"
+                        className="px-2.5 py-1.5 rounded-full bg-amber-50 dark:bg-amber-950/50 border border-amber-200/80 dark:border-amber-800/50 text-amber-800 dark:text-amber-300 text-[11px] font-black flex items-center gap-1 shrink-0 cursor-pointer"
+                        title="Diferencias de stock pendientes"
+                    >
+                        <AlertTriangle size={12} />{discrepanciesCount}
+                    </button>
+                )}
+                <button
+                    type="button"
+                    onClick={() => handleJumpTab('tasa')}
+                    data-testid="owner-tab-tasa"
+                    className={`px-2.5 py-1.5 rounded-full text-[11px] font-black flex items-center gap-1 shrink-0 cursor-pointer border transition-colors ${
+                        tab === 'tasa'
+                            ? 'bg-brand text-white border-brand'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200/70 dark:border-slate-700 hover:border-brand/50'
+                    }`}
+                    title="Configurar tasa compartida"
+                >
+                    <DollarSign size={12} className={tab === 'tasa' ? 'text-white' : 'text-brand'} />
+                    <span className="tabular-nums">{rateChipNum > 0 ? bs(rateChipNum) : rateChipMode}</span>
+                </button>
+                <button type="button" aria-label="Actualizar" onClick={() => { rateDirtyRef.current = false; load(tab, { forceRateReset: true, force: true }); }} className="p-2 rounded-full text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer shrink-0">
                     {busy ? <Loader2 size={18} className="animate-spin" /> : <RefreshCw size={18} />}
                 </button>
-                <button type="button" aria-label="Salir" onClick={onLogout} className="p-2.5 rounded-full text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800">
+                <button type="button" aria-label="Salir" onClick={onLogout} className="p-2 rounded-full text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer shrink-0">
                     <LogOut size={18} />
                 </button>
             </header>
 
-            <nav className="flex gap-1.5 overflow-x-auto px-3 py-2 bg-white dark:bg-slate-900 border-b border-slate-100 dark:border-slate-800">
-                {BASE_TABS.map(([id, label]) => (
-                    <button
-                        key={id}
-                        type="button"
-                        onClick={() => handleJumpTab(id)}
-                        data-testid={`owner-tab-${id}`}
-                        className={`px-3.5 py-2 rounded-full text-xs font-black whitespace-nowrap min-h-[36px] cursor-pointer ${tab === id ? 'bg-brand text-white shadow-sm' : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'}`}
-                    >
-                        {label}
-                    </button>
-                ))}
-            </nav>
+            <SupervisorNav activeLeaf={tab} discrepanciesCount={discrepanciesCount} onSelectTab={handleJumpTab} />
 
             <main className="p-4 max-w-4xl mx-auto">
                 {error && <p role="alert" className="text-sm font-bold text-red-600 bg-red-50 dark:bg-red-950/30 rounded-xl px-3 py-2 mb-3">{error}</p>}
@@ -596,14 +631,17 @@ export default function NubeOwnerDashboard({
                                         return (
                                             <li key={p.id} className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                                                 <div className="flex items-center gap-3 min-w-0">
-                                                    {p.image && (
-                                                        <img
-                                                            src={p.image}
-                                                            alt=""
-                                                            loading="lazy"
-                                                            className="w-10 h-10 rounded-xl object-cover bg-slate-100 dark:bg-slate-800 shrink-0"
-                                                        />
-                                                    )}
+                                                    <SmartImage
+                                                        src={p.image}
+                                                        product={{ image: p.image, image_path: p.raw?.image_path }}
+                                                        alt=""
+                                                        className="w-10 h-10 rounded-xl object-cover bg-slate-100 dark:bg-slate-800 shrink-0"
+                                                        fallbackIcon={
+                                                            <div className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-400 flex items-center justify-center shrink-0">
+                                                                <Package size={16} />
+                                                            </div>
+                                                        }
+                                                    />
                                                     <div className="min-w-0">
                                                         <div className="flex items-center gap-1.5 flex-wrap">
                                                             <p className="font-black text-sm text-slate-800 dark:text-white truncate">{p.name}</p>
@@ -938,165 +976,24 @@ export default function NubeOwnerDashboard({
                 )}
             </main>
 
-            {modal?.kind === 'product' && (() => {
-                const pNum = Number(modal.priceUsd);
-                const cNum = Number(modal.costUsd);
-                const hasMargin = Number.isFinite(pNum) && pNum > 0 && Number.isFinite(cNum) && cNum > 0;
-                const marginPct = hasMargin ? Math.round(((pNum - cNum) / pNum) * 100) : null;
-                return (
-                <ModalFrame title={modal.product ? `Editar «${modal.product.name}»` : 'Nuevo producto'} onClose={() => setModal(null)}>
-                    <form
-                        data-testid="supervisor-product-form"
-                        onSubmit={(e) => {
-                            e.preventDefault();
-                            runAction(
-                                () => L.saveSupervisorProduct(client, sessionToken, {
-                                    id: modal.product?.id || null,
-                                    name: modal.name,
-                                    priceUsd: modal.priceUsd,
-                                    costUsd: modal.costUsd,
-                                    barcode: modal.barcode,
-                                    category: modal.category,
-                                    unit: modal.unit,
-                                    unitsPerPackage: modal.unitsPerPackage,
-                                    lowStockAlert: modal.lowStockAlert,
-                                    initialStock: modal.product ? 0 : modal.initialStock,
-                                    sedeId: modal.sedeId || sedeId || null,
-                                }),
-                                modal.product ? 'Producto actualizado.' : 'Producto creado.',
-                                ['productos'],
-                            );
-                        }}
-                        className="space-y-3"
-                    >
-                        <input
-                            required
-                            placeholder="Nombre del producto"
-                            value={modal.name}
-                            onChange={(e) => setModal((m) => ({ ...m, name: e.target.value }))}
-                            className={INPUT}
-                            data-testid="supervisor-prod-name"
-                        />
-                        <div className="grid grid-cols-2 gap-2">
-                            <input
-                                required
-                                type="number"
-                                step="any"
-                                min="0"
-                                placeholder="Precio USD ($)"
-                                value={modal.priceUsd}
-                                onChange={(e) => setModal((m) => ({ ...m, priceUsd: e.target.value }))}
-                                className={INPUT}
-                                data-testid="supervisor-prod-price"
-                            />
-                            <input
-                                type="number"
-                                step="any"
-                                min="0"
-                                placeholder="Costo USD ($)"
-                                value={modal.costUsd}
-                                onChange={(e) => setModal((m) => ({ ...m, costUsd: e.target.value }))}
-                                className={INPUT}
-                                data-testid="supervisor-prod-cost"
-                            />
-                        </div>
-                        {marginPct !== null && (
-                            <p
-                                data-testid="supervisor-prod-margin"
-                                className={`text-xs font-black px-2.5 py-1.5 rounded-xl ${
-                                    marginPct >= 20
-                                        ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700'
-                                        : marginPct > 0
-                                            ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-700'
-                                            : 'bg-rose-50 dark:bg-rose-950/40 text-rose-700'
-                                }`}
-                            >
-                                Margen estimado: {marginPct}% ({usd(pNum - cNum)} por unidad)
-                            </p>
-                        )}
-                        <input
-                            placeholder="Código de barras (opcional)"
-                            value={modal.barcode}
-                            onChange={(e) => setModal((m) => ({ ...m, barcode: e.target.value }))}
-                            className={INPUT}
-                        />
-                        <div className="grid grid-cols-2 gap-2">
-                            <input
-                                placeholder="Categoría (ej. víveres)"
-                                value={modal.category ?? 'otros'}
-                                onChange={(e) => setModal((m) => ({ ...m, category: e.target.value }))}
-                                className={INPUT}
-                                data-testid="supervisor-prod-category"
-                            />
-                            <select
-                                value={modal.unit || 'unidad'}
-                                onChange={(e) => setModal((m) => ({ ...m, unit: e.target.value }))}
-                                className={INPUT}
-                                data-testid="supervisor-prod-unit"
-                            >
-                                <option value="unidad">Unidad</option>
-                                <option value="kg">Kilogramo (kg)</option>
-                                <option value="lt">Litro (lt)</option>
-                                <option value="bulto">Bulto / Caja</option>
-                            </select>
-                        </div>
-                        <div className="grid grid-cols-2 gap-2">
-                            <div>
-                                <label className="block text-[11px] font-bold text-slate-400 mb-1">Unidades por bulto</label>
-                                <input
-                                    type="number"
-                                    min="1"
-                                    step="1"
-                                    value={modal.unitsPerPackage ?? '1'}
-                                    onChange={(e) => setModal((m) => ({ ...m, unitsPerPackage: e.target.value }))}
-                                    className={INPUT}
-                                    data-testid="supervisor-prod-upp"
-                                />
-                            </div>
-                            <div>
-                                <label className="block text-[11px] font-bold text-slate-400 mb-1">Alerta stock bajo</label>
-                                <input
-                                    type="number"
-                                    min="0"
-                                    step="1"
-                                    value={modal.lowStockAlert ?? '5'}
-                                    onChange={(e) => setModal((m) => ({ ...m, lowStockAlert: e.target.value }))}
-                                    className={INPUT}
-                                    data-testid="supervisor-prod-lowstock"
-                                />
-                            </div>
-                        </div>
-                        {!modal.product && (
-                            <div className="grid grid-cols-2 gap-2">
-                                <input
-                                    type="number"
-                                    step="any"
-                                    min="0"
-                                    placeholder="Stock inicial (opcional)"
-                                    value={modal.initialStock}
-                                    onChange={(e) => setModal((m) => ({ ...m, initialStock: e.target.value }))}
-                                    className={INPUT}
-                                    data-testid="supervisor-prod-stock"
-                                />
-                                {data.productos?.sedes?.length > 1 && (
-                                    <select
-                                        value={modal.sedeId}
-                                        onChange={(e) => setModal((m) => ({ ...m, sedeId: e.target.value }))}
-                                        className={INPUT}
-                                    >
-                                        {data.productos.sedes.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                                    </select>
-                                )}
-                            </div>
-                        )}
-                        <button type="submit" disabled={saving} data-testid="supervisor-prod-save" className={BTN_PRIMARY}>
-                            {saving && <Loader2 size={16} className="animate-spin" />}
-                            {modal.product ? 'Guardar cambios' : 'Crear producto'}
-                        </button>
-                    </form>
-                </ModalFrame>
-                );
-            })()}
+            <SupervisorLanProductModal
+                isOpen={modal?.kind === 'product'}
+                productToEdit={modal?.kind === 'product' && modal.product
+                    ? { ...(modal.product.raw || {}), id: modal.product.id, name: modal.product.name, priceUsd: modal.product.priceUsd, costUsd: modal.product.costUsd, barcode: modal.product.barcode, category: modal.product.category, unit: modal.product.unit, unitsPerPackage: modal.product.unitsPerPackage, lowStockAlert: modal.product.lowStockAlert, stock: modal.product.totalStock, image: modal.product.image || modal.product.raw?.image || null }
+                    : null}
+                products={data.productos?.products || []}
+                categories={data.productos?.categories}
+                sedes={data.productos?.sedes || []}
+                defaultSedeId={modal?.sedeId || data.productos?.sedes?.[0]?.id || sedeId || ''}
+                rateInfo={data.tasa}
+                saving={saving}
+                onClose={() => setModal(null)}
+                onSave={(payload) => runAction(
+                    () => L.saveSupervisorProduct(client, sessionToken, payload),
+                    modal?.product ? 'Producto actualizado.' : 'Producto creado.',
+                    ['productos'],
+                )}
+            />
 
             {modal?.kind === 'batchStock' && (
                 <SupervisorBatchStockModal

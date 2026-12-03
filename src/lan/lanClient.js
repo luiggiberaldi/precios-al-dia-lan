@@ -159,6 +159,7 @@ export function createLanClient({
     let streamAbortReason = null;
     let streamRunning = false;
     let streamConnected = false;
+    let lastStreamActivityAt = 0;
     let overrideUrl = null;
     let consecutiveNetFailures = 0;
     let rediscoveringPromise = null;
@@ -330,6 +331,7 @@ export function createLanClient({
         let idleTimer = null;
 
         const resetWatchdog = () => {
+            lastStreamActivityAt = Date.now();
             clearTimeout(idleTimer);
             idleTimer = setTimeout(() => {
                 timedOut = true;
@@ -342,6 +344,7 @@ export function createLanClient({
         try {
             const res = await fetchImpl(`${root}/lan/events`, {
                 method: 'GET',
+                cache: 'no-store',
                 headers: { Authorization: `Bearer ${session.token}` },
                 signal: controller.signal,
             });
@@ -690,6 +693,27 @@ export function createLanClient({
             },
         },
     };
+
+    const resumeStreamOnWake = () => {
+        if (!activeChannels.size) return;
+        const stale = !streamConnected || (Date.now() - lastStreamActivityAt) > 12_000;
+        if (!stale) return;
+        if (streamAbort) {
+            streamAbortReason = 'rediscover';
+            streamAbort.abort();
+        } else {
+            ensureStream();
+        }
+    };
+
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+        window.addEventListener('online', resumeStreamOnWake);
+    }
+    if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') resumeStreamOnWake();
+        });
+    }
 
     return client;
 }

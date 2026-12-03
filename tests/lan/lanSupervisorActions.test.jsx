@@ -134,10 +134,10 @@ describe('Modo Supervisor editable (LAN)', () => {
         expect(addBtn).not.toBeNull();
         await act(async () => { addBtn.click(); });
 
-        await setFieldValue(await waitForSelector(container, '[data-testid="supervisor-prod-name"]'), 'Harina PAN');
-        await setFieldValue(container.querySelector('[data-testid="supervisor-prod-price"]'), '1.5');
-        await setFieldValue(container.querySelector('[data-testid="supervisor-prod-cost"]'), '1.1');
-        await setFieldValue(container.querySelector('[data-testid="supervisor-prod-stock"]'), '5');
+        await setFieldValue(await waitForSelector(container, '#product-name-input'), 'Harina PAN');
+        await setFieldValue(container.querySelector('input[aria-label="Precio USD de Unidad"]'), '1.5');
+        await setFieldValue(container.querySelector('input[aria-label="Costo en USD"]'), '1.1');
+        await setFieldValue(container.querySelector('#product-stock-single'), '5');
         await act(async () => {
             container.querySelector('[data-testid="supervisor-product-form"]').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
         });
@@ -150,7 +150,7 @@ describe('Modo Supervisor editable (LAN)', () => {
 
         // 2. Editar precio a $1.65
         await act(async () => { prodRow.click(); });
-        await setFieldValue(await waitForSelector(container, '[data-testid="supervisor-prod-price"]'), '1.65');
+        await setFieldValue(await waitForSelector(container, 'input[aria-label="Precio USD de Unidad"]'), '1.65');
         await act(async () => {
             container.querySelector('[data-testid="supervisor-product-form"]').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
         });
@@ -230,7 +230,10 @@ describe('Modo Supervisor editable (LAN)', () => {
             }],
         });
 
-        // 6. Supervisor ve la venta en Ventas y la ANULA → devuelve 2 unidades
+        // 6. Supervisor ve la venta en Resumen -> Ventas y la ANULA → devuelve 2 unidades
+        await act(async () => {
+            container.querySelector('[data-testid="owner-primary-resumen"]').click();
+        });
         await act(async () => {
             container.querySelector('[data-testid="owner-tab-ventas"]').click();
         });

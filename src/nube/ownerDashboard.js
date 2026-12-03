@@ -8,7 +8,56 @@
  */
 import { safeUuid } from '../utils/safeUuid';
 import { round2, round4 } from '../utils/dinero';
+import { BODEGA_CATEGORIES } from '../config/categories';
 import { RATE_KEY, unwrapRateRecord, wrapRateRecord } from './rateSync';
+
+const PRIVATE_LAN_URL_RE = /^http:\/\/(?:127\.|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|localhost(?::|\/))/i;
+
+/** Normaliza rutas de imagen de catálogo/LAN para evitar miniaturas rotas en web remota. */
+export function normalizeSupervisorImage(raw, { isCloud = false } = {}) {
+    if (typeof raw !== 'string') return null;
+    const clean = raw.trim();
+    if (!clean || clean.startsWith('data:')) return null;
+    if (clean.startsWith('./images/')) return clean.slice(1);
+    if (isCloud && (clean.startsWith('/lan/images/') || PRIVATE_LAN_URL_RE.test(clean))) {
+        return null;
+    }
+    return clean;
+}
+
+/** Combina categorías base, `my_categories_v1` del negocio y categorías usadas en catálogo. */
+export function extractCategoriesList(categoriesRecord, products = []) {
+    const rawVal = categoriesRecord?.data?.value ?? categoriesRecord?.data ?? categoriesRecord;
+    const saved = Array.isArray(rawVal) ? rawVal : [];
+    const byId = new Map();
+
+    for (const c of BODEGA_CATEGORIES) {
+        if (!c?.id || c.id === 'todos') continue;
+        byId.set(String(c.id).toLowerCase(), { ...c });
+    }
+    for (const c of saved) {
+        if (!c || typeof c !== 'object') continue;
+        const id = String(c.id || c.label || '').trim();
+        if (!id || id.toLowerCase() === 'todos') continue;
+        byId.set(id.toLowerCase(), {
+            id,
+            label: String(c.label || id).trim(),
+            icon: c.icon || '🏷️',
+            color: c.color || 'slate',
+        });
+    }
+    for (const p of (Array.isArray(products) ? products : [])) {
+        const cat = String(p?.category || '').trim();
+        if (!cat || cat.toLowerCase() === 'todos' || byId.has(cat.toLowerCase())) continue;
+        byId.set(cat.toLowerCase(), {
+            id: cat,
+            label: cat.charAt(0).toUpperCase() + cat.slice(1),
+            icon: '📦',
+            color: 'slate',
+        });
+    }
+    return [...byId.values()];
+}
 
 async function rows(promise, what) {
     const { data, error } = await promise;
@@ -91,7 +140,7 @@ export async function loadSedes(client) {
 
 /** Catálogo completo de productos junto con niveles de stock por sede. */
 export async function loadSupervisorProducts(client) {
-    const [records, levels, sedes] = await Promise.all([
+    const [records, levels, sedes, catRecords] = await Promise.all([
         rows(
             client.from('account_records')
                 .select('id, data, version, updated_at')
@@ -102,6 +151,15 @@ export async function loadSupervisorProducts(client) {
         ),
         rows(client.from('stock_levels').select('product_id, sede_id, qty'), 'el stock'),
         loadSedes(client),
+        rows(
+            client.from('account_records')
+                .select('id, data')
+                .eq('collection', 'settings')
+                .eq('id', 'my_categories_v1')
+                .is('deleted_at', null)
+                .limit(1),
+            'las categorías',
+        ).catch(() => []),
     ]);
 
     const sedeMap = new Map(sedes.map((s) => [s.id, s.name]));
@@ -135,9 +193,7 @@ export async function loadSupervisorProducts(client) {
             category,
             lowStockAlert: Number(d.lowStockAlert ?? d.minStock ?? 5),
             unitsPerPackage: Number(d.unitsPerPackage) || 1,
-            image: typeof d.image === 'string' && !d.image.startsWith('data:')
-                ? d.image
-                : (typeof d.imageUrl === 'string' && !d.imageUrl.startsWith('data:') ? d.imageUrl : null),
+            image: normalizeSupervisorImage(d.image || d.imageUrl, { isCloud: Boolean(client?.isCloudSupervisor) }),
             version: rec.version,
             raw: d,
             searchText: `${name} ${barcode} ${category}`.toLowerCase(),
@@ -147,7 +203,8 @@ export async function loadSupervisorProducts(client) {
         };
     }).sort((a, b) => a.name.localeCompare(b.name));
 
-    return { products, sedes };
+    const categories = extractCategoriesList(catRecords[0] || null, products);
+    return { products, sedes, categories };
 }
 
 /** Lista todos los clientes (con o sin deuda) para poder registrar abonos. */
@@ -356,6 +413,7 @@ export async function saveSupervisorProduct(client, sessionToken, {
     unitsPerPackage,
     initialStock = 0,
     sedeId = null,
+    fullPayload = null,
 }) {
     const cleanName = String(name || '').trim();
     if (!cleanName) throw new Error('Escribe el nombre del producto.');
@@ -382,18 +440,20 @@ export async function saveSupervisorProduct(client, sessionToken, {
         }
     }
 
+    const extra = fullPayload && typeof fullPayload === 'object' ? fullPayload : {};
     const nextData = {
         ...baseData,
+        ...extra,
         id: productId,
         name: cleanName,
-        barcode: String(barcode || '').trim(),
+        barcode: String(barcode ?? extra.barcode ?? '').trim(),
         priceUsdt: numPrice,
         priceUsd: numPrice,
         costUsd: numCost,
-        unit: String(unit || baseData.unit || 'unidad'),
-        category: String(category || baseData.category || 'otros'),
-        lowStockAlert: Math.max(0, Number(lowStockAlert ?? baseData.lowStockAlert ?? baseData.minStock ?? 5) || 0),
-        unitsPerPackage: Math.max(1, Number(unitsPerPackage ?? baseData.unitsPerPackage ?? 1) || 1),
+        unit: String(unit || extra.unit || baseData.unit || 'unidad'),
+        category: String(category || extra.category || baseData.category || 'otros'),
+        lowStockAlert: Math.max(0, Number(lowStockAlert ?? extra.lowStockAlert ?? baseData.lowStockAlert ?? baseData.minStock ?? 5) || 0),
+        unitsPerPackage: Math.max(1, Number(unitsPerPackage ?? extra.unitsPerPackage ?? baseData.unitsPerPackage ?? 1) || 1),
         updatedAt: new Date().toISOString(),
     };
 

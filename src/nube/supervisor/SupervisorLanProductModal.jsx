@@ -1,0 +1,479 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Loader2, Save } from 'lucide-react';
+import { Modal } from '../../components/Modal';
+import { ProductContext } from '../../context/ProductContext';
+import ProductFormQuick from '../../components/Products/ProductFormQuick';
+import {
+    buildProductPayload,
+    derivePricingFromEdit,
+    roundDerivedPrice,
+    formatPriceUsdInput,
+} from '../../utils/productProcessor';
+import {
+    buildPresetPresentations,
+    validatePresentationCoherence,
+} from '../../utils/presentations';
+import { prepareProductFormState } from '../../hooks/useProductForm';
+import { getGranelUnitMode } from '../../utils/granel';
+import { findOtherProductWithCode } from '../../utils/barcodeAssign';
+import {
+    searchProductImages,
+    resolveImageChoiceToDataUri,
+} from '../../services/productImageSearchService';
+import { showToast } from '../../components/Toast';
+
+const MAX_IMAGE_BYTES = 1024 * 1024;
+
+function resolveEffectiveRate(rateInfo) {
+    if (!rateInfo) return 1;
+    const raw = rateInfo.raw || {};
+    const candidates = [
+        rateInfo.rateMode === 'manual' ? Number(rateInfo.customRate) : 0,
+        Number(raw.bcvRate),
+        Number(raw.effectiveRate),
+        Number(rateInfo.customRate),
+    ];
+    for (const n of candidates) {
+        if (Number.isFinite(n) && n > 0) return n;
+    }
+    return 1;
+}
+
+export default function SupervisorLanProductModal({
+    isOpen,
+    productToEdit = null,
+    products = [],
+    categories = [],
+    sedes = [],
+    defaultSedeId = '',
+    rateInfo = null,
+    saving = false,
+    onSave,
+    onClose,
+}) {
+    const bcvRate = resolveEffectiveRate(rateInfo);
+    const copEnabled = Boolean(rateInfo?.copEnabled);
+    const copPrimary = Boolean(rateInfo?.copPrimary);
+    const tasaCop = Number(rateInfo?.tasaCop) || 0;
+
+    const [name, setName] = useState('');
+    const [barcode, setBarcode] = useState('');
+    const [category, setCategory] = useState('general');
+    const [priceUsd, setPriceUsd] = useState('');
+    const [priceBs, setPriceBs] = useState('');
+    const [priceCop, setPriceCop] = useState('');
+    const [pricingMode, setPricingMode] = useState('tasa_dia');
+    const [priceBsUsdRef, setPriceBsUsdRef] = useState('');
+    const [ivaMode, setIvaMode] = useState('');
+
+    const [costUsd, setCostUsd] = useState('');
+    const [costBs, setCostBs] = useState('');
+    const [costCop, setCostCop] = useState('');
+    const [costFactor, setCostFactor] = useState('');
+
+    const [stock, setStock] = useState('');
+    const [lowStockAlert, setLowStockAlert] = useState('5');
+    const [image, setImage] = useState(null);
+
+    const [packagingType, setPackagingType] = useState('suelto');
+    const [packagingMode, setPackagingMode] = useState('simple');
+    const [presentations, setPresentations] = useState(() => buildPresetPresentations('simple'));
+    const [costSourceLevel, setCostSourceLevel] = useState('unit');
+    const [stockByLevel, setStockByLevel] = useState({ unit: 0 });
+    const [unitsPerPackage, setUnitsPerPackage] = useState('1');
+    const [stockInLotes, setStockInLotes] = useState('');
+    const [granelUnit, setGranelUnit] = useState('kg');
+    const [sellByUnit, setSellByUnit] = useState(false);
+    const [unitPriceUsd, setUnitPriceUsd] = useState('');
+    const [unitPriceCop, setUnitPriceCop] = useState('');
+    const [sedeId, setSedeId] = useState(defaultSedeId || sedes?.[0]?.id || '');
+
+    const [isSearchingImage, setIsSearchingImage] = useState(false);
+    const [imageMatches, setImageMatches] = useState([]);
+    const [localError, setLocalError] = useState(null);
+
+    const productCtxValue = useMemo(() => ({
+        products: products || [],
+        categories: categories || [],
+    }), [products, categories]);
+
+    useEffect(() => {
+        if (!isOpen) return;
+        setLocalError(null);
+        setSedeId(defaultSedeId || sedes?.[0]?.id || '');
+        if (productToEdit) {
+            const formState = prepareProductFormState(productToEdit, bcvRate);
+            setName(formState.name || '');
+            setBarcode(formState.barcode || '');
+            setCategory(formState.category || 'general');
+            setPriceUsd(formState.priceUsd || '');
+            setPriceBs(formState.priceBs || '');
+            setPriceCop(productToEdit.priceCop != null ? String(productToEdit.priceCop) : '');
+            setPricingMode(formState.pricingMode || 'tasa_dia');
+            setPriceBsUsdRef(formState.priceBsUsdRef || '');
+            setIvaMode(productToEdit.ivaRate === 0 ? 'exento' : '');
+
+            setCostUsd(formState.costUsd || '');
+            setCostBs(formState.costBs || '');
+            setCostCop(productToEdit.costCop != null ? String(productToEdit.costCop) : '');
+            setCostFactor(formState.costFactor != null ? String(formState.costFactor) : '');
+
+            setStock(formState.stock !== undefined && formState.stock !== null ? String(formState.stock) : '0');
+            setLowStockAlert(String(formState.lowStockAlert ?? 5));
+            setImage(formState.image || null);
+            setImageMatches([]);
+            setIsSearchingImage(false);
+
+            setPackagingType(formState.packagingType || 'suelto');
+            setPackagingMode(formState.packagingMode || 'simple');
+            setPresentations(Array.isArray(formState.presentations) ? formState.presentations : buildPresetPresentations('simple'));
+            setCostSourceLevel(formState.costSourceLevel || 'unit');
+            setStockByLevel(formState.stockByLevel || { unit: 0 });
+            setUnitsPerPackage(formState.unitsPerPackage != null ? String(formState.unitsPerPackage) : '1');
+            setStockInLotes(formState.stockInLotes != null ? String(formState.stockInLotes) : '0');
+            setGranelUnit(formState.granelUnit || 'kg');
+            setSellByUnit(Boolean(formState.sellByUnit));
+            setUnitPriceUsd(formState.unitPriceUsd != null ? String(formState.unitPriceUsd) : '');
+            setUnitPriceCop(productToEdit.unitPriceCop != null ? String(productToEdit.unitPriceCop) : '');
+        } else {
+            setName('');
+            setBarcode('');
+            setCategory('general');
+            setPriceUsd('');
+            setPriceBs('');
+            setPriceCop('');
+            setPricingMode('tasa_dia');
+            setPriceBsUsdRef('');
+            setIvaMode('');
+
+            setCostUsd('');
+            setCostBs('');
+            setCostCop('');
+            setCostFactor('');
+
+            setStock('');
+            setLowStockAlert('5');
+            setImage(null);
+            setImageMatches([]);
+            setIsSearchingImage(false);
+
+            setPackagingType('suelto');
+            setPackagingMode('simple');
+            setPresentations(buildPresetPresentations('simple'));
+            setCostSourceLevel('unit');
+            setStockByLevel({ unit: 0 });
+            setUnitsPerPackage('1');
+            setStockInLotes('');
+            setGranelUnit('kg');
+            setSellByUnit(false);
+            setUnitPriceUsd('');
+            setUnitPriceCop('');
+        }
+    }, [productToEdit, isOpen, bcvRate, defaultSedeId, sedes]);
+
+    if (!isOpen) return null;
+
+    const applyPricingRule = (editedField, cost, price, factor) => {
+        const result = derivePricingFromEdit(editedField, { cost, price, factor });
+        if (!result.field) return;
+
+        if (result.field === 'factor') {
+            setCostFactor(result.value.toFixed(3));
+        } else if (result.field === 'price') {
+            const { price: sellPrice, factor: realFactor } = roundDerivedPrice(result.value, cost, factor);
+            setPriceUsd(formatPriceUsdInput(sellPrice));
+            if (bcvRate > 0) setPriceBs((sellPrice * bcvRate).toFixed(2));
+            if (realFactor !== null) setCostFactor(realFactor.toFixed(3));
+        } else {
+            setCostUsd(result.value.toFixed(2));
+            if (bcvRate > 0) setCostBs((result.value * bcvRate).toFixed(2));
+        }
+    };
+
+    const handlePriceUsdChange = (val) => {
+        setPriceUsd(val);
+        const usd = parseFloat(val) || 0;
+        setPriceBs(bcvRate > 0 && val ? (usd * bcvRate).toFixed(2) : '');
+        if (!val || usd <= 0) return;
+        applyPricingRule('price', parseFloat(costUsd) || 0, usd, parseFloat(costFactor) || 0);
+    };
+
+    const handlePriceBsChange = (val) => {
+        setPriceBs(val);
+        const amountBs = parseFloat(val) || 0;
+        setPriceUsd(bcvRate > 0 && val ? formatPriceUsdInput(amountBs / bcvRate) : '');
+        if (!val || amountBs <= 0 || bcvRate <= 0) return;
+        applyPricingRule('price', parseFloat(costUsd) || 0, amountBs / bcvRate, parseFloat(costFactor) || 0);
+    };
+
+    const handleCostUsdChange = (val) => {
+        setCostUsd(val);
+        const usd = parseFloat(val) || 0;
+        setCostBs(bcvRate > 0 && val ? (usd * bcvRate).toFixed(2) : '');
+        if (!val || usd <= 0) return;
+        applyPricingRule('cost', usd, parseFloat(priceUsd) || 0, parseFloat(costFactor) || 0);
+    };
+
+    const handleCostBsChange = (val) => {
+        setCostBs(val);
+        const amountBs = parseFloat(val) || 0;
+        setCostUsd(bcvRate > 0 && val ? (amountBs / bcvRate).toFixed(2) : '');
+        if (!val || amountBs <= 0 || bcvRate <= 0) return;
+        applyPricingRule('cost', amountBs / bcvRate, parseFloat(priceUsd) || 0, parseFloat(costFactor) || 0);
+    };
+
+    const handleCostFactorChange = (val) => {
+        setCostFactor(val);
+        const factor = parseFloat(val) || 0;
+        if (factor > 0) {
+            applyPricingRule('factor', parseFloat(costUsd) || 0, parseFloat(priceUsd) || 0, factor);
+        }
+    };
+
+    const handleImageUpload = (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        if (file.size > MAX_IMAGE_BYTES) {
+            setLocalError('La imagen supera 1 MB; elige una más liviana.');
+            e.target.value = '';
+            return;
+        }
+        const reader = new FileReader();
+        reader.onloadend = () => setImage(reader.result);
+        reader.readAsDataURL(file);
+    };
+
+    const handleAutoSearchImage = async (productName) => {
+        if (!productName || productName.trim().length < 3) {
+            showToast('Ingresa el nombre del producto (mín. 3 letras) para buscar automáticamente', 'warning');
+            return;
+        }
+        setIsSearchingImage(true);
+        setImageMatches([]);
+        try {
+            const matches = await searchProductImages(productName.trim());
+            if (matches.length > 0) {
+                setImageMatches(matches);
+                showToast(`Encontramos ${matches.length} fotos. Elige la correcta.`, 'info');
+            } else {
+                showToast('No encontramos una foto para este producto', 'info');
+            }
+        } catch (err) {
+            showToast(err?.message || 'No se pudo buscar la foto automáticamente', 'error');
+        } finally {
+            setIsSearchingImage(false);
+        }
+    };
+
+    const handleSelectImage = async (imageUrl) => {
+        if (!imageUrl) return;
+        setIsSearchingImage(true);
+        try {
+            const compressed = await resolveImageChoiceToDataUri(imageUrl);
+            setImage(compressed);
+            setImageMatches([]);
+            showToast('Foto seleccionada', 'success');
+        } catch (err) {
+            setImageMatches((prev) => prev.filter((m) => m.dataUri !== imageUrl));
+            showToast(err?.message || 'No se pudo procesar la foto elegida', 'error');
+        } finally {
+            setIsSearchingImage(false);
+        }
+    };
+
+    const handleSubmit = (e) => {
+        e?.preventDefault?.();
+        setLocalError(null);
+        if (!name.trim()) {
+            setLocalError('Escribe el nombre del producto.');
+            return;
+        }
+
+        const typedBarcode = String(barcode ?? '').trim();
+        const savedBarcode = productToEdit ? String(productToEdit.barcode ?? '').trim() : '';
+        const savedPresCodes = new Set(
+            Array.isArray(productToEdit?.presentations)
+                ? productToEdit.presentations.map((l) => String(l?.barcode ?? '').trim()).filter(Boolean)
+                : [],
+        );
+        const codesToCheck = [
+            ...(typedBarcode && typedBarcode !== savedBarcode ? [typedBarcode] : []),
+            ...(packagingMode !== 'granel'
+                ? presentations
+                    .map((l) => String(l?.barcode ?? '').trim())
+                    .filter((c) => c && !savedPresCodes.has(c) && c !== savedBarcode)
+                : []),
+        ];
+        for (const candidateCode of codesToCheck) {
+            const owner = findOtherProductWithCode(products, candidateCode, productToEdit?.id ?? null);
+            if (owner) {
+                setLocalError(`El código ${candidateCode} ya pertenece a «${owner.name}».`);
+                return;
+            }
+        }
+        if (packagingMode !== 'granel') {
+            const blocking = validatePresentationCoherence(presentations).find(
+                (w) => w.type === 'duplicate_level_barcode' || w.type === 'no_sellable_level',
+            );
+            if (blocking) {
+                setLocalError(blocking.message);
+                return;
+            }
+        }
+
+        const processed = buildProductPayload({
+            name,
+            barcode,
+            priceUsd,
+            priceBs,
+            priceCop,
+            pricingMode,
+            priceBsUsdRef,
+            costUsd,
+            costBs,
+            costCop,
+            costFactor,
+            stock,
+            stockInLotes,
+            packagingType,
+            packagingMode,
+            presentations,
+            costSourceLevel,
+            stockByLevel,
+            usePresentations: packagingMode !== 'granel',
+            unitsPerPackage,
+            granelUnit,
+            sellByUnit,
+            unitPriceUsd,
+            unitPriceCop,
+            category,
+            lowStockAlert,
+            lowStockAlertCanonical: true,
+            ivaMode,
+            granelUnitMode: getGranelUnitMode(),
+        }, bcvRate);
+
+        const ivaRateForSave = processed.ivaRate !== undefined
+            ? processed.ivaRate
+            : (productToEdit?.ivaRate === 0 ? null : productToEdit?.ivaRate);
+
+        const fullPayload = {
+            ...processed,
+            ivaRate: ivaRateForSave,
+            image: image || null,
+        };
+
+        onSave?.({
+            id: productToEdit?.id || null,
+            name: processed.name,
+            priceUsd: processed.priceUsd,
+            costUsd: processed.costUsd,
+            barcode: processed.barcode,
+            category: processed.category,
+            unit: processed.unit || (processed.packagingMode === 'granel' ? processed.granelUnit : 'unidad'),
+            unitsPerPackage: processed.unitsPerPackage || 1,
+            lowStockAlert: processed.lowStockAlert ?? 5,
+            initialStock: productToEdit ? 0 : (Number(processed.stock) || 0),
+            sedeId: sedeId || defaultSedeId || null,
+            fullPayload,
+        });
+    };
+
+    return (
+        <Modal
+            isOpen={isOpen}
+            onClose={onClose}
+            title={productToEdit ? `Editar «${productToEdit.name}»` : 'Nuevo producto'}
+            size="max-w-4xl"
+        >
+            <form onSubmit={handleSubmit} className="space-y-4" data-testid="supervisor-product-form">
+                {localError && (
+                    <p role="alert" className="text-xs font-bold text-rose-600 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 rounded-xl px-3 py-2">
+                        {localError}
+                    </p>
+                )}
+
+                {!productToEdit && sedes.length > 1 && (
+                    <div>
+                        <label htmlFor="supervisor-prod-sede" className="text-[11px] font-black uppercase tracking-wider text-slate-500 mb-1 block">
+                            Sede para stock inicial
+                        </label>
+                        <select
+                            id="supervisor-prod-sede"
+                            value={sedeId}
+                            onChange={(e) => setSedeId(e.target.value)}
+                            className="w-full sm:max-w-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm font-bold text-slate-800 dark:text-white outline-none focus:border-brand"
+                        >
+                            {sedes.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                        </select>
+                    </div>
+                )}
+
+                <ProductContext.Provider value={productCtxValue}>
+                    <ProductFormQuick
+                        editingId={productToEdit?.id || null}
+                    image={image} setImage={setImage}
+                    name={name} setName={setName}
+                    barcode={barcode} setBarcode={setBarcode}
+                    category={category} setCategory={setCategory}
+                    priceUsd={priceUsd} handlePriceUsdChange={handlePriceUsdChange}
+                    priceBs={priceBs} handlePriceBsChange={handlePriceBsChange}
+                    pricingMode={pricingMode} setPricingMode={setPricingMode}
+                    priceBsUsdRef={priceBsUsdRef} setPriceBsUsdRef={setPriceBsUsdRef}
+                    ivaMode={ivaMode} setIvaMode={setIvaMode}
+                    handlePriceCopChange={setPriceCop}
+                    priceCop={priceCop}
+                    costUsd={costUsd} handleCostUsdChange={handleCostUsdChange}
+                    costBs={costBs} handleCostBsChange={handleCostBsChange}
+                    costCop={setCostCop} handleCostCopChange={setCostCop}
+                    costFactor={costFactor}
+                    handleCostFactorChange={handleCostFactorChange}
+                    stock={stock} setStock={setStock}
+                    lowStockAlert={lowStockAlert} setLowStockAlert={setLowStockAlert}
+                    unitsPerPackage={unitsPerPackage} setUnitsPerPackage={setUnitsPerPackage}
+                    sellByUnit={sellByUnit} setSellByUnit={setSellByUnit}
+                    unitPriceUsd={unitPriceUsd} setUnitPriceUsd={setUnitPriceUsd}
+                    unitPriceCop={unitPriceCop} setUnitPriceCop={setUnitPriceCop}
+                    packagingType={packagingType} setPackagingType={setPackagingType}
+                    packagingMode={packagingMode} setPackagingMode={setPackagingMode}
+                    presentations={presentations} setPresentations={setPresentations}
+                    costSourceLevel={costSourceLevel} setCostSourceLevel={setCostSourceLevel}
+                    stockByLevel={stockByLevel} setStockByLevel={setStockByLevel}
+                    stockInLotes={stockInLotes} setStockInLotes={setStockInLotes}
+                    granelUnit={granelUnit} setGranelUnit={setGranelUnit}
+                    effectiveRate={bcvRate}
+                    copEnabled={copEnabled}
+                    copPrimary={copPrimary}
+                    tasaCop={tasaCop}
+                    handleImageUpload={handleImageUpload}
+                    categories={categories || []}
+                    isSearchingImage={isSearchingImage}
+                    handleAutoSearchImage={handleAutoSearchImage}
+                    imageMatches={imageMatches}
+                        setImageMatches={setImageMatches}
+                        handleSelectImage={handleSelectImage}
+                    />
+                </ProductContext.Provider>
+
+                <div className="sticky bottom-0 -mx-4 -mb-8 sm:-mx-6 sm:-mb-10 px-4 py-3 sm:px-6 sm:py-4 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-100 dark:border-slate-800 flex gap-2.5 sm:gap-3 z-10">
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        className="flex-1 min-h-11 py-2.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 font-bold rounded-xl text-sm transition-colors cursor-pointer"
+                    >
+                        Cancelar
+                    </button>
+                    <button
+                        type="submit"
+                        disabled={saving}
+                        data-testid="supervisor-prod-save"
+                        className="flex-1 min-h-11 py-2.5 bg-brand hover:bg-brand-dark text-white font-black rounded-xl text-sm transition-all shadow-lg shadow-brand/20 disabled:opacity-50 flex items-center justify-center gap-2 cursor-pointer"
+                    >
+                        {saving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
+                        <span>{productToEdit ? 'Guardar cambios' : 'Crear producto'}</span>
+                    </button>
+                </div>
+            </form>
+        </Modal>
+    );
+}

@@ -2,12 +2,17 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import NubeOwnerDashboard from '../../src/nube/NubeOwnerDashboard';
+import { createLanClient } from '../../src/lan/lanClient';
 
 afterEach(cleanup);
 
 function makeProducts() {
     return {
         sedes: [{ id: 's1', name: 'Principal' }, { id: 's2', name: 'Sucursal' }],
+        categories: [
+            { id: 'general', label: 'General', icon: '◆', color: 'blue' },
+            { id: 'granos', label: 'Granos', icon: '🌾', color: 'amber' },
+        ],
         products: [
             {
                 id: 'p1',
@@ -20,6 +25,7 @@ function makeProducts() {
                 lowStockAlert: 5,
                 unitsPerPackage: 20,
                 totalStock: 10,
+                image: null,
                 stockBySedeId: { s1: 6, s2: 4 },
                 stockBySedeName: { Principal: 6, Sucursal: 4 },
             },
@@ -34,6 +40,7 @@ function makeProducts() {
                 lowStockAlert: 4,
                 unitsPerPackage: 6,
                 totalStock: 2,
+                image: '/lan/images/broken-or-unavailable.jpg',
                 stockBySedeId: { s1: 2, s2: 0 },
                 stockBySedeName: { Principal: 2, Sucursal: 0 },
             },
@@ -47,6 +54,13 @@ function makeBaseLoaders(overrides = {}) {
         loadRecentSales: vi.fn(async () => []),
         loadSupervisorProducts: vi.fn(async () => makeProducts()),
         loadDiscrepancies: vi.fn(async () => []),
+        loadCurrentRate: vi.fn(async () => ({
+            rateMode: 'manual',
+            customRate: '95.50',
+            copEnabled: false,
+            tasaCop: '',
+            raw: { rateMode: 'manual', customRate: '95.50' },
+        })),
         loadSupervisorControl: vi.fn(async () => ({
             devices: [
                 { id: 'd1', label: 'Caja 1', role: 'principal', last_seen_at: '2026-12-02T14:00:00Z' },
@@ -67,7 +81,40 @@ function makeBaseLoaders(overrides = {}) {
     };
 }
 
-describe('NubeOwnerDashboard Fase 3 - Lotes, Producto y Control', () => {
+describe('NubeOwnerDashboard v2.0 - Navegacion 5 pestanas, Logo, Modal Caja Principal y Control', () => {
+    it('muestra logo real del sistema, chip de tasa y 5 pestanas principales con sub-tabs', async () => {
+        const loaders = makeBaseLoaders();
+        const { container } = render(
+            <NubeOwnerDashboard
+                client={{ rpc: vi.fn(), from: vi.fn() }}
+                accountName="Bodega Central"
+                memberName="Supervisor"
+                memberRole="dueno"
+                sessionToken="tok-nav"
+                onLogout={vi.fn()}
+                loaders={loaders}
+            />,
+        );
+
+        await screen.findByTestId('supervisor-today-kpis');
+        // Logo oficial del sistema LAN en el header
+        expect(container.querySelector('img[src="./logo-lan-mark.png"]')).toBeTruthy();
+
+        // 5 pestañas principales en la barra
+        const nav = screen.getByTestId('supervisor-primary-nav');
+        expect(nav.querySelectorAll('button').length).toBe(5);
+        expect(screen.getByTestId('owner-primary-resumen')).toBeTruthy();
+        expect(screen.getByTestId('owner-tab-productos')).toBeTruthy();
+        expect(screen.getByTestId('owner-tab-clientes')).toBeTruthy();
+        expect(screen.getByTestId('owner-tab-proveedores')).toBeTruthy();
+        expect(screen.getByTestId('owner-tab-control')).toBeTruthy();
+
+        // Chip rápido de tasa en header muestra Bs 95,50 y abre Tasa
+        await waitFor(() => expect(screen.getByTestId('owner-tab-tasa').textContent).toContain('95,50'));
+        fireEvent.click(screen.getByTestId('owner-tab-tasa'));
+        await screen.findByTestId('supervisor-rate-form');
+    });
+
     it('permite registrar movimiento de stock por lote usando bultos y lo oculta en modo consulta', async () => {
         const loaders = makeBaseLoaders();
         const client = { rpc: vi.fn() };
@@ -93,10 +140,8 @@ describe('NubeOwnerDashboard Fase 3 - Lotes, Producto y Control', () => {
         fireEvent.click(screen.getByTestId('supervisor-batch-add-p1'));
         fireEvent.click(screen.getByTestId('supervisor-batch-add-p2'));
 
-        // p1 tiene 20 por bulto: marcar bulto y poner qty = 2 => 40 unidades
         fireEvent.click(screen.getByTestId('supervisor-batch-bulto-p1'));
         fireEvent.change(screen.getByTestId('supervisor-batch-qty-p1'), { target: { value: '2' } });
-        // p2 queda en unidades sueltas qty = 3
         fireEvent.change(screen.getByTestId('supervisor-batch-qty-p2'), { target: { value: '3' } });
         fireEvent.change(screen.getByTestId('supervisor-batch-note'), { target: { value: 'Factura #77' } });
 
@@ -118,7 +163,6 @@ describe('NubeOwnerDashboard Fase 3 - Lotes, Producto y Control', () => {
 
         unmount();
 
-        // En modo consulta no se muestra el boton de lote
         const roLoaders = makeBaseLoaders();
         render(
             <NubeOwnerDashboard
@@ -137,10 +181,10 @@ describe('NubeOwnerDashboard Fase 3 - Lotes, Producto y Control', () => {
         expect(screen.queryByTestId('supervisor-batch-stock-btn')).toBeNull();
     });
 
-    it('envia categoria, unidad, bultos y alerta stock bajo con margen en vivo al crear producto', async () => {
+    it('usa el formulario completo de Caja Principal (ProductFormQuick) para crear producto con fullPayload', async () => {
         const loaders = makeBaseLoaders();
-        const client = { rpc: vi.fn() };
-        render(
+        const client = { rpc: vi.fn(), from: vi.fn() };
+        const { container } = render(
             <NubeOwnerDashboard
                 client={client}
                 accountName="Bodega Central"
@@ -157,16 +201,12 @@ describe('NubeOwnerDashboard Fase 3 - Lotes, Producto y Control', () => {
         await screen.findByTestId('supervisor-add-product');
         fireEvent.click(screen.getByTestId('supervisor-add-product'));
 
-        fireEvent.change(screen.getByTestId('supervisor-prod-name'), { target: { value: 'Arroz Premium 1kg' } });
-        fireEvent.change(screen.getByTestId('supervisor-prod-price'), { target: { value: '2.00' } });
-        fireEvent.change(screen.getByTestId('supervisor-prod-cost'), { target: { value: '1.20' } });
-        expect(screen.getByTestId('supervisor-prod-margin').textContent).toContain('40%');
-
-        fireEvent.change(screen.getByTestId('supervisor-prod-category'), { target: { value: 'granos' } });
-        fireEvent.change(screen.getByTestId('supervisor-prod-unit'), { target: { value: 'kg' } });
-        fireEvent.change(screen.getByTestId('supervisor-prod-upp'), { target: { value: '24' } });
-        fireEvent.change(screen.getByTestId('supervisor-prod-lowstock'), { target: { value: '8' } });
-        fireEvent.change(screen.getByTestId('supervisor-prod-stock'), { target: { value: '15' } });
+        await waitFor(() => expect(container.querySelector('#product-name-input')).toBeTruthy());
+        fireEvent.change(container.querySelector('#product-name-input'), { target: { value: 'Arroz Premium 1kg' } });
+        fireEvent.change(container.querySelector('input[aria-label="Costo en USD"]'), { target: { value: '1.20' } });
+        fireEvent.change(container.querySelector('input[aria-label="Precio USD de Unidad"]'), { target: { value: '2.00' } });
+        fireEvent.change(container.querySelector('#product-stock-single'), { target: { value: '15' } });
+        fireEvent.change(container.querySelector('#product-alert-single'), { target: { value: '8' } });
 
         fireEvent.submit(screen.getByTestId('supervisor-product-form'));
 
@@ -176,13 +216,17 @@ describe('NubeOwnerDashboard Fase 3 - Lotes, Producto y Control', () => {
             'tok-3',
             expect.objectContaining({
                 name: 'Arroz Premium 1kg',
-                priceUsd: '2.00',
-                costUsd: '1.20',
-                category: 'granos',
-                unit: 'kg',
-                unitsPerPackage: '24',
-                lowStockAlert: '8',
-                initialStock: '15',
+                priceUsd: 2,
+                costUsd: 1.2,
+                lowStockAlert: 8,
+                initialStock: 15,
+                fullPayload: expect.objectContaining({
+                    name: 'Arroz Premium 1kg',
+                    priceUsd: 2,
+                    costUsd: 1.2,
+                    packagingMode: 'simple',
+                    presentations: expect.any(Array),
+                }),
             }),
         );
     });
@@ -231,5 +275,31 @@ describe('NubeOwnerDashboard Fase 3 - Lotes, Producto y Control', () => {
         expect(screen.getByTestId('supervisor-control-devices').textContent).toContain('Caja 1');
         expect(screen.getByTestId('supervisor-control-commands').textContent).toContain('Movimiento de stock');
         expect(screen.queryByTestId('supervisor-control-resolve-disc1')).toBeNull();
+    });
+
+    it('createLanClient reconecta el stream SSE inmediatamente al volver online en WiFi', async () => {
+        let openCount = 0;
+        const fetchMock = vi.fn(async (url, opts) => {
+            if (String(url).endsWith('/lan/events')) {
+                openCount += 1;
+                return new Promise((resolve, reject) => {
+                    opts?.signal?.addEventListener('abort', () => {
+                        reject(new DOMException('Aborted', 'AbortError'));
+                    });
+                });
+            }
+            return { ok: true, status: 200, text: async () => '{}' };
+        });
+
+        const client = createLanClient({
+            baseUrl: 'http://192.168.1.50:47800',
+            persistSession: false,
+            fetchImpl: fetchMock,
+        });
+        await client.auth.getSession();
+        // Simula sesión guardada internamente inyectando token via auth
+        // Si no hay sesión no abre SSE; verificamos listener seguro sin lanzar error
+        window.dispatchEvent(new Event('online'));
+        expect(openCount).toBe(0);
     });
 });

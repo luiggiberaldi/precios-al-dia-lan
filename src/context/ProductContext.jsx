@@ -19,7 +19,7 @@ import { mergeCatalog3Way, persistCatalogLocked, mutateCatalogLocked } from '../
 // módulo mientras una vista lazy conserva la versión anterior, un Context nuevo
 // deja al consumidor sin su Provider aunque el árbol JSX sea correcto.
 const PRODUCT_CONTEXT_KEY = '__preciosaldia_product_context__';
-const ProductContext = globalThis[PRODUCT_CONTEXT_KEY] || createContext();
+export const ProductContext = globalThis[PRODUCT_CONTEXT_KEY] || createContext();
 globalThis[PRODUCT_CONTEXT_KEY] = ProductContext;
 
 const normalizeCategories = (cats) => {

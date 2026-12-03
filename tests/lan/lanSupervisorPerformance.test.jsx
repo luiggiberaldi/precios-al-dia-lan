@@ -183,7 +183,7 @@ describe('Fase 1 · Rendimiento Supervisor y Modo Consulta (paginación y caché
         expect(loadSupervisorProducts).toHaveBeenCalledTimes(1);
 
         await act(async () => {
-            container.querySelector('[data-testid="owner-tab-hoy"]').click();
+            container.querySelector('[data-testid="owner-primary-resumen"]').click();
         });
         await flush();
         await act(async () => {
