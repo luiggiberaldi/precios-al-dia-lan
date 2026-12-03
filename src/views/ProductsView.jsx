@@ -30,6 +30,7 @@ import Skeleton from '../components/Skeleton';
 import SwipeableItem from '../components/SwipeableItem';
 import { useInventoryVelocity } from '../hooks/useInventoryVelocity';
 import { useProductFiltering } from '../hooks/useProductFiltering';
+import { SMART_FILTER_EVENT, consumePendingSmartStockFilter } from '../utils/smartStockAlerts';
 import { useProductForm } from '../hooks/useProductForm';
 import {
     saveProductDraft,
@@ -399,8 +400,34 @@ export const ProductsView = ({ rates, triggerHaptic }) => {
     const { salesVelocityMap } = useInventoryVelocity(products.length);
 
     // ─── FILTERING & PAGINATION ─────────────────────────────
+    const [smartStockFilter, setSmartStockFilter] = useState(() => consumePendingSmartStockFilter());
 
-    const { filteredProducts } = useProductFiltering(products, searchTerm, activeCategory, sortField, sortDir, effectiveRate);
+    useEffect(() => {
+        const onSmartFilter = (e) => {
+            const detail = e?.detail;
+            if (!detail || !Array.isArray(detail.ids) || detail.ids.length === 0) return;
+            // Limpiar el pending de sessionStorage para no re-aplicarlo si se remonta
+            consumePendingSmartStockFilter();
+            setSmartStockFilter(detail);
+            setActiveCategory('todos');
+            setSearchTerm('');
+            setCurrentPage(1);
+        };
+        window.addEventListener(SMART_FILTER_EVENT, onSmartFilter);
+        return () => window.removeEventListener(SMART_FILTER_EVENT, onSmartFilter);
+    }, []);
+
+    const { filteredProducts: baseFilteredProducts } = useProductFiltering(products, searchTerm, activeCategory, sortField, sortDir, effectiveRate);
+
+    const filteredProducts = useMemo(() => {
+        if (!smartStockFilter || !Array.isArray(smartStockFilter.ids) || smartStockFilter.ids.length === 0) {
+            return baseFilteredProducts;
+        }
+        const orderMap = new Map(smartStockFilter.ids.map((id, idx) => [String(id), idx]));
+        return baseFilteredProducts
+            .filter((p) => orderMap.has(String(p.id)))
+            .sort((a, b) => (orderMap.get(String(a.id)) ?? 0) - (orderMap.get(String(b.id)) ?? 0));
+    }, [baseFilteredProducts, smartStockFilter]);
 
     const totalPages = Math.ceil(filteredProducts.length / itemsPerPage);
     const paginatedProducts = filteredProducts.slice(
@@ -411,11 +438,13 @@ export const ProductsView = ({ rates, triggerHaptic }) => {
     // Auto-reset page when filter changes
     // (Linter safe approach instead of an effect calling setState synchronously)
     const handleSetSearchTerm = (term) => {
+        if (smartStockFilter) setSmartStockFilter(null);
         setSearchTerm(term);
         setCurrentPage(1);
     }
 
     const handleSetActiveCategory = (cat) => {
+        if (smartStockFilter) setSmartStockFilter(null);
         setActiveCategory(cat);
         setCurrentPage(1);
     }
@@ -1212,6 +1241,38 @@ export const ProductsView = ({ rates, triggerHaptic }) => {
                                     × Ver todos
                                 </button>
                             </div>
+                        </div>
+                    )}
+                    {/* Smart Stock Filter banner (desde Inicio: Reponer / Ver) */}
+                    {smartStockFilter && (
+                        <div
+                            data-testid="smart-stock-filter-banner"
+                            className={`flex items-center justify-between px-3.5 py-2 rounded-xl mb-3 shrink-0 border ${
+                                smartStockFilter.mode === 'out'
+                                    ? 'bg-red-50 dark:bg-red-950/30 border-red-200 dark:border-red-800/40'
+                                    : 'bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800/40'
+                            }`}
+                        >
+                            <span className={`text-xs font-bold ${
+                                smartStockFilter.mode === 'out'
+                                    ? 'text-red-600 dark:text-red-400'
+                                    : 'text-amber-700 dark:text-amber-400'
+                            }`}>
+                                {smartStockFilter.mode === 'out'
+                                    ? `Reponiendo ${filteredProducts.length} productos activos sin stock (ordenados por más vendidos)`
+                                    : `Mostrando ${filteredProducts.length} productos activos con stock bajo o ≤ 3 días de cobertura`}
+                            </span>
+                            <button
+                                type="button"
+                                onClick={() => { setSmartStockFilter(null); setCurrentPage(1); }}
+                                className={`px-3 py-1.5 min-h-[36px] flex items-center text-xs font-bold transition-colors gap-1 shrink-0 ${
+                                    smartStockFilter.mode === 'out'
+                                        ? 'text-red-600 hover:text-red-800 dark:text-red-400'
+                                        : 'text-amber-700 hover:text-amber-900 dark:text-amber-400'
+                                }`}
+                            >
+                                × Ver todos
+                            </button>
                         </div>
                     )}
                     {/* Bajo stock banner */}

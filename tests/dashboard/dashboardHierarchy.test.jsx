@@ -92,7 +92,7 @@ describe('Nuevo Inicio — Arquitectura de 4 zonas', () => {
             />,
         );
 
-        expect(screen.getByText(/2 productos sin stock/i)).toBeTruthy();
+        expect(screen.getByText(/2 productos activos sin stock/i)).toBeTruthy();
         expect(screen.getByText(/1 producto con stock bajo/i)).toBeTruthy();
         expect(screen.getByText(/\$18\.50/)).toBeTruthy();
 

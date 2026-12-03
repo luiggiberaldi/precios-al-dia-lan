@@ -1,6 +1,7 @@
 import React from 'react';
 import { AlertTriangle, CheckCircle2, ChevronDown, ChevronRight, ChevronUp, Users } from 'lucide-react';
 import { formatBs, formatCop } from '../../utils/calculatorUtils';
+import { dispatchSmartStockNavigation } from '../../utils/smartStockAlerts';
 import CasheaIcon from '../CasheaIcon';
 
 /**
@@ -27,9 +28,14 @@ export default function DashboardActionAlerts({
     const debtCount = totalDeudas?.count || 0;
     const hasAlerts = outCount > 0 || lowCount > 0 || debtCount > 0;
 
-    const goProducts = () => {
+    const goOutOfStock = () => {
         triggerHaptic?.();
-        onNavigate?.('catalogo');
+        dispatchSmartStockNavigation({ mode: 'out', products: outOfStockProducts, onNavigate });
+    };
+
+    const goLowStock = () => {
+        triggerHaptic?.();
+        dispatchSmartStockNavigation({ mode: 'low', products: lowStockProducts, onNavigate });
     };
 
     const goCustomers = () => {
@@ -37,11 +43,22 @@ export default function DashboardActionAlerts({
         onNavigate?.('clientes');
     };
 
-    const previewNames = (list) => {
-        const names = list.slice(0, 3).map((p) => p.name).filter(Boolean);
-        if (names.length === 0) return '';
+    const previewNames = (list, { showCoverage = false } = {}) => {
+        const parts = list.slice(0, 3).map((p) => {
+            if (!p?.name) return '';
+            const rot = p._rotation;
+            if (showCoverage && rot?.reason === 'coverage' && rot.coverageDays > 0) {
+                return `${p.name} (~${Math.max(1, Math.round(rot.coverageDays))}d)`;
+            }
+            if (rot?.soldQty > 0) {
+                const qtyLabel = Number.isInteger(rot.soldQty) ? rot.soldQty : rot.soldQty.toFixed(1);
+                return `${p.name} (${qtyLabel}/mes)`;
+            }
+            return p.name;
+        }).filter(Boolean);
+        if (parts.length === 0) return '';
         const extra = list.length > 3 ? ` +${list.length - 3} más` : '';
-        return `${names.join(', ')}${extra}`;
+        return `${parts.join(', ')}${extra}`;
     };
 
     return (
@@ -77,13 +94,13 @@ export default function DashboardActionAlerts({
                 </div>
             ) : (
                 <div className="space-y-2.5">
-                    {/* Sin Stock */}
+                    {/* Sin Stock (solo productos con venta reciente) */}
                     {outCount > 0 && (
                         <div className="p-3 rounded-xl bg-red-50/70 dark:bg-red-950/20 border border-red-200/70 dark:border-red-900/40 flex items-start justify-between gap-2">
                             <div className="min-w-0">
                                 <p className="text-xs font-black text-red-600 dark:text-red-400 flex items-center gap-1.5">
                                     <AlertTriangle size={13} className="shrink-0" />
-                                    <span>{outCount} {outCount === 1 ? 'producto sin stock' : 'productos sin stock'}</span>
+                                    <span>{outCount} {outCount === 1 ? 'producto activo sin stock' : 'productos activos sin stock'}</span>
                                 </p>
                                 <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5 truncate">
                                     {previewNames(outOfStockProducts)}
@@ -91,7 +108,7 @@ export default function DashboardActionAlerts({
                             </div>
                             <button
                                 type="button"
-                                onClick={goProducts}
+                                onClick={goOutOfStock}
                                 className="text-[11px] font-bold text-red-600 dark:text-red-400 hover:underline flex items-center gap-0.5 shrink-0 pt-0.5"
                             >
                                 Reponer <ChevronRight size={13} />
@@ -99,7 +116,7 @@ export default function DashboardActionAlerts({
                         </div>
                     )}
 
-                    {/* Bajo Stock */}
+                    {/* Bajo Stock (por mínimo o ≤ 3 días de cobertura) */}
                     {lowCount > 0 && (
                         <div className="p-3 rounded-xl bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200/70 dark:border-amber-900/40 flex items-start justify-between gap-2">
                             <div className="min-w-0">
@@ -108,12 +125,12 @@ export default function DashboardActionAlerts({
                                     <span>{lowCount} {lowCount === 1 ? 'producto con stock bajo' : 'productos con stock bajo'}</span>
                                 </p>
                                 <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5 truncate">
-                                    {previewNames(lowStockProducts)}
+                                    {previewNames(lowStockProducts, { showCoverage: true })}
                                 </p>
                             </div>
                             <button
                                 type="button"
-                                onClick={goProducts}
+                                onClick={goLowStock}
                                 className="text-[11px] font-bold text-amber-700 dark:text-amber-400 hover:underline flex items-center gap-0.5 shrink-0 pt-0.5"
                             >
                                 Ver <ChevronRight size={13} />

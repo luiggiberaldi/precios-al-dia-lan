@@ -3,7 +3,8 @@ import { FinancialEngine } from '../core/FinancialEngine';
 import { computeReceivablesMovements } from '../utils/receivablesReport';
 import { sumR, mulR } from '../utils/dinero';
 import { getLocalISODate } from '../utils/dateHelpers';
-import { isLowStockProduct, isGranelProduct, calculateItemStockDeduction } from '../utils/granel';
+import { isGranelProduct, calculateItemStockDeduction } from '../utils/granel';
+import { computeSmartStockAlerts } from '../utils/smartStockAlerts';
 import { computeInventoryValuation } from '../utils/inventoryValuation'; // BULTOS-001
 import { findOpenCashShift, isRecordInOpenCashShift, isShiftCashMovement } from '../utils/cashShift';
 
@@ -114,19 +115,14 @@ export function useDashboardMetrics(sales, customers, products, bcvRate) {
         return { date: dateStr, total: sumR(daySales.map(s => s.totalUsd || 0)), count: daySales.length };
     }), [salesWithLocalDate]);
 
-    // Productos sin stock (stock <= 0)
-    const outOfStockProducts = useMemo(() =>
-        products.filter(p => (p.stock ?? 0) <= 0)
-            .sort((a, b) => (a.stock ?? 0) - (b.stock ?? 0)).slice(0, 6),
-        [products]
+    // Alertas inteligentes de stock (solo productos con rotación real en los últimos 30 días,
+    // ordenados por impacto en ventas y cobertura en días — sin ruido de inventario muerto).
+    const smartStockAlerts = useMemo(
+        () => computeSmartStockAlerts(products, sales),
+        [products, sales],
     );
-
-    // Productos bajo stock (stock > 0 y <= lowStockAlert)
-    const lowStockProducts = useMemo(() =>
-        products.filter(p => (p.stock ?? 0) > 0 && isLowStockProduct(p))
-            .sort((a, b) => (a.stock ?? 0) - (b.stock ?? 0)).slice(0, 6),
-        [products]
-    );
+    const outOfStockProducts = smartStockAlerts.outOfStockProducts;
+    const lowStockProducts = smartStockAlerts.lowStockProducts;
 
     // Deudas pendientes totales
     // FIN-019: usar sumR en vez de reduce raw.

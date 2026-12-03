@@ -1300,6 +1300,7 @@ export default function SalesView({ triggerHaptic, isActive }) {
                 onConfirm={handleSaveApertura}
                 copEnabled={copEnabled}
                 copPrimary={copPrimary}
+                effectiveRate={effectiveRate}
             />
 
             {/* Aporte de Efectivo Modal */}
