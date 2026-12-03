@@ -44,7 +44,7 @@ describe('DashboardCashControls - Registrar Aporte direct trigger', () => {
         });
 
         const buttons = Array.from(container.querySelectorAll('button'));
-        const aporteBtn = buttons.find(b => b.textContent.includes('Registrar Aporte'));
+        const aporteBtn = buttons.find(b => b.textContent.includes('Aporte a Caja'));
 
         expect(aporteBtn).toBeTruthy();
 
@@ -72,7 +72,7 @@ describe('DashboardCashControls - Registrar Aporte direct trigger', () => {
         });
 
         const buttons = Array.from(container.querySelectorAll('button'));
-        const aporteBtn = buttons.find(b => b.textContent.includes('Registrar Aporte'));
+        const aporteBtn = buttons.find(b => b.textContent.includes('Ir a Vender'));
 
         expect(aporteBtn).toBeTruthy();
 

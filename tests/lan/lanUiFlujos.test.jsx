@@ -151,7 +151,7 @@ describe('F-18 · Flujos de interfaz React LAN contra servidor real', () => {
         });
 
         // 2. Pantalla Este equipo es…
-        const regInput = await waitForSelector(container, 'input[placeholder^="Nombre (ej."]', 6000);
+        const regInput = await waitForSelector(container, '#nube-register-label', 6000);
         expect(regInput).not.toBeNull();
         expect(container.textContent).toContain('Este equipo es');
         await act(async () => {
@@ -208,7 +208,7 @@ describe('F-18 · Flujos de interfaz React LAN contra servidor real', () => {
         await act(async () => {
             container.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
         });
-        const regInputClient = await waitForSelector(container, 'input[placeholder^="Nombre (ej."]', 6000);
+        const regInputClient = await waitForSelector(container, '#nube-register-label', 6000);
         expect(regInputClient).not.toBeNull();
 
         // 2. Caja Principal ya configurada: pide PIN de dueño y permite restablecimiento local en esta PC
@@ -244,7 +244,7 @@ describe('F-18 · Flujos de interfaz React LAN contra servidor real', () => {
             container.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
         });
 
-        const regAfterReset = await waitForSelector(container, 'input[placeholder^="Nombre (ej."]', 6000);
+        const regAfterReset = await waitForSelector(container, '#nube-register-label', 6000);
         expect(regAfterReset).not.toBeNull();
     }, 60_000);
 
