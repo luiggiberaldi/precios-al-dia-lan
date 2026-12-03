@@ -269,5 +269,32 @@ describe('Modo Supervisor editable (LAN)', () => {
 
         const { data: balRows } = await supervisorDev.from('customer_balances').select('balance_usd').eq('customer_id', 'cust-1');
         expect(Number(balRows[0]?.balance_usd)).toBe(-6);
+
+        // 8. Guardarraíl de concurrencia: venta en Caja A (-1) al mismo tiempo que Supervisor aplica AJUSTE (+2) -> net +1 sin perder ninguna operación
+        const [resSale, resSup] = await Promise.all([
+            cajaA.rpc('process_checkout', {
+                p_session: cajaSession.token,
+                p_sale: {
+                    id: safeUuid(),
+                    items: [{ product_id: productId, qty: 1 }],
+                    total_usd: 1.65,
+                    total_bs: 157.58,
+                    rate: 95.5,
+                    device_at: new Date().toISOString(),
+                    payload: { method: 'Efectivo' },
+                },
+                p_offline: false,
+                p_allow_negative: false,
+            }),
+            supervisorDev.rpc('process_stock_movements', {
+                p_session: supSession.token,
+                p_reason: 'AJUSTE',
+                p_movements: [{ id: safeUuid(), product_id: productId, qty: 2, note: 'Ajuste concurrente' }],
+            }),
+        ]);
+        expect(resSale.error).toBeNull();
+        expect(resSup.error).toBeNull();
+        const { data: levelsAfterConcurrent } = await supervisorDev.from('stock_levels').select('qty').eq('product_id', productId);
+        expect(levelsAfterConcurrent.reduce((s, l) => s + Number(l.qty), 0)).toBe(20);
     }, 60_000);
 });

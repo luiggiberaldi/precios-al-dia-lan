@@ -21,6 +21,7 @@ import SupervisorControlPanel from './supervisor/SupervisorControlPanel';
 import SupervisorLanProductModal from './supervisor/SupervisorLanProductModal';
 import SupervisorSaleDetailModal from './supervisor/SupervisorSaleDetailModal';
 import SupervisorProductCard from './supervisor/SupervisorProductCard';
+import SupervisorStockMoveModal from './supervisor/SupervisorStockMoveModal';
 import { LoadMoreFooter, PAGE_SIZE, usd, bs, hora } from './supervisor/SupervisorPagination';
 import {
     loadDaySummary,
@@ -207,8 +208,13 @@ export default function NubeOwnerDashboard({
 
     const tabRef = useRef(tab);
     const loadRef = useRef(load);
+    const cloudSyncTimerRef = useRef(null);
     tabRef.current = tab;
     loadRef.current = load;
+
+    useEffect(() => () => {
+        if (cloudSyncTimerRef.current) clearTimeout(cloudSyncTimerRef.current);
+    }, []);
 
     useEffect(() => {
         if (typeof window === 'undefined' && typeof document === 'undefined') return undefined;
@@ -272,8 +278,26 @@ export default function NubeOwnerDashboard({
             for (const t of refreshTabs) {
                 await load(t, { force: true });
             }
+            const immediateRollback = client?.consumeRollbackError?.();
+            if (immediateRollback) {
+                setError(immediateRollback);
+                setModal(null);
+                return;
+            }
             setModal(null);
             if (successMsg) setNotice(successMsg);
+            if (client?.isCloudSupervisor) {
+                if (cloudSyncTimerRef.current) clearTimeout(cloudSyncTimerRef.current);
+                cloudSyncTimerRef.current = setTimeout(async () => {
+                    loadedAtRef.current = {};
+                    await loadRef.current?.(tabRef.current, { force: true });
+                    const delayedRollback = client?.consumeRollbackError?.();
+                    if (delayedRollback) {
+                        setNotice(null);
+                        setError(delayedRollback);
+                    }
+                }, 4500);
+            }
         } catch (e) {
             setError(e?.message || 'No se pudo completar la operación.');
         } finally {
@@ -667,17 +691,22 @@ export default function NubeOwnerDashboard({
                                                 note: '',
                                                 sedeId: current.sedes?.[0]?.id || sedeId || '',
                                             })}
-                                            onQuickStock={(prod, targetQty) => runAction(
-                                                () => L.adjustSupervisorStock(client, sessionToken, {
-                                                    productId: prod.id,
-                                                    reason: 'CONTEO',
-                                                    qty: targetQty,
-                                                    note: 'Edición rápida desde Supervisor',
-                                                    sedeId: current.sedes?.[0]?.id || sedeId || null,
-                                                }),
-                                                `Stock de «${prod.name}» actualizado a ${targetQty}.`,
-                                                ['productos'],
-                                            )}
+                                            onQuickStock={(prod, targetQty) => {
+                                                const currentQty = Number(prod.totalStock) || 0;
+                                                const delta = Math.round((targetQty - currentQty) * 10000) / 10000;
+                                                if (!Number.isFinite(delta) || delta === 0) return;
+                                                runAction(
+                                                    () => L.adjustSupervisorStock(client, sessionToken, {
+                                                        productId: prod.id,
+                                                        reason: 'AJUSTE',
+                                                        qty: delta,
+                                                        note: `Edición rápida desde Supervisor (${currentQty} → ${targetQty})`,
+                                                        sedeId: current.sedes?.[0]?.id || sedeId || null,
+                                                    }),
+                                                    `Stock de «${prod.name}» ajustado (${delta > 0 ? `+${delta}` : delta}).`,
+                                                    ['productos'],
+                                                );
+                                            }}
                                             onEdit={(prod) => setModal({
                                                 kind: 'product',
                                                 product: prod,
@@ -1015,67 +1044,24 @@ export default function NubeOwnerDashboard({
             )}
 
             {modal?.kind === 'stock' && (
-                <ModalFrame title={`Mover stock · ${modal.product.name}`} onClose={() => setModal(null)}>
-                    <form
-                        data-testid="supervisor-stock-form"
-                        onSubmit={(e) => {
-                            e.preventDefault();
-                            runAction(
-                                () => L.adjustSupervisorStock(client, sessionToken, {
-                                    productId: modal.product.id,
-                                    reason: modal.reason,
-                                    qty: modal.qty,
-                                    note: modal.note,
-                                    sedeId: modal.sedeId || sedeId || null,
-                                }),
-                                'Inventario actualizado.',
-                                ['productos'],
-                            );
-                        }}
-                        className="space-y-3"
-                    >
-                        <select
-                            value={modal.reason}
-                            onChange={(e) => setModal((m) => ({ ...m, reason: e.target.value }))}
-                            className={INPUT}
-                            data-testid="supervisor-stock-reason"
-                        >
-                            <option value="COMPRA">Compra (sumar entrada)</option>
-                            <option value="AJUSTE">Ajuste manual (+ o -)</option>
-                            <option value="CONTEO">Conteo físico (cantidad real)</option>
-                        </select>
-                        {data.productos?.sedes?.length > 1 && (
-                            <select
-                                value={modal.sedeId}
-                                onChange={(e) => setModal((m) => ({ ...m, sedeId: e.target.value }))}
-                                className={INPUT}
-                                data-testid="supervisor-stock-sede"
-                            >
-                                {data.productos.sedes.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                            </select>
-                        )}
-                        <input
-                            required
-                            type="number"
-                            step="any"
-                            placeholder={modal.reason === 'AJUSTE' ? 'Cantidad (+ suma, - resta)' : 'Cantidad'}
-                            value={modal.qty}
-                            onChange={(e) => setModal((m) => ({ ...m, qty: e.target.value }))}
-                            className={INPUT}
-                            data-testid="supervisor-stock-qty"
-                        />
-                        <input
-                            placeholder="Nota (ej. Factura proveedor)"
-                            value={modal.note}
-                            onChange={(e) => setModal((m) => ({ ...m, note: e.target.value }))}
-                            className={INPUT}
-                        />
-                        <button type="submit" disabled={saving} data-testid="supervisor-stock-save" className={BTN_PRIMARY}>
-                            {saving && <Loader2 size={16} className="animate-spin" />}
-                            Aplicar movimiento
-                        </button>
-                    </form>
-                </ModalFrame>
+                <SupervisorStockMoveModal
+                    product={modal.product}
+                    sedes={data.productos?.sedes || []}
+                    defaultSedeId={modal.sedeId || data.productos?.sedes?.[0]?.id || sedeId || ''}
+                    saving={saving}
+                    onClose={() => setModal(null)}
+                    onSubmit={({ reason, qty, note, sedeId: targetSedeId }) => runAction(
+                        () => L.adjustSupervisorStock(client, sessionToken, {
+                            productId: modal.product.id,
+                            reason,
+                            qty,
+                            note,
+                            sedeId: targetSedeId || sedeId || null,
+                        }),
+                        'Inventario actualizado.',
+                        ['productos'],
+                    )}
+                />
             )}
 
             {modal?.kind === 'deleteProduct' && (

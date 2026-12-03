@@ -19,6 +19,100 @@ export const CLOUD_SUPERVISOR_SESSION_KEY = 'pdn_lan_cloud_supervisor_v1';
 export const CLOUD_SUPERVISOR_LAST_CODE_KEY = 'pdn_lan_cloud_last_code_v1';
 export const DEFAULT_CLOUD_SUPERVISOR_WEB_URL = 'https://preciosaldia-lan-supervisor.luigistorelogistics.workers.dev';
 
+const OPTIMISTIC_TTL_MS = 120_000;
+
+/** Aplica mutaciones pendientes optimistas sobre el snapshot sin mutar el objeto recibido. */
+export function applyOptimisticOverlay(snapshot = {}, pendingOps = []) {
+    if (!Array.isArray(pendingOps) || pendingOps.length === 0) return snapshot || {};
+    const base = snapshot && typeof snapshot === 'object' ? snapshot : {};
+    let next = { ...base };
+
+    for (const op of pendingOps) {
+        const action = op?.action;
+        const payload = op?.payload || {};
+
+        if (action === 'save_product' && payload.id) {
+            const prods = Array.isArray(next.products) ? [...next.products] : [];
+            const idx = prods.findIndex((p) => p?.id === payload.id);
+            if (idx >= 0) {
+                prods[idx] = {
+                    ...prods[idx],
+                    data: { ...(prods[idx]?.data || {}), ...(payload.data || {}) },
+                };
+            } else {
+                prods.push({ id: payload.id, data: payload.data || {}, version: null });
+            }
+            next = { ...next, products: prods };
+
+            const initStock = Number(payload.initialStock);
+            if (idx < 0 && Number.isFinite(initStock) && initStock > 0) {
+                const levels = Array.isArray(next.stockLevels) ? [...next.stockLevels] : [];
+                const targetSede = payload.sedeId || next.sedes?.[0]?.id || 'default';
+                levels.push({ product_id: payload.id, sede_id: targetSede, qty: initStock });
+                next = { ...next, stockLevels: levels };
+            }
+        } else if (action === 'delete_product' && payload.id) {
+            const prods = (Array.isArray(next.products) ? next.products : []).filter((p) => p?.id !== payload.id);
+            next = { ...next, products: prods };
+        } else if (action === 'adjust_stock' && Array.isArray(payload.movements)) {
+            const levels = Array.isArray(next.stockLevels) ? next.stockLevels.map((l) => ({ ...l })) : [];
+            const defaultSede = payload.sedeId || next.sedes?.[0]?.id || 'default';
+            for (const mv of payload.movements) {
+                if (!mv?.product_id) continue;
+                const mvQty = Number(mv.qty) || 0;
+                const idx = levels.findIndex((l) => (
+                    l.product_id === mv.product_id
+                    && (payload.sedeId ? l.sede_id === payload.sedeId : (l.sede_id === defaultSede || true))
+                ));
+                if (idx >= 0) {
+                    const prevQty = Number(levels[idx].qty) || 0;
+                    levels[idx].qty = payload.reason === 'CONTEO' ? mvQty : round4(prevQty + mvQty);
+                } else {
+                    levels.push({
+                        product_id: mv.product_id,
+                        sede_id: defaultSede,
+                        qty: payload.reason === 'CONTEO' ? mvQty : round4(mvQty),
+                    });
+                }
+            }
+            next = { ...next, stockLevels: levels };
+        } else if (action === 'update_rate' && payload.data) {
+            next = {
+                ...next,
+                rateRecord: { ...(next.rateRecord || {}), data: payload.data },
+            };
+        } else if (action === 'void_sale' && payload.saleId) {
+            const sales = (Array.isArray(next.sales) ? next.sales : []).map((s) => (
+                s?.id === payload.saleId
+                    ? { ...s, status: 'anulada', void_reason: payload.reason || s.void_reason }
+                    : s
+            ));
+            next = { ...next, sales };
+        } else if (action === 'customer_payment' && Array.isArray(payload.movements)) {
+            const balances = Array.isArray(next.customerBalances)
+                ? next.customerBalances.map((b) => ({ ...b }))
+                : [];
+            for (const mv of payload.movements) {
+                if (!mv?.customer_id) continue;
+                const delta = (mv.direction === 'DEBIT' ? -1 : 1) * (Number(mv.amount_usd) || 0);
+                const idx = balances.findIndex((b) => b.customer_id === mv.customer_id);
+                if (idx >= 0) {
+                    balances[idx].balance_usd = round2((Number(balances[idx].balance_usd) || 0) + delta);
+                } else {
+                    balances.push({ customer_id: mv.customer_id, balance_usd: round2(delta) });
+                }
+            }
+            next = { ...next, customerBalances: balances };
+        } else if (action === 'resolve_discrepancy' && payload.discrepancyId) {
+            const discrepancies = (Array.isArray(next.discrepancies) ? next.discrepancies : [])
+                .filter((d) => d?.id !== payload.discrepancyId);
+            next = { ...next, discrepancies };
+        }
+    }
+
+    return next;
+}
+
 export function readLastCloudSupervisorCode() {
     try {
         return String(globalThis.localStorage?.getItem(CLOUD_SUPERVISOR_LAST_CODE_KEY) || '').trim().toUpperCase();
@@ -133,6 +227,8 @@ export function createCloudSupervisorClient({
     let latestState = null;
     let lastFetchedAt = 0;
     let inFlightRefresh = null;
+    let pendingOptimistic = [];
+    let lastRollbackError = null;
 
     const invoke = (fn, args) => {
         if (typeof rpcCaller === 'function') return rpcCaller(fn, args);
@@ -146,12 +242,33 @@ export function createCloudSupervisorClient({
             const rows = await invoke('lan_supervisor_get_snapshot', { p_session: token });
             const row = Array.isArray(rows) ? rows[0] : rows;
             if (!row) throw new Error('No se encontró información del negocio en la nube.');
+            const recentCommands = Array.isArray(row.recent_commands) ? row.recent_commands : [];
+            const cmdMap = new Map(recentCommands.map((c) => [c.id, c]));
+            const now = Date.now();
+            const remaining = [];
+            for (const op of pendingOptimistic) {
+                if (now - op.createdAt > OPTIMISTIC_TTL_MS) continue;
+                const matched = cmdMap.get(op.commandId);
+                if (matched?.status === 'error' || matched?.status === 'failed') {
+                    lastRollbackError = matched.error || 'No se pudo aplicar el cambio en la Caja Principal.';
+                    continue;
+                }
+                const snapshotAdvanced = op.baselinePushedAt
+                    ? Boolean(row.pushed_at && row.pushed_at !== op.baselinePushedAt)
+                    : false;
+                if ((matched?.status === 'done' || matched?.status === 'applied') && snapshotAdvanced) {
+                    continue;
+                }
+                remaining.push(op);
+            }
+            pendingOptimistic = remaining;
+
             latestState = {
                 accountId: row.account_id,
                 accountName: row.account_name,
                 pushedAt: row.pushed_at,
-                snapshot: row.snapshot || {},
-                recentCommands: Array.isArray(row.recent_commands) ? row.recent_commands : [],
+                snapshot: applyOptimisticOverlay(row.snapshot || {}, pendingOptimistic),
+                recentCommands,
             };
             lastFetchedAt = Date.now();
             return latestState;
@@ -195,6 +312,8 @@ export function createCloudSupervisorClient({
         token = null;
         latestState = null;
         lastFetchedAt = 0;
+        pendingOptimistic = [];
+        lastRollbackError = null;
         saveCloudSupervisorSession(null);
         if (activeToken) {
             await invoke('lan_supervisor_logout', { p_session: activeToken }).catch(() => {});
@@ -203,12 +322,29 @@ export function createCloudSupervisorClient({
 
     async function enqueue(action, payload) {
         if (!token) throw new Error('Sesión de supervisor remoto vencida.');
+        const commandId = safeUuid();
         const rows = await invoke('lan_supervisor_enqueue', {
             p_session: token,
-            p_id: safeUuid(),
+            p_id: commandId,
             p_action: action,
             p_payload: payload,
         });
+        pendingOptimistic = [
+            ...pendingOptimistic,
+            {
+                commandId,
+                action,
+                payload,
+                createdAt: Date.now(),
+                baselinePushedAt: latestState?.pushedAt || null,
+            },
+        ];
+        if (latestState?.snapshot) {
+            latestState = {
+                ...latestState,
+                snapshot: applyOptimisticOverlay(latestState.snapshot, [{ commandId, action, payload }]),
+            };
+        }
         lastFetchedAt = 0;
         return Array.isArray(rows) ? rows[0] : rows;
     }
@@ -486,6 +622,11 @@ export function createCloudSupervisorClient({
     // Cliente ligero compatible con las comprobaciones `typeof client?.rpc === 'function'` de NubeOwnerDashboard
     const client = {
         isCloudSupervisor: true,
+        consumeRollbackError() {
+            const msg = lastRollbackError;
+            lastRollbackError = null;
+            return msg;
+        },
         async rpc() {
             return { data: null, error: null };
         },

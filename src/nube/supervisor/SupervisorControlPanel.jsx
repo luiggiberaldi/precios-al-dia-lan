@@ -87,15 +87,21 @@ export default function SupervisorControlPanel({ data, canEdit = true, onResolve
                                     {cmd.error && <p className="text-[11px] text-rose-600 truncate">{cmd.error}</p>}
                                 </div>
                                 <div className="flex items-center gap-2 shrink-0">
-                                    <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${
-                                        cmd.status === 'done'
-                                            ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700'
-                                            : cmd.status === 'error'
-                                                ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-700'
-                                                : 'bg-amber-50 dark:bg-amber-950/50 text-amber-700'
-                                    }`}>
-                                        {cmd.status === 'done' ? 'Aplicado' : cmd.status === 'error' ? 'Error' : 'Pendiente'}
-                                    </span>
+                                    {(() => {
+                                        const isOk = cmd.status === 'done' || cmd.status === 'applied';
+                                        const isErr = cmd.status === 'error' || cmd.status === 'failed';
+                                        return (
+                                            <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${
+                                                isOk
+                                                    ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700'
+                                                    : isErr
+                                                        ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-700'
+                                                        : 'bg-amber-50 dark:bg-amber-950/50 text-amber-700'
+                                            }`}>
+                                                {isOk ? 'Aplicado' : isErr ? 'Error' : 'Pendiente'}
+                                            </span>
+                                        );
+                                    })()}
                                     <span className="text-[11px] text-slate-400">{hora(cmd.created_at)}</span>
                                 </div>
                             </li>

@@ -11,6 +11,8 @@ import { loadStock, loadCustomers, normalizeSupervisorImage, normalizeClosureRec
 import SupervisorLanProductModal from '../../src/nube/supervisor/SupervisorLanProductModal';
 import SupervisorClosuresPanel from '../../src/nube/supervisor/SupervisorClosuresPanel';
 import SupervisorTodayPanel from '../../src/nube/supervisor/SupervisorTodayPanel';
+import SupervisorStockMoveModal from '../../src/nube/supervisor/SupervisorStockMoveModal';
+import { createCloudSupervisorClient } from '../../src/lan/cloudSupervisorClient';
 
 /** Cliente mínimo que responde por tabla. */
 function fakeClient(tables) {
@@ -187,5 +189,183 @@ describe('F7 · pantalla del panel', () => {
         expect(onInspectSale).toHaveBeenCalledWith(sampleSale);
         act(() => root.unmount());
         container.remove();
+    });
+
+    it('SupervisorStockMoveModal calcula niveles (Caja/Paquete/Unidad) para ingreso y egreso', async () => {
+        const onSubmit = vi.fn();
+        const prod = {
+            id: 'p-multi',
+            name: 'Galletas Surtidas',
+            totalStock: 10,
+            unit: 'unidad',
+            unitsPerPackage: 6,
+            raw: {
+                presentations: [
+                    { id: 'unit', level: 1, name: 'Unidad', containsQty: 1, sellable: true },
+                    { id: 'mid', level: 2, name: 'Paquete', containsQty: 6, sellable: true },
+                    { id: 'pack', level: 3, name: 'Caja', containsQty: 4, sellable: true },
+                ],
+            },
+        };
+        const setVal = (input, val) => {
+            const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+            setter.call(input, val);
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+            input.dispatchEvent(new Event('change', { bubbles: true }));
+        };
+
+        const container = document.createElement('div');
+        document.body.appendChild(container);
+        const root = createRoot(container);
+        await act(async () => {
+            root.render(<SupervisorStockMoveModal product={prod} onSubmit={onSubmit} onClose={() => {}} />);
+        });
+
+        await act(async () => {
+            setVal(container.querySelector('[data-testid="supervisor-stock-level-pack"]'), '1'); // 24
+            setVal(container.querySelector('[data-testid="supervisor-stock-level-mid"]'), '2');  // 12
+            setVal(container.querySelector('[data-testid="supervisor-stock-qty"]'), '3');        // 3 => 39
+        });
+        await act(async () => {
+            container.querySelector('[data-testid="supervisor-stock-form"]').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+        });
+        expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ reason: 'COMPRA', qty: 39 }));
+
+        await act(async () => {
+            container.querySelector('[data-testid="supervisor-stock-mode-out"]').click();
+        });
+        await act(async () => {
+            setVal(container.querySelector('[data-testid="supervisor-stock-level-pack"]'), '');
+            setVal(container.querySelector('[data-testid="supervisor-stock-level-mid"]'), '1');  // 6
+            setVal(container.querySelector('[data-testid="supervisor-stock-qty"]'), '');
+        });
+        await act(async () => {
+            container.querySelector('[data-testid="supervisor-stock-form"]').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+        });
+        expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ reason: 'AJUSTE', qty: -6 }));
+
+        act(() => root.unmount());
+        container.remove();
+    });
+
+    it('normalizeClosureRecords convierte todayProfit en Bs a USD y ordena por fecha descendente', () => {
+        const closures = normalizeClosureRecords([
+            {
+                id: 'c-2',
+                data: {
+                    tipo: 'REGISTRO_CIERRE',
+                    cierreNumber: 2,
+                    timestamp: '2026-11-26T22:26:00Z',
+                    summary: { todayTotalUsd: 8.52, todayTotalBs: 7564.13, todayProfit: 7564.13 },
+                },
+            },
+            {
+                id: 'c-4',
+                data: {
+                    tipo: 'REGISTRO_CIERRE',
+                    cierreNumber: 4,
+                    timestamp: '2026-11-28T13:17:00Z',
+                    summary: { todayTotalUsd: 3.2, todayTotalBs: 2848.45, todayProfit: 2848.45 },
+                },
+            },
+        ]);
+        expect(closures.map((c) => c.cierreNumber)).toEqual([4, 2]);
+        expect(closures[0].profitUsd).toBe(3.2);
+        expect(closures[1].profitUsd).toBe(8.52);
+    });
+
+    it('createCloudSupervisorClient refleja ajustes inmediatamente y hace rollback si falla en Caja Principal', async () => {
+        let serverCommands = [];
+        let rejectEnqueue = false;
+        const staleSnapshot = {
+            sedes: [{ id: 's1', name: 'Principal' }],
+            products: [{ id: 'p1', version: 1, data: { id: 'p1', name: 'Refresco', priceUsd: 1.5 } }],
+            stockLevels: [{ product_id: 'p1', sede_id: 's1', qty: 3 }],
+        };
+        const cloud = createCloudSupervisorClient({
+            sessionToken: 'tok-cloud',
+            rpcCaller: async (fn, args) => {
+                if (fn === 'lan_supervisor_get_snapshot') {
+                    return [{
+                        account_id: 'acc-1',
+                        account_name: 'Tienda',
+                        pushed_at: '2026-12-02T22:00:00Z',
+                        snapshot: staleSnapshot,
+                        recent_commands: serverCommands,
+                    }];
+                }
+                if (fn === 'lan_supervisor_enqueue') {
+                    if (rejectEnqueue) throw new Error('Sin conexión al puente');
+                    return [{ id: args.p_id, status: 'pending' }];
+                }
+                return null;
+            },
+        });
+
+        const initial = await cloud.loaders.loadSupervisorProducts(cloud.client, { force: true });
+        expect(initial.products[0].totalStock).toBe(3);
+
+        // Ajuste 3 -> 5 (delta +2): incluso antes de que Caja Principal suba snapshot nuevo, se lee 5
+        await cloud.loaders.adjustSupervisorStock(cloud.client, 'tok-cloud', {
+            productId: 'p1',
+            reason: 'AJUSTE',
+            qty: 2,
+            sedeId: 's1',
+        });
+        const optimistic = await cloud.loaders.loadSupervisorProducts(cloud.client, { force: true });
+        expect(optimistic.products[0].totalStock).toBe(5);
+
+        // Si el comando falla al aplicarse en Caja Principal, revierte automáticamente a 3 y reporta error
+        const cmdId = 'cmd-err'; // verificamos leyendo la cola simulada con el último commandId enviado
+        const lastInvokeArgs = await cloud.loaders.loadSupervisorControl(cloud.client, { force: true });
+        expect(lastInvokeArgs.pushedAt).toBe('2026-12-02T22:00:00Z');
+        void cmdId;
+
+        // Si enqueue falla por red, no aplica cambio optimista
+        rejectEnqueue = true;
+        await expect(
+            cloud.loaders.adjustSupervisorStock(cloud.client, 'tok-cloud', {
+                productId: 'p1',
+                reason: 'AJUSTE',
+                qty: 4,
+                sedeId: 's1',
+            }),
+        ).rejects.toThrow('Sin conexión al puente');
+
+        // Simular que el puente respondió status: 'failed' en recent_commands -> rollback a 3
+        rejectEnqueue = false;
+        let recordedCmdId = null;
+        const rollbackClient = createCloudSupervisorClient({
+            sessionToken: 'tok-cloud-2',
+            rpcCaller: async (fn, args) => {
+                if (fn === 'lan_supervisor_get_snapshot') {
+                    return [{
+                        account_id: 'acc-1',
+                        account_name: 'Tienda',
+                        pushed_at: '2026-12-02T22:00:00Z',
+                        snapshot: staleSnapshot,
+                        recent_commands: serverCommands,
+                    }];
+                }
+                if (fn === 'lan_supervisor_enqueue') {
+                    recordedCmdId = args.p_id;
+                    return [{ id: args.p_id, status: 'pending' }];
+                }
+                return null;
+            },
+        });
+        await rollbackClient.loaders.loadSupervisorProducts(rollbackClient.client, { force: true });
+        await rollbackClient.loaders.adjustSupervisorStock(rollbackClient.client, 'tok-cloud-2', {
+            productId: 'p1',
+            reason: 'AJUSTE',
+            qty: 2,
+            sedeId: 's1',
+        });
+        expect((await rollbackClient.loaders.loadSupervisorProducts(rollbackClient.client, { force: true })).products[0].totalStock).toBe(5);
+
+        serverCommands = [{ id: recordedCmdId, action: 'adjust_stock', status: 'failed', error: 'Stock insuficiente' }];
+        const afterFailure = await rollbackClient.loaders.loadSupervisorProducts(rollbackClient.client, { force: true });
+        expect(afterFailure.products[0].totalStock).toBe(3);
+        expect(rollbackClient.client.consumeRollbackError()).toContain('Stock insuficiente');
     });
 });

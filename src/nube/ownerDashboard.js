@@ -344,13 +344,21 @@ export function normalizeClosureRecords(records = [], limit = 40) {
             const cashier = typeof cashierObj === 'string'
                 ? cashierObj
                 : (cashierObj?.nombre || cashierObj?.name || 'Cajero');
+            const rawProfit = Number(s.todayProfit ?? d.profitUsd ?? 0) || 0;
+            const impliedRate = totalUsd > 0 && totalBs > 0 ? totalBs / totalUsd : 0;
+            // DashboardView guarda summary.todayProfit en Bs; si viene > totalUsd con tasa implícita, convertir a USD.
+            const profitUsd = s.todayProfitUsd != null
+                ? (Number(s.todayProfitUsd) || 0)
+                : (s.todayProfit != null && impliedRate > 1.5 && rawProfit > totalUsd
+                    ? round2(rawProfit / impliedRate)
+                    : round2(rawProfit));
             return {
                 id: rec.id || `cierre-${d.cierreId || d.timestamp || ''}`,
                 cierreNumber: d.cierreNumber ?? null,
                 timestamp: d.timestamp || rec.updated_at || null,
                 totalUsd,
                 totalBs,
-                profitUsd: Number(s.todayProfit ?? d.profitUsd ?? 0) || 0,
+                profitUsd,
                 salesCount: Number(s.todayItemsSold ?? s.salesCount ?? d.salesCount ?? 0) || 0,
                 cashier,
                 deviceLabel: d.deviceLabel || d.caja || s.deviceLabel || '',
@@ -361,6 +369,12 @@ export function normalizeClosureRecords(records = [], limit = 40) {
                 diffBs: reconData?.diffBs ?? (reconData?.cashBs != null ? round2(reconData.cashBs - reconData.expectedBs) : null),
                 raw: d,
             };
+        })
+        .sort((a, b) => {
+            const ta = a.timestamp ? Date.parse(a.timestamp) || 0 : 0;
+            const tb = b.timestamp ? Date.parse(b.timestamp) || 0 : 0;
+            if (tb !== ta) return tb - ta;
+            return (Number(b.cierreNumber) || 0) - (Number(a.cierreNumber) || 0);
         });
 }
 

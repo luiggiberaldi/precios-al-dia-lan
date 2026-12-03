@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
-import { FileText, CheckCircle2, AlertTriangle, Wallet, ChevronRight } from 'lucide-react';
+import { FileText, CheckCircle2, AlertTriangle, Wallet, ChevronRight, X } from 'lucide-react';
 import { LoadMoreFooter, PAGE_SIZE, usd, bs, hora } from './SupervisorPagination';
 
 const DATE_RANGES = [
@@ -29,6 +29,7 @@ export default function SupervisorClosuresPanel({ closures = [] }) {
     const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
     const [dateRange, setDateRange] = useState('all');
     const [selectedId, setSelectedId] = useState(null);
+    const [mobileDetailOpen, setMobileDetailOpen] = useState(false);
 
     const list = useMemo(() => (Array.isArray(closures) ? closures : []), [closures]);
     const filteredList = useMemo(
@@ -76,6 +77,7 @@ export default function SupervisorClosuresPanel({ closures = [] }) {
                         onClick={() => {
                             setDateRange(range.id);
                             setSelectedId(null);
+                            setMobileDetailOpen(false);
                             setVisibleCount(PAGE_SIZE);
                         }}
                         className={`flex-1 min-w-[72px] py-1.5 px-2.5 text-[11px] font-black rounded-xl transition-all cursor-pointer ${
@@ -120,7 +122,10 @@ export default function SupervisorClosuresPanel({ closures = [] }) {
                                         <button
                                             type="button"
                                             data-testid={`supervisor-closure-item-${c.id}`}
-                                            onClick={() => setSelectedId(c.id)}
+                                            onClick={() => {
+                                                setSelectedId(c.id);
+                                                setMobileDetailOpen(true);
+                                            }}
                                             className={`w-full text-left p-3.5 space-y-1.5 transition-colors cursor-pointer ${
                                                 isSelected
                                                     ? 'bg-brand/5 dark:bg-brand/10 border-l-4 border-l-brand'
@@ -177,10 +182,33 @@ export default function SupervisorClosuresPanel({ closures = [] }) {
                         />
                     </div>
 
-                    {/* Detalle completo del cierre seleccionado */}
+                    {/* Detalle completo del cierre seleccionado (modal en móvil < lg, panel lateral en lg+) */}
                     {activeClosure && (
-                        <div className="lg:col-span-2 space-y-3 min-w-0" data-testid="supervisor-closure-detail">
-                            <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 p-4 space-y-3">
+                        <div
+                            className={
+                                mobileDetailOpen
+                                    ? 'fixed inset-0 z-50 bg-slate-950/60 flex items-end sm:items-center justify-center p-0 sm:p-4 lg:static lg:z-auto lg:bg-transparent lg:block lg:col-span-2 lg:p-0 min-w-0'
+                                    : 'hidden lg:block lg:col-span-2 min-w-0'
+                            }
+                            data-testid="supervisor-closure-detail"
+                            onClick={(e) => {
+                                if (e.target === e.currentTarget && mobileDetailOpen) setMobileDetailOpen(false);
+                            }}
+                        >
+                            <div className="w-full sm:max-w-lg lg:max-w-none max-h-[88vh] lg:max-h-none overflow-y-auto lg:overflow-visible bg-slate-50 dark:bg-slate-950 lg:bg-transparent rounded-t-3xl sm:rounded-3xl lg:rounded-none p-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] lg:p-0 space-y-3 shadow-2xl lg:shadow-none">
+                                <div className="flex items-center justify-between gap-2 lg:hidden pb-1">
+                                    <span className="text-xs font-black uppercase tracking-wider text-slate-500">Detalle de cierre</span>
+                                    <button
+                                        type="button"
+                                        data-testid="supervisor-closure-detail-close"
+                                        onClick={() => setMobileDetailOpen(false)}
+                                        aria-label="Cerrar detalle de cierre"
+                                        className="p-2 rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-slate-800 cursor-pointer"
+                                    >
+                                        <X size={16} />
+                                    </button>
+                                </div>
+                                <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 p-4 space-y-3">
                                 <div className="flex flex-wrap items-center justify-between gap-2">
                                     <div className="min-w-0">
                                         <h3 className="text-sm font-black text-slate-800 dark:text-white truncate">
@@ -316,6 +344,7 @@ export default function SupervisorClosuresPanel({ closures = [] }) {
                                     </div>
                                 </div>
                             )}
+                            </div>
                         </div>
                     )}
                 </div>
