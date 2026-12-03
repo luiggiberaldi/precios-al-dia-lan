@@ -11,6 +11,7 @@ import { loadStock, loadCustomers, normalizeSupervisorImage, normalizeClosureRec
 import SupervisorLanProductModal from '../../src/nube/supervisor/SupervisorLanProductModal';
 import PresentationHierarchyBuilder from '../../src/components/Products/form/PresentationHierarchyBuilder';
 import StockBreakdownInput from '../../src/components/Products/form/StockBreakdownInput';
+import ChangeCard from '../../src/components/Sales/CheckoutModalPOS/components/ChangeCard';
 import SupervisorClosuresPanel from '../../src/nube/supervisor/SupervisorClosuresPanel';
 import SupervisorTodayPanel from '../../src/nube/supervisor/SupervisorTodayPanel';
 import SupervisorStockMoveModal from '../../src/nube/supervisor/SupervisorStockMoveModal';
@@ -829,6 +830,83 @@ describe('F7 · pantalla del panel', () => {
         });
         expect(latestLowAlert).toBe('24');
         expect(container.querySelector('[data-testid="stock-alert-equivalence"]')?.textContent).toContain('= 24 Unidades');
+
+        act(() => root.unmount());
+        container.remove();
+    });
+
+    it('pestaña de Tasa en Supervisor muestra los valores reales de cada tasa sincronizada', async () => {
+        const container = document.createElement('div');
+        document.body.appendChild(container);
+        const root = createRoot(container);
+        const loaders = {
+            loadDaySummary: async () => [],
+            loadCurrentRate: async () => ({
+                rateMode: 'usdt',
+                customRate: '880',
+                copEnabled: false,
+                tasaCop: '',
+                raw: {
+                    autoRates: { bcv: 42.5, euro: 45.8, usdt: 1078 },
+                },
+            }),
+        };
+
+        await act(async () => {
+            root.render(<NubeOwnerDashboard client={{}} accountName="prueba" memberName="Dueño (Internet)" onLogout={() => {}} loaders={loaders} />);
+        });
+        await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+        await act(async () => {
+            container.querySelector('[data-testid="owner-tab-tasa"]')?.click();
+            await new Promise((r) => setTimeout(r, 0));
+        });
+
+        const fmtExpected = (n) => `${n.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Bs`;
+        expect(container.querySelector('[data-testid="supervisor-rate-value-bcv"]')?.textContent).toBe(fmtExpected(42.5));
+        expect(container.querySelector('[data-testid="supervisor-rate-value-euro"]')?.textContent).toBe(fmtExpected(45.8));
+        expect(container.querySelector('[data-testid="supervisor-rate-value-usdt"]')?.textContent).toBe(fmtExpected(1078));
+        expect(container.querySelector('[data-testid="supervisor-rate-value-manual"]')?.textContent).toBe(fmtExpected(880));
+
+        act(() => root.unmount());
+        container.remove();
+    });
+
+    it('ChangeCard muestra el monto exacto en Todo en $, Todo en Bs y resumen de entrega', async () => {
+        const container = document.createElement('div');
+        document.body.appendChild(container);
+        const root = createRoot(container);
+
+        const baseProps = {
+            cambioUSD: 0.75,
+            tasaSegura: 1078,
+            handleVueltoDistChange: () => {},
+            elegirVuelto: () => {},
+            remainingChangeUsd: 0,
+            remainingChangeBs: 0,
+            isTipDonated: false,
+            toggleTipDonated: () => {},
+            cashKeptUsd: 0,
+            isChangeCredited: false,
+            handleCreditChange: () => {},
+            setIsChangeCredited: () => {},
+            walletRemainderUsd: 0,
+            clienteSeleccionado: null,
+        };
+
+        await act(async () => {
+            root.render(<ChangeCard {...baseProps} distVueltoUSD="0.75" distVueltoBS="" />);
+        });
+
+        const expectedBs = (0.75 * 1078).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        expect(container.textContent).toContain('$0.75');
+        expect(container.textContent).toContain(`Bs ${expectedBs}`);
+        expect(container.querySelector('[data-testid="pos-change-delivery-summary"]')?.textContent).toContain('Entregas: $0.75 en efectivo');
+
+        await act(async () => {
+            root.render(<ChangeCard {...baseProps} distVueltoUSD="" distVueltoBS={String(0.75 * 1078)} />);
+        });
+
+        expect(container.querySelector('[data-testid="pos-change-delivery-summary"]')?.textContent).toContain(`Entregas: Bs ${expectedBs}`);
 
         act(() => root.unmount());
         container.remove();

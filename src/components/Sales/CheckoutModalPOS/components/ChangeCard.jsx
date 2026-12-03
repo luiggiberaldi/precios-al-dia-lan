@@ -27,6 +27,7 @@ function ChangeCard({
     const usd = Math.max(0, parseFloat(distVueltoUSD) || 0);
     const bs = Math.max(0, parseFloat(distVueltoBS) || 0);
     const full = round2(cambioUSD);
+    const fullBs = round2(full * tasaSegura);
     const todoEnCaja = isTipDonated && cashKeptUsd >= full - 0.009;
     const faltaRepartir = isChangeCredited ? 0 : Math.max(0, remainingChangeUsd);
 
@@ -48,8 +49,8 @@ function ChangeCard({
     const sinCliente = !clienteSeleccionado;
     const opciones = [
         ...(sugerido ? [{ id: 'sugerido', label: `Sugerido: $${sugerido.usdPart} + Bs ${fmtBs(sugerido.bsPart)}`, Icon: Sparkles, tone: 'teal' }] : []),
-        { id: 'usd', label: 'Todo en $', Icon: DollarSign, tone: 'emerald' },
-        { id: 'bs', label: 'Todo en Bs', Icon: Banknote, tone: 'blue' },
+        { id: 'usd', label: 'Todo en $', sublabel: `$${full.toFixed(2)}`, Icon: DollarSign, tone: 'emerald' },
+        { id: 'bs', label: 'Todo en Bs', sublabel: `Bs ${fmtBs(fullBs)}`, Icon: Banknote, tone: 'blue' },
         { id: 'mixto', label: 'En $ y Bs', Icon: Shuffle, tone: 'slate' },
         { id: 'propina', label: 'Lo deja (propina)', Icon: HandCoins, tone: 'amber' },
         { id: 'billetera', label: sinCliente ? 'Billetera: elige cliente' : 'A su billetera', Icon: Wallet, tone: 'brand', off: sinCliente },
@@ -137,7 +138,7 @@ function ChangeCard({
 
             {/* Opciones de un toque: Sugerido sola arriba (es la más larga), luego 3 y 2 por fila */}
             {(() => {
-                const boton = ({ id, label, Icon, tone, off }) => {
+                const boton = ({ id, label, sublabel, Icon, tone, off }) => {
                     const on = elegida === id;
                     return (
                         <button
@@ -145,12 +146,19 @@ function ChangeCard({
                             type="button"
                             onClick={() => elegir(id)}
                             aria-pressed={on}
-                            className={`min-h-[46px] px-2 xl:px-3 rounded-[12px] border-2 text-[12px] xl:text-[13px] font-black inline-flex items-center justify-center gap-1.5 xl:gap-2 text-center leading-tight transition-all active:scale-95
+                            className={`min-h-[48px] px-2 xl:px-3 py-1.5 rounded-[12px] border-2 text-[12px] xl:text-[13px] font-black inline-flex items-center justify-center gap-1.5 xl:gap-2 text-center leading-tight transition-all active:scale-95
                                 ${on ? toneOn[tone] : `bg-white dark:bg-slate-900 ${toneOff[tone]}`}
                                 ${off ? 'opacity-60' : ''}`}
                         >
                             <Icon size={16} className="shrink-0" />
-                            <span>{label}</span>
+                            <span className="flex flex-col items-center leading-tight">
+                                <span>{label}</span>
+                                {sublabel && (
+                                    <span className="text-[11px] xl:text-xs font-black tabular-nums opacity-95 mt-0.5">
+                                        {sublabel}
+                                    </span>
+                                )}
+                            </span>
                         </button>
                     );
                 };
@@ -162,6 +170,27 @@ function ChangeCard({
                         {sug && <div className="grid grid-cols-1">{boton(sug)}</div>}
                         <div className="grid grid-cols-3 gap-2">{fila1.map(boton)}</div>
                         <div className="grid grid-cols-2 gap-2">{fila2.map(boton)}</div>
+                    </div>
+                );
+            })()}
+
+            {elegida && elegida !== 'mixto' && (() => {
+                const summaryText = elegida === 'usd'
+                    ? `Entregas: $${full.toFixed(2)} en efectivo`
+                    : elegida === 'bs'
+                        ? `Entregas: Bs ${fmtBs(fullBs)}`
+                        : elegida === 'sugerido' && sugerido
+                            ? `Entregas: $${sugerido.usdPart} + Bs ${fmtBs(sugerido.bsPart)}`
+                            : elegida === 'propina'
+                                ? `Queda en caja (propina): $${full.toFixed(2)}`
+                                : `Se acredita a billetera: $${full.toFixed(2)}`;
+                return (
+                    <div
+                        data-testid="pos-change-delivery-summary"
+                        className="mt-2.5 rounded-xl bg-white/90 dark:bg-slate-900/80 border border-emerald-200 dark:border-emerald-800/60 px-3 py-2 flex items-center gap-2 text-xs font-black text-emerald-800 dark:text-emerald-200 tabular-nums"
+                    >
+                        <CheckCircle size={15} className="shrink-0 text-emerald-600" />
+                        <span>{summaryText}</span>
                     </div>
                 );
             })()}

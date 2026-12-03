@@ -458,7 +458,16 @@ export default function NubeOwnerDashboard({
     }, []);
 
     const discrepanciesCount = Array.isArray(data.diferencias) ? data.diferencias.length : 0;
-    const rateChipNum = Number(data.tasa?.rateMode === 'manual' ? data.tasa?.customRate : (data.tasa?.raw?.bcvRate || data.tasa?.raw?.effectiveRate || data.tasa?.customRate)) || 0;
+    const rateRaw = data.tasa?.raw || {};
+    const autoRates = rateRaw.autoRates || {};
+    const resolvedRates = {
+        bcv: Number(autoRates.bcv || rateRaw.bcvRate) || 0,
+        euro: Number(autoRates.euro || rateRaw.euroRate) || 0,
+        usdt: Number(autoRates.usdt || rateRaw.usdtRate) || 0,
+        manual: Number(rateDraft.customRate || data.tasa?.customRate) || 0,
+    };
+    const activeModeRate = resolvedRates[data.tasa?.rateMode] || 0;
+    const rateChipNum = activeModeRate || Number(rateRaw.effectiveRate || resolvedRates.bcv || resolvedRates.manual) || 0;
     const rateChipMode = ({ bcv: 'BCV', euro: 'Euro', usdt: 'USDT', manual: 'Manual' })[data.tasa?.rateMode] || 'Tasa';
 
     return (
@@ -1050,9 +1059,16 @@ export default function NubeOwnerDashboard({
                         }}
                         className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 p-5 space-y-4 max-w-md"
                     >
-                        <div className="flex items-center gap-2">
-                            <DollarSign size={18} className="text-brand" />
-                            <h2 className="text-sm font-black text-slate-800 dark:text-white">Tasa compartida del negocio</h2>
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <div className="flex items-center gap-2">
+                                <DollarSign size={18} className="text-brand" />
+                                <h2 className="text-sm font-black text-slate-800 dark:text-white">Tasa compartida del negocio</h2>
+                            </div>
+                            {autoRates.updatedAt && (
+                                <span className="text-[11px] font-bold text-slate-400">
+                                    Actualizada {hora(autoRates.updatedAt)}
+                                </span>
+                            )}
                         </div>
                         <div className="grid grid-cols-2 gap-2">
                             {[
@@ -1060,17 +1076,26 @@ export default function NubeOwnerDashboard({
                                 ['euro', 'BCV Euro'],
                                 ['usdt', 'USDT / Paralela'],
                                 ['manual', 'Tasa Manual'],
-                            ].map(([mode, label]) => (
-                                <button
-                                    key={mode}
-                                    type="button"
-                                    data-testid={`supervisor-rate-mode-${mode}`}
-                                    onClick={() => { rateDirtyRef.current = true; setRateDraft((d) => ({ ...d, rateMode: mode })); }}
-                                    className={`rounded-xl border-2 px-3 py-2.5 text-xs font-black text-left cursor-pointer ${rateDraft.rateMode === mode ? 'border-brand bg-brand-light text-brand' : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'}`}
-                                >
-                                    {label}
-                                </button>
-                            ))}
+                            ].map(([mode, label]) => {
+                                const val = resolvedRates[mode] || 0;
+                                return (
+                                    <button
+                                        key={mode}
+                                        type="button"
+                                        data-testid={`supervisor-rate-mode-${mode}`}
+                                        onClick={() => { rateDirtyRef.current = true; setRateDraft((d) => ({ ...d, rateMode: mode })); }}
+                                        className={`rounded-xl border-2 px-3 py-2.5 text-left cursor-pointer transition-colors ${rateDraft.rateMode === mode ? 'border-brand bg-brand-light text-brand' : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'}`}
+                                    >
+                                        <span className="block text-[11px] font-bold opacity-85">{label}</span>
+                                        <span
+                                            data-testid={`supervisor-rate-value-${mode}`}
+                                            className="block text-sm font-black tabular-nums mt-0.5"
+                                        >
+                                            {val > 0 ? bs(val) : (mode === 'manual' ? 'Personalizada' : 'Sin sincronizar')}
+                                        </span>
+                                    </button>
+                                );
+                            })}
                         </div>
                         {rateDraft.rateMode === 'manual' && (
                             <div>
