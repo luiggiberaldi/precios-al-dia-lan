@@ -83,7 +83,7 @@ export async function processSaleTransaction({
     if (isNaN(activeCartTotalUsd) || activeCartTotalUsd < 0 || isNaN(activeCartTotalBs) || activeCartTotalBs < 0) {
         return { success: false, error: 'Integridad matemática comprometida' };
     }
-    if (activeCartTotalUsd <= 0.01) {
+    if (activeCartTotalUsd < 0.01) {
         return { success: false, error: 'No se pueden generar ventas de $0.00' };
     }
     if (!Array.isArray(payments) || payments.some(p => isNaN(p.amountUsd) || p.amountUsd < 0)) {
@@ -261,11 +261,15 @@ export async function processSaleTransaction({
             name: i.name,
             qty: i.qty,
             priceUsd: i.priceUsd,
+            effectivePriceUsd: (isBsPayment && i.pricingMode === 'dual_usd' && Number(i.priceBsUsdRef) > 0)
+                ? Number(i.priceBsUsdRef)
+                : i.priceUsd,
             pricingMode: i.pricingMode || null,
             priceBsUsdRef: i.priceBsUsdRef || null,
             priceCop: i.priceCop || null,
             costBs: i.costBs || 0,
             costUsd: i.costUsd || 0,
+            costFrozen: true,
             isWeight: i.isWeight,
             unit: i.unit ?? null,
             granelUnit: i.granelUnit ?? i.unit ?? null,
@@ -301,17 +305,13 @@ export async function processSaleTransaction({
         discountAmountUsd:  discountData?.amountUsd || 0,
         totalUsd:  activeCartTotalUsd,
         totalBs:   activeCartTotalBs,
-        // FIN-010: totalCop ahora alineado con buildCartTotals (divR + round2).
+        // FIN-010 / CASO-015: totalCop unificado con FinancialEngine.buildCartTotals (incluye IVA y descuento exacto).
         totalCop:  copEnabled && tasaCop > 0
-            ? (cart.every(i => i.priceCop > 0)
-                ? round2(mulR(
-                    cart.reduce((s, i) => sumR(s, mulR(i.priceCop, i.qty)), 0),
-                    subR(1, divR(discountData?.amountUsd || 0, cartSubtotalUsd || 1))
-                ))
-                : mulR(activeCartTotalUsd, tasaCop))
+            ? FinancialEngine.buildCartTotals(cart, discountData, effectiveRate, tasaCop, isBsPayment, ivaOpts).totalCop
             : 0,
         payments:  normalizedPayments,          // ← Con currency + methodLabel
         rate:      effectiveRate,
+        paidInBs:  Boolean(isBsPayment),
         tasaCop:   copEnabled ? tasaCop : 0,
         copEnabled: copEnabled,
         rateSource: useAutoRate ? 'BCV Auto' : 'Manual',

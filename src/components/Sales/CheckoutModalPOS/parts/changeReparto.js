@@ -51,7 +51,7 @@ export function leerPrefsVuelto(storage = globalThis.localStorage) {
 export function calcularSugerido({ cambioUsd, tasa, floatUsd = null, prefs = leerPrefsVuelto() }) {
     const total = round2(Math.max(0, Number(cambioUsd) || 0));
     if (total <= 0.009 || !(Number(tasa) > 0)) return null;
-    const cash = floatUsd !== null && floatUsd !== undefined && Number(floatUsd) > 0 ? Number(floatUsd) : Infinity;
+    const cash = floatUsd !== null && floatUsd !== undefined && Number.isFinite(Number(floatUsd)) && Number(floatUsd) >= 0 ? Number(floatUsd) : Infinity;
     const floor = prefs.bsRoundMode === 'floor';
     const split = computeRealisticSplit({
         changeUsd: total,

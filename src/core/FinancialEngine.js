@@ -93,11 +93,22 @@ export class FinancialEngine {
             const saleRate = sale.rate || bcvRate || 1;
             if (sale.currency === 'BS') {
                 return round2(sale.montoComision || 0);
+            } else if (sale.currency === 'COP') {
+                return sale.tasaCop > 0 ? mulR(divR(sale.montoComision || 0, sale.tasaCop), saleRate) : 0;
             } else {
                 return mulR(sale.montoComision || 0, saleRate);
             }
         }
         if (!sale.items || sale.items.length === 0) return 0;
+
+        // CASO-015 (ERR-044): un crédito manual cargado en Cartera no es 100% ganancia.
+        const isManualCredit = sale.isManualCredit === true
+            || (sale.items.length === 1
+                && !sale.items[0].id
+                && String(sale.items[0].name || '').startsWith('Crédito manual:')
+                && !sale.items[0].costUsd
+                && !sale.items[0].costBs);
+        if (isManualCredit) return 0;
 
         const saleRate = sale.rate || bcvRate;
         // FIN-011: usar Map si viene, si no construirlo una sola vez por call.
@@ -108,15 +119,21 @@ export class FinancialEngine {
         // Sum the profit of each individual item (Revenue - Cost)
         const itemProfits = sale.items.map(item => {
             if (item.isCashAdvance) {
+                const advQty = Math.max(1, Number(item.qty) || 1);
+                const totalComision = mulR(item.montoComision || 0, advQty);
                 if (item.currency === 'BS') {
-                    return round2(item.montoComision || 0);
+                    return round2(totalComision);
+                } else if (item.currency === 'COP') {
+                    return sale.tasaCop > 0 ? mulR(divR(totalComision, sale.tasaCop), saleRate) : 0;
                 } else {
-                    return mulR(item.montoComision || 0, saleRate);
+                    return mulR(totalComision, saleRate);
                 }
             }
             let costBs = 0;
 
-            if (item.costUsd) {
+            if (item.costFrozen === true) {
+                costBs = item.costUsd > 0 ? mulR(item.costUsd, saleRate) : round2(item.costBs || 0);
+            } else if (item.costUsd) {
                 costBs = mulR(item.costUsd, saleRate);
             } else if (item.costBs) {
                 costBs = round2(item.costBs);
@@ -125,14 +142,28 @@ export class FinancialEngine {
                 const p = _lookupProduct(pMap, item);
                 if (p) {
                     costBs = p.costUsd ? mulR(p.costUsd, saleRate) : round2(p.costBs || 0);
-                    if (item.id && typeof item.id === 'string' && item.id.endsWith('_unit')) {
+                    if (item._factorToBase > 0 && p.unitsPerPackage > 1) {
+                        costBs = mulR(divR(costBs, p.unitsPerPackage), item._factorToBase);
+                    } else if (item.id && typeof item.id === 'string' && item.id.endsWith('_unit')) {
                         costBs = divR(costBs, (p.unitsPerPackage || 1));
                     }
                 }
             }
 
-            // Revenue = price * qty * rate (rounded at each step)
-            const itemRevenueBs = mulR(mulR(item.priceUsd, item.qty), saleRate);
+            // Revenue: respetar exactBs o precio efectivo cobrado (Doble Precio en Bs).
+            const itemRevenueBs = (item.exactBs != null && Number(item.qty) > 0)
+                ? mulR(item.exactBs, item.qty)
+                : mulR(
+                    mulR(
+                        item.effectivePriceUsd != null
+                            ? Number(item.effectivePriceUsd)
+                            : (sale.paidInBs && item.pricingMode === 'dual_usd' && Number(item.priceBsUsdRef) > 0
+                                ? Number(item.priceBsUsdRef)
+                                : item.priceUsd),
+                        item.qty
+                    ),
+                    saleRate
+                );
             const itemCostBs = mulR(costBs, item.qty);
             return subR(itemRevenueBs, itemCostBs);
         });
@@ -160,6 +191,27 @@ export class FinancialEngine {
         const pMap = _buildProductsMap(products);
         const profits = salesArray.map(sale => this.calculateSaleProfit(sale, bcvRate, products, pMap));
         return sumR(profits);
+    }
+
+    /**
+     * Ganancia de una venta en USD usando LA TASA DE ESA PROPIA VENTA (no la tasa actual).
+     * Evita que un cambio de tasa BCV a mitad del día deforme la ganancia en USD (CASO-015).
+     */
+    static calculateSaleProfitUsd(sale, bcvRate, products, productsMap) {
+        if (!sale) return 0;
+        const saleRate = sale.rate || bcvRate || 0;
+        if (!(saleRate > 0)) return 0;
+        const profitBs = this.calculateSaleProfit(sale, bcvRate, products, productsMap);
+        return divR(profitBs, saleRate);
+    }
+
+    /**
+     * Suma de ganancias en USD de un conjunto de ventas, cada una a su propia tasa histórica.
+     */
+    static calculateAggregateProfitUsd(salesArray, bcvRate, products) {
+        if (!Array.isArray(salesArray) || salesArray.length === 0) return 0;
+        const pMap = _buildProductsMap(products);
+        return sumR(salesArray.map(sale => this.calculateSaleProfitUsd(sale, bcvRate, products, pMap)));
     }
 
     /**
@@ -258,8 +310,12 @@ export class FinancialEngine {
                     };
                 }
                 const saleRate = sale.rate || 1;
-                const comisionInUsd = sale.currency === 'BS' ? (sale.montoComision || 0) / saleRate : (sale.montoComision || 0);
-                breakdown['_comision_avance'].total = round2(breakdown['_comision_avance'].total + round2(comisionInUsd));
+                const comisionInUsd = sale.currency === 'BS'
+                    ? divR(sale.montoComision || 0, saleRate)
+                    : (sale.currency === 'COP'
+                        ? (sale.tasaCop > 0 ? divR(sale.montoComision || 0, sale.tasaCop) : 0)
+                        : round2(sale.montoComision || 0));
+                breakdown['_comision_avance'].total = round2(breakdown['_comision_avance'].total + comisionInUsd);
 
                 return; // Ya procesado, no continuar al flujo normal de vuelto y pagos
             }
@@ -423,17 +479,22 @@ export class FinancialEngine {
                         breakdown[p.methodId].total = round2(breakdown[p.methodId].total + amountUsd);
                         trackUsdAtSale(breakdown[p.methodId], amountUsd, sale.rate);
                     } else if (p.currency === 'COP') {
-                        // FIN-003: Ventas legacy sin tasaCop → fallback a `1` subestimaba COP por ~4000x.
-                        // Si no hay tasaCop, NO sumamos al bucket COP (mejor ausente que mal).
-                        // Registramos la anomalía para auditoría.
-                        if (!sale.tasaCop || sale.tasaCop <= 0) {
+                        // CASO-014 (COP): egresos (GASTO_INTERNO / PAGO_PROVEEDOR) y remesas
+                        // guardan el monto físico exacto en `amountCop`; ventas guardan
+                        // `amountInput` cuando `amountInputCurrency === 'COP'`. Usarlos primero
+                        // evita restar 0 COP en egresos y elimina el drift USD×tasaCop.
+                        if (p.amountCop !== undefined && Number.isFinite(Number(p.amountCop))) {
+                            breakdown[p.methodId].total = round2(breakdown[p.methodId].total + round2(Number(p.amountCop)));
+                        } else if (p.amountInputCurrency === 'COP' && p.amountInput !== undefined && Number.isFinite(Number(p.amountInput))) {
+                            breakdown[p.methodId].total = round2(breakdown[p.methodId].total + round2(Number(p.amountInput)));
+                        } else if (!sale.tasaCop || sale.tasaCop <= 0) {
+                            // FIN-003: Ventas legacy sin tasaCop → fallback a `1` subestimaba COP por ~4000x.
                             anomalies.push({
                                 saleId: sale.id,
                                 type: 'TASA_COP_MISSING',
                                 message: `Venta ${sale.id || '(sin id)'} con pago COP pero sin tasaCop; COP no contabilizado.`,
                                 severity: 'warning'
                             });
-                            // Sumamos al bucket en USD para que el pago NO desaparezca del flujo.
                             breakdown[p.methodId].total = round2(breakdown[p.methodId].total + amountUsd);
                         } else {
                             const copAmount = mulR(amountUsd, sale.tasaCop);
@@ -521,31 +582,37 @@ export class FinancialEngine {
             if (sale.items && sale.items.length > 0) {
                 sale.items.forEach(item => {
                     if (item.isCashAdvance) {
+                        const advQty = Math.max(1, Number(item.qty) || 1);
                         const isBs = item.currency === 'BS';
                         const isUsd = item.currency === 'USD';
-                        const isCop = item.currency === 'COP';
 
-                        // 1. Restar el efectivo físico entregado del cajón
+                        // 1. Restar el efectivo físico entregado del cajón (× qty)
                         const cashMethod = isBs ? 'efectivo_bs' : (isUsd ? 'efectivo_usd' : 'efectivo_cop');
                         const cashCurrency = isBs ? 'BS' : (isUsd ? 'USD' : 'COP');
                         if (!breakdown[cashMethod]) {
                             breakdown[cashMethod] = { total: 0, currency: cashCurrency, label: _resolveMethodLabel(cashMethod) };
                         }
-                        breakdown[cashMethod].total = round2(breakdown[cashMethod].total - round2(item.montoEfectivo || 0));
-                        if (isUsd) trackUsdAtSale(breakdown[cashMethod], -round2(item.montoEfectivo || 0), sale.rate);
+                        const totalCashOut = mulR(item.montoEfectivo || 0, advQty);
+                        breakdown[cashMethod].total = round2(breakdown[cashMethod].total - totalCashOut);
+                        if (isUsd) trackUsdAtSale(breakdown[cashMethod], -totalCashOut, sale.rate);
 
-                        // 2. Registrar la comisión ganada contablemente
+                        // 2. Registrar la comisión ganada contablemente (× qty, convirtiendo BS y COP)
                         if (!breakdown['_comision_avance']) {
-                            breakdown['_comision_avance'] = { 
-                                total: 0, 
-                                currency: 'USD', 
+                            breakdown['_comision_avance'] = {
+                                total: 0,
+                                currency: 'USD',
                                 label: 'Comisión por Avances',
-                                isCommission: true 
+                                isCommission: true
                             };
                         }
                         const saleRate = sale.rate || 1;
-                        const comisionInUsd = item.currency === 'BS' ? (item.montoComision || 0) / saleRate : (item.montoComision || 0);
-                        breakdown['_comision_avance'].total = round2(breakdown['_comision_avance'].total + round2(comisionInUsd));
+                        const totalComision = mulR(item.montoComision || 0, advQty);
+                        const comisionInUsd = item.currency === 'BS'
+                            ? divR(totalComision, saleRate)
+                            : (item.currency === 'COP'
+                                ? (sale.tasaCop > 0 ? divR(totalComision, sale.tasaCop) : 0)
+                                : round2(totalComision));
+                        breakdown['_comision_avance'].total = round2(breakdown['_comision_avance'].total + comisionInUsd);
                     }
                 });
             }
@@ -636,7 +703,7 @@ export class FinancialEngine {
         let discountAmountUsd = 0;
         if (discountData && discountData.value > 0) {
             if (discountData.type === 'percentage') {
-                discountAmountUsd = mulR(subtotalUsd, divR(discountData.value, 100));
+                discountAmountUsd = round2((subtotalUsd * discountData.value) / 100);
             } else if (discountData.type === 'fixed') {
                 discountAmountUsd = round2(discountData.value);
             }
@@ -675,19 +742,17 @@ export class FinancialEngine {
         const totalBs = ivaIncluded ? baseBs : round2(baseBs + ivaBs);
         const netBaseUsd = ivaIncluded ? subR(baseUsd, ivaUsd) : baseUsd;
 
-        // FIN-010: totalCop unificado — divR para descuento proporcional, round2 consistente.
-        // Antes: `Math.round(sumR(...) * (1 - discountAmountUsd / subtotalUsd))` mezclaba
-        // raw division + Math.round con el mulR de la rama sin priceCop.
+        // FIN-010 / CASO-015: totalCop con factor exacto de descuento e IVA (sin truncar ratios a 2 decimales).
         const allItemsHaveCop = cartItems.every(i => i.priceCop != null && i.priceCop > 0);
-        // Con IVA activo, el COP lleva el mismo factor que el USD (totalUsd / baseUsd).
-        const ivaFactorCop = !ivaIncluded && ivaUsd > 0 && baseUsd > 0 ? divR(totalUsd, baseUsd) : 1;
+        const discountFactorCop = subtotalUsd > 0
+            ? Math.max(0, (subtotalUsd - discountAmountUsd) / subtotalUsd)
+            : 1;
+        const ivaFactorCop = !ivaIncluded && ivaUsd > 0 && baseUsd > 0
+            ? (totalUsd / baseUsd)
+            : 1;
         const totalCop = copRate > 0
             ? (allItemsHaveCop
-                ? round2(mulR(
-                    mulR(sumR(cartItems.map(i => mulR(i.priceCop, i.qty))),
-                        subR(1, divR(discountAmountUsd, (subtotalUsd || 1)))),
-                    ivaFactorCop
-                ))
+                ? round2(sumR(cartItems.map(i => mulR(i.priceCop, i.qty))) * discountFactorCop * ivaFactorCop)
                 : mulR(totalUsd, copRate))
             : 0;
 

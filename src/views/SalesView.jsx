@@ -799,6 +799,8 @@ export default function SalesView({ triggerHaptic, isActive }) {
 
         setCart(prev => prev.map(i => {
             if (i.id !== id) return i;
+            // CASO-015: los avances de efectivo siempre tienen cantidad 1 (evita cobrar 2x y descontar 1x de gaveta).
+            if (i.isCashAdvance && delta > 0) return i;
             const newQty = adjustStockValue(i.qty, delta, isGranelProduct(i));
             return newQty <= 0 ? null : { ...i, qty: newQty };
         }).filter(Boolean));

@@ -1,7 +1,7 @@
 // Extraído de CheckoutModalPOS/index.jsx (COBRO fase 2): mismo código y mismo orden de cálculo.
 import { FinancialEngine } from '../../../../core/FinancialEngine';
 import { getCartIvaOpts } from '../../../../config/taxConfig';
-import { subR, round2, sumR, mulR } from '../../../../utils/dinero';
+import { subR, round2, sumR, mulR, divR } from '../../../../utils/dinero';
 import { showToast } from '../../../Toast';
 import { FINANCIAL_EPSILON } from '../../../../utils/securityConstants';
 import { useEffect, useRef } from 'react';
@@ -158,11 +158,11 @@ export function useCheckoutPosPay({
                         amountInput: amount,
                         amountInputCurrency: currency,
                         amountUsd: currency === 'USD' ? amount
-                            : currency === 'COP' ? (tasaCop > 0 ? amount / tasaCop : 0)
-                            : (tasaSegura > 0 ? amount / tasaSegura : 0),
+                            : currency === 'COP' ? (tasaCop > 0 ? divR(amount, tasaCop) : 0)
+                            : (tasaSegura > 0 ? divR(amount, tasaSegura) : 0),
                         amountBs: currency === 'BS' ? amount
-                            : currency === 'COP' ? (tasaCop > 0 && tasaSegura > 0 ? (amount / tasaCop) * tasaSegura : 0)
-                            : (tasaSegura > 0 ? amount * tasaSegura : 0),
+                            : currency === 'COP' ? (tasaCop > 0 && tasaSegura > 0 ? mulR(divR(amount, tasaCop), tasaSegura) : 0)
+                            : (tasaSegura > 0 ? mulR(amount, tasaSegura) : 0),
                         referencia: referencias[m.id] || '',
                     };
                 });
@@ -184,16 +184,17 @@ export function useCheckoutPosPay({
             }
 
             // Añadir saldo a favor
-            if (parseFloat(pagoSaldoFavor) > 0) {
+            const favAmt = round2(parseFloat(pagoSaldoFavor));
+            if (favAmt > 0) {
                 payments.push({
                     id: crypto.randomUUID(),
                     methodId: 'saldo_favor',
                     methodLabel: 'Saldo a Favor',
                     currency: 'USD',
-                    amountInput: parseFloat(pagoSaldoFavor),
+                    amountInput: favAmt,
                     amountInputCurrency: 'USD',
-                    amountUsd: parseFloat(pagoSaldoFavor),
-                    amountBs: parseFloat(pagoSaldoFavor) * tasaSegura,
+                    amountUsd: favAmt,
+                    amountBs: mulR(favAmt, tasaSegura),
                     isSaldoFavor: true,
                 });
             }

@@ -90,6 +90,62 @@ export function getLanIpv4Addresses(interfaces = os.networkInterfaces()) {
     return ips;
 }
 
+function computeDirectedBroadcast(ip, netmask) {
+    const ipParts = String(ip || '').split('.').map(Number);
+    const maskParts = String(netmask || '').split('.').map(Number);
+    if (ipParts.length !== 4 || maskParts.length !== 4) return null;
+    if (ipParts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return null;
+    if (maskParts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return null;
+    const bcast = ipParts.map((oct, i) => (oct | (~maskParts[i] & 255))).join('.');
+    if (bcast === '255.255.255.255' || bcast === '0.0.0.0') return null;
+    return bcast;
+}
+
+/**
+ * Calcula las direcciones de broadcast dirigido por subred (ej. 192.168.1.255)
+ * para las interfaces IPv4 activas, priorizando adaptadores físicos.
+ * En Windows con múltiples adaptadores, 255.255.255.255 suele salir solo por una
+ * interfaz; el broadcast dirigido garantiza que llegue a la red cableada/Wi-Fi real.
+ */
+export function getLanBroadcastAddresses(interfaces = os.networkInterfaces()) {
+    const physical = [];
+    const virtualFallback = [];
+
+    for (const [ifaceName, list] of Object.entries(interfaces || {})) {
+        for (const info of list || []) {
+            const isIpv4 = info && (info.family === 'IPv4' || info.family === 4);
+            if (!isIpv4 || info.internal) continue;
+
+            const ip = String(info.address || '').trim();
+            if (!ip || ip === '0.0.0.0' || ip.startsWith('127.') || ip.startsWith('169.254.')) continue;
+
+            const bcast = computeDirectedBroadcast(ip, info.netmask);
+            if (!bcast) continue;
+
+            const mac = String(info.mac || '').toLowerCase();
+            const isVirtual = VIRTUAL_IFACE_RE.test(ifaceName)
+                || VIRTUAL_MAC_PREFIXES.some((prefix) => mac.startsWith(prefix))
+                || isCgnatIpv4(ip);
+
+            const entry = { bcast, score: scoreLanCandidate(ifaceName, ip) };
+            if (isVirtual) virtualFallback.push(entry);
+            else physical.push(entry);
+        }
+    }
+
+    const pool = physical.length > 0 ? physical : virtualFallback;
+    pool.sort((a, b) => b.score - a.score);
+
+    const seen = new Set();
+    const out = [];
+    for (const item of pool) {
+        if (seen.has(item.bcast)) continue;
+        seen.add(item.bcast);
+        out.push(item.bcast);
+    }
+    return out;
+}
+
 function sendJson(res, statusCode, payload) {
     const body = JSON.stringify(payload);
     res.writeHead(statusCode, {
@@ -546,6 +602,12 @@ export async function createLanServer({
                 const fn = decodeURIComponent(pathname.slice('/lan/rpc/'.length));
                 const token = bearerToken(req, urlObj);
                 const session = await lanDb.getSessionByToken(token);
+                // CASO-017 (ERR-053): alinear con /lan/query — si el cliente envió un token
+                // explícito expirado o revocado, responder 401 en vez de degradar a `anon`.
+                if (token && !session) {
+                    sendJson(res, 401, { error: 'Sesión LAN expirada o revocada.' });
+                    return;
+                }
                 const args = await readJsonBody(req);
                 const { data, error, events } = await lanDb.runRpc(session?.user || null, fn, args);
                 if (!error && events?.length) {
@@ -1069,11 +1131,17 @@ export function discoverLanServers({ timeoutMs = 1500, discoveryPort = DEFAULT_D
         socket.bind(0, () => {
             try {
                 socket.setBroadcast(true);
-                const buf = Buffer.from(DISCOVER_MAGIC);
-                socket.send(buf, discoveryPort, '255.255.255.255');
-                socket.send(buf, discoveryPort, '127.0.0.1');
             } catch {
                 // ignorar si la interfaz no permite broadcast
+            }
+            const buf = Buffer.from(DISCOVER_MAGIC);
+            const targets = [...new Set([...getLanBroadcastAddresses(), '255.255.255.255', '127.0.0.1'])];
+            for (const target of targets) {
+                try {
+                    socket.send(buf, discoveryPort, target);
+                } catch {
+                    // ignorar fallo individual de una interfaz y continuar con las demás
+                }
             }
         });
     });

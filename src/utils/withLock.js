@@ -95,13 +95,17 @@ export async function withLock(name, fn, opts = {}) {
 
   // Camino rápido: navigator.locks soportado.
   if (isLocksSupported()) {
+    let fnStarted = false;
     try {
       // navigator.locks.request devuelve lo que resuelve fn.
       return await navigator.locks.request(name, { mode }, async () => {
+        fnStarted = true;
         return await fn();
       });
     } catch (err) {
-      // Si el mecanismo nativo falla por alguna razón exótica, caemos al mutex.
+      // Si el error ocurrió dentro de fn(), propagarlo sin re-ejecutar fn().
+      if (fnStarted) throw err;
+      // Si el mecanismo nativo falla por alguna razón exótica antes de correr fn, caemos al mutex.
       if (import.meta.env?.DEV) {
         console.warn(`[withLock] navigator.locks falló para "${name}", usando fallback:`, err);
       }

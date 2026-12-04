@@ -172,24 +172,31 @@ export function useSupplierManagement({ bcvRate, tasaCop, copEnabled, triggerHap
         await saveInvoices(updatedInvoices);
 
         if (paid && supplier) {
-            const allSales = await storageService.getItem('bodega_sales_v1', []);
-            allSales.push(buildSupplierPaymentRecord({
-                supplier,
-                amountUsd: invoiceData.amountUsd,
-                amountBs: invoiceData.amountBs,
-                amountCop: round2(invoiceData.amountUsd * tasaCop),
-                exchangeRate: invoiceData.exchangeRate,
-                rateType: invoiceData.rateType,
-                paymentMethod: paid.retiraCaja ? paid.paymentMethod : 'pago_externo',
-                currencyMode: paid.currencyMode,
-                retiraCaja: !!paid.retiraCaja,
-                invoiceId: invoiceData.id,
-                description: `Pago de factura #${invoiceData.invoiceNumber} (al registrarla)`,
-                tasaCop,
-                copEnabled,
-                timestamp: invoiceData.date,
-            }));
-            await storageService.setItem('bodega_sales_v1', allSales);
+            await withLock('pos_write_lock', async () => {
+                const allSales = await storageService.getItem('bodega_sales_v1', []);
+                const openShift = findOpenCashShift(allSales);
+                const paymentRecord = buildSupplierPaymentRecord({
+                    supplier,
+                    amountUsd: invoiceData.amountUsd,
+                    amountBs: invoiceData.amountBs,
+                    amountCop: round2(invoiceData.amountUsd * tasaCop),
+                    exchangeRate: invoiceData.exchangeRate,
+                    rateType: invoiceData.rateType,
+                    paymentMethod: paid.retiraCaja ? paid.paymentMethod : 'pago_externo',
+                    currencyMode: paid.currencyMode,
+                    retiraCaja: !!paid.retiraCaja,
+                    invoiceId: invoiceData.id,
+                    description: `Pago de factura #${invoiceData.invoiceNumber} (al registrarla)`,
+                    tasaCop,
+                    copEnabled,
+                    timestamp: new Date().toISOString(),
+                });
+                const stampedPayment = (paid.retiraCaja && openShift?.shiftId)
+                    ? { ...paymentRecord, shiftId: openShift.shiftId, invoiceDate: invoiceData.date }
+                    : { ...paymentRecord, invoiceDate: invoiceData.date };
+                allSales.push(stampedPayment);
+                await storageService.setItem('bodega_sales_v1', allSales);
+            });
         } else if (supplier) {
             // Actualizar deuda del proveedor + registrar movimiento append-only (T20)
             const updatedSupplier = { ...supplier, deuda: round2((supplier.deuda || 0) + invoiceData.amountUsd) };

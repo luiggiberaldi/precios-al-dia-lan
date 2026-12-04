@@ -119,6 +119,7 @@ export async function processCustomerTransaction({
                 id: saleId,
                 timestamp: new Date().toISOString(),
                 tipo: 'VENTA_FIADA',
+                isManualCredit: true,
                 saleNumber: nextSaleNumber,
                 rate: bcvRate,
                 tasaCop: copEnabled ? tasaCop : 0,

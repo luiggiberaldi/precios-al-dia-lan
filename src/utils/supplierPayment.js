@@ -34,7 +34,7 @@ export function buildSupplierPaymentRecord({
         rateType: rateType || 'bcv',
         totalBs: -totalEnBs,
         totalUsd: -totalEnUsd,
-        ...(copEnabled && { totalCop: -totalEnCop }),
+        ...((copEnabled || currencyMode === 'COP') && { totalCop: -totalEnCop, ...(tasaCop > 0 ? { tasaCop } : {}) }),
         paymentMethod,
         afectaCaja: retiraCaja, // sostiene si descuenta de caja
         ...(invoiceId && { invoiceId }), // factura elegida; sin ella el pago se reparte FIFO
@@ -43,7 +43,7 @@ export function buildSupplierPaymentRecord({
             methodId: paymentMethod,
             amountUsd: currencyMode === 'USD' ? -totalEnUsd : 0,
             amountBs: currencyMode === 'BS' ? -totalEnBs : 0,
-            ...(copEnabled && { amountCop: currencyMode === 'COP' ? -totalEnCop : 0 }),
+            ...((copEnabled || currencyMode === 'COP') && { amountCop: currencyMode === 'COP' ? -totalEnCop : 0 }),
             currency: currencyMode,
             methodLabel: retiraCaja ? 'Pago a Proveedor' : 'Pago Externo a Proveedor',
         }],

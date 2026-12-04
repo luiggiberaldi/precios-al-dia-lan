@@ -41,6 +41,25 @@ Cada error encontrado va aquí, con su solución. Reglas en [LEY-DOCUMENTACION.m
 | ERR-033 | El servidor ignoraba los permisos personalizados al anular | 2026-11-30 | Resuelto | CASO-012 |
 | ERR-034 | `verify_activation_code` en producción ignoraba el código de activación | 2026-12-03 | Resuelto | — |
 | ERR-035 | Al reconectar o reemplazar Caja 2 chocaba el correlativo (`sales_account_id_number_key`) | 2026-12-03 | Resuelto | — |
+| ERR-036 | `withLock()` re-ejecutaba el callback completo cuando `fn()` lanzaba error | 2026-12-03 | Resuelto | CASO-014 |
+| ERR-037 | Doble reversión de cartera de clientes al anular ventas fiadas en modo LAN/Nube | 2026-12-03 | Resuelto | CASO-014 |
+| ERR-038 | Egresos y remesas en COP descuadraban el cierre (`0 COP` o USD en bucket COP) | 2026-12-03 | Resuelto | CASO-014 |
+| ERR-039 | `calculateSupervisorPaymentBreakdown` duplicaba fiados en efectivo Bs y omitía vueltos/egresos | 2026-12-03 | Resuelto | CASO-014 |
+| ERR-040 | Vuelto en Bs con redondeo `ceil` recortaba `changeUsd` y gaveta `$0` se trataba como infinita | 2026-12-03 | Resuelto | CASO-014 |
+| ERR-041 | `_shiftRound` en `dinero.js` devolvía `NaN` para montos en `[1e-12, 1e-6)` | 2026-12-03 | Resuelto | CASO-015 |
+| ERR-042 | Descuentos con decimales se redondeaban a entero y `totalCop` omitía IVA / precisión | 2026-12-03 | Resuelto | CASO-015 |
+| ERR-043 | Avances de efectivo permitían `qty > 1` sin escalar gaveta y sumaban comisión COP como USD | 2026-12-03 | Resuelto | CASO-015 |
+| ERR-044 | Ganancia en USD se deformaba al cambiar la tasa, ignoraba Doble Precio y contaba créditos manuales al 100% | 2026-12-03 | Resuelto | CASO-015 |
+| ERR-045 | Ventas de exactamente `$0,01` eran rechazadas y `useCheckoutFlow` podía quedar bloqueado tras error post-commit | 2026-12-03 | Resuelto | CASO-015 |
+| ERR-046 | Reconstruir cartera leía solo el último `balanceAfterUsd` (fallaba en multicaja offline) y tolerancia `+0.005` dejaba deuda de `$0,01` | 2026-12-03 | Resuelto | CASO-016 |
+| ERR-047 | Factura de proveedor «ya pagada desde caja» se guardaba sin lock, sin `shiftId` y con fecha `YYYY-MM-DD` fuera del turno | 2026-12-03 | Resuelto | CASO-016 |
+| ERR-048 | `APORTE_CAJA` antes de abrir turno desaparecía del arqueo al abrir la caja | 2026-12-03 | Resuelto | CASO-016 |
+| ERR-049 | `groupSalesByCierreId`, `todayGastos` y `topProducts` mezclaban anuladas, egresos fuera de caja o pagos a proveedores | 2026-12-03 | Resuelto | CASO-016 |
+| ERR-050 | `calculateInventoryMetrics` en Supervisor restaba stocks negativos en `totalQty` (desfase con Dashboard) | 2026-12-03 | Resuelto | CASO-016 |
+| ERR-051 | Servidor LAN aceptaba `'NaN'`, totales negativos o tasa `<= 0` y `supplier_movements` no tenía trigger de inmutabilidad | 2026-12-03 | Resuelto | CASO-017 |
+| ERR-052 | En Gaveta Compartida (`shared`), un movimiento offline rezagado podía entrar con `cajaCerrada: false` en un turno ya cerrado | 2026-12-03 | Resuelto | CASO-017 |
+| ERR-053 | `/lan/rpc/:fn` degradaba tokens expirados a `anon` (HTTP 200) en vez de responder HTTP `401` como `/lan/query` | 2026-12-03 | Resuelto | CASO-017 |
+| ERR-054 | Anular offline un fiado offline desde sesión de cajero dejaba deuda fantasma y trababa la cola de cartera en `42501` | 2026-12-03 | Resuelto | CASO-017 |
 
 ERR-004 a ERR-006 se reconstruyeron desde informes ya existentes; el detalle completo está en esos informes. ERR-001 a ERR-003 se arreglaron y guardaron el 2026-11-13 (commit «fix(caja): …», ver CASO-002).
 
@@ -410,3 +429,197 @@ ERR-004 a ERR-006 se reconstruyeron desde informes ya existentes; el detalle com
 - **Causa:** al expulsar y volver a registrar una caja, `register_device` reutilizaba la letra libre (p. ej. `B`) pero creaba un `device_id` nuevo sin fila en `device_counters`. Al cobrar, `process_checkout` empezaba en `#B-00001`, chocando con ventas históricas de esa letra; al revertirse la transacción, el contador nunca avanzaba y bloqueaba todo cobro futuro.
 - **Solución:** migración `032_fix_correlativo_caja_reutilizada.sql` que sincroniza `device_counters` con el máximo real usado en `public.sales` por `(account_id, letra)` y en `process_checkout` serializa la numeración por `(account_id, letra)` con `pg_advisory_xact_lock`, tomando `greatest(device_counters.last_number, max_used) + 1`. En pantalla y tickets se unificó un solo código legible por caja (`C1-00035`, `C2-00012`) con búsqueda directa en el historial.
 - **Cómo comprobarlo:** `tests/lan/lanCorrelativoCajaReutilizada.test.js` y `tests/nube/salesHistoryCajas.test.jsx`.
+
+
+## ERR-036 — `withLock()` re-ejecutaba el callback completo cuando `fn()` lanzaba error
+
+- **Fecha:** 2026-12-03
+- **Estado:** Resuelto
+- **Dónde:** `src/utils/withLock.js`.
+- **Síntoma:** si una operación dentro de `withLock` (como un cobro o anulación) fallaba después de iniciarse en Electron/HTTPS, `navigator.locks.request` rechazaba y el `catch` volvía a ejecutar `fn()` en `_memoryMutex`.
+- **Causa:** el `catch` no distinguía entre un fallo del API `navigator.locks` y un error lanzado por la propia función `fn()`.
+- **Solución:** se agregó bandera `fnStarted` en `src/utils/withLock.js` para propagar el error inmediatamente si `fn()` ya había comenzado.
+- **Cómo comprobarlo:** `tests/withLock.test.js`.
+
+## ERR-037 — Doble reversión de cartera de clientes al anular ventas fiadas en modo LAN/Nube
+
+- **Fecha:** 2026-12-03
+- **Estado:** Resuelto
+- **Dónde:** `src/utils/voidSaleProcessor.js`, `supabase/nube/migrations/033_integridad_financiera_fase1.sql`.
+- **Síntoma:** al anular una venta fiada en LAN, el servidor ya revertía la deuda (`void-rev:<id>`), pero la caja subía una segunda reversión con UUID nuevo y duplicaba el crédito al cliente.
+- **Causa:** `buildVoidReversalMovements` no fijaba `id: 'void-rev:<originalId>'` y `push_customer_movements` no verificaba idempotencia por `reversal_of`.
+- **Solución:** ID determinista `void-rev:<originalId>` en cliente y chequeo idempotente por `(account_id, customer_id, reversal_of)` en migración `033_integridad_financiera_fase1.sql`.
+- **Cómo comprobarlo:** `tests/fase1IntegridadFinanciera.test.js` y `tests/nube/sql/f4Clientes.test.js`.
+
+## ERR-038 — Egresos y remesas en COP descuadraban el cierre (`0 COP` o USD en bucket COP)
+
+- **Fecha:** 2026-12-03
+- **Estado:** Resuelto
+- **Dónde:** `src/utils/supplierPayment.js`, `src/utils/casheaRemittanceProcessor.js`, `src/core/FinancialEngine.js`.
+- **Síntoma:** gastos internos y pagos a proveedores en efectivo COP restaban `0 COP` en el cierre; remesas Cashea COP sumaban dólares en el bucket COP; ventas COP tenían drift por reconversión `USD × tasaCop`.
+- **Causa:** `FinancialEngine.calculatePaymentBreakdown` ignoraba `p.amountCop` y `p.amountInput`, y los builders de proveedor/Cashea omitían `tasaCop`.
+- **Solución:** se persiste `tasaCop` y `amountCop`, y `FinancialEngine` prioriza `p.amountCop` y `p.amountInput` (COP) antes de reconvertir.
+- **Cómo comprobarlo:** `tests/fase1IntegridadFinanciera.test.js`.
+
+## ERR-039 — `calculateSupervisorPaymentBreakdown` duplicaba fiados en efectivo Bs y omitía vueltos/egresos
+
+- **Fecha:** 2026-12-03
+- **Estado:** Resuelto
+- **Dónde:** `src/services/supervisorFinancials.js`.
+- **Síntoma:** en el Modo Supervisor, una venta 100% fiada sin `payments` se sumaba en `fiado` y también en `efectivo_bs`; además no restaba vueltos, no filtraba anuladas y excluía egresos/avances.
+- **Causa:** `isSupervisorPaymentMovement` no filtraba `ANULADA` ni incluía `GASTO_INTERNO`/`PAGO_PROVEEDOR`/`AVANCE_EFECTIVO`, y la rama sin `payments` no omitía créditos puros.
+- **Solución:** filtrado estricto de anuladas y `afectaCaja === false`, exclusión de créditos sin pagos del fallback `efectivo_bs`, soporte de egresos/avances/COP y descuento de vueltos `changeUsd`/`changeBs`.
+- **Cómo comprobarlo:** `tests/fase1IntegridadFinanciera.test.js`.
+
+## ERR-040 — Vuelto en Bs con redondeo `ceil` recortaba `changeUsd` y gaveta `$0` se trataba como infinita
+
+- **Fecha:** 2026-12-03
+- **Estado:** Resuelto
+- **Dónde:** `src/components/Sales/CheckoutModal.jsx`, `src/components/Sales/CheckoutModalPOS/parts/changeReparto.js`.
+- **Síntoma:** en `CheckoutModal`, redondear vuelto en Bs hacia arriba (`ceil`) hacía que `checkoutProcessor` recortara el vuelto en USD a fracciones imposibles (ej. `$0,95`); además una gaveta con `$0` en USD se trataba como `Infinity`.
+- **Causa:** `CheckoutModal.jsx` pasaba `bsRoundStep` en modo `ceil` y ambos archivos evaluaban `floatUsd > 0 ? floatUsd : Infinity`.
+- **Solución:** se alineó `CheckoutModal.jsx` con `changeReparto.js` (`bsRoundStep` solo en modo `floor`) y se corrigió la evaluación de `floatUsd >= 0` en ambos archivos.
+- **Cómo comprobarlo:** `tests/fase1IntegridadFinanciera.test.js`.
+
+
+## ERR-041 — `_shiftRound` en `dinero.js` devolvía `NaN` para montos en `[1e-12, 1e-6)`
+
+- **Fecha:** 2026-12-03
+- **Estado:** Resuelto
+- **Dónde:** `src/utils/dinero.js`.
+- **Síntoma:** `divR(0.01, 20000)` o `round6(0.0000005)` devolvían `NaN`.
+- **Causa:** `String(abs)` emitía notación científica (`"5e-7"`), produciendo `"5e-7e2"` al concatenar el exponente.
+- **Solución:** para `abs < 1e-6` se usa multiplicación directa por `10 ** decimals` (sin pérdida de ULP a esa escala).
+- **Cómo comprobarlo:** `tests/fase2PrecisionYGanancia.test.js`.
+
+## ERR-042 — Descuentos con decimales se redondeaban a entero y `totalCop` omitía IVA / precisión
+
+- **Fecha:** 2026-12-03
+- **Estado:** Resuelto
+- **Dónde:** `src/core/FinancialEngine.js`, `src/utils/checkoutProcessor.js`, `src/components/Sales/CheckoutModalPOS/parts/useCheckoutPosPay.js`.
+- **Síntoma:** un descuento de `12,5%` se aplicaba como `13%`; `totalCop` en `checkoutProcessor` omitía el IVA; `useCheckoutPosPay` enviaba divisiones sin `divR`.
+- **Causa:** `divR(discountData.value, 100)` truncaba el porcentaje a 2 decimales y `checkoutProcessor` recalculaba `totalCop` aparte.
+- **Solución:** cálculo directo `round2((subtotalUsd * value) / 100)`, reutilización de `FinancialEngine.buildCartTotals(...).totalCop` y uso de `divR`/`mulR` en POS.
+- **Cómo comprobarlo:** `tests/fase2PrecisionYGanancia.test.js`.
+
+## ERR-043 — Avances de efectivo permitían `qty > 1` sin escalar gaveta y sumaban comisión COP como USD
+
+- **Fecha:** 2026-12-03
+- **Estado:** Resuelto
+- **Dónde:** `src/views/SalesView.jsx`, `src/core/FinancialEngine.js`.
+- **Síntoma:** subir la cantidad de un avance a `2` cobraba el doble pero solo descontaba 1× de la gaveta; un avance en COP sumaba pesos como dólares en `_comision_avance`.
+- **Causa:** `updateQty` no bloqueaba `isCashAdvance` y `FinancialEngine` ignoraba `item.qty` y `currency === 'COP'`.
+- **Solución:** `updateQty` bloquea `delta > 0` en avances y `FinancialEngine` multiplica por `qty` y convierte `COP` con `tasaCop`.
+- **Cómo comprobarlo:** `tests/fase2PrecisionYGanancia.test.js`.
+
+## ERR-044 — Ganancia en USD se deformaba al cambiar la tasa, ignoraba Doble Precio y contaba créditos manuales al 100%
+
+- **Fecha:** 2026-12-03
+- **Estado:** Resuelto
+- **Dónde:** `src/core/FinancialEngine.js`, `src/utils/closeDaySummary.js`, `src/services/supervisorFinancials.js`, `src/utils/reportsProcessor.js`, `src/utils/customerTransactionProcessor.js`.
+- **Síntoma:** si la tasa BCV subía a mitad del día, la ganancia en USD caía a la mitad; Doble Precio en Bs subreportaba ganancia; los créditos manuales salían como 100% ganancia; no se exponía ganancia neta descontando gastos/nómina.
+- **Causa:** se dividía el acumulado histórico en Bs entre la tasa de cierre actual y no se congelaba `effectivePriceUsd` / `costFrozen` / `isManualCredit`.
+- **Solución:** nuevo `calculateAggregateProfitUsd` por tasa de cada venta, congelamiento de `effectivePriceUsd` y `costFrozen`, ganancia `0` para créditos manuales y exposición de `operatingExpensesUsd` y `netProfitUsd`.
+- **Cómo comprobarlo:** `tests/fase2PrecisionYGanancia.test.js`.
+
+## ERR-045 — Ventas de exactamente `$0,01` eran rechazadas y `useCheckoutFlow` podía quedar bloqueado tras error post-commit
+
+- **Fecha:** 2026-12-03
+- **Estado:** Resuelto
+- **Dónde:** `src/utils/checkoutProcessor.js`, `src/hooks/useCheckoutFlow.js`.
+- **Síntoma:** cobrar exactamente `$0,01` fallaba con «No se pueden generar ventas de $0.00»; un error en notificaciones/impresión dejaba `isProcessingRef` en `true`.
+- **Causa:** condición `<= 0.01` en vez de `< 0.01` y ausencia de `try / finally` en `handleCheckout`.
+- **Solución:** condición `< 0.01` y bloque `try / finally` garantizando la liberación de `isProcessingRef`.
+- **Cómo comprobarlo:** `tests/fase2PrecisionYGanancia.test.js`.
+
+
+## ERR-046 — Reconstruir cartera leía solo el último `balanceAfterUsd` (fallaba en multicaja offline) y tolerancia `+0.005` dejaba deuda de `$0,01`
+
+- **Fecha:** 2026-12-03
+- **Estado:** Resuelto
+- **Dónde:** `src/utils/customerLedger.js`, `src/services/customerWalletService.js`.
+- **Síntoma:** tras sincronizar movimientos offline de dos cajas, «Reparar cartera» podía dejar el saldo mal; pagar `$1,005` con `$1,00` a favor dejaba `$0,01` de deuda.
+- **Causa:** `calculateLedgerBalance` leía el último `balanceAfterUsd` en vez de sumar los movimientos y `CREDIT_USED` usaba `+ 0.005`.
+- **Solución:** suma exacta `CREDIT` − `DEBIT` de todos los movimientos no anulados y validación estricta `round2(amount) > round2(available)`.
+- **Cómo comprobarlo:** `tests/fase3CarteraProveedoresTurnos.test.js`.
+
+## ERR-047 — Factura de proveedor «ya pagada desde caja» se guardaba sin lock, sin `shiftId` y con fecha `YYYY-MM-DD` fuera del turno
+
+- **Fecha:** 2026-12-03
+- **Estado:** Resuelto
+- **Dónde:** `src/hooks/useSupplierManagement.js`.
+- **Síntoma:** al registrar una factura pagada desde caja, el pago podía no descontarse del efectivo esperado del turno abierto.
+- **Causa:** `invoiceData.date` (`YYYY-MM-DD`) parseaba a medianoche UTC (antes de la apertura) y no se estampaba `shiftId` ni se usaba `withLock`.
+- **Solución:** escritura bajo `withLock('pos_write_lock')`, `timestamp: new Date().toISOString()` y `shiftId` del turno abierto.
+- **Cómo comprobarlo:** inspección de `useSupplierManagement.js` y prueba en `tests/fase3CarteraProveedoresTurnos.test.js`.
+
+## ERR-048 — `APORTE_CAJA` antes de abrir turno desaparecía del arqueo al abrir la caja
+
+- **Fecha:** 2026-12-03
+- **Estado:** Resuelto
+- **Dónde:** `src/views/DashboardView.jsx`.
+- **Síntoma:** un aporte registrado antes de abrir turno dejaba un sobrante falso al cerrar.
+- **Causa:** se permitía guardar `APORTE_CAJA` sin turno abierto (`openShift === null`).
+- **Solución:** se exige turno abierto antes de registrar un aporte de efectivo, con aviso claro en pantalla.
+- **Cómo comprobarlo:** inspección de `DashboardView.jsx` (`handleSaveAporteFromDashboard`).
+
+## ERR-049 — `groupSalesByCierreId`, `todayGastos` y `topProducts` mezclaban anuladas, egresos fuera de caja o pagos a proveedores
+
+- **Fecha:** 2026-12-03
+- **Estado:** Resuelto
+- **Dónde:** `src/utils/reportsProcessor.js`, `src/hooks/useDashboardMetrics.js`.
+- **Síntoma:** cierres históricos sumaban ventas anuladas y egresos externos; `todayGastosUsd` incluía mercancía de nómina; `topProducts` podía incluir pagos a proveedores.
+- **Causa:** faltaban filtros de `status !== 'ANULADA'`, `afectaCaja !== false`, `isAutoconsumo !== true` y tipo de venta.
+- **Solución:** filtros estrictos aplicados en los tres cálculos.
+- **Cómo comprobarlo:** `tests/fase3CarteraProveedoresTurnos.test.js`.
+
+## ERR-050 — `calculateInventoryMetrics` en Supervisor restaba stocks negativos en `totalQty` (desfase con Dashboard)
+
+- **Fecha:** 2026-12-03
+- **Estado:** Resuelto
+- **Dónde:** `src/services/supervisorMetrics.js`.
+- **Síntoma:** si un producto tenía stock negativo, el Supervisor mostraba menos unidades totales que el Dashboard.
+- **Causa:** `totalQty += product.stock` incluía valores negativos mientras `computeInventoryValuation` los ignora.
+- **Solución:** acumular `totalQty` solo cuando `product.stock > 0`.
+- **Cómo comprobarlo:** `tests/fase3CarteraProveedoresTurnos.test.js`.
+
+
+## ERR-051 — Servidor LAN aceptaba `'NaN'`, totales negativos o tasa `<= 0` y `supplier_movements` no tenía trigger de inmutabilidad
+
+- **Fecha:** 2026-12-03
+- **Estado:** Resuelto
+- **Dónde:** `supabase/nube/migrations/034_blindaje_lan_fase4.sql`.
+- **Síntoma:** `'NaN'::numeric` burlaba los chequeos `<= 0` en PostgreSQL y podía corromper stock/saldos; `supplier_movements` carecía de trigger `BEFORE UPDATE OR DELETE`.
+- **Causa:** faltaba validación explícita `= 'NaN'::numeric`, rangos de `total_usd`/`total_bs`/`rate` y trigger de inmutabilidad.
+- **Solución:** migración `034_blindaje_lan_fase4.sql` rechaza `NaN`, negativos y tasa `<= 0` con `22023`, e instala `supplier_movements_no_change`.
+- **Cómo comprobarlo:** `tests/nube/sql/fase4BlindajeLan.test.js`.
+
+## ERR-052 — En Gaveta Compartida (`shared`), un movimiento offline rezagado podía entrar con `cajaCerrada: false` en un turno ya cerrado
+
+- **Fecha:** 2026-12-03
+- **Estado:** Resuelto
+- **Dónde:** `supabase/nube/migrations/034_blindaje_lan_fase4.sql` (`public.push_records_v2`).
+- **Síntoma:** si Caja B sincronizaba tarde una venta/gasto de un turno que Caja A ya cerró, entraba abierto y contaminaba el turno siguiente.
+- **Causa:** `push_records_v2` solo revisaba `shared_cash_shifts.status = 'closed'` para `APERTURA_CAJA`.
+- **Solución:** la guarda aplica ahora a cualquier registro de `cash` con `shiftId` cerrado, marcándolo `cajaCerrada = true, lateAfterClose = true`.
+- **Cómo comprobarlo:** `tests/nube/sql/fase4BlindajeLan.test.js`.
+
+## ERR-053 — `/lan/rpc/:fn` degradaba tokens expirados a `anon` (HTTP 200) en vez de responder HTTP `401` como `/lan/query`
+
+- **Fecha:** 2026-12-03
+- **Estado:** Resuelto
+- **Dónde:** `desktop/server/lanServer.mjs`.
+- **Síntoma:** un cliente con sesión LAN expirada recibía HTTP 200 con error Postgres `42501` en vez de disparar el flujo de sesión expirada `401`.
+- **Causa:** faltaba la guarda `if (token && !session) return 401` en `/lan/rpc/:fn`.
+- **Solución:** se agregó la misma verificación `401` de `/lan/query`.
+- **Cómo comprobarlo:** inspección de `desktop/server/lanServer.mjs` líneas 601–610.
+
+## ERR-054 — Anular offline un fiado offline desde sesión de cajero dejaba deuda fantasma y trababa la cola de cartera en `42501`
+
+- **Fecha:** 2026-12-03
+- **Estado:** Resuelto
+- **Dónde:** `src/nube/customerLedgerSync.js`.
+- **Síntoma:** al reconectar, subía el `VENTA_FIADA` pero el servidor rechazaba la `ANULACION` por permisos de cajero.
+- **Causa:** ambos movimientos se encolaban en `customerLedgerSync` aunque el original nunca había subido al servidor.
+- **Solución:** `onLedgerWrite` detecta el par pendiente (`original` en cola + `ANULACION` con `reversal_of`) y cancela ambos a `$0` neto sin enviarlos.
+- **Cómo comprobarlo:** `tests/fase4OfflineQueueCancel.test.js`.

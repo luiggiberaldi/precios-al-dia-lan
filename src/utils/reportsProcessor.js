@@ -1,6 +1,6 @@
 import { FinancialEngine } from '../core/FinancialEngine';
 import { getLocalISODate } from './dateHelpers';
-import { mulR, sumR, round2 } from './dinero';
+import { mulR, sumR, round2, divR, subR } from './dinero';
 import { computeCarteraUsd, computeReceivablesMovements } from './receivablesReport';
 
 const isDeterministicTestRecord = (sale) => String(sale?.id || '').startsWith('det_');
@@ -81,10 +81,22 @@ export function calculateReportsData(allSales, from, to, bcvRate, products, cust
     });
     const profitFromAdvances = advancesInPeriod.reduce((sum, a) => {
         const rate = a.rate || bcvRate || 1;
-        const commBs = a.currency === 'BS' ? (a.montoComision || 0) : mulR(a.montoComision || 0, rate);
+        const commBs = a.currency === 'BS'
+            ? (a.montoComision || 0)
+            : (a.currency === 'COP'
+                ? (a.tasaCop > 0 ? mulR(divR(a.montoComision || 0, a.tasaCop), rate) : 0)
+                : mulR(a.montoComision || 0, rate));
         return sum + commBs;
     }, 0);
     const profit = round2(profitFromSales + profitFromAdvances);
+    const profitFromSalesUsd = FinancialEngine.calculateAggregateProfitUsd(salesForStats, bcvRate, products);
+    const profitFromAdvancesUsd = sumR(advancesInPeriod.map(a => {
+        const rate = a.rate || bcvRate || 1;
+        if (a.currency === 'BS') return rate > 0 ? divR(a.montoComision || 0, rate) : 0;
+        if (a.currency === 'COP') return a.tasaCop > 0 ? divR(a.montoComision || 0, a.tasaCop) : 0;
+        return round2(a.montoComision || 0);
+    }));
+    const profitUsd = sumR([profitFromSalesUsd, profitFromAdvancesUsd]);
     
     // Desglose de Medios de Pago y Top Productos
     const paymentBreakdown = FinancialEngine.calculatePaymentBreakdown(salesForCashFlow);
@@ -109,6 +121,12 @@ export function calculateReportsData(allSales, from, to, bcvRate, products, cust
 
     const expensesUsd = sumR(expensesList.filter(s => s.afectaCaja !== false).map(s => Math.abs(s.totalUsd || 0)));
     const expensesBs = sumR(expensesList.filter(s => s.afectaCaja !== false).map(s => Math.abs(s.totalBs || 0)));
+    const operatingExpensesUsd = sumR(
+        expensesList
+            .filter(s => s.tipo === 'GASTO_INTERNO' && s.isAutoconsumo !== true)
+            .map(s => Math.abs(s.totalUsd || 0)),
+    );
+    const netProfitUsd = subR(profitUsd, operatingExpensesUsd);
 
     // Cuentas por cobrar del período (movimientos) y cartera acumulada (stock).
     const receivables = includeDeterministicTestData
@@ -131,6 +149,9 @@ export function calculateReportsData(allSales, from, to, bcvRate, products, cust
         totalCop,
         totalItems,
         profit,
+        profitUsd,
+        operatingExpensesUsd,
+        netProfitUsd,
         paymentBreakdown,
         topProducts,
         salesByDay,
@@ -173,8 +194,12 @@ export function groupSalesByCierreId(allSales, from, to) {
             const dateObj = new Date(c.cierreId);
 
             // Filtrar para métricas generales (stats) y flujo de caja (cashflow)
-            const salesForStats = c.sales.filter(s => s.tipo === 'VENTA' || s.tipo === 'VENTA_FIADA' || s.tipo === 'VENTA_CASHEA');
-            const salesForCashFlow = c.sales.filter(s => s.tipo === 'VENTA' || s.tipo === 'VENTA_FIADA' || s.tipo === 'VENTA_CASHEA' || s.tipo === 'COBRO_DEUDA' || s.tipo === 'COBRO_CASHEA' || s.tipo === 'PAGO_PROVEEDOR' || s.tipo === 'GASTO_INTERNO' || s.tipo === 'AVANCE_EFECTIVO' || s.tipo === 'APORTE_CAJA');
+            const salesForStats = c.sales.filter(s => s.status !== 'ANULADA' && (s.tipo === 'VENTA' || s.tipo === 'VENTA_FIADA' || s.tipo === 'VENTA_CASHEA'));
+            const salesForCashFlow = c.sales.filter(s => {
+                if (s.status === 'ANULADA') return false;
+                if ((s.tipo === 'PAGO_PROVEEDOR' || s.tipo === 'GASTO_INTERNO') && s.afectaCaja === false) return false;
+                return s.tipo === 'VENTA' || s.tipo === 'VENTA_FIADA' || s.tipo === 'VENTA_CASHEA' || s.tipo === 'COBRO_DEUDA' || s.tipo === 'COBRO_CASHEA' || s.tipo === 'PAGO_PROVEEDOR' || s.tipo === 'GASTO_INTERNO' || s.tipo === 'AVANCE_EFECTIVO' || s.tipo === 'APORTE_CAJA';
+            });
 
             const totalUsd = sumR(salesForStats.map(s => s.totalUsd || 0));
             const totalBs = sumR(salesForStats.map(s => s.totalBs || 0));

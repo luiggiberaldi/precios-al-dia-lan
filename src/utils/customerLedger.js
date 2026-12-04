@@ -155,16 +155,22 @@ export function calculateLedgerBalance(ledger, customerId) {
     const movements = (Array.isArray(ledger) ? ledger : [])
         .filter(m => m.customerId === customerId && m.status !== 'VOIDED');
     if (movements.length === 0) return 0;
-    return round2(movements[movements.length - 1].balanceAfterUsd);
+    let balance = 0;
+    for (const m of movements) {
+        const amt = round2(Number(m.amountUsd) || 0);
+        const dir = movementDirection(m.type, m.direction);
+        balance = round2(balance + (dir === 'CREDIT' ? amt : -amt));
+    }
+    return balance;
 }
 
 export function rebuildCustomersFromLedger(customers, ledger) {
     const entries = Array.isArray(ledger) ? ledger : [];
     return (Array.isArray(customers) ? customers : []).map(customer => {
-        const movements = entries.filter(movement => movement.customerId === customer.id && movement.status !== 'VOIDED');
-        if (movements.length === 0) return normalizeCustomer(customer);
-        const last = movements[movements.length - 1];
-        return snapshotCustomerBalance(customer, last.balanceAfterUsd, { incrementVersion: false });
+        const hasMovements = entries.some(movement => movement.customerId === customer.id && movement.status !== 'VOIDED');
+        if (!hasMovements) return normalizeCustomer(customer);
+        const balance = calculateLedgerBalance(entries, customer.id);
+        return snapshotCustomerBalance(customer, balance, { incrementVersion: false });
     });
 }
 

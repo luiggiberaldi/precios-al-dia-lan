@@ -32,6 +32,13 @@ function _shiftRound(n, decimals) {
     const abs = Math.abs(n);
     // Si es extremadamente pequeño, redondea a 0 de forma segura
     if (abs < 1e-12) return 0;
+    // Para |n| < 1e-6, String(abs) usa notación exponencial ("5e-7") y
+    // `${abs}e${decimals}` produciría "5e-7e2" → NaN. A esa escala no hay
+    // error de ULP al multiplicar por 10**decimals (CASO-015 / ERR-041).
+    if (abs < 1e-6) {
+        const factor = 10 ** decimals;
+        return sign * (Math.round(abs * factor) / factor);
+    }
     const shifted = Number(`${abs}e${decimals}`);
     return sign * Number(`${Math.round(shifted)}e-${decimals}`);
 }

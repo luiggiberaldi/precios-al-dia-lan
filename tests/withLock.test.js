@@ -79,16 +79,46 @@ describe('withLock — validación de argumentos', () => {
 });
 
 describe('withLock — recuperación ante fallo del mecanismo nativo', () => {
-  it('cae al mutex si navigator.locks.request lanza', async () => {
-    const originalRequest = navigator.locks.request;
-    let callCount = 0;
-    navigator.locks.request = (name, opts, fn) => {
-      callCount++;
-      if (callCount === 1) throw new Error('transient');
-      return fn();
-    };
-    const result = await withLock('recovery_test', async () => 'ok');
-    expect(result).toBe('ok');
-    navigator.locks.request = originalRequest;
+  it('cae al mutex si navigator.locks.request lanza antes de ejecutar fn', async () => {
+    const originalLocks = navigator.locks;
+    const originalSecure = window.isSecureContext;
+    Object.defineProperty(window, 'isSecureContext', { value: true, configurable: true });
+    Object.defineProperty(navigator, 'locks', {
+      value: {
+        request: () => {
+          throw new Error('transient');
+        },
+      },
+      configurable: true,
+    });
+    try {
+      const result = await withLock('recovery_test', async () => 'ok');
+      expect(result).toBe('ok');
+    } finally {
+      Object.defineProperty(navigator, 'locks', { value: originalLocks, configurable: true });
+      Object.defineProperty(window, 'isSecureContext', { value: originalSecure, configurable: true });
+    }
+  });
+
+  it('NO re-ejecuta fn si el error fue lanzado por la propia fn dentro de navigator.locks', async () => {
+    const originalLocks = navigator.locks;
+    const originalSecure = window.isSecureContext;
+    Object.defineProperty(window, 'isSecureContext', { value: true, configurable: true });
+    Object.defineProperty(navigator, 'locks', {
+      value: {
+        request: async (_name, _opts, cb) => cb(),
+      },
+      configurable: true,
+    });
+    const fn = vi.fn(async () => {
+      throw new Error('fallo de negocio');
+    });
+    try {
+      await expect(withLock('no_retry_on_fn_error', fn)).rejects.toThrow('fallo de negocio');
+      expect(fn).toHaveBeenCalledTimes(1);
+    } finally {
+      Object.defineProperty(navigator, 'locks', { value: originalLocks, configurable: true });
+      Object.defineProperty(window, 'isSecureContext', { value: originalSecure, configurable: true });
+    }
   });
 });

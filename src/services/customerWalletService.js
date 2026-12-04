@@ -1,8 +1,10 @@
 import { storageService } from '../utils/storageService.js';
 import { withLock } from '../utils/withLock.js';
+import { round2 } from '../utils/dinero.js';
 import {
     CUSTOMER_LEDGER_KEY,
     CUSTOMER_MOVEMENT_TYPES,
+    calculateLedgerBalance,
     createCustomerLedgerMovement,
     deterministicInitialMovementId,
     getCustomerBalance,
@@ -91,7 +93,7 @@ export async function applyCustomerMovementsWithinLock({
         const amount = Number(movement.amountUsd);
         if (movement.type === CUSTOMER_MOVEMENT_TYPES.CREDIT_USED) {
             const available = Number(workingCustomer.favor) || 0;
-            if (amount > available + 0.005) {
+            if (round2(amount) > round2(available)) {
                 throw new Error(`El saldo a favor disponible es insuficiente. Disponible: $${available.toFixed(2)}.`);
             }
         }
@@ -172,7 +174,7 @@ export async function rebuildCustomerSnapshot(customerId) {
         if (!customer) throw new Error('El cliente no existe.');
         const customerMovements = ledger.filter(m => m.customerId === customerId && m.status !== 'VOIDED');
         const balance = customerMovements.length > 0
-            ? customerMovements[customerMovements.length - 1].balanceAfterUsd
+            ? calculateLedgerBalance(ledger, customerId)
             : getCustomerBalance(customer);
         const updatedCustomer = snapshotCustomerBalance(normalizeCustomer(customer), balance);
         const updatedCustomers = customers.map(c => c.id === customerId ? updatedCustomer : c);

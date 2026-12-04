@@ -1,5 +1,5 @@
 import { FinancialEngine } from '../core/FinancialEngine.js';
-import { divR, round2, sumR } from '../utils/dinero.js';
+import { divR, round2, subR, sumR } from '../utils/dinero.js';
 import { getGeneratedWalletCredit } from '../utils/customerLedger.js';
 
 const SALE_TYPES = Object.freeze(['VENTA', 'VENTA_FIADA', 'VENTA_CASHEA']);
@@ -7,6 +7,9 @@ export const SUPERVISOR_PAYMENT_TYPES = Object.freeze([
     ...SALE_TYPES,
     'COBRO_DEUDA',
     'COBRO_CASHEA',
+    'PAGO_PROVEEDOR',
+    'GASTO_INTERNO',
+    'AVANCE_EFECTIVO',
     'APERTURA_CAJA',
     'APORTE_CAJA',
 ]);
@@ -81,7 +84,12 @@ export const normalizeReconciliation = (reconData) => {
 };
 
 export const isSale = (sale) => SALE_TYPES.includes(sale?.tipo);
-export const isSupervisorPaymentMovement = (sale) => SUPERVISOR_PAYMENT_TYPES.includes(sale?.tipo);
+export const isSupervisorPaymentMovement = (sale) => {
+    if (!sale || sale.status === 'ANULADA') return false;
+    if (!SUPERVISOR_PAYMENT_TYPES.includes(sale?.tipo)) return false;
+    if (['PAGO_PROVEEDOR', 'GASTO_INTERNO'].includes(sale.tipo) && sale.afectaCaja === false) return false;
+    return true;
+};
 export const isSupervisorTurnIncomeMovement = (sale) => SUPERVISOR_TURN_INCOME_TYPES.includes(sale?.tipo);
 
 export const isCashFlowMovement = (sale) => {
@@ -104,7 +112,7 @@ export function calculateSupervisorSalesMetrics(sales = [], products = [], bcvRa
     // revenue-minus-cost fallback, while real POS rows use FinancialEngine.
     let profitUsd;
     if (hasItemPrices) {
-        profitUsd = divR(profitBs, safeRate);
+        profitUsd = FinancialEngine.calculateAggregateProfitUsd(saleRows, safeRate, normalizedProducts);
     } else {
         const productById = new Map(normalizedProducts.map(product => [product.id, product]));
         const costUsd = saleRows.reduce((total, sale) => total + sale.items.reduce((itemsTotal, item) => {
@@ -114,10 +122,20 @@ export function calculateSupervisorSalesMetrics(sales = [], products = [], bcvRa
         profitUsd = round2(Math.max(0, sumR(saleRows.map(sale => sale.totalUsd)) - costUsd));
     }
 
+    // Gastos operativos (GASTO_INTERNO excluyendo autoconsumo de inventario) para ganancia neta real.
+    const operatingExpensesUsd = sumR(
+        normalizedSales
+            .filter(s => s.status !== 'ANULADA' && s.tipo === 'GASTO_INTERNO' && s.isAutoconsumo !== true)
+            .map(s => Math.abs(finite(s.totalUsd))),
+    );
+    const netProfitUsd = subR(profitUsd, operatingExpensesUsd);
+
     return {
         revenueUsd: sumR(saleRows.map(sale => sale.totalUsd)),
         revenueBs: sumR(saleRows.map(sale => sale.totalBs)),
         totalCop: sumR(saleRows.map(sale => sale.totalCop)),
+        operatingExpensesUsd,
+        netProfitUsd,
         costUsd: round2(Math.max(0, sumR(saleRows.map(sale => sale.totalUsd)) - profitUsd)),
         profitUsd: round2(profitUsd),
         profitBs: round2(profitBs),
@@ -127,10 +145,13 @@ export function calculateSupervisorSalesMetrics(sales = [], products = [], bcvRa
 
 export function calculateSupervisorPaymentBreakdown(sales = [], bcvRate = 1) {
     const breakdown = {};
-    const add = (methodId, amountUsd, amountBs, label, currency, flags = {}) => {
-        if (!breakdown[methodId]) breakdown[methodId] = { totalUsd: 0, totalBs: 0, count: 0, label, currency, ...flags };
+    const add = (methodId, amountUsd, amountBs, label, currency, flags = {}, amountCop = 0) => {
+        if (!breakdown[methodId]) breakdown[methodId] = { totalUsd: 0, totalBs: 0, totalCop: 0, count: 0, label, currency, ...flags };
         breakdown[methodId].totalUsd = round2(breakdown[methodId].totalUsd + finite(amountUsd));
         breakdown[methodId].totalBs = round2(breakdown[methodId].totalBs + finite(amountBs));
+        if (currency === 'COP' || finite(amountCop) !== 0) {
+            breakdown[methodId].totalCop = round2((breakdown[methodId].totalCop || 0) + finite(amountCop));
+        }
         breakdown[methodId].count += 1;
     };
 
@@ -140,13 +161,30 @@ export function calculateSupervisorPaymentBreakdown(sales = [], bcvRate = 1) {
         if (sale.tipo === 'APERTURA_CAJA') {
             if (finite(sale.openingUsd) > 0) add('efectivo_usd', sale.openingUsd, 0, 'Efectivo $', 'USD');
             if (finite(sale.openingBs) > 0) add('efectivo_bs', 0, sale.openingBs, 'Efectivo Bs', 'BS');
-            if (finite(sale.openingCop) > 0) add('efectivo_cop', 0, 0, 'Efectivo COP', 'COP');
+            if (finite(sale.openingCop) > 0) add('efectivo_cop', 0, 0, 'Efectivo COP', 'COP', {}, sale.openingCop);
             continue;
         }
         if (sale.tipo === 'APORTE_CAJA') {
             if (finite(sale.aporteUsd) > 0) add('efectivo_usd', sale.aporteUsd, 0, 'Efectivo $', 'USD');
             if (finite(sale.aporteBs) > 0) add('efectivo_bs', 0, sale.aporteBs, 'Efectivo Bs', 'BS');
-            if (finite(sale.aporteCop) > 0) add('efectivo_cop', 0, 0, 'Efectivo COP', 'COP');
+            if (finite(sale.aporteCop) > 0) add('efectivo_cop', 0, 0, 'Efectivo COP', 'COP', {}, sale.aporteCop);
+            continue;
+        }
+        if (sale.tipo === 'AVANCE_EFECTIVO') {
+            const isBs = sale.currency === 'BS';
+            const isUsd = sale.currency === 'USD';
+            const cashMethod = isBs ? 'efectivo_bs' : (isUsd ? 'efectivo_usd' : 'efectivo_cop');
+            const cashCurrency = isBs ? 'BS' : (isUsd ? 'USD' : 'COP');
+            const cashLabel = isBs ? 'Efectivo Bs' : (isUsd ? 'Efectivo $' : 'Efectivo COP');
+            const cashOut = finite(sale.montoEfectivo);
+            add(cashMethod, isUsd ? -cashOut : 0, isBs ? -cashOut : 0, cashLabel, cashCurrency, {}, (!isBs && !isUsd) ? -cashOut : 0);
+
+            const payMethod = sale.metodoPago || 'pago_movil';
+            const payIsUsd = payMethod.includes('usd') || payMethod.includes('zelle') || payMethod.includes('binance');
+            const payIsCop = payMethod.includes('cop');
+            const payCurrency = payIsUsd ? 'USD' : (payIsCop ? 'COP' : 'BS');
+            const totalIn = finite(sale.totalCobrado);
+            add(payMethod, payIsUsd ? totalIn : 0, (!payIsUsd && !payIsCop) ? totalIn : 0, payMethod, payCurrency, {}, payIsCop ? totalIn : 0);
             continue;
         }
         if (sale.tipo === 'VENTA_FIADA') {
@@ -173,6 +211,13 @@ export function calculateSupervisorPaymentBreakdown(sales = [], bcvRate = 1) {
                     : payment.currency === 'BS'
                         ? payment.amount
                         : finite(payment.amount) * (sale.rate || bcvRate || 1);
+                const amountCop = payment.currency === 'COP'
+                    ? (payment.amountCop != null
+                        ? payment.amountCop
+                        : (payment.amountInputCurrency === 'COP' && payment.amountInput != null
+                            ? payment.amountInput
+                            : finite(sale.tasaCop) > 0 ? round2(finite(amountUsd) * finite(sale.tasaCop)) : 0))
+                    : 0;
                 if (payment.methodId === 'saldo_favor' || payment.isInternalCredit || payment.currency === 'INTERNAL_CREDIT') {
                     add('saldo_favor', amountUsd, 0, 'Saldo a Favor Utilizado', 'INTERNAL_CREDIT', {
                         isInternalCredit: true,
@@ -187,19 +232,40 @@ export function calculateSupervisorPaymentBreakdown(sales = [], bcvRate = 1) {
                     amountBs,
                     payment.methodLabel || payment.methodId || 'Efectivo Bs',
                     payment.currency || 'BS',
+                    {},
+                    amountCop,
                 );
             }
         } else {
-            const methodId = sale.paymentMethod || sale.metodoPago || 'efectivo_bs';
-            const isUsd = methodId.includes('usd') || methodId.includes('zelle') || methodId.includes('binance');
-            const isCop = methodId.includes('cop');
-            add(
-                methodId,
-                isUsd ? sale.totalUsd : isCop ? 0 : divR(sale.totalBs, sale.rate || bcvRate || 1),
-                isUsd ? 0 : isCop ? 0 : sale.totalBs,
-                methodId === 'efectivo_bs' ? 'Efectivo Bs' : methodId,
-                isUsd ? 'USD' : isCop ? 'COP' : 'BS',
-            );
+            const rawMethod = String(sale.paymentMethod || sale.metodoPago || '').toLowerCase();
+            const isCreditOnly = (sale.tipo === 'VENTA_FIADA' || sale.tipo === 'VENTA_CASHEA')
+                && (!rawMethod || rawMethod === 'fiado' || rawMethod === 'cashea' || rawMethod.includes('credito') || rawMethod.includes('crédito'));
+            if (!isCreditOnly) {
+                const methodId = sale.paymentMethod || sale.metodoPago || 'efectivo_bs';
+                const isUsd = methodId.includes('usd') || methodId.includes('zelle') || methodId.includes('binance');
+                const isCop = methodId.includes('cop');
+                add(
+                    methodId,
+                    isUsd ? sale.totalUsd : isCop ? 0 : divR(sale.totalBs, sale.rate || bcvRate || 1),
+                    isUsd ? 0 : isCop ? 0 : sale.totalBs,
+                    methodId === 'efectivo_bs' ? 'Efectivo Bs' : methodId,
+                    isUsd ? 'USD' : isCop ? 'COP' : 'BS',
+                    {},
+                    isCop ? finite(sale.totalCop) : 0,
+                );
+            }
+        }
+
+        // Descontar vueltos físicos entregados para reflejar el efectivo neto real (CASO-014).
+        if (finite(sale.totalUsd) > 0 || finite(sale.totalBs) > 0) {
+            const changeUsd = round2(finite(sale.changeUsd));
+            const changeBs = round2(finite(sale.changeBs));
+            if (changeUsd > 0) {
+                add('efectivo_usd', -changeUsd, 0, 'Efectivo $', 'USD');
+            }
+            if (changeBs > 0) {
+                add('efectivo_bs', 0, -changeBs, 'Efectivo Bs', 'BS');
+            }
         }
 
         const generatedWalletCredit = getGeneratedWalletCredit(sale);

@@ -80,6 +80,7 @@ export function buildVoidReversalMovements(sale, ledger) {
 
     return ledgerMovements.length > 0
         ? ledgerMovements.slice().reverse().map(original => ({
+            id: `void-rev:${original.id}`,
             type: CUSTOMER_MOVEMENT_TYPES.REVERSAL,
             direction: original.direction === 'CREDIT' ? 'DEBIT' : 'CREDIT',
             amountUsd: original.amountUsd,

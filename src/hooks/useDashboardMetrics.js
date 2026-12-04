@@ -73,11 +73,12 @@ export function useDashboardMetrics(sales, customers, products, bcvRate) {
     }, [salesWithLocalDate, isInActiveShift]);
     const todayExpensesUsd = useMemo(() => sumR(todayExpenses.map(s => Math.abs(s.totalUsd || 0))), [todayExpenses]);
 
-    // Gastos internos del día (excluyendo proveedores)
+    // Gastos internos del día (excluyendo proveedores y retiros de inventario/autoconsumo)
     const todayGastos = useMemo(() => {
         return salesWithLocalDate.filter(s => {
             if (s.status === 'ANULADA') return false;
             if (s.tipo !== 'GASTO_INTERNO') return false;
+            if (s.afectaCaja === false || s.isAutoconsumo === true) return false;
             return isInActiveShift(s);
         });
     }, [salesWithLocalDate, isInActiveShift]);
@@ -85,6 +86,10 @@ export function useDashboardMetrics(sales, customers, products, bcvRate) {
 
     const todayProfit = useMemo(() =>
         FinancialEngine.calculateAggregateProfit(todaySales, bcvRate, products),
+        [todaySales, bcvRate, products]
+    );
+    const todayProfitUsd = useMemo(() =>
+        FinancialEngine.calculateAggregateProfitUsd(todaySales, bcvRate, products),
         [todaySales, bcvRate, products]
     );
 
@@ -152,7 +157,7 @@ export function useDashboardMetrics(sales, customers, products, bcvRate) {
     // FIN-019: usar mulR + round2 en vez de multiplicación raw.
     const topProducts = useMemo(() => {
         const productSalesMap = {};
-        sales.filter(s => s.tipo !== 'COBRO_DEUDA' && s.tipo !== 'COBRO_CASHEA' && s.tipo !== 'AJUSTE_ENTRADA' && s.tipo !== 'AJUSTE_SALIDA' && s.status !== 'ANULADA').forEach(s => {
+        sales.filter(s => (s.tipo === 'VENTA' || s.tipo === 'VENTA_FIADA' || s.tipo === 'VENTA_CASHEA') && s.status !== 'ANULADA').forEach(s => {
             if (s.items) {
                 s.items.forEach(item => {
                     const isCustom = item.isCustom || String(item.id || '').startsWith('custom_') || item.name?.toLowerCase()?.trim() === 'venta libre' || item.name?.toLowerCase()?.startsWith('venta libre');
@@ -224,6 +229,7 @@ export function useDashboardMetrics(sales, customers, products, bcvRate) {
         todayGastos,
         todayGastosUsd,
         todayProfit,
+        todayProfitUsd,
         getRecentSales,
         weekData,
         outOfStockProducts,

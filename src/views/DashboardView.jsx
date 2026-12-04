@@ -262,13 +262,22 @@ export default function DashboardView({ rates, triggerHaptic, onNavigate, theme,
         }
 
         try {
+            let blockedByClosedCash = false;
             await withLock('pos_write_lock', async () => {
                 const existingSales = await storageService.getItem(SALES_KEY, []);
                 const openShift = findOpenCashShift(existingSales);
-                const stamped = openShift?.shiftId ? { ...record, shiftId: openShift.shiftId } : record;
+                if (!openShift) {
+                    blockedByClosedCash = true;
+                    return;
+                }
+                const stamped = openShift.shiftId ? { ...record, shiftId: openShift.shiftId } : record;
                 await storageService.setItem(SALES_KEY, [...existingSales, stamped]);
                 setSales(prev => [stamped, ...prev]);
             });
+            if (blockedByClosedCash) {
+                showToast('Abre la caja antes de registrar un aporte de efectivo.', 'warning');
+                return false;
+            }
             showToast('Aporte de efectivo registrado en caja', 'success');
             auditLog('CAJA', 'APORTE_CAJA', `Aporte de efectivo registrado: $${record.aporteUsd || 0} / Bs ${record.aporteBs || 0}`);
             if (triggerHaptic) triggerHaptic();

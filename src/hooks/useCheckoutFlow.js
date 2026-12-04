@@ -65,50 +65,53 @@ export function useCheckoutFlow({
             return;
         }
 
-        setProducts(result.updatedProducts);
-        if (result.updatedCustomers) setCustomers(result.updatedCustomers);
-        setSalesData(prev => [result.sale, ...prev]);
+        try {
+            setProducts(result.updatedProducts);
+            if (result.updatedCustomers) setCustomers(result.updatedCustomers);
+            setSalesData(prev => [result.sale, ...prev]);
 
-        if (autoPrint) {
-            Promise.resolve(printThermalTicket(result.sale, effectiveRate)).catch((err) => {
-                console.warn('[checkout] Error al imprimir ticket:', err);
-                showToast('Venta guardada, pero hubo un error al imprimir el ticket.', 'warning');
-            });
-        }
-
-        if (skipReceipt) {
-            if (typeof setSaleSuccess === 'function') {
-                setSaleSuccess({
-                    id: result.sale?.id,
-                    saleNumber: result.sale?.saleNumber,
-                    autoPrint,
+            if (autoPrint) {
+                Promise.resolve(printThermalTicket(result.sale, effectiveRate)).catch((err) => {
+                    console.warn('[checkout] Error al imprimir ticket:', err);
+                    showToast('Venta guardada, pero hubo un error al imprimir el ticket.', 'warning');
                 });
-            } else {
-                const saleNum = formatSaleCode(result.sale);
-                showToast(
-                    autoPrint
-                        ? `Venta ${saleNum} cobrada · Imprimiendo ticket…`.replace(/\s+/g, ' ')
-                        : `Venta ${saleNum} cobrada · Listo para nueva venta`.replace(/\s+/g, ' '),
-                    'success',
-                );
             }
-        } else {
-            setShowReceipt(result.sale);
-        }
-        playCheckout();
-        setShowConfetti(true);
-        notifyLowStock(result.updatedProducts, {
-            previousProducts: products,
-            soldItems: cart,
-        });
-        notifySaleComplete && notifySaleComplete(result.sale);
 
-        setCart([]);
-        setShowCheckout(false);
-        setSelectedCustomerId('');
-        setCartSelectedIndex(-1);
-        isProcessingRef.current = false;
-        setIsProcessing(false);
+            if (skipReceipt) {
+                if (typeof setSaleSuccess === 'function') {
+                    setSaleSuccess({
+                        id: result.sale?.id,
+                        saleNumber: result.sale?.saleNumber,
+                        autoPrint,
+                    });
+                } else {
+                    const saleNum = formatSaleCode(result.sale);
+                    showToast(
+                        autoPrint
+                            ? `Venta ${saleNum} cobrada · Imprimiendo ticket…`.replace(/\s+/g, ' ')
+                            : `Venta ${saleNum} cobrada · Listo para nueva venta`.replace(/\s+/g, ' '),
+                        'success',
+                    );
+                }
+            } else {
+                setShowReceipt(result.sale);
+            }
+            playCheckout();
+            setShowConfetti(true);
+            notifyLowStock(result.updatedProducts, {
+                previousProducts: products,
+                soldItems: cart,
+            });
+            notifySaleComplete && notifySaleComplete(result.sale);
+
+            setCart([]);
+            setShowCheckout(false);
+            setSelectedCustomerId('');
+            setCartSelectedIndex(-1);
+        } finally {
+            isProcessingRef.current = false;
+            setIsProcessing(false);
+        }
     };
 
     const handleCreateCustomer = async (name, documentId, phone) => {

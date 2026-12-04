@@ -174,9 +174,9 @@ export default function CheckoutModal({
             changeUsd: changeToDeliverUsd,
             rate: safeRate,
             smallestUsdBill: storeBillPref,
-            bsRoundStep: storeRoundStep,
-            bsRoundMode: storeRoundMode,
-            floatUsd: currentFloatUsd > 0 ? currentFloatUsd : Infinity,
+            bsRoundStep: storeRoundMode === 'floor' ? storeRoundStep : 0,
+            bsRoundMode: storeRoundMode === 'floor' ? 'floor' : 'ceil',
+            floatUsd: Number.isFinite(currentFloatUsd) && currentFloatUsd >= 0 ? currentFloatUsd : Infinity,
         }),
         // eslint-disable-next-line react-hooks/preserve-manual-memoization -- dependencias son derivados inmutables por render
         [changeToDeliverUsd, safeRate, currentFloatUsd, storeBillPref, storeRoundStep, storeRoundMode],

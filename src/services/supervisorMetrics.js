@@ -17,7 +17,7 @@ export function calculateInventoryMetrics(products = []) {
     let outOfStockCount = 0;
 
     for (const product of list) {
-        totalQty += product.stock;
+        if (product.stock > 0) totalQty += product.stock;
 
         if (product.stock <= 0) outOfStockCount += 1;
         else if (isLowStockProduct(product)) lowStockCount += 1;

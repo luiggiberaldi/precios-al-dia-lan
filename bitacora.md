@@ -224,3 +224,57 @@
 - `tests/lan/lanCorrelativoCajaReutilizada.test.js` y `tests/nube/salesHistoryCajas.test.jsx`: pruebas de regresión sobre PGlite real (expulsar/reconectar Caja 2 y respaldo atrasado) y formato unificado.
 **Casos y errores:** `ERR-035` en `docs/ERRORES.md`.
 **Verificación:** `tests/lan/lanCorrelativoCajaReutilizada.test.js`, `tests/nube/salesHistoryCajas.test.jsx`, `tests/lan/lanMulticaja.test.js`, `bun run lint` y `bun run docs:check`.
+
+
+## 2026-12-03 — Integridad financiera Fase 1 («Reloj Suizo», 5 hallazgos críticos)
+
+**Contexto:** tras una auditoría financiera E2E de todos los flujos (cobro, vuelto, anulaciones, caja, cierre, nómina, clientes, proveedores, reportes y servidor LAN), el dueño aprobó aplicar la Fase 1 con los 5 hallazgos críticos.
+**Cambios:**
+- `src/utils/withLock.js`: evita re-ejecutar `fn()` en `_memoryMutex` cuando el error vino de la propia función (`ERR-036`).
+- `src/utils/voidSaleProcessor.js` y `supabase/nube/migrations/033_integridad_financiera_fase1.sql`: ID determinista `void-rev:<id>` e idempotencia por `reversal_of` en `push_customer_movements` para evitar doble crédito al anular fiados en LAN (`ERR-037`).
+- `src/utils/supplierPayment.js`, `src/utils/casheaRemittanceProcessor.js` y `src/core/FinancialEngine.js`: persistencia de `tasaCop`/`amountCop` y lectura directa de `amountCop`/`amountInput` en el desglose COP (`ERR-038`).
+- `src/services/supervisorFinancials.js`: filtra `ANULADA` y egresos fuera de caja, evita duplicar fiados sin pagos en `efectivo_bs`, descuenta vueltos e incluye gastos, pagos a proveedores y avances (`ERR-039`).
+- `src/components/Sales/CheckoutModal.jsx` y `src/components/Sales/CheckoutModalPOS/parts/changeReparto.js`: evita recortar dólares en vueltos Bs `ceil` y trata gaveta USD en `$0` como cero real (`ERR-040`).
+- `tests/withLock.test.js` y `tests/fase1IntegridadFinanciera.test.js`: pruebas de regresión para los 5 críticos.
+**Casos y errores:** `CASO-014`, `ERR-036` a `ERR-040`.
+**Verificación:** pruebas unitarias y SQL PGlite en verde, `bun run lint` con 0 errores y `bun run docs:check` limpio. No verificado con clics en pantalla real.
+
+
+## 2026-12-03 — Integridad financiera Fase 2 (Precisión matemática y ganancia real)
+
+**Contexto:** el dueño aprobó continuar con la Fase 2 del Plan «Reloj Suizo» para blindar la precisión numérica y la utilidad real.
+**Cambios:**
+- `src/utils/dinero.js`: corrige `NaN` en `_shiftRound` para montos en `[1e-12, 1e-6)` (`ERR-041`).
+- `src/core/FinancialEngine.js`, `src/utils/checkoutProcessor.js`, `src/components/Sales/CheckoutModalPOS/parts/useCheckoutPosPay.js`: corrige descuentos decimales (`12,5%`), unifica `totalCop` con IVA y ratios exactos, alinea `divR`/`mulR` en POS (`ERR-042`).
+- `src/views/SalesView.jsx` y `src/core/FinancialEngine.js`: bloquea `qty > 1` en avances de efectivo y convierte comisiones COP con `tasaCop` (`ERR-043`).
+- `src/core/FinancialEngine.js`, `src/utils/closeDaySummary.js`, `src/services/supervisorFinancials.js`, `src/utils/reportsProcessor.js`, `src/utils/customerTransactionProcessor.js`: agrega `calculateAggregateProfitUsd` inmune a cambios de tasa, congela `effectivePriceUsd` (Doble Precio) y `costFrozen`, evita inflar ganancia con créditos manuales y expone `operatingExpensesUsd` y `netProfitUsd` (`ERR-044`).
+- `src/utils/checkoutProcessor.js` y `src/hooks/useCheckoutFlow.js`: permite ventas de `$0,01` y agrega `try / finally` en `handleCheckout` (`ERR-045`).
+- `tests/fase2PrecisionYGanancia.test.js`: pruebas de regresión completas de Fase 2.
+**Casos y errores:** `CASO-015`, `ERR-041` a `ERR-045`.
+**Verificación:** pruebas unitarias de Fase 1, Fase 2, IVA y vueltos en verde; `bun run lint` con 0 errores; `bun run docs:check` limpio. No verificado con clics en pantalla real.
+
+
+## 2026-12-03 — Integridad financiera Fase 3 (Cartera, Proveedores, Aportes y Reportes)
+
+**Contexto:** el dueño aprobó continuar con la Fase 3 del Plan «Reloj Suizo».
+**Cambios:**
+- `src/utils/customerLedger.js` y `src/services/customerWalletService.js`: reconstrucción de saldo sumando movimientos (`CREDIT` − `DEBIT`) y cierre de tolerancia `+0.005` en saldo a favor (`ERR-046`).
+- `src/hooks/useSupplierManagement.js`: facturas «ya pagadas desde caja» bajo `withLock`, con hora ISO actual y `shiftId` del turno abierto (`ERR-047`).
+- `src/views/DashboardView.jsx`: exige caja abierta para registrar `APORTE_CAJA` (`ERR-048`).
+- `src/utils/reportsProcessor.js` y `src/hooks/useDashboardMetrics.js`: limpia filtros de `groupSalesByCierreId`, `todayGastos` y `topProducts`, y expone `todayProfitUsd` (`ERR-049`).
+- `src/services/supervisorMetrics.js`: ignora stock negativo en `totalQty` (`ERR-050`).
+- `tests/fase3CarteraProveedoresTurnos.test.js`: pruebas de regresión de Fase 3.
+**Casos y errores:** `CASO-016`, `ERR-046` a `ERR-050`.
+**Verificación:** pruebas de Fases 1, 2 y 3 en verde, ESLint con 0 errores y `bun run docs:check` limpio. No verificado con clics en pantalla real.
+
+
+## 2026-12-03 — Integridad financiera Fase 4 (Blindaje LAN, Gaveta Compartida y Cola Offline)
+
+**Contexto:** el dueño aprobó ejecutar la Fase 4 para cerrar el Plan «Reloj Suizo» de integridad financiera E2E.
+**Cambios:**
+- `supabase/nube/migrations/034_blindaje_lan_fase4.sql`: valida anti-`NaN`/negativos/tasa `<= 0` en `process_checkout` y `push_supplier_movements`, instala trigger de inmutabilidad en `supplier_movements` y cierra la carrera de movimientos rezagados en `push_records_v2` para Gaveta Compartida (`ERR-051`, `ERR-052`).
+- `desktop/server/lanServer.mjs`: devuelve HTTP `401` en `/lan/rpc/:fn` cuando llega un token expirado o revocado (`ERR-053`).
+- `src/nube/customerLedgerSync.js`: cancela pares pendientes (`original` + `ANULACION`) que nunca subieron al servidor (`ERR-054`).
+- `tests/nube/sql/fase4BlindajeLan.test.js` y `tests/fase4OfflineQueueCancel.test.js`: pruebas de regresión en PGlite real y cola offline.
+**Casos y errores:** `CASO-017`, `ERR-051` a `ERR-054`.
+**Verificación:** todas las pruebas de Fases 1–4 (unitarias y SQL PGlite) en verde, ESLint con 0 errores y `bun run docs:check` limpio. No verificado con equipos reales en red WiFi.

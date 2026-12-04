@@ -78,6 +78,7 @@ export function buildCloseDaySummary({
     todayTotalUsd = 0,
     todayTotalBs = 0,
     todayProfit = 0,
+    todayProfitUsd = null,
     carteraUsd = null,
 } = {}) {
     const receivables = computeReceivablesMovements(allSales);
@@ -115,7 +116,9 @@ export function buildCloseDaySummary({
     const cobranzasBs = round2(sumR(receivables.cobranzas.map(c => c.montoBs)));
 
     const gananciaBs = round2(num(todayProfit));
-    const gananciaUsd = bcvRate > 0 ? round2(divR(gananciaBs, bcvRate)) : 0;
+    const gananciaUsd = (todayProfitUsd != null && Number.isFinite(Number(todayProfitUsd)))
+        ? round2(Number(todayProfitUsd))
+        : (bcvRate > 0 ? round2(divR(gananciaBs, bcvRate)) : 0);
 
     const hasCartera = carteraUsd !== null && carteraUsd !== undefined && Number.isFinite(Number(carteraUsd));
     const cartera = hasCartera ? round2(Number(carteraUsd)) : null;

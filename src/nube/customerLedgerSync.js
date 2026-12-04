@@ -121,13 +121,33 @@ export function createCustomerLedgerSync({
             const state = await load();
             const known = new Set([...state.confirmed, ...state.queue.map((m) => m.id)]);
             let count = 0;
+            let mutated = false;
             for (const m of ledger) {
                 if (!m?.id || !m.customerId || known.has(String(m.id)) || m.nubeSeq) continue;
-                state.queue.push(toServerMovement(m));
+                const srv = toServerMovement(m);
+                // CASO-017 (ERR-054): si llega una ANULACION cuya operación original
+                // todavía está pendiente en la cola local (nunca subió al servidor),
+                // ambos se cancelan a $0 neto; sacar ambos de la cola evita dejar deuda
+                // fantasma o trabar a un cajero en 42501 al reconectar.
+                if (srv.type === 'ANULACION' && srv.reversal_of) {
+                    const origIdx = state.queue.findIndex((q) => q.id === srv.reversal_of);
+                    if (origIdx >= 0) {
+                        const [removed] = state.queue.splice(origIdx, 1);
+                        state.confirmed.push(removed.id, srv.id);
+                        known.add(srv.id);
+                        mutated = true;
+                        continue;
+                    }
+                }
+                state.queue.push(srv);
                 known.add(String(m.id));
                 count += 1;
+                mutated = true;
             }
-            if (count > 0) await save(state);
+            if (mutated) {
+                state.confirmed = state.confirmed.slice(-2000);
+                await save(state);
+            }
             return count;
         });
         if (added) flush();

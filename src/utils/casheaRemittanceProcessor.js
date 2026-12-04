@@ -84,7 +84,7 @@ export async function processCasheaRemittance({
             clienteName: customer.name,
             totalBs: totalEnBs,
             totalUsd: aplicado,
-            ...(copEnabled && { totalCop: totalEnCop }),
+            ...((copEnabled || currencyMode === 'COP') && { totalCop: totalEnCop, ...(tasaCop > 0 ? { tasaCop } : {}) }),
             paymentMethod,
             payments: [{
                 methodId: paymentMethod,
@@ -92,6 +92,7 @@ export async function processCasheaRemittance({
                 currency: currencyMode,
                 amountUsd: aplicado,
                 amountBs: totalEnBs,
+                ...(currencyMode === 'COP' && { amountCop: totalEnCop }),
                 methodLabel: paymentMethod.replace('_', ' '),
             }],
             // Cero a propósito: la remesa NO genera saldo a favor del cliente.
