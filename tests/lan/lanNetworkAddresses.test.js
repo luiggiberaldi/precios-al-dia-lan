@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getLanIpv4Addresses } from '../../desktop/server/lanServer.mjs';
+import { getLanBroadcastAddresses, getLanIpv4Addresses } from '../../desktop/server/lanServer.mjs';
 
 describe('getLanIpv4Addresses', () => {
     it('descarta adaptadores virtuales Hyper-V/WSL y prioriza Ethernet real en Windows', () => {
@@ -81,5 +81,23 @@ describe('getLanIpv4Addresses', () => {
         expect(result.length).toBe(2);
         expect(result).toContain('172.17.0.1');
         expect(result).toContain('172.21.0.1');
+    });
+});
+
+describe('getLanBroadcastAddresses', () => {
+    it('calcula broadcast dirigido por subred y filtra interfaces virtuales y loopback', () => {
+        const interfaces = {
+            'vEthernet (WSL)': [
+                { address: '172.21.0.1', netmask: '255.255.240.0', family: 'IPv4', mac: '00:15:5d:7e:bf:1b', internal: false },
+            ],
+            Ethernet: [
+                { address: '192.168.1.7', netmask: '255.255.255.0', family: 'IPv4', mac: '10:ff:e0:c3:c1:89', internal: false },
+            ],
+            'Loopback Pseudo-Interface 1': [
+                { address: '127.0.0.1', netmask: '255.0.0.0', family: 'IPv4', mac: '00:00:00:00:00:00', internal: true },
+            ],
+        };
+
+        expect(getLanBroadcastAddresses(interfaces)).toEqual(['192.168.1.255']);
     });
 });

@@ -172,48 +172,112 @@ export function createLanClient({
         typeof getLanId === 'function' ? getLanId() : (persistSession ? getLanServerId() : null)
     );
 
+    async function verifySessionOwnership(baseUrlToCheck, cachedSession) {
+        if (!cachedSession?.token || !cachedSession?.user?.id) return false;
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 4000);
+        try {
+            const res = await fetchImpl(`${baseUrlToCheck}/lan/auth/session`, {
+                method: 'GET',
+                headers: { Authorization: `Bearer ${cachedSession.token}` },
+                signal: controller.signal,
+            });
+            if (!res.ok) return false;
+            const json = await res.json().catch(() => null);
+            return Boolean(
+                json?.session?.user?.id
+                && String(json.session.user.id) === String(cachedSession.user.id),
+            );
+        } catch {
+            return false;
+        } finally {
+            clearTimeout(timer);
+        }
+    }
+
     async function tryRediscoverLanServer() {
         if (rediscoveringPromise) return rediscoveringPromise;
         const discoverFn = typeof discoverServers === 'function'
             ? discoverServers
             : getElectronLanApi()?.discoverServers;
+        if (typeof discoverFn !== 'function') return null;
+
         const expectedLanId = resolveExpectedLanId();
-        if (typeof discoverFn !== 'function' || !expectedLanId) return null;
+        const cachedSession = store.read();
+        const canVerifyByToken = Boolean(cachedSession?.token && cachedSession?.user?.id);
+        if (!expectedLanId && !canVerifyByToken) return null;
 
         rediscoveringPromise = (async () => {
             try {
                 const found = await discoverFn();
                 if (!Array.isArray(found) || !found.length) return null;
-                const match = found.find((s) => s && s.lanId && String(s.lanId) === String(expectedLanId));
-                if (!match) return null;
-                const candidates = [
-                    ...(Array.isArray(match.urls) ? match.urls : []),
-                    match.primaryUrl,
-                    match.baseUrl,
-                ].filter(Boolean);
+
                 const currentRoot = resolveUrl();
-                for (const candidate of candidates) {
-                    const norm = normalizeLanUrl(candidate);
-                    if (!norm || norm === currentRoot) continue;
-                    try {
-                        const probe = await probeLanServer(norm, fetchImpl, { timeoutMs: 4000 });
-                        if (probe?.lanId && String(probe.lanId) === String(expectedLanId)) {
-                            overrideUrl = probe.baseUrl;
-                            consecutiveNetFailures = 0;
-                            if (typeof onServerUrlChanged === 'function') {
-                                onServerUrlChanged(probe.baseUrl, probe);
-                            } else if (persistSession) {
-                                setLanServerUrl(probe.baseUrl, 'client');
-                                getElectronLanApi()?.setClientMode?.({ serverUrl: probe.baseUrl })?.catch?.(() => {});
+                const extractCandidates = (entry) => {
+                    const raw = [
+                        entry?.url,
+                        ...(Array.isArray(entry?.urls) ? entry.urls : []),
+                        entry?.primaryUrl,
+                        entry?.baseUrl,
+                    ].filter(Boolean);
+                    const seen = new Set();
+                    const out = [];
+                    for (const item of raw) {
+                        const norm = normalizeLanUrl(item);
+                        if (!norm || norm === currentRoot || seen.has(norm)) continue;
+                        seen.add(norm);
+                        out.push(norm);
+                    }
+                    return out;
+                };
+
+                const commitRediscovered = (probe) => {
+                    overrideUrl = probe.baseUrl;
+                    consecutiveNetFailures = 0;
+                    if (probe?.lanId && persistSession) {
+                        setLanServerId(probe.lanId);
+                    }
+                    if (typeof onServerUrlChanged === 'function') {
+                        onServerUrlChanged(probe.baseUrl, probe);
+                    } else if (persistSession) {
+                        setLanServerUrl(probe.baseUrl, 'client');
+                        getElectronLanApi()?.setClientMode?.({ serverUrl: probe.baseUrl })?.catch?.(() => {});
+                    }
+                    if (streamAbort) {
+                        streamAbortReason = 'rediscover';
+                        streamAbort.abort();
+                    }
+                    return probe.baseUrl;
+                };
+
+                if (expectedLanId) {
+                    const match = found.find((s) => s && s.lanId && String(s.lanId) === String(expectedLanId));
+                    if (!match) return null;
+                    for (const norm of extractCandidates(match)) {
+                        try {
+                            const probe = await probeLanServer(norm, fetchImpl, { timeoutMs: 4000 });
+                            if (probe?.lanId && String(probe.lanId) === String(expectedLanId)) {
+                                return commitRediscovered(probe);
                             }
-                            if (streamAbort) {
-                                streamAbortReason = 'rediscover';
-                                streamAbort.abort();
-                            }
-                            return probe.baseUrl;
+                        } catch {
+                            /* probar siguiente IP candidata */
                         }
-                    } catch {
-                        /* probar siguiente IP candidata */
+                    }
+                    return null;
+                }
+
+                // Compatibilidad con cajas emparejadas antes de persistir lanId:
+                // solo migramos si el servidor descubierto valida el token de sesión del equipo.
+                for (const entry of found) {
+                    for (const norm of extractCandidates(entry)) {
+                        try {
+                            const probe = await probeLanServer(norm, fetchImpl, { timeoutMs: 4000 });
+                            if (await verifySessionOwnership(probe.baseUrl, cachedSession)) {
+                                return commitRediscovered(probe);
+                            }
+                        } catch {
+                            /* probar siguiente IP candidata */
+                        }
                     }
                 }
                 return null;

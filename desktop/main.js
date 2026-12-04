@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain } = require('electron');
+const { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, dialog } = require('electron');
 const { execFile } = require('node:child_process');
 const fs = require('fs');
 const path = require('path');
@@ -11,6 +11,10 @@ let startingServerPromise = null;
 let backupTimer = null;
 let updaterCtrl = null;
 let cachedDefaultLogoDataUrl = undefined;
+let tray = null;
+let isQuitting = false;
+let trayHintShown = false;
+const launchedInBackground = process.argv.includes('--background');
 
 function getDefaultLogoDataUrl() {
   if (cachedDefaultLogoDataUrl !== undefined) return cachedDefaultLogoDataUrl;
@@ -163,10 +167,151 @@ async function stopMasterServer() {
     clearInterval(backupTimer);
     backupTimer = null;
   }
+  destroyTray();
   if (lanServerHandle) {
     const handle = lanServerHandle;
     lanServerHandle = null;
     await handle.close().catch(() => {});
+  }
+}
+
+function resolveTrayIcon() {
+  const staticDir = resolveStaticDistDir();
+  const candidates = [
+    ...(staticDir
+      ? [
+          path.join(staticDir, 'favicon.ico'),
+          path.join(staticDir, 'pwa-192x192.png'),
+          path.join(staticDir, 'logo-lan-mark.png'),
+          path.join(staticDir, 'logo.png'),
+        ]
+      : []),
+    path.join(__dirname, '../public/favicon.ico'),
+    path.join(__dirname, '../public/pwa-192x192.png'),
+  ];
+  for (const filePath of candidates) {
+    try {
+      if (!fs.existsSync(filePath)) continue;
+      const img = nativeImage.createFromPath(filePath);
+      if (img && !img.isEmpty()) {
+        return img.resize({ width: 16, height: 16 });
+      }
+    } catch {
+      /* probar siguiente ícono */
+    }
+  }
+  return nativeImage.createEmpty();
+}
+
+function showMainWindow() {
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    createWindow();
+    return;
+  }
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+}
+
+function getAutoStartEnabled() {
+  const cfg = readDesktopConfig();
+  if (typeof cfg.autoStart === 'boolean') return cfg.autoStart;
+  if (process.platform === 'win32' && app.isPackaged) {
+    try {
+      return Boolean(app.getLoginItemSettings({ args: ['--background'] }).openAtLogin);
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+function applyAutoStartSetting(enabled) {
+  const next = Boolean(enabled);
+  if (process.platform === 'win32' && app.isPackaged) {
+    try {
+      app.setLoginItemSettings({
+        openAtLogin: next,
+        path: process.execPath,
+        args: ['--background'],
+      });
+    } catch (err) {
+      console.warn('[LAN] No se pudo aplicar inicio automático:', err?.message || err);
+    }
+  }
+  const current = readDesktopConfig();
+  writeDesktopConfig({ ...current, autoStart: next });
+  updateTrayMenu();
+  return next;
+}
+
+async function confirmAndQuitMaster() {
+  try {
+    const parent = mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible() ? mainWindow : undefined;
+    const { response } = await dialog.showMessageBox(parent, {
+      type: 'warning',
+      title: 'Cerrar Caja Principal',
+      message: '¿Seguro que deseas cerrar la Caja Principal por completo?',
+      detail: 'Al salir, las demás cajas de la red local perderán la conexión hasta que vuelvas a abrir el sistema.',
+      buttons: ['Seguir en segundo plano', 'Salir completamente'],
+      defaultId: 0,
+      cancelId: 0,
+      noLink: true,
+    });
+    if (response === 1) {
+      isQuitting = true;
+      app.quit();
+    }
+  } catch {
+    isQuitting = true;
+    app.quit();
+  }
+}
+
+function updateTrayMenu() {
+  if (!tray) return;
+  const menu = Menu.buildFromTemplate([
+    { label: 'Caja Principal activa (servidor LAN)', enabled: false },
+    { type: 'separator' },
+    { label: 'Abrir Precios al Día LAN', click: () => showMainWindow() },
+    {
+      label: 'Iniciar automáticamente con Windows',
+      type: 'checkbox',
+      checked: getAutoStartEnabled(),
+      enabled: process.platform === 'win32',
+      click: (item) => applyAutoStartSetting(item.checked),
+    },
+    { type: 'separator' },
+    { label: 'Salir completamente (apagar servidor LAN)', click: () => { void confirmAndQuitMaster(); } },
+  ]);
+  tray.setContextMenu(menu);
+}
+
+function ensureMasterTray() {
+  if (!lanServerHandle) return;
+  if (!tray) {
+    try {
+      tray = new Tray(resolveTrayIcon());
+      tray.setToolTip('Precios al Día LAN — Caja Principal activa');
+      tray.on('click', () => showMainWindow());
+      tray.on('double-click', () => showMainWindow());
+    } catch (err) {
+      console.warn('[LAN] No se pudo crear el ícono de bandeja:', err?.message || err);
+      tray = null;
+      return;
+    }
+  }
+  updateTrayMenu();
+}
+
+function destroyTray() {
+  if (tray) {
+    try {
+      tray.destroy();
+    } catch {
+      /* ignore */
+    }
+    tray = null;
   }
 }
 
@@ -224,8 +369,14 @@ function registerLanIpc() {
 
   ipcMain.handle('lan:setMasterMode', async (_event, { port = 47800 } = {}) => {
     try {
+      const prevCfg = readDesktopConfig();
       const srv = await startMasterServer(port);
-      const cfg = writeDesktopConfig({ role: 'master', serverUrl: srv.baseUrl, port: srv.port });
+      const autoStart = typeof prevCfg.autoStart === 'boolean'
+        ? prevCfg.autoStart
+        : process.platform === 'win32';
+      const cfg = writeDesktopConfig({ role: 'master', serverUrl: srv.baseUrl, port: srv.port, autoStart });
+      applyAutoStartSetting(autoStart);
+      ensureMasterTray();
       return { ok: true, ...cfg, urls: srv.urls, localAdminSecret: srv.localAdminSecret };
     } catch (err) {
       return { ok: false, error: err?.message || String(err) };
@@ -234,14 +385,33 @@ function registerLanIpc() {
 
   ipcMain.handle('lan:setClientMode', async (_event, { serverUrl }) => {
     await stopMasterServer();
-    const cfg = writeDesktopConfig({ role: 'client', serverUrl, port: 47800 });
+    applyAutoStartSetting(false);
+    const cfg = writeDesktopConfig({ role: 'client', serverUrl, port: 47800, autoStart: false });
     return { ok: true, ...cfg };
   });
 
   ipcMain.handle('lan:resetRole', async () => {
     await stopMasterServer();
-    const cfg = writeDesktopConfig({ role: null, serverUrl: null, port: 47800 });
+    applyAutoStartSetting(false);
+    const cfg = writeDesktopConfig({ role: null, serverUrl: null, port: 47800, autoStart: false });
     return { ok: true, ...cfg };
+  });
+
+  ipcMain.handle('lan:getAutoStart', async () => {
+    return {
+      ok: true,
+      supported: process.platform === 'win32',
+      enabled: getAutoStartEnabled(),
+    };
+  });
+
+  ipcMain.handle('lan:setAutoStart', async (_event, { enabled } = {}) => {
+    const next = applyAutoStartSetting(Boolean(enabled));
+    return {
+      ok: true,
+      supported: process.platform === 'win32',
+      enabled: next,
+    };
   });
 
   ipcMain.handle('lan:discoverServers', async () => {
@@ -431,6 +601,25 @@ function createWindow() {
     }
   });
 
+  mainWindow.on('close', (event) => {
+    if (!isQuitting && lanServerHandle) {
+      event.preventDefault();
+      ensureMasterTray();
+      mainWindow.hide();
+      if (!trayHintShown && process.platform === 'win32' && tray) {
+        trayHintShown = true;
+        try {
+          tray.displayBalloon({
+            title: 'Precios al Día LAN sigue activo',
+            content: 'La Caja Principal quedó en segundo plano para mantener conectadas a las demás cajas. Haz clic en el ícono para abrirla.',
+          });
+        } catch {
+          /* ignore */
+        }
+      }
+    }
+  });
+
   mainWindow.on('closed', () => {
     mainWindow = null;
   });
@@ -446,10 +635,7 @@ if (!gotInstanceLock) {
   app.quit();
 } else {
   app.on('second-instance', () => {
-    if (mainWindow) {
-      if (mainWindow.isMinimized()) mainWindow.restore();
-      mainWindow.focus();
-    }
+    showMainWindow();
   });
 
   app.whenReady().then(async () => {
@@ -457,7 +643,10 @@ if (!gotInstanceLock) {
       app,
       autoUpdater: getElectronAutoUpdater(),
       getMainWindow: () => mainWindow,
-      beforeInstall: stopMasterServer,
+      beforeInstall: async () => {
+        isQuitting = true;
+        await stopMasterServer();
+      },
     });
     registerLanIpc();
     const cfg = readDesktopConfig();
@@ -465,8 +654,11 @@ if (!gotInstanceLock) {
       await startMasterServer(cfg.port || 47800).catch((err) => {
         console.error('[LAN] Error iniciando servidor maestro:', err);
       });
+      ensureMasterTray();
     }
-    createWindow();
+    if (!(cfg.role === 'master' && launchedInBackground)) {
+      createWindow();
+    }
     updaterCtrl.startSchedule();
 
     app.on('activate', () => {
@@ -478,6 +670,7 @@ if (!gotInstanceLock) {
 }
 
 app.on('before-quit', async (event) => {
+  isQuitting = true;
   updaterCtrl?.stopSchedule?.();
   if (lanServerHandle) {
     event.preventDefault();
@@ -487,6 +680,9 @@ app.on('before-quit', async (event) => {
 });
 
 app.on('window-all-closed', () => {
+  if (lanServerHandle && !isQuitting) {
+    return;
+  }
   if (process.platform !== 'darwin') {
     app.quit();
   }

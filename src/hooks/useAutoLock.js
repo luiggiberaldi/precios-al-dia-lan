@@ -3,6 +3,7 @@ import { useAuthStore } from './store/useAuthStore';
 import { logEvent } from '../services/auditService';
 import { AUTOLOCK_POLICY } from '../utils/securityConstants';
 import { isManagerRole, normalizeRole, ROLES } from '../security/permissions';
+import { isNubeSession } from '../nube/memberSession';
 
 /**
  * useAutoLock — Bloqueo automático de sesión por inactividad o minimizar la app.
@@ -34,18 +35,20 @@ export function useAutoLock() {
 
     // SEC-004/HOOK-001: el auto-lock aplica cuando hay sesión activa y el login es requerido.
     // Si el usuario activo es Cajero y tiene deshabilitado el PIN, no requiere auto-lock.
-    const isLoginRequired = Boolean(requireLogin && usuarioActivo && !isCajeroNoPin);
+    // En modo Nube/LAN las sesiones las gestiona NubeGate (App.jsx no renderiza LockScreen legado).
+    const isLoginRequired = Boolean(requireLogin && usuarioActivo && !isCajeroNoPin && !isNubeSession(usuarioActivo));
     // Si hay cloud, también aplicamos auto-lock para no-admin (antes solo ADMIN).
     // Si no hay cloud pero requireLogin=true, igual aplicamos (POS local con PIN).
     const timeoutRef = useRef(null);
 
     // Estado interno de "sesión bloqueada por inactividad" (SEC-015).
     // Lo mantenemos en un ref + state local para forzar re-render del caller.
-    const [isLocked, setIsLocked] = useLockedState(false);
+    const [isLocked, setIsLocked, isLockedRef] = useLockedState(false);
 
     const performLock = useCallback((reason = 'manual') => {
         if (!isLoginRequired) return; // Sin login requerido → no bloquear
         if (!usuarioActivo) return;
+        if (isLockedRef.current) return; // Ya bloqueado: no duplicar eventos SESION_BLOQUEADA
 
         logEvent('AUTH', 'SESION_BLOQUEADA', `Bloqueo de seguridad: ${reason}`, usuarioActivo);
         // SEC-015: no hacemos logout automático; marcamos como bloqueado.
@@ -55,7 +58,7 @@ export function useAutoLock() {
             clearTimeout(timeoutRef.current);
             timeoutRef.current = null;
         }
-    }, [usuarioActivo, isLoginRequired, setIsLocked]);
+    }, [usuarioActivo, isLoginRequired, setIsLocked, isLockedRef]);
 
     const resetTimer = useCallback(() => {
         if (!isLoginRequired || !usuarioActivo) {
@@ -108,6 +111,7 @@ export function useAutoLock() {
     useEffect(() => {
         if (!isLoginRequired || !usuarioActivo) {
             if (timeoutRef.current) clearTimeout(timeoutRef.current);
+            if (isLockedRef.current) setIsLocked(false);
             return;
         }
 

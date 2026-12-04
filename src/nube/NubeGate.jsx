@@ -762,7 +762,7 @@ function NubeGateFlow({ children }) {
                         data-testid="lan-offline-banner"
                         className="fixed top-2 left-1/2 -translate-x-1/2 z-[260] rounded-full bg-amber-600/95 text-white text-[11px] font-black px-3 py-1 shadow-lg"
                     >
-                        Sin conexión con Caja Principal · guardando en este equipo
+                        Sin conexión con Caja Principal · verifica que esté abierta en la PC Principal (guardando aquí)
                     </div>
                 )}
                 <NubeSyncBadge sync={sync} />

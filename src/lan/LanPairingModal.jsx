@@ -24,6 +24,8 @@ export default function LanPairingModal({ client, accountId, onRestored, onLicen
     const [statusMsg, setStatusMsg] = useState(null);
     const [codeCopied, setCodeCopied] = useState(false);
     const [licenseToken, setLicenseToken] = useState('');
+    const [autoStart, setAutoStart] = useState({ loaded: false, supported: false, enabled: false });
+    const [autoStartBusy, setAutoStartBusy] = useState(false);
 
     const copyBusinessCode = async (code) => {
         if (!code) return;
@@ -85,6 +87,28 @@ export default function LanPairingModal({ client, accountId, onRestored, onLicen
             setBusy(false);
         }
     };
+
+    useEffect(() => {
+        let cancelled = false;
+        const api = getElectronLanApi();
+        if (api?.getAutoStart) {
+            api.getAutoStart()
+                .then((res) => {
+                    if (cancelled || !res) return;
+                    setAutoStart({
+                        loaded: true,
+                        supported: Boolean(res.supported),
+                        enabled: Boolean(res.enabled),
+                    });
+                })
+                .catch(() => {
+                    if (!cancelled) setAutoStart({ loaded: true, supported: false, enabled: false });
+                });
+        }
+        return () => {
+            cancelled = true;
+        };
+    }, []);
 
     useEffect(() => {
         let cancelled = false;
@@ -440,6 +464,49 @@ export default function LanPairingModal({ client, accountId, onRestored, onLicen
                                 </svg>
                                 Reparar permiso de red (Firewall)
                             </button>
+                        )}
+
+                        {getElectronLanApi()?.setAutoStart && autoStart.supported && (
+                            <label className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-800/40 px-3 py-2.5 flex items-center justify-between gap-3 cursor-pointer">
+                                <div className="min-w-0">
+                                    <div className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                                        Iniciar Caja Principal con Windows
+                                    </div>
+                                    <div className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
+                                        Arranca el servidor LAN en segundo plano al encender esta PC y mantiene las cajas conectadas aunque cierres la ventana.
+                                    </div>
+                                </div>
+                                <input
+                                    type="checkbox"
+                                    data-testid="lan-autostart-toggle"
+                                    checked={autoStart.enabled}
+                                    disabled={autoStartBusy}
+                                    onChange={async (e) => {
+                                        const nextEnabled = e.target.checked;
+                                        setAutoStartBusy(true);
+                                        setError(null);
+                                        setStatusMsg(null);
+                                        try {
+                                            const res = await getElectronLanApi().setAutoStart({ enabled: nextEnabled });
+                                            if (res?.ok) {
+                                                setAutoStart((prev) => ({ ...prev, enabled: Boolean(res.enabled) }));
+                                                setStatusMsg(
+                                                    res.enabled
+                                                        ? 'Inicio automático con Windows activado (en segundo plano).'
+                                                        : 'Inicio automático con Windows desactivado.',
+                                                );
+                                            } else {
+                                                setError(res?.error || 'No se pudo actualizar el inicio automático.');
+                                            }
+                                        } catch (err) {
+                                            setError(err?.message || 'Error al configurar el inicio automático.');
+                                        } finally {
+                                            setAutoStartBusy(false);
+                                        }
+                                    }}
+                                    className="h-4 w-4 shrink-0 accent-emerald-600 rounded"
+                                />
+                            </label>
                         )}
                     </div>
                 ) : (

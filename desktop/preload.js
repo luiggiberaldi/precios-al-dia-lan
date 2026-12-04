@@ -13,6 +13,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     getServerStatus: () => ipcRenderer.invoke('lan:getServerStatus'),
     exportBackupNow: () => ipcRenderer.invoke('lan:exportBackupNow'),
     repairFirewall: () => ipcRenderer.invoke('lan:repairFirewall'),
+    getAutoStart: () => ipcRenderer.invoke('lan:getAutoStart'),
+    setAutoStart: (opts) => ipcRenderer.invoke('lan:setAutoStart', opts),
   },
   updater: {
     getState: () => ipcRenderer.invoke('app:getUpdateState'),

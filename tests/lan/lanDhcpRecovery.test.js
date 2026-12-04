@@ -94,4 +94,73 @@ describe('T18 · Redescubrimiento DHCP por lanId y scrypt asíncrono', () => {
             svc.ownerSignIn(createLanClient({ baseUrl: srv.baseUrl, persistSession: false }), 'async-scrypt@bodega.local', 'ClaveMala999'),
         ).rejects.toThrow();
     }, 60_000);
+
+    it('4. Redescubre usando match.url cuando el paquete UDP no incluye arreglo urls', async () => {
+        const srv = await createLanServer({ port: 0, host: '127.0.0.1', enableDiscovery: false });
+        cleanups.push(() => srv.close());
+
+        const healthBefore = await fetch(`${srv.baseUrl}/lan/health`).then((r) => r.json());
+        const expectedLanId = healthBefore.lanId;
+
+        const discoveredChanges = [];
+        const discoverServers = vi.fn().mockResolvedValue([
+            { lanId: expectedLanId, url: srv.baseUrl },
+        ]);
+
+        const client = createLanClient({
+            baseUrl: 'http://127.0.0.1:1',
+            persistSession: false,
+            requestTimeoutMs: 1500,
+            rediscoverThreshold: 3,
+            getLanId: () => expectedLanId,
+            discoverServers,
+            onServerUrlChanged: (newUrl) => discoveredChanges.push(newUrl),
+        });
+
+        for (let i = 0; i < 3; i += 1) {
+            await client.lan.health().catch(() => {});
+        }
+
+        expect(discoverServers).toHaveBeenCalledTimes(1);
+        expect(discoveredChanges).toEqual([srv.baseUrl]);
+    }, 60_000);
+
+    it('5. Sin lanId guardado (caja legada), redescubre solo si el servidor valida el token del equipo y rechaza servidores ajenos', async () => {
+        const legitSrv = await createLanServer({ port: 0, host: '127.0.0.1', enableDiscovery: false });
+        const rogueSrv = await createLanServer({ port: 0, host: '127.0.0.1', enableDiscovery: false });
+        cleanups.push(() => legitSrv.close());
+        cleanups.push(() => rogueSrv.close());
+
+        // Registrar sesión anónima del equipo contra el servidor legítimo
+        let currentUrl = legitSrv.baseUrl;
+        const discoveredChanges = [];
+        const discoverServers = vi.fn().mockResolvedValue([
+            { lanId: 'LAN-AJENO', url: rogueSrv.baseUrl },
+            { lanId: 'LAN-LEGIT', url: legitSrv.baseUrl },
+        ]);
+
+        const client = createLanClient({
+            getBaseUrl: () => currentUrl,
+            persistSession: false,
+            requestTimeoutMs: 1500,
+            rediscoverThreshold: 3,
+            getLanId: () => null,
+            discoverServers,
+            onServerUrlChanged: (newUrl) => discoveredChanges.push(newUrl),
+        });
+
+        const { data: authData, error: authErr } = await client.auth.signInAnonymously();
+        expect(authErr).toBeNull();
+        expect(authData?.user?.id).toBeTruthy();
+
+        // Simular cambio de IP (apunta a puerto muerto) sin lanId guardado
+        currentUrl = 'http://127.0.0.1:1';
+        for (let i = 0; i < 3; i += 1) {
+            await client.lan.health().catch(() => {});
+        }
+
+        expect(discoverServers).toHaveBeenCalledTimes(1);
+        // Debe rechazar rogueSrv (no conoce el token) y reconectar solo a legitSrv
+        expect(discoveredChanges).toEqual([legitSrv.baseUrl]);
+    }, 60_000);
 });
