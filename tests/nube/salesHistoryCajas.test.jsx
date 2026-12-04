@@ -84,7 +84,8 @@ describe('F4 · historial de todas las cajas', () => {
 
         expect(container.querySelectorAll('[data-testid="caja-badge"]')).toHaveLength(2);
         expect(container.textContent).not.toContain('Cigarro');
-        expect(container.querySelector('[data-testid="nube-number"]').textContent).toBe('A-00001');
+        expect(container.querySelector('[data-testid="nube-number"]').textContent).toBe('C1-00001');
+        expect(container.textContent).not.toContain('#0003235');
         const dates = [...container.querySelectorAll('[data-testid="sale-datetime"]')].map((n) => n.textContent);
         expect(dates[0]).toMatch(/17\/11\/2026/);
         expect(dates[1]).toMatch(/21\/10\/2026/);
@@ -95,8 +96,8 @@ describe('F4 · historial de todas las cajas', () => {
         await act(async () => { row.click(); });
         const info = container.querySelector('[data-testid="sale-info"]').textContent;
         expect(info).toContain('Vendedor: Ana');
-        expect(info).toContain('#0003235');
-        expect(info).toContain('Correlativo nube: A-00001');
+        expect(info).toContain('Comprobante: C1-00001');
+        expect(info).not.toContain('#0003235');
         expect(info).toContain('Cliente: Pedro');
         expect(info).toContain('V-12345678');
         expect(info).toContain('0414-0000000');

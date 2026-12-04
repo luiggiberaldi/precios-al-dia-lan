@@ -120,9 +120,24 @@ export default function SalesHistory({
         for (const sale of currentBaseSales) {
             let score = 0;
 
-            // 1. Número de Ticket / Venta (Máxima prioridad)
+            // 1. Número de Ticket / Correlativo oficial (Máxima prioridad)
             const saleNum = sale.saleNumber != null ? String(sale.saleNumber) : '';
             const paddedNum = saleNum ? saleNum.padStart(7, '0') : ''; // '0000757'
+            const officialCode = saleNubeNumber(sale);
+            const rawOfficial = sale?.nube?.number ? String(sale.nube.number).replace(/^#/, '') : '';
+            const officialNorm = officialCode ? norm(officialCode) : '';
+            const rawOfficialNorm = rawOfficial ? norm(rawOfficial) : '';
+            const officialDigits = officialNorm.includes('-') ? officialNorm.split('-').pop().replace(/^0+/, '') : '';
+
+            if (officialNorm) {
+                if (termNoHash && (officialNorm === termNoHash || rawOfficialNorm === termNoHash)) {
+                    score += 1000;
+                } else if (termOnlyDigits && officialDigits && officialDigits === termOnlyDigits) {
+                    score += 950;
+                } else if (termNoHash && (officialNorm.includes(termNoHash) || rawOfficialNorm.includes(termNoHash))) {
+                    score += 750;
+                }
+            }
 
             if (saleNum) {
                 // Coincidencia exacta con el número de ticket (ej. "757" con ticket #757)
@@ -562,6 +577,7 @@ export default function SalesHistory({
                     const isExpanded = expandedSaleId === s.id;
                     const sellerName = saleSellerName(s);
                     const nubeNumber = saleNubeNumber(s);
+                    const saleCode = nubeNumber || (s.saleNumber ? `#${String(s.saleNumber).padStart(7, '0')}` : '');
 
                     return (
                         <div key={s.id} className={`rounded-xl border transition-all ${isCanceled ? 'bg-red-50/50 border-red-100/50 dark:bg-red-900/10 dark:border-red-900/20' : 'bg-slate-50 dark:bg-slate-800/50 border-slate-200/60 dark:border-slate-700/60'} overflow-hidden`}>
@@ -596,9 +612,15 @@ export default function SalesHistory({
                                         {s.remoteSale && <span data-testid="remote-sale-badge" title="Vendida desde el Supervisor" className="text-[9px] bg-sky-100 dark:bg-sky-900/40 text-sky-700 dark:text-sky-300 px-1.5 py-0.5 rounded uppercase font-black truncate max-w-[45%]">Remota · {s.remoteSale.sellerName}</span>}
                                     </p>
                                     <p className="text-[11px] text-slate-500 flex flex-wrap items-center gap-x-1">
-                                        {s.saleNumber && <span className="font-black text-slate-400">#{String(s.saleNumber).padStart(7, '0')}</span>}
-                                        {nubeNumber && <span data-testid="nube-number" className="font-black text-slate-400">{nubeNumber}</span>}
-                                        {(s.saleNumber || nubeNumber) && <span>·</span>}
+                                        {saleCode && (
+                                            <span
+                                                data-testid={nubeNumber ? 'nube-number' : 'sale-number'}
+                                                className="font-black text-slate-400"
+                                            >
+                                                {saleCode}
+                                            </span>
+                                        )}
+                                        {saleCode && <span>·</span>}
                                         <span data-testid="sale-datetime">{formatSaleDateTime(s.timestamp)}</span> ·
                                         <span>{methodLabel}</span>
                                         {sellerName && <><span>·</span><span data-testid="sale-seller" className="font-semibold text-slate-600 dark:text-slate-300 truncate">{sellerName}</span></>}
@@ -631,8 +653,7 @@ export default function SalesHistory({
                                     <div data-testid="sale-info" className="grid grid-cols-2 gap-x-3 gap-y-1 pt-2 mb-3 text-[11px] text-slate-500 dark:text-slate-400">
                                         <span>Fecha: <strong className="text-slate-700 dark:text-slate-200">{formatSaleDateTime(s.timestamp)}</strong></span>
                                         <span>Vendedor: <strong className="text-slate-700 dark:text-slate-200">{sellerName || 'Sin registro'}</strong></span>
-                                        {s.saleNumber && <span>Ticket: <strong className="text-slate-700 dark:text-slate-200">#{String(s.saleNumber).padStart(7, '0')}</strong></span>}
-                                        {nubeNumber && <span>Correlativo nube: <strong className="text-slate-700 dark:text-slate-200">{nubeNumber}</strong></span>}
+                                        {saleCode && <span>Comprobante: <strong className="text-slate-700 dark:text-slate-200">{saleCode}</strong></span>}
                                         {(s._cajaName || s._caja) && <span>Caja: <strong className="text-slate-700 dark:text-slate-200">{s._cajaName || `Caja ${s._caja}`}</strong></span>}
                                         <span>Cliente: <strong className="text-slate-700 dark:text-slate-200">{s.customerName || 'Consumidor Final'}</strong></span>
                                         {s.customerDocument && <span>Cédula/RIF: <strong className="text-slate-700 dark:text-slate-200">{s.customerDocument}</strong></span>}

@@ -213,3 +213,14 @@
 - `src/views/DashboardView.jsx` y `src/components/Dashboard/SalesHistory.jsx`: tocar un medio de pago en Inicio filtra el historial de ventas justo debajo con pastilla removible.
 - `tests/paymentBreakdownUpgrades.test.jsx`: 3 pruebas unitarias cubriendo Gaveta vs Banco, deducción de vuelto sin `%` y filtro por clic.
 **Verificación:** pruebas unitarias de Medios de Pago / Reportes, `eslint` (0 errores), `tsc --noEmit` y `docs:check`.
+
+## 2026-12-03 — Corrección de correlativo duplicado en Caja 2 (`ERR-035`) y código único por caja (`C1-00035`)
+
+**Contexto:** al reabrir y vender desde una laptop reconectada como Caja 2, el servidor rechazaba las ventas con `duplicate key value violates unique constraint "sales_account_id_number_key"`. El dueño pidió resolver el bloqueo y unificar los dos correlativos visibles en un solo código con sentido por caja.
+**Cambios:**
+- Nueva migración `supabase/nube/migrations/032_fix_correlativo_caja_reutilizada.sql`: sincroniza `device_counters` con el máximo real en `public.sales` por `(account_id, caja_letter)` y actualiza `public.process_checkout` con `pg_advisory_xact_lock` y `greatest(last_number, max_used) + 1` (sin truncar números >= 100000).
+- `src/utils/saleHistoryInfo.js`: nuevas utilidades `formatCajaCorrelative` y `formatSaleCode` para mostrar un solo código legible (`C1-00035`, `C2-00012`), cayendo al número local solo si no hay correlativo oficial.
+- `src/components/Dashboard/SalesHistory.jsx`, `src/components/Sales/ReceiptModal.jsx`, `src/utils/ticketGenerator.js`, `src/utils/ticketHtmlTemplate.js`, `src/services/PrinterSerial.js` y `src/hooks/useCheckoutFlow.js`: muestran un único código unificado (`C1-00035` / `C2-00012`) en historial, recibo, tickets PDF/térmicos/serial y avisos; el buscador del historial ahora encuentra ventas por `C1-00035`, `A-00035` o sufijo numérico.
+- `tests/lan/lanCorrelativoCajaReutilizada.test.js` y `tests/nube/salesHistoryCajas.test.jsx`: pruebas de regresión sobre PGlite real (expulsar/reconectar Caja 2 y respaldo atrasado) y formato unificado.
+**Casos y errores:** `ERR-035` en `docs/ERRORES.md`.
+**Verificación:** `tests/lan/lanCorrelativoCajaReutilizada.test.js`, `tests/nube/salesHistoryCajas.test.jsx`, `tests/lan/lanMulticaja.test.js`, `bun run lint` y `bun run docs:check`.

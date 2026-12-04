@@ -11,6 +11,7 @@ import { buildTicketHtml, buildIvaTicketRows, isExemptLine } from './ticketHtmlT
 import { printHtmlSmart } from './printerUtils';
 import { mulR, divR } from './dinero';
 import { getGranelUnitMode, formatGranelDisplay, isGranelProduct } from './granel';
+import { formatSaleCode } from './saleHistoryInfo';
 
 // Re-export generarEtiquetas so existing imports keep working
 export { generarEtiquetas } from './labelGenerator';
@@ -81,7 +82,8 @@ export async function generateTicketPDF(sale, bcvRate) {
     // ════════════════════════════════════
     //  INFO DEL TICKET (cada dato en su linea)
     // ════════════════════════════════════
-    const saleNum = String(sale.saleNumber || 0).padStart(7, '0');
+    const saleCode = formatSaleCode(sale) || `#${String(sale.saleNumber || 0).padStart(7, '0')}`;
+    const safeFileCode = saleCode.replace(/^#/, '').replace(/[^a-zA-Z0-9_-]/g, '');
     const d = new Date(sale.timestamp);
     const fecha = d.toLocaleDateString('es-VE');
     const hora = d.toLocaleTimeString('es-VE', { hour: '2-digit', minute: '2-digit' });
@@ -91,7 +93,7 @@ export async function generateTicketPDF(sale, bcvRate) {
     doc.setTextColor(...INK);
     doc.text('N°:', M, y);
     doc.setFont('helvetica', 'normal');
-    doc.text(`#${saleNum}`, M + 8, y);
+    doc.text(saleCode, M + 8, y);
     doc.setFontSize(7);
     doc.setTextColor(...MUTED);
     doc.text(`${fecha}  ${hora}`, RIGHT, y, { align: 'right' });
@@ -411,7 +413,7 @@ export async function generateTicketPDF(sale, bcvRate) {
     doc.text('interno sin validez tributaria.', CX, y, { align: 'center' });
 
     // ── DESCARGAR DIRECTO ──
-    const filename = 'ticket_' + saleNum + '.pdf';
+    const filename = 'ticket_' + safeFileCode + '.pdf';
     doc.save(filename);
 }
 

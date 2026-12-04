@@ -1,4 +1,5 @@
 import { refSuffix } from '../utils/paymentReference.js';
+import { formatSaleCode } from '../utils/saleHistoryInfo.js';
 /**
  * PrinterSerial — WebSerial ESC/POS thermal printer service
  * Compatible with 58mm and 80mm thermal printers.
@@ -233,9 +234,7 @@ class PrinterSerial {
         const d = new Date(sale.timestamp);
         const dateStr = d.toLocaleDateString('es-VE', { day: '2-digit', month: '2-digit', year: 'numeric' });
         const timeStr = d.toLocaleTimeString('es-VE', { hour: '2-digit', minute: '2-digit' });
-        const saleNum = sale.saleNumber
-            ? String(sale.saleNumber).padStart(7, '0')
-            : sale.id.substring(0, 8).toUpperCase();
+        const saleCode = formatSaleCode(sale) || `#${sale.id.substring(0, 8).toUpperCase()}`;
 
         const formatBsLocal = (n) =>
             new Intl.NumberFormat('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n || 0);
@@ -252,7 +251,7 @@ class PrinterSerial {
         chunks.push(CMD.SIZE_NORMAL, CMD.BOLD_OFF);
         if (businessRif) chunks.push(encode(`RIF: ${businessRif}\n`));
         chunks.push(encode(`Fecha: ${dateStr}  ${timeStr}\n`));
-        chunks.push(encode(`Orden: #${saleNum}\n`));
+        chunks.push(encode(`Orden: ${saleCode}\n`));
         if (sale.customerName && sale.customerName !== 'Consumidor Final') {
             chunks.push(encode(`Cliente: ${sale.customerName}\n`));
         }

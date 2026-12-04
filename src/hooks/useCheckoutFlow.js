@@ -14,6 +14,7 @@ import { appendCustomerLocked } from '../utils/customerHistory';
 import { isSharedCashDrawerMode } from '../utils/cashDrawerMode';
 import { hasSharedCashShiftBridge, openSharedShiftRemote } from '../nube/sharedCashShiftBridge';
 import { printThermalTicket } from '../utils/ticketGenerator';
+import { formatSaleCode } from '../utils/saleHistoryInfo';
 
 export function useCheckoutFlow({
     cart, cartTotalUsd, cartTotalBs, cartSubtotalUsd, cartBaseUsd, cartIvaUsd,
@@ -83,9 +84,7 @@ export function useCheckoutFlow({
                     autoPrint,
                 });
             } else {
-                const saleNum = result.sale?.saleNumber
-                    ? `#${String(result.sale.saleNumber).padStart(7, '0')}`
-                    : '';
+                const saleNum = formatSaleCode(result.sale);
                 showToast(
                     autoPrint
                         ? `Venta ${saleNum} cobrada · Imprimiendo ticket…`.replace(/\s+/g, ' ')

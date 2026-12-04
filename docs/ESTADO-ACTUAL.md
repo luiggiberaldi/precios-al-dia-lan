@@ -1,6 +1,6 @@
 # Memoria Viva — Cómo funciona Precios al Día LAN hoy
 
-**Última actualización:** 2026-12-03 · **Versión actual:** `v2.2.7` · **Ficha técnica completa:** [FICHA-TECNICA.md](sistema/FICHA-TECNICA.md) · **Diagramas de flujo:** [FLUJOS-DEL-SISTEMA.md](sistema/FLUJOS-DEL-SISTEMA.md) · **Manual por pantallas:** [INICIO.md](sistema/INICIO.md)
+**Última actualización:** 2026-12-03 · **Versión actual:** `v2.2.8` · **Ficha técnica completa:** [FICHA-TECNICA.md](sistema/FICHA-TECNICA.md) · **Diagramas de flujo:** [FLUJOS-DEL-SISTEMA.md](sistema/FLUJOS-DEL-SISTEMA.md) · **Manual por pantallas:** [INICIO.md](sistema/INICIO.md)
 
 ## En resumen
 
@@ -14,6 +14,7 @@
 - **Monedas y cálculo:** el dinero se guarda en **USD** y los bolívares (`Bs`) se calculan con la tasa vigente (también soporta `COP`). Todos los cálculos pasan por un único motor financiero para evitar descuadres por redondeo.
 - **Pantalla de Venta:** fichas uniformes, buscador de 2 modos, cesta compacta con botón *"Vaciar"*, atajo de más vendidos y hora de la tasa visible.
 - **Cobro rápido:** resumen único, botón `COBRAR` (`F9`) junto al total, botones de completar con monto exacto y botón limpiar (`✕`), vueltos sugeridos de un toque sin ofrecer `Todo en $` con centavos, confirmación inteligente de vuelto (directo en 1 toque con fondo suficiente `< $20`; confirma ante alertas de gaveta, reparto manual o vuelto alto), soporte de Biopago, referencia de pago, atajos (`F9` / `F10`) y teclado táctil.
+- **Correlativo único por caja (`ERR-035`):** historial, recibo en pantalla y tickets impresos muestran un único código legible por caja (`C1-00035`, `C2-00012`), y el servidor evita choques de numeración aunque una caja sea expulsada y reconectada con la misma letra.
 - **Sin internet:** la caja sigue vendiendo y también puede **anular ventas sin conexión** (se encolan y se sincronizan al volver la red).
 
 ## 2. Inventario, Presentaciones Multinivel y Fotos (`CASO-007`, `CASO-009`)

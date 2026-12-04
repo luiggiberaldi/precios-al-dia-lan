@@ -6,6 +6,7 @@ import { printThermalTicket } from '../../utils/ticketGenerator';
 import CasheaIcon from '../CasheaIcon';
 import { getGranelUnitMode, formatSaleItemQuantity } from '../../utils/granel';
 import { buildIvaTicketRows, isExemptLine } from '../../utils/ticketHtmlTemplate';
+import { formatSaleCode } from '../../utils/saleHistoryInfo';
 
 export default function ReceiptModal({ receipt, onClose, onShareWhatsApp, currentRate, copPrimary }) {
     if (!receipt) return null;
@@ -37,7 +38,7 @@ export default function ReceiptModal({ receipt, onClose, onShareWhatsApp, curren
                             <div className="absolute inset-0 bg-emerald-400 rounded-full animate-ping opacity-20"></div>
                         </div>
                         <h3 className="text-2xl font-black text-slate-800 tracking-tight mb-1">
-                            {receipt.tipo === 'AVANCE_EFECTIVO' ? 'Comprobante de Avance' : `Orden #${(receipt.id.substring(0, 6)).toUpperCase()}`}
+                            {receipt.tipo === 'AVANCE_EFECTIVO' ? 'Comprobante de Avance' : `Venta ${formatSaleCode(receipt)}`}
                         </h3>
                         {receipt.customerName && <p className="text-sm font-bold text-slate-500 mb-0 uppercase tracking-tight">{receipt.customerName}</p>}
                         {receipt.customerDocument && (

@@ -4,6 +4,7 @@ import { mulR, divR, round0, round2 } from './dinero.js';
 import { getGranelUnitMode, formatSaleItemQuantity } from './granel.js';
 import { loadTaxConfig } from '../config/taxConfig.js';
 import { getLogoSrc } from './brandLogo.js';
+import { formatSaleCode } from './saleHistoryInfo.js';
 
 /** Línea exenta: la venta guardó su % de IVA y es 0. */
 export function isExemptLine(item) {
@@ -73,7 +74,7 @@ export function buildTicketHtml(sale, bcvRate, paperConfig, settings) {
     const isCop = sale.copEnabled && sale.tasaCop > 0;
     // FIN-024: formatUsd en vez de parseFloat(v).toFixed(2).
     const fmtUsd = (v) => isCop ? `USD ${formatUsd(v)}` : `$${formatUsd(v)}`;
-    const saleNum = String(sale.saleNumber || 0).padStart(7, '0');
+    const saleCode = formatSaleCode(sale) || `#${String(sale.saleNumber || 0).padStart(7, '0')}`;
     const d = new Date(sale.timestamp);
     const fecha = d.toLocaleDateString('es-VE');
     const hora = d.toLocaleTimeString('es-VE', { hour: '2-digit', minute: '2-digit' });
@@ -259,7 +260,7 @@ export function buildTicketHtml(sale, bcvRate, paperConfig, settings) {
 <html>
 <head>
 <meta charset="UTF-8">
-<title>Ticket #${saleNum}</title>
+<title>Ticket ${escapeHtml(saleCode)}</title>
 <style>
     @page {
         size: ${cssPageSize};
@@ -335,7 +336,7 @@ export function buildTicketHtml(sale, bcvRate, paperConfig, settings) {
     <hr class="dash">
 
     <!-- Info -->
-    <div style="font-size:${fSmall};font-weight:bold;margin-bottom:2px;text-align:left;">N: #${saleNum}</div>
+    <div style="font-size:${fSmall};font-weight:bold;margin-bottom:2px;text-align:left;">N: ${escapeHtml(saleCode)}</div>
     <div style="font-size:${fTiny};color:#000;margin-bottom:4px;text-align:left;">Fecha: ${fecha} ${hora}</div>
     <div style="font-size:${fSmall};margin:3px 0 2px;">
         <span style="font-weight:bold;">Cliente:</span> ${escapeHtml(sale.customerName || 'Consumidor Final')}

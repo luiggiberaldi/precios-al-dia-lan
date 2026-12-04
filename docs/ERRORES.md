@@ -40,6 +40,7 @@ Cada error encontrado va aquí, con su solución. Reglas en [LEY-DOCUMENTACION.m
 | ERR-032 | Anular exigía conexión con la Caja Principal (A-08) | 2026-11-30 | Resuelto | CASO-011 |
 | ERR-033 | El servidor ignoraba los permisos personalizados al anular | 2026-11-30 | Resuelto | CASO-012 |
 | ERR-034 | `verify_activation_code` en producción ignoraba el código de activación | 2026-12-03 | Resuelto | — |
+| ERR-035 | Al reconectar o reemplazar Caja 2 chocaba el correlativo (`sales_account_id_number_key`) | 2026-12-03 | Resuelto | — |
 
 ERR-004 a ERR-006 se reconstruyeron desde informes ya existentes; el detalle completo está en esos informes. ERR-001 a ERR-003 se arreglaron y guardaron el 2026-11-13 (commit «fix(caja): …», ver CASO-002).
 
@@ -399,3 +400,13 @@ ERR-004 a ERR-006 se reconstruyeron desde informes ya existentes; el detalle com
 - **Causa:** en producción estaba desplegada la versión vieja de `db_estacion_maestra_setup.sql`, que consultaba `cloud_licenses` y nunca filtraba por `p_code`.
 - **Solución:** aplicada migración `supabase/migrations/20261203_verify_activation_code_hardening.sql` en producción validando `public.licenses` con normalización de guiones, mayúsculas y `O` → `0` (alineada con `src/hooks/useSecurity.jsx`) y revocando `SELECT (code)` a `anon`/`authenticated`. Archivado `db_estacion_maestra_setup.sql` en `docs/archivo/sql-historico/db_estacion_maestra_setup.sql`.
 - **Cómo comprobarlo:** probado en vivo en `sodgzkablshladvbtnes`: código real con guiones (`true`), código real sin guiones (`true`), código falso (`false`), vacío (`false`) y `NULL` (`false`).
+
+## ERR-035 — Al reconectar o reemplazar Caja 2 chocaba el correlativo (`sales_account_id_number_key`)
+
+- **Fecha:** 2026-12-03
+- **Estado:** Resuelto
+- **Dónde:** `supabase/nube/migrations/032_fix_correlativo_caja_reutilizada.sql` (`public.process_checkout`), `src/utils/saleHistoryInfo.js`, `src/components/Dashboard/SalesHistory.jsx`, `src/components/Sales/ReceiptModal.jsx`, `src/utils/ticketGenerator.js`, `src/utils/ticketHtmlTemplate.js`, `src/services/PrinterSerial.js`, `src/hooks/useCheckoutFlow.js`.
+- **Síntoma:** al volver a abrir o reconectar una laptop como Caja 2, cada intento de venta (y las ventas en cola) se abortaba con `duplicate key value violates unique constraint "sales_account_id_number_key"`. Además, el historial mostraba dos correlativos juntos (`#0000078 A-00035`) y el recibo mostraba un código de orden aleatorio.
+- **Causa:** al expulsar y volver a registrar una caja, `register_device` reutilizaba la letra libre (p. ej. `B`) pero creaba un `device_id` nuevo sin fila en `device_counters`. Al cobrar, `process_checkout` empezaba en `#B-00001`, chocando con ventas históricas de esa letra; al revertirse la transacción, el contador nunca avanzaba y bloqueaba todo cobro futuro.
+- **Solución:** migración `032_fix_correlativo_caja_reutilizada.sql` que sincroniza `device_counters` con el máximo real usado en `public.sales` por `(account_id, letra)` y en `process_checkout` serializa la numeración por `(account_id, letra)` con `pg_advisory_xact_lock`, tomando `greatest(device_counters.last_number, max_used) + 1`. En pantalla y tickets se unificó un solo código legible por caja (`C1-00035`, `C2-00012`) con búsqueda directa en el historial.
+- **Cómo comprobarlo:** `tests/lan/lanCorrelativoCajaReutilizada.test.js` y `tests/nube/salesHistoryCajas.test.jsx`.

@@ -18,7 +18,7 @@ const { default: SideNav } = await import('../src/app/SideNav.jsx');
 const TABS = [
     { id: 'inicio', label: 'Inicio', icon: Home },
     { id: 'ventas', label: 'Vender', icon: ShoppingCart },
-    { id: 'productos', label: 'Inventario', icon: Store },
+    { id: 'catalogo', label: 'Inventario', icon: Store },
 ];
 
 describe('SideNav · mejoras UX barra lateral', () => {

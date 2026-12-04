@@ -16,10 +16,11 @@ const ITEM_IDLE = 'text-slate-500 hover:text-slate-800 hover:bg-slate-100 dark:t
 const SHORT_TAB_LABELS = {
   inicio: 'Inicio',
   ventas: 'Vender',
+  catalogo: 'Stock',
   productos: 'Stock',
   inventario: 'Stock',
   gestion: 'Gestión',
-  clientes: 'Clientes',
+  clientes: 'Gestión',
   reportes: 'Reportes',
   ajustes: 'Ajustes',
 };
@@ -129,13 +130,13 @@ export default function SideNav({ tabs, activeTab, setActiveTab, triggerHaptic, 
                 title={collapsed ? `${tab.label} (Alt+${idx + 1})` : undefined}
                 aria-current={isActive ? 'page' : undefined}
                 onClick={() => { triggerHaptic?.(); setActiveTab(tab.id); }}
-                className={`relative ${ITEM_BASE} ${
+                className={`relative w-full overflow-hidden ${ITEM_BASE} ${
                   isActive ? 'bg-brand/15 text-brand-dark dark:bg-white/10 dark:text-white' : ITEM_IDLE
-                } ${collapsed ? 'h-14 flex-col justify-center gap-0.5 px-1' : 'h-12 gap-3 px-3'}`}
+                } ${collapsed ? 'h-14 flex-col justify-center gap-0.5 px-0.5' : 'h-12 gap-3 px-3'}`}
               >
                 <tab.icon size={collapsed ? 19 : 20} strokeWidth={isActive ? 2.5 : 2} className="shrink-0" />
                 {collapsed ? (
-                  <span className="text-[10px] font-bold leading-none truncate max-w-[54px]">{shortLabel}</span>
+                  <span className="text-[9.5px] font-bold leading-none truncate max-w-full px-0.5">{shortLabel}</span>
                 ) : (
                   <span className="truncate">{tab.label}</span>
                 )}
