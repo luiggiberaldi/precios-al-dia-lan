@@ -447,3 +447,10 @@
 - Auditoría y mejora de «Caja Principal · Red Local» (`src/lan/LanPairingModal.jsx`): botón principal de Respaldos en Turquesa oficial sin jerga `(.json)`, confirmación propia con `ConfirmModal` (en lugar de `window.confirm`) mostrando el nombre del archivo al restaurar, `PinInput` inteligente con ojito y contador `0/6` en la pestaña Internet, textos en español llano en Licencia y tarjeta PWA/ícono `ShieldCheck` unificados en Conectar.
 
 - Acceso directo en 1 clic a activar licencia LAN: `LanPairingModal` soporta `initialTab`, botón `Activar licencia` en la barra de licencia de «Equipos y empleados» (`NubeScreens.jsx` + `NubeGate.jsx`) y botón directo `Activar licencia ahora (.pdalic)` dentro de *Ajustes → Licencia* (`SettingsTabLicencia.jsx`) sin tener que cerrar sesión.
+
+## 2026-12-06 — Release `v2.3.2` (Precios al Día: rebrandeo, Gestión, Mi Nómina, Login y Licencia en 1 clic)
+**Resumen:** publicación de `v2.3.2` en `main` con etiqueta `v2.3.2` para generar y publicar el instalador Windows (`.exe`) vía GitHub Actions (`release-desktop.yml`). Incluye:
+- Rebrandeo completo a **Precios al Día** (*Actualizado donde vayas*), paleta Turquesa Petróleo + Crema, iconos actualizados y radios globales corregidos (`CASO-018`).
+- Auditoría y mejoras UX en **Gestión** (Clientes, Proveedores, Nómina), tarjeta de empleado compacta sin recortes, vinculación 1 a 1 con usuario del sistema y vista personal de solo lectura **Mi nómina** con botón de privacidad (ojito).
+- Campos de PIN y código LAN inteligentes (tope exacto de dígitos, contador en vivo y ojito).
+- Auditoría y renovación de **Login** («¿Quién está operando?» + modal de PIN), paleta y emblemas unificados para los 4 roles, **Equipos y empleados**, **Caja Principal · Red Local** y activación de licencia LAN en 1 clic.
