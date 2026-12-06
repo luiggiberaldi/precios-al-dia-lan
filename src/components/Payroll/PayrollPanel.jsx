@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
     Wallet, Plus, Pencil, ChevronLeft, ChevronRight, Printer, FileDown, Ban,
     UserX, UserCheck, ArrowLeft, ShoppingBag, Banknote, HandCoins, Gift,
-    MinusCircle, Clock, UserRound, Search, Users, CheckCircle2, AlertTriangle,
+    MinusCircle, Clock, UserRound, Search, Users, CheckCircle2, AlertTriangle, Link2,
 } from 'lucide-react';
 import { showToast } from '../Toast';
 import { Modal } from '../Modal';
@@ -18,7 +18,7 @@ import { getActivePaymentMethods } from '../../config/paymentMethods';
 import { formatBs, formatUsd } from '../../utils/calculatorUtils';
 import { mulR } from '../../utils/dinero';
 import {
-    computePeriodBalance, periodIdFor, periodLabel, nextPeriodId, previousPeriodId,
+    computePeriodBalance, periodIdFor, periodLabel, shortPeriodLabel, nextPeriodId, previousPeriodId,
     FRECUENCIA_LABELS, ENTRY_TYPE_LABELS, MONEY_OUT_TYPES, GOODS_TYPE,
 } from '../../utils/payrollModel';
 import {
@@ -565,7 +565,7 @@ export default function PayrollPanel({ rate = 0, isActive = true, triggerHaptic 
                     </div>
                 </div>
 
-                <EmployeeFormModal isOpen={employeeModal.open} employee={employeeModal.employee}
+                <EmployeeFormModal isOpen={employeeModal.open} employee={employeeModal.employee} employees={employees}
                     onClose={() => setEmployeeModal({ open: false, employee: null })} onSave={handleSaveEmployee} />
                 <PayrollEntryModal isOpen={entryModal.open} tipo={entryModal.tipo} employee={selected} balance={shownBalance}
                     rate={rate} paymentMethods={paymentMethods} onClose={() => setEntryModal({ open: false, tipo: null })}
@@ -689,14 +689,32 @@ export default function PayrollPanel({ rate = 0, isActive = true, triggerHaptic 
                                             {getInitials(e.nombre)}
                                         </span>
                                         <div className="min-w-0">
-                                            <p className="font-black text-sm sm:text-base text-slate-900 dark:text-white truncate">{e.nombre}</p>
+                                            <div className="flex items-center gap-1.5 min-w-0">
+                                                <p className="font-black text-sm sm:text-base text-slate-900 dark:text-white truncate capitalize">{e.nombre}</p>
+                                                {e.linkedUserId && (
+                                                    <span
+                                                        title={`Vinculado al usuario ${e.linkedUserName || 'del sistema'}`}
+                                                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-brand-light dark:bg-brand/20 text-brand text-[10px] font-bold shrink-0"
+                                                    >
+                                                        <Link2 size={10} aria-hidden="true" />
+                                                        <span className="hidden sm:inline">Perfil</span>
+                                                    </span>
+                                                )}
+                                            </div>
                                             <p className="text-xs text-slate-500 truncate">
-                                                {[e.cargo, FRECUENCIA_LABELS[e.frecuencia], periodLabel(b.periodoId)].filter(Boolean).join(' · ')}
+                                                {e.cargo && <span className="capitalize">{e.cargo}</span>}
+                                                {e.cargo ? ' · ' : ''}
+                                                {[FRECUENCIA_LABELS[e.frecuencia], shortPeriodLabel(b.periodoId)].filter(Boolean).join(' · ')}
                                             </p>
                                         </div>
                                     </div>
                                     <div className="text-right shrink-0">
-                                        <p className="font-sans tabular-nums font-black text-base text-brand">${formatUsd(Math.max(0, b.saldoUsd))}</p>
+                                        <p className="font-sans tabular-nums font-black text-base text-brand leading-tight">${formatUsd(Math.max(0, b.saldoUsd))}</p>
+                                        {rate > 0 && (
+                                            <p className="font-sans tabular-nums text-[10.5px] font-semibold text-slate-400 dark:text-slate-500 leading-tight mb-0.5">
+                                                Bs {formatBs(mulR(Math.max(0, b.saldoUsd), rate))}
+                                            </p>
+                                        )}
                                         <span className={`inline-block text-[10px] font-black px-2 py-0.5 rounded-full ${est.cls}`}>{est.label}</span>
                                     </div>
                                 </div>
@@ -712,7 +730,7 @@ export default function PayrollPanel({ rate = 0, isActive = true, triggerHaptic 
                 </div>
             )}
 
-            <EmployeeFormModal isOpen={employeeModal.open} employee={employeeModal.employee}
+            <EmployeeFormModal isOpen={employeeModal.open} employee={employeeModal.employee} employees={employees}
                 onClose={() => setEmployeeModal({ open: false, employee: null })} onSave={handleSaveEmployee} />
             {renderPinModal()}
         </div>

@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
-    periodIdFor, periodRange, nextPeriodId, previousPeriodId, periodLabel, parsePeriodId,
+    periodIdFor, periodRange, nextPeriodId, previousPeriodId, periodLabel, shortPeriodLabel, parsePeriodId,
     normalizeEmployeeInput, computePeriodBalance, evaluateEntry, canVoidEntry, canChangeFrequency,
     frozenSalaryUsd,
 } from '../src/utils/payrollModel.js';
@@ -48,6 +48,10 @@ describe('periodos (hora de Caracas)', () => {
         expect(periodLabel('Q-2027-02-2')).toBe('2.ª quincena de febrero de 2027 (16–28)');
         expect(periodLabel('M-2026-11')).toBe('Noviembre de 2026');
         expect(periodLabel('S-2026-W46')).toBe('Semana del 9 al 15 de noviembre de 2026');
+        expect(shortPeriodLabel('S-2026-W46')).toBe('9–15 nov');
+        expect(shortPeriodLabel('S-2026-W49')).toBe('30 nov – 6 dic');
+        expect(shortPeriodLabel('Q-2027-02-2')).toBe('2.ª quinc. feb');
+        expect(shortPeriodLabel('M-2026-11')).toBe('Nov 2026');
     });
 
     it('rechaza ids y frecuencias que no existen', () => {

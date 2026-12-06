@@ -156,6 +156,22 @@ export function previousPeriodId(periodoId) {
     return periodIdFor(new Date(new Date(periodRange(periodoId).inicio).getTime() - 1), frecuencia);
 }
 
+const SHORT_MONTHS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+
+/** Texto corto para tarjetas compactas: «30 nov – 6 dic», «9 – 15 nov», «1.ª quinc. nov», «Nov 2026». */
+export function shortPeriodLabel(periodoId) {
+    const p = parsePeriodId(periodoId);
+    const { start, last } = periodDays(periodoId);
+    if (p.frecuencia === 'semanal') {
+        const sameMonth = start.m === last.m;
+        return sameMonth
+            ? `${start.d}–${last.d} ${SHORT_MONTHS[last.m - 1]}`
+            : `${start.d} ${SHORT_MONTHS[start.m - 1]} – ${last.d} ${SHORT_MONTHS[last.m - 1]}`;
+    }
+    if (p.frecuencia === 'quincenal') return `${p.half === 1 ? '1.ª' : '2.ª'} quinc. ${SHORT_MONTHS[p.m - 1]}`;
+    return `${SHORT_MONTHS[p.m - 1][0].toUpperCase()}${SHORT_MONTHS[p.m - 1].slice(1)} ${p.y}`;
+}
+
 /** Texto para la pantalla: «Semana del 9 al 15 de noviembre de 2026», «1.ª quincena de noviembre de 2026»… */
 export function periodLabel(periodoId) {
     const p = parsePeriodId(periodoId);
@@ -194,6 +210,8 @@ export function normalizeEmployeeInput(input = {}) {
         frecuencia,
         fechaIngreso,
         nota: String(input.nota ?? '').trim().slice(0, 200),
+        linkedUserId: String(input.linkedUserId ?? '').trim().slice(0, 80),
+        linkedUserName: String(input.linkedUserName ?? '').trim().slice(0, 80),
     };
 }
 

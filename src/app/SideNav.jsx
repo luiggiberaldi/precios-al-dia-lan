@@ -1,14 +1,18 @@
 // Barra lateral plegable — solo PC (lg+). En teléfono y tablet se usa BottomNav.
 // Traída de Precios al Día Farmacia (src/app/shared.jsx) con los colores de Bodega.
 import { useEffect, useState } from 'react';
-import { ChevronsLeft, ChevronsRight, LogOut, Wifi, WifiOff } from 'lucide-react';
+import { ChevronsLeft, ChevronsRight, LogOut, Wallet, Wifi, WifiOff } from 'lucide-react';
 import { useCart } from '../context/CartContext';
+import { useRateContext } from '../context/RateContext';
 import FullscreenButton from '../components/FullscreenButton';
 import ConfirmModal from '../components/ConfirmModal';
+import MyPayrollModal from '../components/Payroll/MyPayrollModal';
 import SafeImg from '../components/SafeImg';
 import { NUBE_BRAND } from '../nube/brand';
 import { getRoleLabel } from '../security/permissions';
 import { isLanModeEnabled, getSavedLanRole, isLocalMasterUrl } from '../lan/lanConfig';
+import { storageService } from '../utils/storageService';
+import { EMPLOYEES_KEY } from '../utils/payrollModel';
 
 const ITEM_BASE = 'flex items-center rounded-[12px] text-sm font-bold transition-colors';
 const ITEM_IDLE = 'text-slate-500 hover:text-slate-800 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-white dark:hover:bg-white/5';
@@ -72,10 +76,45 @@ function useConnectionBadge() {
 
 export default function SideNav({ tabs, activeTab, setActiveTab, triggerHaptic, collapsed, onToggle, animateTransition = false, requireLogin, usuarioActivo, logout }) {
   const { cart } = useCart();
+  const { effectiveRate } = useRateContext();
   // Cuenta artículos distintos de la cesta, no cantidades (igual que la barra inferior).
   const totalCartItems = Array.isArray(cart) ? cart.length : 0;
   const [confirmLogout, setConfirmLogout] = useState(false);
+  const [hasLinkedPayroll, setHasLinkedPayroll] = useState(false);
+  const [myPayrollOpen, setMyPayrollOpen] = useState(false);
   const conn = useConnectionBadge();
+
+  // Detecta si el usuario conectado tiene una ficha de nómina vinculada para ofrecer «Mi nómina».
+  useEffect(() => {
+    const uid = usuarioActivo?.id ? String(usuarioActivo.id) : '';
+    if (!uid) {
+      setHasLinkedPayroll(false);
+      return;
+    }
+    let cancelled = false;
+    const check = () => {
+      storageService.getItem(EMPLOYEES_KEY, [])
+        .then((list) => {
+          if (cancelled) return;
+          const found = Array.isArray(list) && list.some(
+            (e) => e.activo !== false && e.linkedUserId && String(e.linkedUserId) === uid
+          );
+          setHasLinkedPayroll(found);
+        })
+        .catch(() => {
+          if (!cancelled) setHasLinkedPayroll(false);
+        });
+    };
+    check();
+    const onStorage = (ev) => {
+      if (!ev?.detail?.key || ev.detail.key === EMPLOYEES_KEY) check();
+    };
+    window.addEventListener('app_storage_update', onStorage);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('app_storage_update', onStorage);
+    };
+  }, [usuarioActivo?.id]);
 
   // Atajos Alt+1..Alt+N para saltar entre pestañas (solo PC; Alt+número no choca con las F-teclas de Vender).
   useEffect(() => {
@@ -205,17 +244,42 @@ export default function SideNav({ tabs, activeTab, setActiveTab, triggerHaptic, 
 
           {requireLogin && usuarioActivo && (
             <div className={`flex items-center gap-2 rounded-[14px] bg-slate-100/80 dark:bg-white/5 ${collapsed ? 'flex-col p-1.5' : 'p-2'}`}>
-              <div
-                className="w-9 h-9 rounded-full bg-slate-200/90 text-slate-800 dark:bg-white/15 dark:text-white border border-slate-300/70 dark:border-white/15 font-black text-xs flex items-center justify-center shrink-0"
-                title={`${usuarioActivo.nombre} (${getRoleLabel(usuarioActivo)})`}
-              >
-                {(usuarioActivo.nombre || 'U').substring(0, 2).toUpperCase()}
-              </div>
-              {!collapsed && (
-                <div className="min-w-0 flex-1 leading-tight">
-                  <p className="text-xs font-bold text-slate-800 dark:text-white truncate">{usuarioActivo.nombre}</p>
-                  <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">{getRoleLabel(usuarioActivo)}</p>
-                </div>
+              {hasLinkedPayroll ? (
+                <button
+                  type="button"
+                  data-testid="sidenav-my-payroll"
+                  onClick={() => { triggerHaptic?.(); setMyPayrollOpen(true); }}
+                  title={`${usuarioActivo.nombre} · Ver mi nómina`}
+                  className={`flex items-center gap-2 min-w-0 text-left rounded-xl transition-colors hover:bg-white/80 dark:hover:bg-white/10 cursor-pointer ${collapsed ? 'p-0.5' : 'flex-1 p-1 -m-1'}`}
+                >
+                  <div className="relative w-9 h-9 rounded-full bg-brand-light text-brand dark:bg-brand/20 dark:text-brand border border-brand/30 font-black text-xs flex items-center justify-center shrink-0">
+                    {(usuarioActivo.nombre || 'U').substring(0, 2).toUpperCase()}
+                  </div>
+                  {!collapsed && (
+                    <div className="min-w-0 flex-1 leading-tight">
+                      <p className="text-xs font-bold text-slate-800 dark:text-white truncate">{usuarioActivo.nombre}</p>
+                      <p className="text-[10px] font-bold text-brand flex items-center gap-1 mt-0.5">
+                        <Wallet size={10} className="shrink-0" aria-hidden="true" />
+                        <span>Mi nómina</span>
+                      </p>
+                    </div>
+                  )}
+                </button>
+              ) : (
+                <>
+                  <div
+                    className="w-9 h-9 rounded-full bg-slate-200/90 text-slate-800 dark:bg-white/15 dark:text-white border border-slate-300/70 dark:border-white/15 font-black text-xs flex items-center justify-center shrink-0"
+                    title={`${usuarioActivo.nombre} (${getRoleLabel(usuarioActivo)})`}
+                  >
+                    {(usuarioActivo.nombre || 'U').substring(0, 2).toUpperCase()}
+                  </div>
+                  {!collapsed && (
+                    <div className="min-w-0 flex-1 leading-tight">
+                      <p className="text-xs font-bold text-slate-800 dark:text-white truncate">{usuarioActivo.nombre}</p>
+                      <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">{getRoleLabel(usuarioActivo)}</p>
+                    </div>
+                  )}
+                </>
               )}
               <button
                 type="button"
@@ -262,6 +326,13 @@ export default function SideNav({ tabs, activeTab, setActiveTab, triggerHaptic, 
         confirmText="Cerrar sesión"
         cancelText="Seguir vendiendo"
         variant="warning"
+      />
+
+      <MyPayrollModal
+        isOpen={myPayrollOpen}
+        onClose={() => setMyPayrollOpen(false)}
+        usuarioActivo={usuarioActivo}
+        rate={effectiveRate}
       />
     </>
   );

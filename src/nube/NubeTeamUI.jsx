@@ -46,7 +46,7 @@ function FormError({ message }) {
     return <p role="alert" className="text-xs font-bold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 rounded px-3.5 py-2.5">{message}</p>;
 }
 
-export function PinInput({ value, onChange, placeholder, autoFocus, testId, onEnter, maxLength = undefined }) {
+export function PinInput({ value, onChange, placeholder, autoFocus, testId, onEnter, maxLength = 6 }) {
     const [show, setShow] = useState(false);
     return (
         <div className="relative">

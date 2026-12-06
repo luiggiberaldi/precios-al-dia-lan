@@ -998,7 +998,7 @@ function NubeGateFlow({ children }) {
                                 setPhase('dueno-administrar');
                             }
                         }}
-                        className="text-xs font-bold text-slate-400 hover:text-white underline underline-offset-2">
+                        className="text-xs font-bold text-slate-500 hover:text-brand dark:text-slate-400 dark:hover:text-white underline underline-offset-2 cursor-pointer">
                         {lanMode ? '¿Olvidaste tu PIN? Entrar con Clave Maestra' : '¿Olvidaste tu PIN? Entra con tu correo'}
                     </button>
                 )} />
@@ -1019,7 +1019,7 @@ function NubeGateFlow({ children }) {
                                 setPhase('dueno-administrar');
                             }
                         }}
-                        className="text-xs font-bold text-slate-400 hover:text-white underline underline-offset-2"
+                        className="text-xs font-bold text-slate-500 hover:text-brand dark:text-slate-400 dark:hover:text-white underline underline-offset-2 cursor-pointer"
                     >
                         {lanMode ? '¿Olvidaste tu PIN? Iniciar con Clave Maestra' : '¿Olvidaste tu PIN? Reponer con tu correo'}
                     </button>

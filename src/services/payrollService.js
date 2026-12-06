@@ -153,6 +153,14 @@ export async function saveEmployee(input, ctx = {}) {
     return c.lock(POS_LOCK, async () => {
         const { employees, entries } = await readAll(c.storage);
         const nowIso = c.now().toISOString();
+        if (clean.linkedUserId) {
+            const dupUser = employees.find(
+                e => e.activo !== false && e.id !== input.id && String(e.linkedUserId || '') === clean.linkedUserId
+            );
+            if (dupUser) {
+                throw new Error(`Ese usuario del sistema ya está asociado a ${dupUser.nombre}.`);
+            }
+        }
         let saved;
         let next;
         if (input.id) {

@@ -6,7 +6,7 @@
 import { useEffect, useState } from 'react';
 import {
     Loader2, UserPlus, Monitor, Smartphone, Trash2, KeyRound, ArrowLeft, Upload,
-    Store, MapPin, Cloud, ShieldCheck, RotateCw, ChevronRight, Pencil, UserX, UserCheck, Crown, CheckCircle2, Download, LogOut, QrCode,
+    Store, MapPin, Cloud, Wifi, ScanBarcode, ShieldCheck, RotateCw, ChevronRight, Pencil, UserX, UserCheck, Crown, CheckCircle2, Download, LogOut, QrCode,
 } from 'lucide-react';
 import { NUBE_BRAND } from './brand';
 import { isLanModeEnabled, getElectronUpdaterApi, triggerManualUpdateCheck } from '../lan/lanConfig';
@@ -271,19 +271,16 @@ export function RegisterDeviceScreen({ account, sedes, devices = [], license = n
 
 // ─── «¿Quién está operando?» ─────────────────────────────────────────────────
 
-// Borde animado del dueño y del administrador en Turquesa oficial de Precios al Día.
-const RING_ANIMATED = 'linear-gradient(180deg, rgb(28, 226, 238), rgb(1, 105, 111), rgb(36, 168, 112))';
-
 const CARD_STYLE = {
-    dueno: { animated: true, depth: 'bg-brand/20', glow: 'shadow-[0_0_20px_rgba(1,105,111,0.45)]', label: 'text-brand' },
-    administrador: { animated: true, depth: 'bg-brand/20', glow: 'shadow-[0_0_20px_rgba(1,105,111,0.35)]', label: 'text-brand' },
-    inventario: { animated: false, depth: 'bg-amber-500/20', ring: 'bg-gradient-to-br from-amber-500 to-orange-500 shadow-lg shadow-amber-500/30', label: 'text-amber-600' },
-    cajero: { animated: false, depth: 'bg-emerald-500/20', ring: 'bg-gradient-to-br from-emerald-500 to-teal-500 shadow-lg shadow-emerald-500/30', label: 'text-emerald-600' },
+    dueno: { ring: 'bg-gradient-to-br from-brand to-teal-500 shadow-lg shadow-brand/30', depth: 'bg-brand/20', label: 'text-brand' },
+    administrador: { ring: 'bg-gradient-to-br from-brand to-teal-500 shadow-lg shadow-brand/25', depth: 'bg-brand/20', label: 'text-brand' },
+    inventario: { ring: 'bg-gradient-to-br from-amber-500 to-orange-500 shadow-lg shadow-amber-500/30', depth: 'bg-amber-500/20', label: 'text-amber-600' },
+    cajero: { ring: 'bg-gradient-to-br from-emerald-500 to-teal-500 shadow-lg shadow-emerald-500/30', depth: 'bg-emerald-500/20', label: 'text-emerald-600' },
 };
 
 const titleCase = (s) => String(s || '').toLowerCase().split(' ').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
 
-/** Tarjeta 3D de empleado: la de Bodega/Farmacia, con la corona para el dueño. */
+/** Tarjeta 3D de empleado: limpia, ligera y con corona fija para el dueño. */
 export function NubeMemberCard({ member, onClick }) {
     const style = CARD_STYLE[member.role] || CARD_STYLE.cajero;
     const avatar = <LoginAvatar user={{ nombre: member.display_name, rol: toAppRole(member.role) }} />;
@@ -294,26 +291,18 @@ export function NubeMemberCard({ member, onClick }) {
                 <CardBody className="relative group/card w-auto h-auto rounded-xl p-0 border-transparent bg-transparent">
                     <CardItem translateZ="100" rotateX={10} rotateZ={-5} className="w-full flex justify-center">
                         <div className="relative">
-                            <style>{'@keyframes nubeRingSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }'}</style>
-                            <div className="absolute inset-0 bg-black/40 rounded-3xl translate-y-4 translate-x-4 blur-xl" />
+                            <div className="absolute inset-0 bg-black/30 rounded-3xl translate-y-4 translate-x-3 blur-xl" />
                             <div className={`absolute inset-0 rounded-3xl translate-y-2 translate-x-1 ${style.depth}`} />
                             {member.role === 'dueno' && (
-                                <div className="absolute -top-3 -left-3 z-50 animate-bounce duration-1000">
-                                    <div className="bg-gradient-to-br from-yellow-300 to-amber-500 p-1.5 rounded-full shadow-[0_0_15px_rgba(251,191,36,0.6)] border border-yellow-100/50">
-                                        <Crown size={20} className="text-yellow-900 fill-yellow-100" strokeWidth={2.5} />
+                                <div className="absolute -top-3 -left-3 z-50">
+                                    <div className="bg-gradient-to-br from-yellow-300 to-amber-500 p-1.5 rounded-full shadow-[0_4px_14px_rgba(251,191,36,0.5)] border border-yellow-100/70">
+                                        <Crown size={19} className="text-yellow-900 fill-yellow-100" strokeWidth={2.5} />
                                     </div>
                                 </div>
                             )}
-                            {style.animated ? (
-                                <div className={`relative z-10 p-[4px] rounded-2xl overflow-hidden flex justify-center items-center ${style.glow}`}>
-                                    <div style={{ position: 'absolute', width: '200%', height: '200%', backgroundImage: RING_ANIMATED, animation: 'nubeRingSpin 3s linear infinite' }} />
-                                    <div className="relative z-20 bg-slate-900 rounded-2xl">{avatar}</div>
-                                </div>
-                            ) : (
-                                <div className={`relative z-10 p-[4px] rounded-2xl overflow-hidden flex justify-center items-center ${style.ring}`}>
-                                    <div className="relative z-20 bg-slate-900 rounded-2xl">{avatar}</div>
-                                </div>
-                            )}
+                            <div className={`relative z-10 p-[4px] rounded-2xl overflow-hidden flex justify-center items-center ${style.ring}`}>
+                                <div className="relative z-20 bg-slate-900 rounded-2xl">{avatar}</div>
+                            </div>
                         </div>
                     </CardItem>
                     <CardItem translateZ="60" className="text-center w-full mt-8 space-y-1">
@@ -406,17 +395,20 @@ export function MemberPickerScreen({ status, members, onPick, onManage, onSignOu
         loc.device && { icon: status?.device?.role === 'consulta' ? Smartphone : Monitor, text: loc.device, testId: 'nube-loc-device' },
     ].filter(Boolean);
 
+    const lanActive = isLanModeEnabled();
     return (
-        <div className="fixed inset-0 z-[250] bg-slate-50 dark:bg-slate-950 text-slate-800 font-sans overflow-y-auto overflow-x-hidden flex min-h-full flex-col" data-testid="nube-member-picker">
+        <div className="fixed inset-0 z-[250] bg-canvas dark:bg-slate-950 text-slate-800 font-sans overflow-y-auto overflow-x-hidden flex min-h-full flex-col" data-testid="nube-member-picker">
             <div className="absolute inset-0 pointer-events-none overflow-hidden" aria-hidden="true">
-                <div className="absolute -top-[30%] -left-[15%] w-[600px] h-[600px] bg-sky-500/10 rounded-full blur-[120px]" />
-                <div className="absolute -bottom-[30%] -right-[15%] w-[600px] h-[600px] bg-brand/10 rounded-full blur-[120px]" />
+                <div className="absolute -top-[30%] -left-[15%] w-[520px] h-[520px] bg-brand/8 rounded-full blur-[110px]" />
+                <div className="absolute -bottom-[30%] -right-[15%] w-[520px] h-[520px] bg-brand/8 rounded-full blur-[110px]" />
             </div>
 
             <header className="w-full px-4 sm:px-6 pt-[max(0.875rem,env(safe-area-inset-top))] pb-2 flex items-center justify-between gap-2 z-30 shrink-0">
-                <div className="flex items-center gap-2 px-2.5 py-1 bg-slate-900/5 dark:bg-slate-100/10 border border-slate-900/10 dark:border-slate-100/10 rounded-xl backdrop-blur-md">
-                    <Cloud size={12} className="text-brand" strokeWidth={2.5} />
-                    <span data-testid="member-picker-version" className="text-[11px] font-black text-slate-500 dark:text-slate-400 tracking-wider">v{displayVersion}</span>
+                <div className="flex items-center gap-2 px-2.5 py-1 bg-white/80 dark:bg-slate-100/10 border border-slate-200/80 dark:border-slate-100/10 rounded-xl backdrop-blur-md shadow-2xs">
+                    {lanActive
+                        ? <Wifi size={12} className="text-brand" strokeWidth={2.5} aria-hidden="true" />
+                        : <Cloud size={12} className="text-brand" strokeWidth={2.5} aria-hidden="true" />}
+                    <span data-testid="member-picker-version" className="text-[11px] font-black text-slate-600 dark:text-slate-300 tracking-wider">v{displayVersion}</span>
                     <Clock />
                 </div>
                 <div className="flex items-center gap-2">
@@ -462,7 +454,7 @@ export function MemberPickerScreen({ status, members, onPick, onManage, onSignOu
                                 <span key={testId} className="inline-flex items-center gap-1.5">
                                     {i > 0 && <span className="opacity-40 mr-1.5">•</span>}
                                     <Icon size={13} className="text-brand" />
-                                    <span data-testid={testId}>{text}</span>
+                                    <span data-testid={testId} className={testId === 'nube-loc-business' ? 'capitalize' : ''}>{text}</span>
                                 </span>
                             ))}
                         </div>
@@ -476,33 +468,48 @@ export function MemberPickerScreen({ status, members, onPick, onManage, onSignOu
                         {members.map((m) => <NubeMemberCard key={m.id} member={m} onClick={() => onPick(m)} />)}
                     </div>
                 ) : (
-                    <p className="text-sm text-slate-500">Todavía no hay empleados. El dueño los agrega abajo, en «Equipos y empleados».</p>
+                    <div className="text-center space-y-3 max-w-xs">
+                        <p className="text-sm text-slate-500 dark:text-slate-400">
+                            Todavía no hay empleados registrados en este equipo.
+                        </p>
+                        <button
+                            type="button"
+                            onClick={onManage}
+                            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-brand hover:bg-brand-dark text-white text-xs font-bold shadow-sm transition-colors cursor-pointer"
+                        >
+                            <UserPlus size={14} />
+                            <span>Agregar empleados</span>
+                        </button>
+                    </div>
                 )}
             </div>
 
             <footer className="relative z-10 shrink-0 pb-8 px-4 w-full flex flex-col items-center">
                 <section aria-label="Administración de la cuenta"
-                    className="max-w-md w-full bg-white/90 dark:bg-slate-900/90 rounded-3xl border border-slate-200/80 dark:border-slate-800 p-3.5 sm:p-4 shadow-sm backdrop-blur-md transition-all">
-                    <button type="button" onClick={onManage} data-testid="nube-manage" className="w-full flex items-center justify-between gap-2 text-left group">
-                        <div className="flex items-center gap-2 min-w-0">
-                            <div className="p-1.5 rounded-xl bg-brand-light text-brand border border-brand/15 shadow-xs">
-                                <KeyRound size={14} strokeWidth={2.5} />
+                    className="max-w-md w-full bg-white/95 dark:bg-slate-900/90 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-3.5 sm:p-4 shadow-sm backdrop-blur-md transition-all">
+                    <button type="button" onClick={onManage} data-testid="nube-manage" className="w-full flex items-center justify-between gap-2 text-left group cursor-pointer">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="p-2 rounded-xl bg-brand-light text-brand border border-brand/15 shadow-2xs shrink-0">
+                                <KeyRound size={15} strokeWidth={2.4} />
                             </div>
                             <div className="min-w-0">
-                                <h2 className="text-xs font-black tracking-wider text-slate-800 dark:text-slate-200 uppercase">Equipos y empleados</h2>
-                                <p className="text-[10px] text-slate-400 font-medium">Administrar equipos y empleados · solo el dueño</p>
+                                <h2 className="text-xs font-black tracking-wider text-slate-800 dark:text-slate-200 uppercase truncate">Equipos y empleados</h2>
+                                <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium truncate">Solo el dueño</p>
                             </div>
                         </div>
                         <div className="flex items-center gap-1.5 shrink-0">
                             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-brand-light text-brand border border-brand/20">
-                                <span className="w-1.5 h-1.5 rounded-full bg-brand animate-pulse" />{isLanModeEnabled() ? 'En red local' : 'En la nube'}
+                                <span className="w-1.5 h-1.5 rounded-full bg-brand" />{lanActive ? 'En red local' : 'En la nube'}
                             </span>
                             <ChevronRight size={15} className="text-slate-400 group-hover:translate-x-0.5 transition-transform" />
                         </div>
                     </button>
                 </section>
-                <div className="flex items-center justify-center gap-3 pt-3 text-[10px] text-slate-400 dark:text-slate-500 font-medium tracking-wide">
-                    <span>Acceso con PIN</span>
+                <div className="flex items-center justify-center gap-3 pt-3 text-[11px] text-slate-400 dark:text-slate-500 font-medium tracking-wide">
+                    <span className="inline-flex items-center gap-1">
+                        <ScanBarcode size={12} className="text-brand/80" aria-hidden="true" />
+                        Acceso con PIN o carnet
+                    </span>
                     <span className="opacity-40">•</span>
                     <button type="button" onClick={() => window.location.reload()} className="hover:text-slate-600 dark:hover:text-slate-300 transition-colors inline-flex items-center gap-1 font-semibold cursor-pointer">
                         <RotateCw size={10} strokeWidth={2.5} />Recargar

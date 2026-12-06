@@ -187,6 +187,19 @@ describe('movimientos', () => {
         await setEmployeeActive(e.id, false, ctx);
         await expect(registerEntry(mov(e.id, { tipo: 'BONO', monto: 1 }), ctx)).rejects.toThrow(/desactivado/);
     });
+
+    it('un usuario del sistema solo puede asociarse a un empleado activo a la vez', async () => {
+        const { ctx } = setup();
+        const e1 = await saveEmployee({ nombre: 'Luigi', sueldoUsd: 85, frecuencia: 'semanal', linkedUserId: 'usr_1', linkedUserName: 'Luigi' }, ctx);
+        expect(e1.linkedUserId).toBe('usr_1');
+        expect(e1.linkedUserName).toBe('Luigi');
+        // Editar el mismo empleado manteniendo su propio usuario sí funciona
+        const e1Updated = await saveEmployee({ ...e1, sueldoUsd: 90 }, ctx);
+        expect(e1Updated.sueldoUsd).toBe(90);
+        // Asociar el mismo usuario a otro empleado activo se rechaza
+        await expect(saveEmployee({ nombre: 'Pedro', sueldoUsd: 80, frecuencia: 'semanal', linkedUserId: 'usr_1' }, ctx))
+            .rejects.toThrow(/ya está asociado a Luigi/);
+    });
 });
 
 describe('recuperación y respaldo', () => {
