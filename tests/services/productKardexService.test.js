@@ -3,6 +3,8 @@ import {
     computeRunningBalances,
     buildLocalProductKardex,
     loadProductKardex,
+    buildLocalGlobalKardex,
+    loadGlobalKardex,
 } from '../../src/services/productKardexService';
 
 describe('productKardexService', () => {
@@ -241,6 +243,105 @@ describe('productKardexService', () => {
             expect(list).toHaveLength(2);
             expect(list[0]).toMatchObject({ reason: 'ANULACION', qty: 3, balanceBefore: 7, balanceAfter: 10 });
             expect(list[1]).toMatchObject({ reason: 'VENTA', qty: -3, balanceBefore: 10, balanceAfter: 7 });
+        });
+    });
+
+    describe('loadGlobalKardex y buildLocalGlobalKardex', () => {
+        it('consulta stock_movements por rango de fechas y resuelve producto, empleado, caja y correlativo', async () => {
+            const uuidSale = 'edb1070d-af57-4487-afdc-23ff0515ab16';
+            const gteSpy = vi.fn();
+            const lteSpy = vi.fn();
+            const mockClient = {
+                from: vi.fn((table) => {
+                    if (table === 'stock_movements') {
+                        const chain = {
+                            select: () => chain,
+                            gte: (...args) => { gteSpy(...args); return chain; },
+                            lte: (...args) => { lteSpy(...args); return chain; },
+                            order: () => chain,
+                            limit: async () => ({
+                                data: [
+                                    {
+                                        id: 'g1',
+                                        product_id: 'p1',
+                                        qty: -2,
+                                        reason: 'VENTA',
+                                        reference: uuidSale,
+                                        device_id: 'd1',
+                                        member_id: 'm1',
+                                        server_at: '2026-12-05T15:00:00.000Z',
+                                        note: null,
+                                    },
+                                ],
+                                error: null,
+                            }),
+                        };
+                        return chain;
+                    }
+                    if (table === 'account_members') {
+                        return { select: async () => ({ data: [{ id: 'm1', display_name: 'Luigi' }], error: null }) };
+                    }
+                    if (table === 'account_devices') {
+                        return { select: async () => ({ data: [{ id: 'd1', caja_letter: 'B' }], error: null }) };
+                    }
+                    if (table === 'sales') {
+                        return { select: () => ({ in: async () => ({ data: [{ id: uuidSale, number: 'B-00012' }], error: null }) }) };
+                    }
+                    return { select: async () => ({ data: [], error: null }) };
+                }),
+            };
+
+            const res = await loadGlobalKardex({
+                from: '2026-12-01',
+                to: '2026-12-05',
+                products: [{ id: 'p1', name: 'Harina PAN', barcode: '759123' }],
+                client: mockClient,
+            });
+
+            expect(gteSpy).toHaveBeenCalledWith('server_at', expect.any(String));
+            expect(lteSpy).toHaveBeenCalledWith('server_at', expect.any(String));
+            expect(res.source).toBe('server');
+            expect(res.movements).toHaveLength(1);
+            expect(res.movements[0]).toMatchObject({
+                productName: 'Harina PAN',
+                barcode: '759123',
+                reason: 'VENTA',
+                qty: -2,
+                reference: '#B-00012',
+                actorName: 'Luigi',
+                cajaLabel: 'Caja B',
+            });
+        });
+
+        it('buildLocalGlobalKardex filtra por fechas y respeta reason en ajustes locales', () => {
+            const list = buildLocalGlobalKardex(
+                [
+                    {
+                        id: 'old',
+                        timestamp: '2026-11-01T10:00:00.000Z',
+                        tipo: 'VENTA',
+                        items: [{ id: 'p1', qty: 1 }],
+                    },
+                    {
+                        id: 'new',
+                        timestamp: '2026-12-05T14:00:00.000Z',
+                        tipo: 'AJUSTE_ENTRADA',
+                        reason: 'COMPRA',
+                        note: 'Compra / reposición',
+                        items: [{ id: 'p1', qty: 8 }],
+                    },
+                ],
+                [{ id: 'p1', name: 'Harina PAN' }],
+                { from: '2026-12-01', to: '2026-12-05' },
+            );
+
+            expect(list).toHaveLength(1);
+            expect(list[0]).toMatchObject({
+                productName: 'Harina PAN',
+                reason: 'COMPRA',
+                qty: 8,
+                note: 'Compra / reposición',
+            });
         });
     });
 });

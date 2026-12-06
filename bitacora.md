@@ -342,3 +342,15 @@
 - `tests/productCardPendingStock.test.jsx` y `tests/nube/stockWatcher.test.js`: pruebas unitarias de chips de motivo y encolado sin duplicación.
 **Casos y errores:** ninguno nuevo.
 **Verificación:** `bun run test` (archivos afectados), `bun run docs:check` y `bun run build`. No verificado con clics en pantalla.
+
+## 2026-12-05 — Pestaña de Kardex General en Reportes con exportación a PDF
+
+**Contexto:** cierre de la auditoría del Kardex (Mejora #3): el dueño pidió una vista global para auditar todos los productos por fecha, motivo o empleado y exportar **solo a PDF** (sin CSV).
+**Cambios:**
+- `src/services/productKardexService.js`: nuevas funciones `loadGlobalKardex` (consulta bajo demanda a `stock_movements` por rango de fechas, con traducción de producto, empleado, caja y correlativo de recibo) y `buildLocalGlobalKardex` (respaldo local sin conexión).
+- Nuevo `src/utils/kardexReportGenerator.js`: genera PDF carta limpio (`jsPDF`, cargado dinámicamente) con período, filtros aplicados, totales de entradas/salidas y tabla detallada.
+- Nuevo `src/components/Reports/ReportsKardexTab.jsx` y `src/views/ReportsView.jsx`: nueva pestaña **Kardex** en Reportes con buscador, filtro por empleado, chips por motivo, botón Actualizar y botón **Exportar PDF**.
+- `tests/services/productKardexService.test.js`: pruebas unitarias de `loadGlobalKardex` y `buildLocalGlobalKardex`.
+- `docs/ESTADO-ACTUAL.md`: actualizada la sección de Inventario con el Kardex General y exportación a PDF.
+**Casos y errores:** ninguno nuevo.
+**Verificación:** `bun run test`, `bun run docs:check` y `bun run build`. No verificado con clics en pantalla.

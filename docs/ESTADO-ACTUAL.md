@@ -20,7 +20,7 @@
 ## 2. Inventario, Presentaciones Multinivel y Fotos (`CASO-007`, `CASO-009`)
 
 - **Presentaciones multinivel:** cada producto soporta **1, 2 o 3 niveles** con nombres personalizables (ej. bulto, paquete, unidad), además de venta a granel (peso). El escaneo, los lotes y la vista previa en Caja respetan estos niveles.
-- **Kardex por producto:** cada tarjeta de Inventario incluye un botón de historial (solo lectura) que consulta bajo demanda el libro inmutable `stock_movements` (con filtros por motivo, saldo antes/después, empleado, caja y respaldo local sin conexión).
+- **Kardex por producto y Kardex General:** cada tarjeta de Inventario incluye un botón de historial (solo lectura) con motivos rápidos al ajustar stock, y en *Reportes* existe la pestaña **Kardex** para auditar todos los productos por fecha, motivo o empleado y exportar el reporte a **PDF** (todo conectado bajo demanda al libro inmutable `stock_movements`, con respaldo local sin conexión).
 - **Buscador automático de fotos en 3 capas (LAN):** índice local con más de 1.140 fotos `.webp`, buscador desde el servidor local (`lanServer.mjs`) con soporte de tildes/`ñ` y compresión automática sin depender de internet constante.
 
 ## 3. Apertura, Cierre y Caja Compartida (`CASO-002`, `CASO-008`)

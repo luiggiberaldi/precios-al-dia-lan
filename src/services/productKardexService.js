@@ -262,3 +262,198 @@ export async function loadProductKardex(product, { client = null, storage = stor
         hasMore: false,
     };
 }
+
+function toRangeIso(dateStr, endOfDay = false) {
+    if (!dateStr) return null;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(String(dateStr))) {
+        const [y, m, d] = String(dateStr).split('-').map(Number);
+        const dt = endOfDay ? new Date(y, m - 1, d, 23, 59, 59, 999) : new Date(y, m - 1, d, 0, 0, 0, 0);
+        return dt.toISOString();
+    }
+    const ms = Date.parse(dateStr);
+    return Number.isFinite(ms) ? new Date(ms).toISOString() : null;
+}
+
+/**
+ * Respaldo local del Kardex General filtrado por rango de fechas [from, to].
+ */
+export function buildLocalGlobalKardex(salesList, products = [], { from = null, to = null } = {}) {
+    const fromMs = from ? Date.parse(toRangeIso(from, false) || '') : null;
+    const toMs = to ? Date.parse(toRangeIso(to, true) || '') : null;
+    const productById = new Map((Array.isArray(products) ? products : []).map((p) => [String(p?.id ?? ''), p]));
+    const raw = [];
+
+    for (const sale of (Array.isArray(salesList) ? salesList : [])) {
+        if (!sale || !Array.isArray(sale.items)) continue;
+        const baseTs = sale.timestamp || null;
+        const tsMs = baseTs ? Date.parse(baseTs) : NaN;
+        if (fromMs !== null && Number.isFinite(tsMs) && tsMs < fromMs) continue;
+        if (toMs !== null && Number.isFinite(tsMs) && tsMs > toMs) continue;
+
+        const tipo = String(sale.tipo || 'VENTA').toUpperCase();
+        const actorName = sale.vendedor || sale.sellerName || sale.userName || null;
+        const cajaLabel = sale.cajaLetter ? `Caja ${sale.cajaLetter}` : null;
+        const saleRef = sale.saleNumber ? `#${sale.saleNumber}` : null;
+
+        for (let idx = 0; idx < sale.items.length; idx += 1) {
+            const item = sale.items[idx];
+            const productId = String(item?._originalId ?? item?.id ?? '');
+            if (!productId || productId.startsWith('custom_')) continue;
+            const prod = productById.get(productId) || null;
+            const isGranel = prod ? isGranelProduct(prod) : Boolean(item?.isWeight);
+            const productName = prod?.name || item?.name || productId;
+            const qty = tipo === 'AJUSTE_ENTRADA' || tipo === 'AJUSTE_SALIDA'
+                ? Math.abs(Number(item?.qty) || 0)
+                : calculateItemStockDeduction(item);
+            if (!(qty > 0)) continue;
+
+            if (tipo === 'AJUSTE_ENTRADA') {
+                raw.push({
+                    id: `${sale.id}_${idx}_in`,
+                    timestamp: baseTs,
+                    productId,
+                    productName,
+                    isGranel,
+                    reason: sale.reason && KARDEX_REASONS[sale.reason] ? sale.reason : 'AJUSTE',
+                    qty: normalizeQty(qty, isGranel),
+                    reference: saleRef,
+                    note: sale.note || 'Ajuste de entrada en inventario',
+                    actorName,
+                    cajaLabel,
+                });
+            } else if (tipo === 'AJUSTE_SALIDA') {
+                raw.push({
+                    id: `${sale.id}_${idx}_out`,
+                    timestamp: baseTs,
+                    productId,
+                    productName,
+                    isGranel,
+                    reason: sale.reason && KARDEX_REASONS[sale.reason] ? sale.reason : 'AJUSTE',
+                    qty: -normalizeQty(qty, isGranel),
+                    reference: saleRef,
+                    note: sale.note || 'Ajuste de salida en inventario',
+                    actorName,
+                    cajaLabel,
+                });
+            } else {
+                raw.push({
+                    id: `${sale.id}_${idx}_sale`,
+                    timestamp: baseTs,
+                    productId,
+                    productName,
+                    isGranel,
+                    reason: 'VENTA',
+                    qty: -normalizeQty(qty, isGranel),
+                    reference: saleRef,
+                    note: sale.customerName || sale.clienteName || null,
+                    actorName,
+                    cajaLabel,
+                });
+                if (String(sale.status || '').toLowerCase() === 'anulada') {
+                    raw.push({
+                        id: `${sale.id}_${idx}_void`,
+                        timestamp: sale.voidedAt || baseTs,
+                        productId,
+                        productName,
+                        isGranel,
+                        reason: 'ANULACION',
+                        qty: normalizeQty(qty, isGranel),
+                        reference: saleRef,
+                        note: sale.voidReason || 'Venta anulada',
+                        actorName: sale.voidedBy || actorName,
+                        cajaLabel,
+                    });
+                }
+            }
+        }
+    }
+
+    raw.sort((a, b) => (Date.parse(b.timestamp) || 0) - (Date.parse(a.timestamp) || 0));
+    return raw;
+}
+
+/**
+ * Carga el Kardex General de todos los productos para un rango de fechas (bajo demanda, G12).
+ */
+export async function loadGlobalKardex({
+    from = null,
+    to = null,
+    products = [],
+    client = null,
+    storage = storageService,
+    limit = 500,
+} = {}) {
+    const activeClient = client || (isNubeSyncActive() ? getDeviceClient() : null);
+    const productById = new Map((Array.isArray(products) ? products : []).map((p) => [String(p?.id ?? ''), p]));
+
+    if (activeClient) {
+        try {
+            const fromIso = toRangeIso(from, false);
+            const toIso = toRangeIso(to, true);
+            let query = activeClient
+                .from('stock_movements')
+                .select('id, product_id, qty, reason, reference, device_id, member_id, device_at, server_at, note');
+            if (fromIso && typeof query.gte === 'function') query = query.gte('server_at', fromIso);
+            if (toIso && typeof query.lte === 'function') query = query.lte('server_at', toIso);
+
+            const [movRes, memberNames, cajaLetters] = await Promise.all([
+                query.order('server_at', { ascending: false }).limit(limit),
+                readMemberNames(activeClient),
+                readCajaLetters(activeClient),
+            ]);
+
+            if (movRes.error) {
+                throw new Error(movRes.error.message || 'No se pudo consultar stock_movements');
+            }
+
+            const rows = Array.isArray(movRes.data) ? movRes.data : [];
+            const uuidRefs = [...new Set(
+                rows
+                    .map((r) => (r?.reference ? String(r.reference).trim() : ''))
+                    .filter((ref) => UUID_RE.test(ref)),
+            )];
+            const saleNumbers = await readSaleNumbers(activeClient, uuidRefs);
+
+            const movements = rows.map((row) => {
+                const pid = String(row.product_id ?? '');
+                const prod = productById.get(pid) || null;
+                const isGranel = prod ? isGranelProduct(prod) : false;
+                return {
+                    id: row.id,
+                    timestamp: row.server_at || row.device_at || null,
+                    productId: pid,
+                    productName: prod?.name || pid,
+                    barcode: prod?.barcode || '',
+                    isGranel,
+                    reason: String(row.reason || 'AJUSTE').toUpperCase(),
+                    qty: normalizeQty(row.qty, isGranel),
+                    reference: formatMovementReference(row.reference, saleNumbers),
+                    note: row.note || null,
+                    actorName: (row.member_id && memberNames[row.member_id]) || null,
+                    cajaLabel: (row.device_id && cajaLetters[row.device_id]) ? `Caja ${cajaLetters[row.device_id]}` : null,
+                };
+            });
+
+            return {
+                source: 'server',
+                movements,
+                hasMore: rows.length >= limit,
+            };
+        } catch (err) {
+            const allSales = await storage.getItem('bodega_sales_v1', []);
+            return {
+                source: 'local',
+                movements: buildLocalGlobalKardex(allSales, products, { from, to }),
+                hasMore: false,
+                fallbackReason: err?.message || 'Sin conexión con la Caja Principal',
+            };
+        }
+    }
+
+    const allSales = await storage.getItem('bodega_sales_v1', []);
+    return {
+        source: 'local',
+        movements: buildLocalGlobalKardex(allSales, products, { from, to }),
+        hasMore: false,
+    };
+}
