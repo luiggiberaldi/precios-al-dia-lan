@@ -112,4 +112,50 @@ describe('ProductCard · cambio de stock pendiente', () => {
             note: 'Merma / producto dañado',
         });
     });
+
+    it('producto simple no muestra selector de niveles', () => {
+        renderCard();
+        expect(screen.queryByTestId('stock-level-selector')).toBeNull();
+    });
+
+    it('producto multinivel permite ajustar stock por Bulto/Blíster, previsualiza su precio y registra contexto en la nota', async () => {
+        const multiProduct = {
+            id: 'p-multi',
+            name: 'Refresco 2L',
+            packagingMode: 'multilevel',
+            packagingType: 'lote',
+            unit: 'paquete',
+            unitsPerPackage: 12,
+            sellByUnit: true,
+            priceUsd: 20,
+            priceUsdt: 20,
+            unitPriceUsd: 2,
+            stock: 15,
+            presentations: [
+                { id: 'unit', level: 1, name: 'Unidad', containsQty: 1, factorToBase: 1, sellable: true, priceUsd: 2 },
+                { id: 'pack', level: 2, name: 'Bulto', containsQty: 12, factorToBase: 12, sellable: true, priceUsd: 20 },
+            ],
+        };
+        const { onAdjustStock } = renderCard({ product: multiProduct });
+
+        expect(screen.getByTestId('stock-level-selector')).toBeTruthy();
+
+        // Cambiar a Bulto (×12)
+        fireEvent.click(screen.getByTestId('stock-level-pill-pack'));
+        expect(document.body.textContent).toContain('/ Bulto');
+
+        // Sumar 2 bultos (+24 uds)
+        const plusBulto = screen.getByLabelText(/Sumar 1 Bulto \(\+12\)/);
+        fireEvent.click(plusBulto);
+        fireEvent.click(plusBulto);
+        expect(pending().textContent).toContain('15 → 39 (+2 Bultos · +24)');
+
+        fireEvent.click(screen.getByText('Compra'));
+        await act(async () => { fireEvent.click(screen.getByText('Confirmar')); });
+
+        expect(onAdjustStock).toHaveBeenCalledWith('p-multi', 24, {
+            reason: 'COMPRA',
+            note: 'Compra / reposición (+2 Bultos · +24)',
+        });
+    });
 });

@@ -5,7 +5,7 @@
  */
 import { useEffect, useState } from 'react';
 import {
-    Loader2, UserPlus, Monitor, Smartphone, Trash2, KeyRound, ArrowLeft, Upload,
+    Loader2, UserPlus, Monitor, Smartphone, Trash2, KeyRound, ArrowLeft, Upload, Server,
     Store, MapPin, Cloud, Wifi, ScanBarcode, ShieldCheck, RotateCw, ChevronRight, Pencil, UserX, UserCheck, Crown, CheckCircle2, Download, LogOut, QrCode,
 } from 'lucide-react';
 import { NUBE_BRAND } from './brand';
@@ -566,7 +566,7 @@ const ICON_BTN = 'min-h-[38px] min-w-[38px] rounded-xl bg-slate-50 dark:bg-slate
 export function ManagePanel({
     license, devices, members, summary, currentDeviceId, onRename, onRevoke, onSaveMember, onSetOwnerPin,
     masterKeyStatus = null, onSaveMasterKey = null,
-    onImport, importInfo, onOpenLanPairing, onClose, busy, error,
+    onImport, importInfo, onOpenLanPairing, onChangeLanServer = null, isMasterDevice = false, onClose, busy, error,
 }) {
     const [modal, setModal] = useState(null);
     const close = () => setModal(null);
@@ -818,6 +818,35 @@ export function ManagePanel({
                 </div>
             )}
 
+            {onChangeLanServer && (
+                <div className="mt-5 rounded-2xl border border-rose-200/80 dark:border-rose-900/50 bg-rose-50/40 dark:bg-rose-950/20 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5" data-testid="lan-change-role-card">
+                    <div className="flex items-start gap-3 min-w-0">
+                        <div className="w-10 h-10 rounded-xl bg-rose-500/10 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+                            <Server size={18} />
+                        </div>
+                        <div className="min-w-0">
+                            <p className="text-xs font-black text-slate-800 dark:text-white">
+                                Rol de este equipo en la red local
+                            </p>
+                            <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 leading-relaxed">
+                                {isMasterDevice
+                                    ? 'Ahora funciona como Caja Principal (servidor). Puedes volver a elegir si será Principal o Caja adicional sin borrar tus datos.'
+                                    : 'Ahora está conectado a una Caja Principal. Puedes cambiar de servidor o volver a elegir el rol de este equipo.'}
+                            </p>
+                        </div>
+                    </div>
+                    <button
+                        type="button"
+                        disabled={busy}
+                        data-testid="lan-change-role-btn"
+                        onClick={() => setModal({ kind: 'changeLanServer' })}
+                        className="shrink-0 px-4 py-2 min-h-[40px] rounded-xl bg-white dark:bg-slate-800 border border-rose-300/80 dark:border-rose-800/70 hover:bg-rose-600 hover:text-white hover:border-rose-600 text-rose-700 dark:text-rose-300 text-xs font-black shadow-xs cursor-pointer transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400/50"
+                    >
+                        {isMasterDevice ? 'Cambiar rol de esta PC' : 'Cambiar Caja Principal'}
+                    </button>
+                </div>
+            )}
+
             {modal?.kind === 'create' && (
                 <MemberFormModal roles={['cajero', 'inventario', 'administrador']} onClose={close} onSubmit={done(onSaveMember)} />
             )}
@@ -858,6 +887,18 @@ export function ManagePanel({
                 <ConfirmModal danger title={`¿Expulsar «${modal.device.label}»?`} confirmLabel="Expulsar" onClose={close}
                     message="Dejará de poder vender y liberará su caja. Para volver a usarlo habrá que registrarlo otra vez."
                     onConfirm={done(() => onRevoke(modal.device.id))} />
+            )}
+            {modal?.kind === 'changeLanServer' && onChangeLanServer && (
+                <ConfirmModal
+                    danger
+                    title={isMasterDevice ? '¿Cambiar el rol de esta Caja Principal?' : '¿Desconectar de la Caja Principal actual?'}
+                    confirmLabel={isMasterDevice ? 'Cambiar rol de esta PC' : 'Cambiar servidor'}
+                    onClose={close}
+                    message={isMasterDevice
+                        ? 'Esta PC dejará de actuar como Caja Principal y las demás cajas perderán conexión hasta que vuelvas a activarla. Tus ventas, productos y clientes NO se borran.'
+                        : 'Esta PC volverá a la pantalla de conexión para que elijas otra Caja Principal o la configures como Principal. Asegúrate de no tener ventas pendientes por subir.'}
+                    onConfirm={done(() => onChangeLanServer())}
+                />
             )}
         </NubeShell>
     );

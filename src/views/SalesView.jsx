@@ -12,7 +12,7 @@ import { normalizeBarcode, isLikelyBarcode } from '../utils/barcodeNormalizer';
 import { findProductAndPresentationByCode } from '../utils/barcodeAssign';
 import { getSellablePresentations, resolveProductPresentations } from '../utils/presentations';
 import { showToast } from '../components/Toast';
-import { ShoppingCart, X, DollarSign, CheckCircle2, Trash2, ShoppingBag, MoreHorizontal, Wallet } from 'lucide-react';
+import { ShoppingCart, X, DollarSign, CheckCircle2, Trash2, ShoppingBag, MoreHorizontal, Wallet, PackagePlus } from 'lucide-react';
 import { useCart } from '../context/CartContext';
 import { useProductContext } from '../context/ProductContext';
 import { isGranelProduct, parseCartQuantity, adjustStockValue, parseEan13ScaleBarcode, calculateItemStockDeduction } from '../utils/granel'; // GRANEL-001
@@ -30,6 +30,10 @@ import SaleSuccessOverlay from '../components/Sales/SaleSuccessOverlay';
 import CheckoutModal from '../components/Sales/CheckoutModal';
 import CheckoutModalPOS from '../components/Sales/CheckoutModalPOS';
 import CustomAmountModal from '../components/Sales/CustomAmountModal';
+import QuickStockRescueModal from '../components/Sales/QuickStockRescueModal';
+import QuickCreateProductModal from '../components/Sales/QuickCreateProductModal';
+import { useAudit } from '../hooks/useAudit';
+import { flushNubeStockNow, isNubeSyncActive, submitNubeStockMovement } from '../nube/localWriteHook';
 import KeyboardHelpModal from '../components/Sales/KeyboardHelpModal';
 import DiscountModal from '../components/Sales/DiscountModal';
 import CashAdvanceModal from '../components/Sales/CashAdvanceModal';
@@ -60,16 +64,20 @@ import { topHotProducts } from '../utils/hotProducts';
 import { withLock } from '../utils/withLock';
 
 export default function SalesView({ triggerHaptic, isActive }) {
-    const { playAdd, playRemove, playCheckout, playError } = useSounds();
+    const { playScan, playAdd, playRemove, playCheckout, playError, playSuccess, playHold } = useSounds();
     const { notifyLowStock, notifySaleComplete } = useNotifications();
 
     // ── Global Context ──────────────────────────────────────
-    const { products, setProducts, isLoadingProducts, rateMode, setRateMode, useAutoRate, setUseAutoRate, customRate, setCustomRate, effectiveRate, rates, rateDiscrepancyWarning, copEnabled, copPrimary, tasaCop, autoCopEnabled, setAutoCopEnabled, tasaCopManual, setTasaCopManual, categories, checkoutMode, effectiveCheckoutMode, setCheckoutMode, granelUnitMode } = useProductContext();
+    const { products, setProducts, adjustStock, isLoadingProducts, rateMode, setRateMode, useAutoRate, setUseAutoRate, customRate, setCustomRate, effectiveRate, rates, rateDiscrepancyWarning, copEnabled, copPrimary, tasaCop, autoCopEnabled, setAutoCopEnabled, tasaCopManual, setTasaCopManual, categories, checkoutMode, effectiveCheckoutMode, setCheckoutMode, granelUnitMode } = useProductContext();
 
     // ── State ──────────────────────────────────────
     const [showConfetti, setShowConfetti] = useState(false);
     const [showClearCartConfirm, setShowClearCartConfirm] = useState(false);
     const [showCustomAmountModal, setShowCustomAmountModal] = useState(false);
+    const [stockRescueProduct, setStockRescueProduct] = useState(null);
+    const [isRescuingStock, setIsRescuingStock] = useState(false);
+    const [quickCreateQuery, setQuickCreateQuery] = useState(null); // string | null
+    const { log: auditLog } = useAudit();
     const [showKeyboardHelp, setShowKeyboardHelp] = useState(false); // Keyboard shortcuts modal state
     const [showCashAdvanceModal, setShowCashAdvanceModal] = useState(false);
 
@@ -207,6 +215,8 @@ export default function SalesView({ triggerHaptic, isActive }) {
     const canDiscount = can(PERMISSIONS.SALES_DISCOUNT);
     const canCredit = can(PERMISSIONS.CUSTOMERS_CREDIT);
     const canSell = can(PERMISSIONS.SALES_CREATE);
+    const canAdjustInventory = can(PERMISSIONS.INVENTORY_ADJUST);
+    const canEditProducts = can(PERMISSIONS.PRODUCTS_EDIT);
     const canRequestDiscount = canDiscount || readRbacConfig().allowQuickAuth;
 
     const handleRequestDiscount = () => {
@@ -273,6 +283,7 @@ export default function SalesView({ triggerHaptic, isActive }) {
         setCart([]);
         setDiscount({ type: 'percentage', value: 0 });
         setCartSelectedIndex(-1);
+        playHold();
         showToast(nota.trim() ? `Venta "${nota.trim()}" guardada en espera` : `Venta guardada en espera`, 'success');
     };
 
@@ -344,6 +355,7 @@ export default function SalesView({ triggerHaptic, isActive }) {
             });
             setPendingCarts(newHolds);
             setShowHoldsModal(false);
+            playHold();
             showToast('Venta cargada en cesta', 'success');
         };
 
@@ -571,7 +583,7 @@ export default function SalesView({ triggerHaptic, isActive }) {
         effectiveRate, tasaCop, copEnabled, discountData, useAutoRate, granelUnitMode,
         setSalesData, setShowReceipt, setSaleSuccess, setShowCheckout, setSelectedCustomerId,
         setCart, setCartSelectedIndex, setShowConfetti, setTodayAperturaData, setIsAperturaOpen,
-        playCheckout, playError, notifyLowStock, notifySaleComplete, triggerHaptic
+        playCheckout, playError, playSuccess, notifyLowStock, notifySaleComplete, triggerHaptic
     });
 
     // ── Callbacks ─────────────────────────────────
@@ -595,11 +607,19 @@ export default function SalesView({ triggerHaptic, isActive }) {
         const currentStock = parseFloat(product.stock) || 0;
         if (!isAdvance && !allowNegativeStock && currentStock <= 0) {
             playError();
-            showToast(`${product.name}: sin stock`, 'warning');
+            if (canAdjustInventory) {
+                setStockRescueProduct(product);
+            } else {
+                showToast(`${product.name}: sin stock`, 'warning');
+            }
             return;
         }
 
-        playAdd();
+        if (isBarcodeSource) {
+            playScan();
+        } else {
+            playAdd();
+        }
 
         if (!isAdvance && !productIsGranel && sellables.length > 1 && !forceMode && !qtyOverride) { setHierarchyPending(product); return; }
         if (productIsGranel && !qtyOverride) { setWeightPending(product); return; }
@@ -741,7 +761,7 @@ export default function SalesView({ triggerHaptic, isActive }) {
                 setCartSelectedIndex(0); // Enfoca el ítem para +/- rápido
             }
         }, 50);
-    }, [triggerHaptic, effectiveRate, tasaCop]);
+    }, [triggerHaptic, effectiveRate, tasaCop, canAdjustInventory]);
 
     // ── SYNC-CESTA-001: la cesta refleja el catálogo vigente ────────────────
     // El ítem de cesta es un snapshot del producto al agregarlo: sin esto, editar
@@ -1029,11 +1049,12 @@ export default function SalesView({ triggerHaptic, isActive }) {
                                         hierarchyPending={hierarchyPending} setHierarchyPending={setHierarchyPending}
                                         weightPending={weightPending} setWeightPending={setWeightPending}
                                         copEnabled={copEnabled} copPrimary={copPrimary} tasaCop={tasaCop}
+                                        onQuickCreateProduct={canEditProducts ? (q) => setQuickCreateQuery(q || '') : null}
                                     />
                                 </div>
 
-                                {/* Menú compacto de acciones secundarias de caja (Personal, Avance, Aporte) */}
-                                {(canStaffGoods || canCashAdvance || canRegistrarAporte) && (
+                                {/* Menú compacto de acciones secundarias de caja (Producto rápido, Personal, Avance, Aporte) */}
+                                {(canEditProducts || canStaffGoods || canCashAdvance || canRegistrarAporte) && (
                                     <div ref={actionsMenuRef} className="hidden lg:flex relative shrink-0">
                                         <button
                                             type="button"
@@ -1058,6 +1079,24 @@ export default function SalesView({ triggerHaptic, isActive }) {
                                                 data-testid="pos-actions-menu"
                                                 className="absolute right-0 top-full mt-2 w-56 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl p-1.5 z-50 animate-in fade-in slide-in-from-top-1 duration-150 space-y-1"
                                             >
+                                                {canEditProducts && (
+                                                    <button
+                                                        type="button"
+                                                        data-testid="pos-action-quick-create"
+                                                        onClick={() => {
+                                                            triggerHaptic?.();
+                                                            setActionsMenuOpen(false);
+                                                            setQuickCreateQuery(searchTerm.trim());
+                                                        }}
+                                                        className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-brand/10 hover:text-brand transition-colors cursor-pointer"
+                                                    >
+                                                        <PackagePlus size={15} className="text-brand shrink-0" />
+                                                        <div>
+                                                            <div>Nuevo producto rápido</div>
+                                                            <div className="text-[10px] font-medium text-slate-400">Crear y agregar al carrito</div>
+                                                        </div>
+                                                    </button>
+                                                )}
                                                 {canRegistrarAporte && (
                                                     <button
                                                         type="button"
@@ -1352,6 +1391,59 @@ export default function SalesView({ triggerHaptic, isActive }) {
                 />
             )}
 
+            {/* Crear producto rápido desde Caja (solo roles con PRODUCTS_EDIT) */}
+            <QuickCreateProductModal
+                isOpen={quickCreateQuery !== null}
+                initialQuery={quickCreateQuery || ''}
+                products={products}
+                setProducts={setProducts}
+                effectiveRate={effectiveRate}
+                copEnabled={copEnabled}
+                copPrimary={copPrimary}
+                tasaCop={tasaCop}
+                auditLog={auditLog}
+                onClose={() => setQuickCreateQuery(null)}
+                onCreated={(newProduct) => {
+                    setQuickCreateQuery(null);
+                    handleSetSearchTerm('');
+                    showToast(`«${newProduct.name}» creado y agregado al carrito`, 'success');
+                    addToCart(newProduct);
+                }}
+            />
+
+            {/* Rescate rápido de stock 0 desde Caja (solo roles con INVENTORY_ADJUST) */}
+            <QuickStockRescueModal
+                product={stockRescueProduct}
+                isSaving={isRescuingStock}
+                onClose={() => setStockRescueProduct(null)}
+                onConfirm={async (prod, qty) => {
+                    if (isRescuingStock) return;
+                    setIsRescuingStock(true);
+                    try {
+                        if (isNubeSyncActive()) {
+                            await submitNubeStockMovement(prod.id, qty, 'AJUSTE', 'Carga rápida desde Caja');
+                        }
+                        await adjustStock(prod.id, qty);
+                        if (isNubeSyncActive()) {
+                            const nube = await flushNubeStockNow();
+                            if (nube && !nube.ok) {
+                                showToast(nube.message, nube.queued ? 'warning' : 'error');
+                                if (!nube.queued) return;
+                            }
+                        }
+                        const updatedProd = {
+                            ...prod,
+                            stock: adjustStockValue(parseFloat(prod.stock) || 0, qty, isGranelProduct(prod)),
+                        };
+                        setStockRescueProduct(null);
+                        showToast(`+${qty} cargado a «${prod.name}»`, 'success');
+                        addToCart(updatedProd);
+                    } finally {
+                        setIsRescuingStock(false);
+                    }
+                }}
+            />
+
             {/* Cash Advance Modal */}
             {showCashAdvanceModal && (
                 <CashAdvanceModal
@@ -1370,7 +1462,7 @@ export default function SalesView({ triggerHaptic, isActive }) {
             <ConfirmModal
                 isOpen={showClearCartConfirm}
                 onClose={() => setShowClearCartConfirm(false)}
-                onConfirm={() => { setCart([]); setDiscount({ type: 'percentage', value: 0 }); setShowClearCartConfirm(false); setCartSelectedIndex(-1); }}
+                onConfirm={() => { playRemove(); setCart([]); setDiscount({ type: 'percentage', value: 0 }); setShowClearCartConfirm(false); setCartSelectedIndex(-1); }}
                 title="¿Vaciar toda la cesta?"
                 message="Todos los productos serán eliminados de la cesta actual. Esta acción no se puede deshacer."
                 confirmText="Sí, vaciar"

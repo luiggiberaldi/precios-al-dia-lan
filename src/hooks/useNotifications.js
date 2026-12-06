@@ -2,6 +2,7 @@ import { useCallback, useRef } from 'react';
 import { formatGranelDisplay, getGranelUnitMode, isGranelProduct } from '../utils/granel';
 import { detectNewlyCrossedStock, getNotificationPrefs } from '../utils/notificationPrefs';
 import { showToast } from '../components/Toast';
+import { playSound } from '../utils/soundEngine';
 import { useAuthStore } from './store/useAuthStore';
 import { can as canPerm, PERMISSIONS } from '../security/permissions';
 
@@ -98,6 +99,8 @@ export function useNotifications() {
 
         const { newlyOut, newlyLow } = detectNewlyCrossedStock(previousProducts, updatedProducts, soldItems);
         if (newlyOut.length === 0 && newlyLow.length === 0) return;
+
+        playSound('warning');
 
         const stockText = (p) => isGranelProduct(p)
             ? formatGranelDisplay(p.stock, p, getGranelUnitMode())

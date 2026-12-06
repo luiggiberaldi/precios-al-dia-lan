@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Loader2 } from 'lucide-react';
+import { Loader2, ShoppingCart } from 'lucide-react';
 import { Modal } from '../Modal';
 import ProductFormQuick from './ProductFormQuick';
 import ProductFormWizard from './ProductFormWizard';
@@ -55,6 +55,7 @@ export default function ProductFormModal({
 
     handleImageUpload,
     handleSave,
+    onSaveAndSell = null,
     categories
 }) {
     const [formMode, setFormMode] = useState('quick'); // 'quick' o 'wizard'
@@ -156,15 +157,29 @@ export default function ProductFormModal({
     };
 
     const saveCtaButton = (
-        <button
-            type="button"
-            disabled={isSaving}
-            onClick={() => { if (!isSaving) handleSave(); }}
-            className="w-full min-h-[48px] bg-brand hover:bg-brand-dark disabled:opacity-60 text-white py-3.5 rounded-2xl font-black uppercase tracking-wider shadow-lg shadow-brand/20 active:scale-95 transition-all text-sm cursor-pointer flex items-center justify-center gap-2"
-        >
-            {isSaving && <Loader2 size={16} className="animate-spin" />}
-            {isSaving ? 'Guardando...' : (isEditing ? 'Actualizar Producto' : 'Guardar Producto')}
-        </button>
+        <div className="space-y-2">
+            <button
+                type="button"
+                disabled={isSaving}
+                onClick={() => { if (!isSaving) handleSave(); }}
+                className="w-full min-h-[48px] bg-brand hover:bg-brand-dark disabled:opacity-60 text-white py-3.5 rounded-2xl font-black uppercase tracking-wider shadow-lg shadow-brand/20 active:scale-95 transition-all text-sm cursor-pointer flex items-center justify-center gap-2"
+            >
+                {isSaving && <Loader2 size={16} className="animate-spin" />}
+                {isSaving ? 'Guardando...' : (isEditing ? 'Actualizar Producto' : 'Guardar Producto')}
+            </button>
+            {!isEditing && typeof onSaveAndSell === 'function' && (
+                <button
+                    type="button"
+                    disabled={isSaving}
+                    data-testid="product-save-and-sell-btn"
+                    onClick={() => { if (!isSaving) onSaveAndSell(); }}
+                    className="w-full min-h-[44px] bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/35 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 disabled:opacity-60 py-2.5 rounded-2xl font-black uppercase tracking-wider active:scale-95 transition-all text-xs cursor-pointer flex items-center justify-center gap-2"
+                >
+                    <ShoppingCart size={15} aria-hidden="true" />
+                    <span>Guardar y vender</span>
+                </button>
+            )}
+        </div>
     );
 
     const commonProps = {
@@ -211,6 +226,7 @@ export default function ProductFormModal({
         setImageMatches,
         handleSelectImage,
         footerAction: saveCtaButton,
+        onQuickSubmit: () => { if (!isSaving) handleSave(); },
     };
 
     return (

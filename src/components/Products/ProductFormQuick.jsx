@@ -1,6 +1,9 @@
-import React, { useState } from 'react';
-import { ChevronDown, ChevronUp, Eye } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { ChevronDown, ChevronUp, Eye, CheckCircle, SlidersHorizontal } from 'lucide-react';
 import { useGranelUnitMode } from '../../utils/granel';
+import { computeFactorToBase } from '../../utils/presentations';
+import { formatBs } from '../../utils/calculatorUtils';
+import SimilarNameHint from './SimilarNameHint';
 import ProductIdentitySection from './form/ProductIdentitySection';
 import PresentationHierarchyBuilder from './form/PresentationHierarchyBuilder';
 import PricingLevelsMatrix from './form/PricingLevelsMatrix';
@@ -41,6 +44,7 @@ export default function ProductFormQuick(props) {
         setImageMatches,
         handleSelectImage,
         footerAction = null,
+        onQuickSubmit = null,
     } = props;
 
     const [granelMode] = useGranelUnitMode();
@@ -56,6 +60,66 @@ export default function ProductFormQuick(props) {
         handleChangePresentations,
         handleChangeCostSourceLevel,
     } = usePresentationFormSync(props);
+
+    const isCompactEligible = !editingId && packagingMode === 'simple';
+    const [showMoreOptions, setShowMoreOptions] = useState(() => !isCompactEligible);
+    const [quickPriceDraft, setQuickPriceDraft] = useState(null);
+
+    useEffect(() => {
+        if (!isCompactEligible) {
+            setShowMoreOptions(true);
+        }
+    }, [isCompactEligible]);
+
+    const useCompactView = isCompactEligible && !showMoreOptions;
+    const isCopPrimaryMode = Boolean(copEnabled && copPrimary && tasaCop > 0);
+    const safeRate = effectiveRate > 0 ? effectiveRate : 1;
+
+    const handleQuickPriceChange = (rawVal) => {
+        setQuickPriceDraft(rawVal);
+        const cleaned = String(rawVal).replace(/,/g, '.');
+        const parsed = cleaned === '' ? null : Number(cleaned);
+        const validNum = parsed !== null && Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+        const levels = computeFactorToBase(presentations);
+        const baseId = levels[0]?.id || 'unit';
+
+        if (isCopPrimaryMode) {
+            const nextUsd = validNum !== null ? Number((validNum / tasaCop).toFixed(4)) : null;
+            const nextLevels = levels.map((l) => (
+                l.id === baseId ? { ...l, priceCop: validNum, priceUsd: nextUsd } : l
+            ));
+            handleChangePresentations(nextLevels);
+            handlePriceCopChange?.(rawVal);
+            return;
+        }
+
+        const nextLevels = levels.map((l) => (
+            l.id === baseId
+                ? {
+                    ...l,
+                    priceUsd: validNum,
+                    priceCop: copEnabled && tasaCop > 0 && validNum !== null ? Math.round(validNum * tasaCop) : (validNum === null ? null : l.priceCop),
+                }
+                : l
+        ));
+        handleChangePresentations(nextLevels);
+        handlePriceUsdChange?.(rawVal);
+    };
+
+    const displayedQuickPrice = quickPriceDraft !== null
+        ? quickPriceDraft
+        : (isCopPrimaryMode ? (priceCop || '') : (priceUsd || ''));
+
+    const quickUsdNum = isCopPrimaryMode
+        ? ((parseFloat(String(displayedQuickPrice).replace(',', '.')) || 0) / (tasaCop || 1))
+        : (parseFloat(String(displayedQuickPrice).replace(',', '.')) || 0);
+
+    const handleQuickKeyDown = (e) => {
+        if (e.key === 'Enter' && onQuickSubmit && name?.trim() && quickUsdNum > 0) {
+            e.preventDefault();
+            onQuickSubmit();
+        }
+    };
 
     const previewNode = (
         <ProductLivePreviewPanel
@@ -78,74 +142,195 @@ export default function ProductFormQuick(props) {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
             {/* Columna izquierda: formulario modular progresivo */}
             <div className="lg:col-span-7 space-y-5">
-                <ProductIdentitySection
-                    editingId={editingId}
-                    image={image} setImage={setImage}
-                    name={name} setName={setName}
-                    barcode={barcode} setBarcode={setBarcode}
-                    category={category} setCategory={setCategory}
-                    categories={categories}
-                    ivaMode={ivaMode} setIvaMode={setIvaMode}
-                    handleImageUpload={handleImageUpload}
-                    isSearchingImage={isSearchingImage}
-                    handleAutoSearchImage={handleAutoSearchImage}
-                    imageMatches={imageMatches}
-                    setImageMatches={setImageMatches}
-                    handleSelectImage={handleSelectImage}
-                />
+                {useCompactView ? (
+                    <section className="space-y-4" aria-label="Datos esenciales del producto" data-testid="product-quick-essentials">
+                        {/* Nombre principal */}
+                        <div>
+                            <label htmlFor="product-name-input" className="text-xs font-bold text-surface-500 dark:text-surface-400 ml-1 mb-1 block uppercase tracking-wide">
+                                Nombre del Artículo
+                            </label>
+                            <div className="relative">
+                                <input
+                                    id="product-name-input"
+                                    value={name}
+                                    onChange={(e) => setName(e.target.value)}
+                                    autoFocus
+                                    placeholder="Ej: Harina PAN 1kg"
+                                    className="w-full min-h-[46px] bg-surface-50 dark:bg-surface-800 px-3.5 py-2.5 pr-10 rounded-xl font-bold text-surface-800 dark:text-white border border-surface-200 dark:border-surface-700 outline-none focus-visible:ring-2 focus-visible:ring-brand/50 capitalize text-sm sm:text-base transition-all"
+                                />
+                                {name && name.trim().length >= 3 && (
+                                    <CheckCircle size={18} aria-hidden="true" className="absolute right-3 top-1/2 -translate-y-1/2 text-emerald-500" />
+                                )}
+                            </div>
+                            <SimilarNameHint name={name} exceptId={editingId} />
+                        </div>
 
-                <div className="border-t border-surface-200 dark:border-surface-800 pt-4">
-                    <PresentationHierarchyBuilder
-                        editingId={editingId}
-                        packagingMode={packagingMode}
-                        onSelectMode={handleSelectMode}
-                        presentations={presentations}
-                        onChangePresentations={handleChangePresentations}
-                        granelUnit={granelUnit}
-                        setGranelUnit={setGranelUnit}
-                        granelMode={granelMode}
-                    />
-                </div>
+                        {/* Precio de venta + Stock inicial lado a lado (sin scroll) */}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                            <div>
+                                <label htmlFor="product-quick-price" className="text-xs font-bold text-emerald-700 dark:text-emerald-400 ml-1 mb-1 block uppercase tracking-wide">
+                                    {isCopPrimaryMode ? 'Precio de Venta (COP)' : 'Precio de Venta ($)'}
+                                </label>
+                                <div className="relative">
+                                    <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-black text-emerald-600 dark:text-emerald-400">
+                                        {isCopPrimaryMode ? 'COP' : '$'}
+                                    </span>
+                                    <input
+                                        id="product-quick-price"
+                                        data-testid="product-quick-price-input"
+                                        type="number"
+                                        step="any"
+                                        min="0"
+                                        inputMode="decimal"
+                                        value={displayedQuickPrice}
+                                        onChange={(e) => handleQuickPriceChange(e.target.value)}
+                                        onBlur={() => setQuickPriceDraft(null)}
+                                        onKeyDown={handleQuickKeyDown}
+                                        placeholder={isCopPrimaryMode ? '5000' : '0.00'}
+                                        className={`w-full min-h-[46px] bg-emerald-50/50 dark:bg-emerald-950/20 px-3.5 ${isCopPrimaryMode ? 'pl-12' : 'pl-8'} rounded-xl font-mono font-black text-base text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 tabular-nums`}
+                                    />
+                                </div>
+                                {quickUsdNum > 0 && effectiveRate > 0 && (
+                                    <p className="text-[11px] font-mono font-bold text-brand mt-1 ml-1 tabular-nums">
+                                        ≈ {formatBs(quickUsdNum * safeRate)} Bs
+                                    </p>
+                                )}
+                            </div>
 
-                <div className="border-t border-surface-200 dark:border-surface-800 pt-4">
-                    <PricingLevelsMatrix
-                        packagingMode={packagingMode}
-                        presentations={presentations}
-                        onChangePresentations={handleChangePresentations}
-                        costSourceLevel={costSourceLevel}
-                        onChangeCostSourceLevel={handleChangeCostSourceLevel}
-                        priceUsd={priceUsd} handlePriceUsdChange={handlePriceUsdChange}
-                        priceBs={priceBs} handlePriceBsChange={handlePriceBsChange}
-                        priceCop={priceCop} handlePriceCopChange={handlePriceCopChange}
-                        pricingMode={pricingMode} setPricingMode={setPricingMode}
-                        priceBsUsdRef={priceBsUsdRef} setPriceBsUsdRef={setPriceBsUsdRef}
-                        costUsd={costUsd} handleCostUsdChange={handleCostUsdChange}
-                        costBs={costBs} handleCostBsChange={handleCostBsChange}
-                        costCop={costCop} handleCostCopChange={handleCostCopChange}
-                        costFactor={costFactor} handleCostFactorChange={handleCostFactorChange}
-                        effectiveRate={effectiveRate}
-                        copEnabled={copEnabled}
-                        copPrimary={copPrimary}
-                        tasaCop={tasaCop}
-                        ivaMode={ivaMode}
-                        granelUnit={granelUnit}
-                    />
-                </div>
+                            <div>
+                                <label htmlFor="product-stock-single" className="text-xs font-bold text-surface-500 dark:text-surface-400 ml-1 mb-1 block uppercase tracking-wide">
+                                    Stock Inicial (Unidades)
+                                </label>
+                                <input
+                                    id="product-stock-single"
+                                    data-testid="product-quick-stock-input"
+                                    type="number"
+                                    step="1"
+                                    min="0"
+                                    inputMode="numeric"
+                                    value={stock}
+                                    onChange={(e) => setStock(e.target.value)}
+                                    onKeyDown={handleQuickKeyDown}
+                                    placeholder="Ej: 10"
+                                    className="w-full min-h-[46px] bg-surface-50 dark:bg-surface-800 px-3.5 py-2.5 rounded-xl font-mono font-bold text-base text-surface-800 dark:text-white border border-surface-200 dark:border-surface-700 outline-none focus-visible:ring-2 focus-visible:ring-brand/50 tabular-nums"
+                                />
+                                <div className="flex gap-1.5 mt-1.5">
+                                    {[1, 5, 10, 24].map((n) => (
+                                        <button
+                                            key={n}
+                                            type="button"
+                                            onClick={() => setStock(String(n))}
+                                            className="flex-1 py-1 rounded-lg text-[11px] font-bold bg-surface-100 dark:bg-surface-800 hover:bg-brand/10 hover:text-brand text-surface-600 dark:text-surface-300 transition-colors cursor-pointer"
+                                        >
+                                            +{n}
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                        </div>
 
-                <div className="border-t border-surface-200 dark:border-surface-800 pt-4">
-                    <StockBreakdownInput
-                        packagingMode={packagingMode}
-                        presentations={presentations}
-                        stock={stock}
-                        setStock={setStock}
-                        stockByLevel={stockByLevel}
-                        setStockByLevel={setStockByLevel}
-                        lowStockAlert={lowStockAlert}
-                        setLowStockAlert={setLowStockAlert}
-                        granelUnit={granelUnit}
-                        granelMode={granelMode}
-                    />
-                </div>
+                        {/* Botón para desplegar el formulario completo */}
+                        <button
+                            type="button"
+                            data-testid="product-more-options-toggle"
+                            onClick={() => {
+                                setQuickPriceDraft(null);
+                                setShowMoreOptions(true);
+                            }}
+                            className="w-full min-h-[44px] flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border border-dashed border-surface-300 dark:border-surface-700 bg-surface-50/70 dark:bg-surface-800/40 hover:border-brand/50 hover:bg-brand/5 text-left transition-colors cursor-pointer"
+                        >
+                            <span className="flex items-center gap-2 text-xs font-bold text-surface-600 dark:text-surface-300">
+                                <SlidersHorizontal size={14} className="text-brand shrink-0" aria-hidden="true" />
+                                <span>Más opciones (foto, código, categoría, costo, presentaciones)</span>
+                            </span>
+                            <ChevronDown size={15} className="text-surface-400 shrink-0" aria-hidden="true" />
+                        </button>
+                    </section>
+                ) : (
+                    <>
+                        {isCompactEligible && (
+                            <div className="flex justify-end -mb-2">
+                                <button
+                                    type="button"
+                                    data-testid="product-less-options-toggle"
+                                    onClick={() => setShowMoreOptions(false)}
+                                    className="inline-flex items-center gap-1 text-[11px] font-bold text-brand hover:text-brand-dark cursor-pointer"
+                                >
+                                    <ChevronUp size={13} aria-hidden="true" />
+                                    <span>Volver a vista compacta</span>
+                                </button>
+                            </div>
+                        )}
+                        <ProductIdentitySection
+                            editingId={editingId}
+                            image={image} setImage={setImage}
+                            name={name} setName={setName}
+                            barcode={barcode} setBarcode={setBarcode}
+                            category={category} setCategory={setCategory}
+                            categories={categories}
+                            ivaMode={ivaMode} setIvaMode={setIvaMode}
+                            handleImageUpload={handleImageUpload}
+                            isSearchingImage={isSearchingImage}
+                            handleAutoSearchImage={handleAutoSearchImage}
+                            imageMatches={imageMatches}
+                            setImageMatches={setImageMatches}
+                            handleSelectImage={handleSelectImage}
+                        />
+
+                        <div className="border-t border-surface-200 dark:border-surface-800 pt-4">
+                            <PresentationHierarchyBuilder
+                                editingId={editingId}
+                                packagingMode={packagingMode}
+                                onSelectMode={handleSelectMode}
+                                presentations={presentations}
+                                onChangePresentations={handleChangePresentations}
+                                granelUnit={granelUnit}
+                                setGranelUnit={setGranelUnit}
+                                granelMode={granelMode}
+                            />
+                        </div>
+
+                        <div className="border-t border-surface-200 dark:border-surface-800 pt-4">
+                            <PricingLevelsMatrix
+                                packagingMode={packagingMode}
+                                presentations={presentations}
+                                onChangePresentations={handleChangePresentations}
+                                costSourceLevel={costSourceLevel}
+                                onChangeCostSourceLevel={handleChangeCostSourceLevel}
+                                priceUsd={priceUsd} handlePriceUsdChange={handlePriceUsdChange}
+                                priceBs={priceBs} handlePriceBsChange={handlePriceBsChange}
+                                priceCop={priceCop} handlePriceCopChange={handlePriceCopChange}
+                                pricingMode={pricingMode} setPricingMode={setPricingMode}
+                                priceBsUsdRef={priceBsUsdRef} setPriceBsUsdRef={setPriceBsUsdRef}
+                                costUsd={costUsd} handleCostUsdChange={handleCostUsdChange}
+                                costBs={costBs} handleCostBsChange={handleCostBsChange}
+                                costCop={costCop} handleCostCopChange={handleCostCopChange}
+                                costFactor={costFactor} handleCostFactorChange={handleCostFactorChange}
+                                effectiveRate={effectiveRate}
+                                copEnabled={copEnabled}
+                                copPrimary={copPrimary}
+                                tasaCop={tasaCop}
+                                ivaMode={ivaMode}
+                                granelUnit={granelUnit}
+                            />
+                        </div>
+
+                        <div className="border-t border-surface-200 dark:border-surface-800 pt-4">
+                            <StockBreakdownInput
+                                packagingMode={packagingMode}
+                                presentations={presentations}
+                                stock={stock}
+                                setStock={setStock}
+                                stockByLevel={stockByLevel}
+                                setStockByLevel={setStockByLevel}
+                                lowStockAlert={lowStockAlert}
+                                setLowStockAlert={setLowStockAlert}
+                                granelUnit={granelUnit}
+                                granelMode={granelMode}
+                            />
+                        </div>
+                    </>
+                )}
 
                 {/* Acordeón móvil de Vista Previa */}
                 <div className="lg:hidden border border-surface-200 dark:border-surface-800 rounded-2xl overflow-hidden">

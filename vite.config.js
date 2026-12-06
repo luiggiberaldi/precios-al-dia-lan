@@ -57,8 +57,8 @@ export default defineConfig(({ mode }) => {
       workbox: {
         cleanupOutdatedCaches: true,
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
-        // Letras autoalojadas (@fontsource) en el precache: se ven sin internet desde la primera carga.
-        globPatterns: ['**/*.{js,css,html,woff2}'],
+        // Letras autoalojadas (@fontsource) y sonidos de estudio (.wav) en el precache: funcionan sin internet desde la primera carga.
+        globPatterns: ['**/*.{js,css,html,woff2,wav}'],
         skipWaiting: mode === 'lan', // Auto-activar SW nuevo en Web Supervisor LAN; en POS Bodega requiere confirmación.
         clientsClaim: true,
         cacheId: isLanBuild ? `preciosaldia-lan-v${appVersion}` : `preciosaldia-bodega-v${appVersion}`,

@@ -5,6 +5,7 @@ import { ChevronsLeft, ChevronsRight, LogOut, Wallet, Wifi, WifiOff } from 'luci
 import { useCart } from '../context/CartContext';
 import { useRateContext } from '../context/RateContext';
 import FullscreenButton from '../components/FullscreenButton';
+import SoundToggleButton from '../components/SoundToggleButton';
 import ConfirmModal from '../components/ConfirmModal';
 import MyPayrollModal from '../components/Payroll/MyPayrollModal';
 import SafeImg from '../components/SafeImg';
@@ -293,8 +294,14 @@ export default function SideNav({ tabs, activeTab, setActiveTab, triggerHaptic, 
             </div>
           )}
 
-          {/* Utilidades compactas: Pantalla completa + Plegar en 1 sola fila cuando está expandida */}
+          {/* Utilidades compactas: Sonido + Pantalla completa + Plegar */}
           <div className={collapsed ? 'flex flex-col gap-1' : 'flex items-center gap-1'}>
+            <SoundToggleButton
+              showLabel={false}
+              iconSize={18}
+              triggerHaptic={triggerHaptic}
+              className={`h-10 ${ITEM_BASE} ${ITEM_IDLE} justify-center cursor-pointer ${collapsed ? 'w-full px-0' : 'w-10 shrink-0 px-0 border border-slate-200/70 dark:border-white/10'}`}
+            />
             <FullscreenButton
               showLabel={false}
               iconSize={18}

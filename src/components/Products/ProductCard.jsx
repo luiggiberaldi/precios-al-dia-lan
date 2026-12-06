@@ -1,7 +1,8 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Tag, Banknote, AlertTriangle, Box, Minus, Plus, Pencil, Trash2, Package, Layers, Clock, Printer, FileText, History } from 'lucide-react';
+import { Tag, AlertTriangle, Minus, Plus, Pencil, Trash2, Package, Layers, Clock, Printer, History } from 'lucide-react';
 import { CATEGORY_COLORS, CATEGORY_ICONS, UNITS } from '../../config/categories';
-import { formatUsd, formatBs, formatCop, smartCashRounding, getCop, getUsd } from '../../utils/calculatorUtils';
+import { formatUsd, formatBs, formatCop, getCop, getUsd } from '../../utils/calculatorUtils';
+import { mulR, round0 } from '../../utils/dinero.js';
 import { showToast } from '../Toast';
 import SmartImage from '../SmartImage';
 import { isGranelProduct, granelStockUnitLabel, parseStockInput, formatStockDisplay, formatLowStockAlert, adjustStockValue } from '../../utils/granel'; // GRANEL-001
@@ -58,7 +59,22 @@ export default function ProductCard({
     // El stock granel vive en kg/L aunque el producto se rotule en g/ml.
     const unitShort = isGranel
         ? granelStockUnitLabel(p)
-        : (baseName !== 'Unidad' ? pluralizePresentationName(baseName, p.stock ?? 0).toUpperCase() : 'UND');
+        : (baseName !== 'Unidad' ? pluralizePresentationName(baseName, p.stock ?? 0) : 'uds');
+
+    // Nivel activo para ajustar stock (+/−) y previsualizar precio (solo lectura).
+    // Siempre arranca en la unidad base para evitar saltos accidentales.
+    const [selectedLevelId, setSelectedLevelId] = useState(null);
+    const [touchedNonBaseLevel, setTouchedNonBaseLevel] = useState(false);
+    const activeLevel = hasHierarchy
+        ? (levels.find((l) => l.id === selectedLevelId) || levels[0])
+        : null;
+    const activeStep = activeLevel?.factorToBase || 1;
+    const hasUserPickedLevel = Boolean(hasHierarchy && selectedLevelId && activeLevel);
+    const previewingLevelPrice = Boolean(
+        hasUserPickedLevel
+        && activeLevel?.sellable
+        && ((Number(activeLevel.priceUsd) || 0) > 0 || (Number(activeLevel.priceCop) || 0) > 0),
+    );
     const [isEditingStock, setIsEditingStock] = useState(false);
     const [stockDraft, setStockDraft] = useState('');
     const stockInputRef = useRef(null);
@@ -80,7 +96,13 @@ export default function ProductCard({
     const [selectedReason, setSelectedReason] = useState(null);
     const [confirming, setConfirming] = useState(false);
     const currentStock = Number(p.stock ?? 0) || 0;
+    const allowNegStock = typeof window !== 'undefined' && localStorage.getItem('allow_negative_stock') === 'true';
+    const canDecrement = allowNegStock || adjustStockValue(currentStock, adjustStockValue(pendingDelta, -activeStep, isGranel), isGranel) >= 0;
+
     const tapStock = (step) => {
+        if (hasHierarchy && activeStep > 1) {
+            setTouchedNonBaseLevel(true);
+        }
         setPendingDelta((prev) => {
             const allowNeg = localStorage.getItem('allow_negative_stock') === 'true';
             const next = adjustStockValue(prev, step, isGranel);
@@ -89,17 +111,53 @@ export default function ProductCard({
             if (next === 0 || (prev > 0 && next < 0) || (prev < 0 && next > 0)) {
                 setSelectedReason(null);
             }
+            if (next === 0) {
+                setTouchedNonBaseLevel(false);
+            }
             return next;
         });
     };
     const cancelPending = () => {
         setPendingDelta(0);
         setSelectedReason(null);
+        setTouchedNonBaseLevel(false);
     };
+
+    const formatPendingDeltaContext = (delta) => {
+        const absDelta = Math.abs(delta);
+        const sign = delta > 0 ? '+' : '-';
+        if (!hasHierarchy || absDelta <= 1) {
+            return `${delta > 0 ? '+' : ''}${formatStockDisplay(delta, isGranel)}`;
+        }
+        if (activeLevel && activeStep > 1 && absDelta % activeStep === 0) {
+            const qtyLvl = absDelta / activeStep;
+            return `${sign}${qtyLvl} ${pluralizePresentationName(activeLevel.name, qtyLvl)} · ${sign}${absDelta}`;
+        }
+        if (touchedNonBaseLevel) {
+            const dec = decomposeStockByLevels(absDelta, levels);
+            return `${sign}${absDelta} (${dec.text})`;
+        }
+        return `${delta > 0 ? '+' : ''}${formatStockDisplay(delta, isGranel)}`;
+    };
+
     const confirmPending = async () => {
         if (!pendingDelta || confirming) return;
         const delta = pendingDelta;
-        const meta = selectedReason ? { reason: selectedReason.reason, note: selectedReason.note } : null;
+        const levelContext = hasHierarchy && (touchedNonBaseLevel || activeStep > 1)
+            ? formatPendingDeltaContext(delta)
+            : null;
+        let meta = null;
+        if (selectedReason) {
+            meta = {
+                reason: selectedReason.reason,
+                note: levelContext ? `${selectedReason.note} (${levelContext})` : selectedReason.note,
+            };
+        } else if (levelContext) {
+            meta = {
+                reason: 'AJUSTE',
+                note: `${delta > 0 ? 'Ajuste de entrada' : 'Ajuste de salida'} (${levelContext})`,
+            };
+        }
         setConfirming(true);
         try {
             if (meta) {
@@ -109,6 +167,7 @@ export default function ProductCard({
             }
             setPendingDelta(0);
             setSelectedReason(null);
+            setTouchedNonBaseLevel(false);
         } finally {
             setConfirming(false);
         }
@@ -127,8 +186,13 @@ export default function ProductCard({
     }, [pendingDelta]);
 
     const effectiveUsd = getUsd(p, tasaCop);
-    const valBs = effectiveUsd * effectiveRate;
-    const valCop = getCop(p, tasaCop);
+    const displayUsd = previewingLevelPrice
+        ? (Number(activeLevel.priceUsd) || (tasaCop > 0 && activeLevel.priceCop ? activeLevel.priceCop / tasaCop : effectiveUsd))
+        : effectiveUsd;
+    const valBs = mulR(displayUsd, effectiveRate);
+    const valCop = previewingLevelPrice
+        ? (activeLevel.priceCop || (tasaCop > 0 ? round0(mulR(displayUsd, tasaCop)) : 0))
+        : getCop(p, tasaCop);
     const stockStatus = getInventoryStockStatus(p, daysRemaining);
     const cardBorderClass =
         stockStatus === 'negative'
@@ -144,176 +208,13 @@ export default function ProductCard({
             : stockStatus === 'out'
                 ? 'text-rose-600 dark:text-rose-400'
                 : stockStatus === 'low'
-                    ? 'text-amber-500'
-                    : 'text-slate-700 dark:text-slate-200';
+                    ? 'text-amber-600 dark:text-amber-400'
+                    : 'text-slate-800 dark:text-slate-100';
     const effectiveCostUsd = p.costUsd || (p.costBs && effectiveRate > 0 ? p.costBs / effectiveRate : 0);
     // Mismo criterio que el formulario y el dashboard: margen sobre el precio de venta.
     const margin = marginOverPricePercent(effectiveUsd, effectiveCostUsd);
     const catInfo = categories.find(c => c.id === p.category);
     const unitInfo = UNITS.find(u => u.id === p.unit);
-    const efectivoPrecio = streetRate > 0 ? `$${smartCashRounding(valBs / streetRate)}` : null;
-
-    const copyTicketDebugLog = (e) => {
-        e.stopPropagation();
-        const paperWidth = localStorage.getItem('printer_paper_width') || '58';
-        const mode = localStorage.getItem('label_currency_mode') || 'mixto';
-        const isMixto = mode === 'mixto';
-
-        let suffix, LABEL_W, labelH, marginX, marginY, centerX;
-        let defNameX, defNameY, defPriceX, defPriceY, defSecPriceX, defSecPriceY, defFooterX, defFooterY;
-        let defFontName, defFontPrice, defFontSecPrice, defFontFooter;
-
-        const hasSecondaryPrice = copEnabled && tasaCop > 0;
-
-        if (paperWidth === '80') {
-            suffix = isMixto ? '_80_mixto' : '_80_unico';
-            LABEL_W = 80;
-            labelH = isMixto ? 80 : (hasSecondaryPrice ? 68 : 60);
-            marginX = 6;
-            marginY = 4.5;
-            centerX = 40.0;
-
-            defNameX = '0';
-            defNameY = '0';
-            defPriceX = '0';
-            defPriceY = isMixto ? '-6' : '-2';
-            defSecPriceX = '0';
-            defSecPriceY = isMixto ? '-3' : '2';
-            defFooterX = '0';
-            defFooterY = '0';
-
-            defFontName = '4';
-            defFontPrice = '14';
-            defFontSecPrice = isMixto ? '12' : '0';
-            defFontFooter = '3';
-        } else {
-            suffix = isMixto ? '_mixto' : '_unico';
-            LABEL_W = 58;
-            labelH = isMixto ? 60 : (hasSecondaryPrice ? 50 : 44);
-            marginX = 4.5;
-            marginY = 3.5;
-            centerX = isMixto ? (LABEL_W / 2 - 3) : (LABEL_W / 2 + 0.5);
-
-            defNameX = isMixto ? '-1.5' : '1';
-            defNameY = isMixto ? '2' : '0';
-            defPriceX = isMixto ? '-1.5' : '1';
-            defPriceY = isMixto ? '-7.5' : '-3';
-            defSecPriceX = isMixto ? '-1.5' : '1';
-            defSecPriceY = isMixto ? '-3' : '2';
-            defFooterX = isMixto ? '-1.5' : '1';
-            defFooterY = isMixto ? '-1' : '1';
-
-            defFontName = isMixto ? '5' : '5';
-            defFontPrice = isMixto ? '10' : '10';
-            defFontSecPrice = isMixto ? '12.5' : '0';
-            defFontFooter = isMixto ? '4' : '4';
-        }
-
-        const nameX = parseFloat(localStorage.getItem(`label_offset_name_x${suffix}`) || defNameX);
-        const nameY = parseFloat(localStorage.getItem(`label_offset_name_y${suffix}`) || defNameY);
-        const priceX = parseFloat(localStorage.getItem(`label_offset_price_x${suffix}`) || defPriceX);
-        const priceYOffset = parseFloat(localStorage.getItem(`label_offset_price_y${suffix}`) || defPriceY);
-        const secPriceX = parseFloat(localStorage.getItem(`label_offset_sec_price_x${suffix}`) || defSecPriceX);
-        const secPriceYOffset = parseFloat(localStorage.getItem(`label_offset_sec_price_y${suffix}`) || defSecPriceY);
-        const footerX = parseFloat(localStorage.getItem(`label_offset_footer_x${suffix}`) || defFooterX);
-        const footerYOffset = parseFloat(localStorage.getItem(`label_offset_footer_y${suffix}`) || defFooterY);
-
-        const fontName = parseFloat(localStorage.getItem(`label_offset_font_name${suffix}`) || defFontName);
-        const fontPrice = parseFloat(localStorage.getItem(`label_offset_font_price${suffix}`) || defFontPrice);
-        const fontSecPrice = parseFloat(localStorage.getItem(`label_offset_font_sec_price${suffix}`) || defFontSecPrice);
-        const fontFooter = parseFloat(localStorage.getItem(`label_offset_font_footer${suffix}`) || defFontFooter);
-
-        // --- CÁLCULO FÍSICO DE COORDENADAS REALES ---
-        const maxHalfWidth = Math.min(centerX, LABEL_W - centerX);
-        const printableWidth = (maxHalfWidth - marginX) * 2;
-
-        // 1. TÍTULO
-        const titleStartY = marginY + 2.5;
-        const finalTitleY = titleStartY + nameY;
-        let baseTitleFontSize = paperWidth === '80' ? (isMixto ? 14 : 17) : ((mode === 'bs' || mode === 'usd') ? 11.5 : 10);
-        let calcTitleFontSize = baseTitleFontSize + fontName;
-        if (calcTitleFontSize < 5) calcTitleFontSize = 5;
-        // Altura del bloque de título
-        const isLongName = p.name.length > (paperWidth === '80' ? 24 : 18);
-        const linesCount = isLongName ? 2 : 1;
-        const titleHeight = linesCount * (calcTitleFontSize * 0.3527 * 1.25);
-        const titleEndY = titleStartY + titleHeight;
-
-        // 2. FOOTER
-        const footerY = labelH - marginY - 2;
-        const finalFooterY = footerY + footerYOffset;
-        const footerStartY = hasSecondaryPrice ? footerY - 5.5 : footerY - 1.5;
-
-        // 3. PRECIOS
-        const freeSpace = footerStartY - titleEndY;
-        let basePriceFontSize = paperWidth === '80' ? (isMixto ? 32 : 42) : ((mode === 'bs' || mode === 'usd') ? 28 : 24);
-        let finalPriceFontSize = basePriceFontSize + fontPrice;
-        if (finalPriceFontSize < 5) finalPriceFontSize = 5;
-
-        let baseSecPriceFontSize = paperWidth === '80' ? (isMixto ? 18 : 11) : 11;
-        let finalSecondaryFontSize = baseSecPriceFontSize + fontSecPrice;
-        if (finalSecondaryFontSize < 5) finalSecondaryFontSize = 5;
-
-        let priceHeight = finalPriceFontSize * 0.3527 * 0.75;
-        let secondaryHeight = finalSecondaryFontSize * 0.3527 * 0.75;
-        const showSecondary = isMixto;
-        let priceBlockHeight = showSecondary ? (priceHeight + secondaryHeight + 3.5) : priceHeight;
-
-        // Proporcional
-        const maxAllowedBlockHeight = freeSpace * 0.82;
-        if (priceBlockHeight > maxAllowedBlockHeight && maxAllowedBlockHeight > 4) {
-            const scaleFactor = maxAllowedBlockHeight / priceBlockHeight;
-            finalPriceFontSize = Math.max(5, finalPriceFontSize * scaleFactor);
-            finalSecondaryFontSize = Math.max(5, finalSecondaryFontSize * scaleFactor);
-            priceHeight = finalPriceFontSize * 0.3527 * 0.75;
-            secondaryHeight = finalSecondaryFontSize * 0.3527 * 0.75;
-            priceBlockHeight = showSecondary ? (priceHeight + secondaryHeight + 3.5) : priceHeight;
-        }
-
-        const calculatedPriceY = titleEndY + ((freeSpace - priceBlockHeight) / 2) + priceHeight;
-        const finalPriceY = calculatedPriceY + priceYOffset;
-
-        const calculatedSecPriceY = calculatedPriceY + secondaryHeight + 3.5;
-        const finalSecPriceY = calculatedSecPriceY + secPriceYOffset;
-
-        const baseFooterFontSize = paperWidth === '80' ? 8.5 : 6.5;
-
-        // Formatear texto del log con coordenadas reales en mm
-        const logString = `=== COORDENADAS FÍSICAS DE ETIQUETA REAL (jsPDF) ===
-Producto: ${p.name.toUpperCase()}
-Modo Moneda: ${mode.toUpperCase()}
-Dimensiones de Hoja: ${LABEL_W}mm ancho x ${labelH}mm alto
-Tasa BCV: ${effectiveRate} Bs | Tasa COP: ${tasaCop || 'N/A'}
-Margen Horizontal Central (Compensado): X = ${centerX.toFixed(2)} mm
-
---- ELEMENTOS Y COORDENADAS FÍSICAS EN PAPEL ---
-[TÍTULO DEL PRODUCTO]
-  * X Central (Base): ${centerX.toFixed(2)} mm  |  Con Desplazamiento X: ${(centerX + nameX).toFixed(2)} mm
-  * Y Baseline (Base): ${titleStartY.toFixed(2)} mm  |  Con Calibración Y: ${finalTitleY.toFixed(2)} mm
-  * Tamaño Fuente: ${calcTitleFontSize.toFixed(1)} pt  |  Líneas Estimadas: ${linesCount}
-
-[PRECIO PRINCIPAL]
-  * X Central (Base): ${centerX.toFixed(2)} mm  |  Con Desplazamiento X: ${(centerX + priceX).toFixed(2)} mm
-  * Y Baseline (Base): ${calculatedPriceY.toFixed(2)} mm  |  Con Calibración Y: ${finalPriceY.toFixed(2)} mm
-  * Tamaño Fuente: ${finalPriceFontSize.toFixed(1)} pt
-
-${showSecondary ? `[PRECIO SECUNDARIO]
-  * X Central (Base): ${centerX.toFixed(2)} mm  |  Con Desplazamiento X: ${(centerX + secPriceX).toFixed(2)} mm
-  * Y Baseline (Base): ${calculatedSecPriceY.toFixed(2)} mm  |  Con Calibración Y: ${finalSecPriceY.toFixed(2)} mm
-  * Tamaño Fuente: ${finalSecondaryFontSize.toFixed(1)} pt` : '[PRECIO SECUNDARIO]: Inactivo en este modo'}
-
-[PIE DE PÁGINA (BARCODE/FECHA)]
-  * X Central (Base): ${centerX.toFixed(2)} mm  |  Con Desplazamiento X: ${(centerX + footerX).toFixed(2)} mm
-  * Y Baseline (Base): ${footerY.toFixed(2)} mm  |  Con Calibración Y: ${finalFooterY.toFixed(2)} mm
-  * Tamaño Fuente: ${(baseFooterFontSize + fontFooter).toFixed(1)} pt`;
-
-        navigator.clipboard.writeText(logString).then(() => {
-            showToast('¡Coordenadas reales copiadas al portapapeles!', 'success');
-        }).catch((err) => {
-            console.error('Error al copiar log:', err);
-            showToast('Error al copiar coordenadas reales', 'error');
-        });
-    };
 
     return (
         <div className={`h-full bg-white dark:bg-slate-900 rounded-2xl shadow-sm border flex flex-col overflow-hidden group ${cardBorderClass} ${isSelected ? 'ring-2 ring-brand border-brand shadow-brand/20 bg-brand/5 dark:bg-brand/10' : ''}`}>
@@ -378,20 +279,20 @@ ${showSecondary ? `[PRECIO SECUNDARIO]
                             copPrimary ? (
                                 <>
                                     <p className="text-lg lg:text-base font-black text-amber-600 dark:text-amber-400 leading-none">
-                                        {formatCop(valCop)} <span className="text-[10px] font-bold text-amber-600/50 dark:text-amber-400/50">COP {(p.unit === 'kg' || p.unit === 'litro') ? `/ ${unitInfo?.short || 'ud'}` : ''}</span>
+                                        {formatCop(valCop)} <span className="text-[10px] font-bold text-amber-700/70 dark:text-amber-400/70">COP {previewingLevelPrice ? `/ ${activeLevel.name}` : ((p.unit === 'kg' || p.unit === 'litro') ? `/ ${unitInfo?.short || 'ud'}` : '')}</span>
                                     </p>
                                     <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
-                                        <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-900/20 px-1.5 py-0.5 rounded">{formatUsd(effectiveUsd)} USD</span>
+                                        <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-900/20 px-1.5 py-0.5 rounded">{formatUsd(displayUsd)} USD</span>
                                         <span className="text-[10px] font-bold text-brand-dark dark:text-brand bg-brand-light dark:bg-surface-800/20 px-1.5 py-0.5 rounded">{formatBs(valBs)} Bs</span>
                                     </div>
                                 </>
                             ) : (
                                 <>
                                     <p className="text-lg lg:text-base font-black text-emerald-600 dark:text-emerald-400 leading-none">
-                                        {formatUsd(effectiveUsd)} <span className="text-[10px] font-bold text-emerald-600/50 dark:text-emerald-400/50">USD {(p.unit === 'kg' || p.unit === 'litro') ? `/ ${unitInfo?.short || 'ud'}` : ''}</span>
+                                        {formatUsd(displayUsd)} <span className="text-[10px] font-bold text-emerald-700/70 dark:text-emerald-400/70">USD {previewingLevelPrice ? `/ ${activeLevel.name}` : ((p.unit === 'kg' || p.unit === 'litro') ? `/ ${unitInfo?.short || 'ud'}` : '')}</span>
                                     </p>
                                     <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
-                                        <span className="text-[10px] font-bold text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/20 px-1.5 py-0.5 rounded">{formatCop(valCop)} COP</span>
+                                        <span className="text-[10px] font-bold text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/20 px-1.5 py-0.5 rounded">{formatCop(valCop)} COP</span>
                                         <span className="text-[10px] font-bold text-brand-dark dark:text-brand bg-brand-light dark:bg-surface-800/20 px-1.5 py-0.5 rounded">{formatBs(valBs)} Bs</span>
                                     </div>
                                 </>
@@ -399,16 +300,21 @@ ${showSecondary ? `[PRECIO SECUNDARIO]
                         ) : (
                             <>
                                 <p className="text-lg lg:text-base font-black text-emerald-600 dark:text-emerald-400 leading-none">
-                                    {formatUsd(effectiveUsd)} <span className="text-[10px] font-bold text-emerald-600/50 dark:text-emerald-400/50">USD {(p.unit === 'kg' || p.unit === 'litro') ? `/ ${unitInfo?.short || 'ud'}` : ''}</span>
+                                    {formatUsd(displayUsd)} <span className="text-[10px] font-bold text-emerald-700/70 dark:text-emerald-400/70">USD {previewingLevelPrice ? `/ ${activeLevel.name}` : ((p.unit === 'kg' || p.unit === 'litro') ? `/ ${unitInfo?.short || 'ud'}` : '')}</span>
                                 </p>
-                                {p.pricingMode === 'dual_usd' && p.priceBsUsdRef > 0 ? (
+                                {!previewingLevelPrice && p.pricingMode === 'dual_usd' && p.priceBsUsdRef > 0 ? (
                                     <p className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300 mt-1">
-                                        {formatBs(p.priceBsUsdRef * effectiveRate)} Bs <span className="text-[9px] font-normal text-slate-500 dark:text-slate-400">(${p.priceBsUsdRef} Ref Bs)</span>
+                                        {formatBs(mulR(p.priceBsUsdRef, effectiveRate))} Bs <span className="text-[9px] font-normal text-slate-600 dark:text-slate-400">(${p.priceBsUsdRef} Ref Bs)</span>
                                     </p>
                                 ) : (
-                                    <p className="text-[11px] font-bold text-slate-400 mt-1">{formatBs(valBs)} Bs</p>
+                                    <p className="text-[11px] font-bold text-slate-600 dark:text-slate-300 mt-1">{formatBs(valBs)} Bs</p>
                                 )}
                             </>
+                        )}
+                        {hasUserPickedLevel && activeLevel && !activeLevel.sellable && (
+                            <p className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 mt-0.5">
+                                {activeLevel.name}: solo compra / inventario
+                            </p>
                         )}
                         {sellables.length > 1 ? (
                             <p className="text-[10px] font-bold text-brand dark:text-brand mt-0.5 flex items-center gap-1 flex-wrap">
@@ -444,13 +350,53 @@ ${showSecondary ? `[PRECIO SECUNDARIO]
 
                 {/* Stock Control Prominente */}
                 <div className="mt-auto pt-2 border-t border-slate-100 dark:border-slate-800">
+                    {/* Píldora de nivel (solo productos con 2 o 3 niveles): ajusta stock por nivel y previsualiza precio */}
+                    {hasHierarchy && (!readOnly || sellables.length > 1) && (
+                        <div
+                            data-testid="stock-level-selector"
+                            role="group"
+                            aria-label={`Nivel de ajuste para ${p.name}`}
+                            className="flex items-center gap-0.5 p-0.5 mb-1.5 rounded-xl bg-slate-100/90 dark:bg-slate-800/80 border border-slate-200/60 dark:border-slate-700/60"
+                        >
+                            {levels.map((lvl) => {
+                                const isActive = activeLevel?.id === lvl.id;
+                                const shortLabel = lvl.factorToBase > 1
+                                    ? `${lvl.name} ×${lvl.factorToBase}`
+                                    : (lvl.name === 'Unidad' ? 'Ud' : lvl.name);
+                                return (
+                                    <button
+                                        key={lvl.id}
+                                        type="button"
+                                        aria-pressed={isActive}
+                                        data-testid={`stock-level-pill-${lvl.id}`}
+                                        onClick={() => setSelectedLevelId(lvl.id)}
+                                        className={`flex-1 min-w-0 px-1.5 py-1 rounded-lg text-[10px] font-bold truncate transition-all cursor-pointer ${
+                                            isActive
+                                                ? 'bg-white dark:bg-slate-700 text-brand dark:text-brand shadow-2xs'
+                                                : 'text-slate-600 dark:text-slate-300 hover:text-slate-800 dark:hover:text-white'
+                                        }`}
+                                        title={lvl.factorToBase > 1 ? `Ajustar de a ${lvl.factorToBase} (${lvl.name})` : `Ajustar por ${lvl.name}`}
+                                    >
+                                        {shortLabel}
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    )}
+
                     <div className="flex items-center justify-between bg-slate-50 dark:bg-slate-800/50 rounded-xl p-1">
                         {!readOnly && (
-                        <button onClick={() => tapStock(-1)} disabled={confirming} aria-label={`Restar 1 a ${p.name}`} className="w-10 h-10 rounded-lg bg-white dark:bg-slate-700 flex items-center justify-center text-slate-500 hover:text-red-500 shadow-sm active:scale-95 transition-colors">
+                        <button
+                            type="button"
+                            onClick={() => tapStock(-activeStep)}
+                            disabled={confirming || !canDecrement}
+                            aria-label={activeStep > 1 ? `Restar 1 ${activeLevel.name} (-${activeStep}) a ${p.name}` : `Restar 1 a ${p.name}`}
+                            className="w-11 h-11 rounded-lg bg-white dark:bg-slate-700 flex items-center justify-center text-slate-600 dark:text-slate-200 hover:text-red-500 shadow-sm active:scale-95 transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                        >
                             <Minus size={18} strokeWidth={2.5} />
                         </button>
                         )}
-                        <div className="flex flex-col items-center justify-center px-2 text-center min-w-[50px]">
+                        <div className="flex flex-col items-center justify-center px-1.5 text-center min-w-[52px]">
                             {!readOnly && isEditingStock ? (
                                 <input
                                     ref={stockInputRef}
@@ -479,14 +425,20 @@ ${showSecondary ? `[PRECIO SECUNDARIO]
                                     {formatStockDisplay(p.stock ?? 0, isGranel)}
                                 </button>
                             )}
-                            <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider leading-none">{unitShort}</span>
-                            <span className="text-[8px] text-slate-400 leading-none">{formatLowStockAlert(p)}</span>
+                            <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 leading-none">{unitShort}</span>
+                            <span className="text-[9px] text-slate-500 dark:text-slate-400 leading-tight mt-0.5">{formatLowStockAlert(p)}</span>
                             {stockDecomposition && (
-                                <span className="text-[8px] text-slate-400 leading-tight text-center mt-0.5">= {stockDecomposition.text}</span>
+                                <span className="text-[9px] font-medium text-slate-500 dark:text-slate-400 leading-tight text-center mt-0.5">= {stockDecomposition.text}</span>
                             )}
                         </div>
                         {!readOnly && (
-                        <button onClick={() => tapStock(1)} disabled={confirming} aria-label={`Sumar 1 a ${p.name}`} className="w-10 h-10 rounded-lg bg-white dark:bg-slate-700 flex items-center justify-center text-slate-500 hover:text-emerald-500 shadow-sm active:scale-95 transition-colors">
+                        <button
+                            type="button"
+                            onClick={() => tapStock(activeStep)}
+                            disabled={confirming}
+                            aria-label={activeStep > 1 ? `Sumar 1 ${activeLevel.name} (+${activeStep}) a ${p.name}` : `Sumar 1 a ${p.name}`}
+                            className="w-11 h-11 rounded-lg bg-white dark:bg-slate-700 flex items-center justify-center text-slate-600 dark:text-slate-200 hover:text-emerald-500 shadow-sm active:scale-95 transition-colors disabled:opacity-40 cursor-pointer"
+                        >
                             <Plus size={18} strokeWidth={2.5} />
                         </button>
                         )}
@@ -494,9 +446,9 @@ ${showSecondary ? `[PRECIO SECUNDARIO]
 
                     {!readOnly && pendingDelta !== 0 && (
                         <div data-testid="stock-pending" className="mt-1.5 rounded-xl border border-amber-200 dark:border-amber-800/50 bg-amber-50 dark:bg-amber-900/20 p-1.5">
-                            <p className="text-center text-xs font-black text-amber-700 dark:text-amber-300">
+                            <p className="text-center text-xs font-black text-amber-800 dark:text-amber-300">
                                 {formatStockDisplay(currentStock, isGranel)} → {formatStockDisplay(adjustStockValue(currentStock, pendingDelta, isGranel), isGranel)}{' '}
-                                ({pendingDelta > 0 ? '+' : ''}{formatStockDisplay(pendingDelta, isGranel)})
+                                ({formatPendingDeltaContext(pendingDelta)})
                             </p>
                             <div className="mt-1 flex flex-wrap justify-center gap-1" data-testid="stock-reason-chips">
                                 {(pendingDelta > 0 ? STOCK_IN_REASONS : STOCK_OUT_REASONS).map((opt) => {
@@ -549,26 +501,28 @@ ${showSecondary ? `[PRECIO SECUNDARIO]
             </div>
 
             {/* Actions */}
-            <div className="flex items-stretch border-t border-slate-100 dark:border-slate-800 bg-slate-50/30 dark:bg-slate-800/20">
+            <div className="flex items-stretch border-t border-slate-100 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-800/20">
                 <button
                     type="button"
                     onClick={onPrint}
-                    className="flex-1 min-h-[44px] flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-brand hover:bg-brand/10 transition-colors border-r border-slate-100 dark:border-slate-800"
+                    className="flex-1 min-h-[44px] py-1 flex flex-col items-center justify-center gap-0.5 text-slate-600 dark:text-slate-300 hover:text-brand hover:bg-brand/10 transition-colors border-r border-slate-100 dark:border-slate-800 cursor-pointer"
                     title="Imprimir etiqueta"
                     aria-label={`Imprimir etiqueta de ${p.name}`}
                 >
-                    <Printer size={15} />
+                    <Printer size={14} />
+                    <span className="text-[9px] font-bold leading-none">Etiqueta</span>
                 </button>
 
                 {onOpenKardex && (
                     <button
                         type="button"
                         onClick={() => onOpenKardex(p)}
-                        className="flex-1 min-h-[44px] flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-indigo-500 hover:bg-indigo-50 dark:hover:bg-indigo-950/30 transition-colors border-r border-slate-100 dark:border-slate-800"
+                        className="flex-1 min-h-[44px] py-1 flex flex-col items-center justify-center gap-0.5 text-slate-600 dark:text-slate-300 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-950/30 transition-colors border-r border-slate-100 dark:border-slate-800 cursor-pointer"
                         title="Ver Kardex (historial de stock)"
                         aria-label={`Ver Kardex de ${p.name}`}
                     >
-                        <History size={15} />
+                        <History size={14} />
+                        <span className="text-[9px] font-bold leading-none">Kardex</span>
                     </button>
                 )}
 
@@ -576,18 +530,19 @@ ${showSecondary ? `[PRECIO SECUNDARIO]
                     <button
                         type="button"
                         onClick={() => onEdit(p)}
-                        className="flex-1 min-h-[44px] flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-amber-500 hover:bg-amber-50 dark:hover:bg-amber-950/30 transition-colors"
+                        className="flex-1 min-h-[44px] py-1 flex flex-col items-center justify-center gap-0.5 text-slate-600 dark:text-slate-300 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/30 transition-colors cursor-pointer"
                         title="Editar producto"
                         aria-label={`Editar ${p.name}`}
                     >
-                        <Pencil size={15} />
+                        <Pencil size={14} />
+                        <span className="text-[9px] font-bold leading-none">Editar</span>
                     </button>
                 )}
                 {!readOnly && (
                     <button
                         type="button"
                         onClick={() => onDelete(p.id)}
-                        className="w-11 shrink-0 min-h-[44px] ml-2 border-l border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-400 dark:text-slate-500 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors"
+                        className="w-11 shrink-0 min-h-[44px] ml-1.5 border-l border-slate-200 dark:border-slate-700 flex items-center justify-center text-rose-500/80 dark:text-rose-400/80 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors cursor-pointer"
                         title="Eliminar producto"
                         aria-label={`Eliminar ${p.name}`}
                     >

@@ -454,3 +454,65 @@
 - Auditoría y mejoras UX en **Gestión** (Clientes, Proveedores, Nómina), tarjeta de empleado compacta sin recortes, vinculación 1 a 1 con usuario del sistema y vista personal de solo lectura **Mi nómina** con botón de privacidad (ojito).
 - Campos de PIN y código LAN inteligentes (tope exacto de dígitos, contador en vivo y ojito).
 - Auditoría y renovación de **Login** («¿Quién está operando?» + modal de PIN), paleta y emblemas unificados para los 4 roles, **Equipos y empleados**, **Caja Principal · Red Local** y activación de licencia LAN en 1 clic.
+
+## 2026-12-06 — Victorias rápidas de auditoría UX en ficha de Inventario (multinivel, tacto y claridad)
+
+**Contexto:** el dueño pidió auditar la tarjeta de Inventario para evaluar si conviene ajustar stock por nivel de presentación (Unidad / Paquete / Bulto) desde la misma ficha y aprobó aplicar las 3 victorias rápidas.
+**Cambios:**
+- `src/components/Products/ProductCard.jsx`:
+  - Nuevo selector de píldoras por nivel (`[ Ud ] [ Paq ×N ] [ Bulto ×N ]`) visible solo en productos con 2 o 3 niveles: arranca siempre en unidad base, permite sumar/restar stock por el factor del nivel elegido con resumen explícito en la confirmación (`15 → 39 (+2 Bultos · +24)`) y registra el contexto del nivel en la nota del Kardex, además de previsualizar el precio de ese nivel en solo lectura sin exponer edición accidental de precios ni reglas de venta.
+  - Botones `−` y `+` ampliados a `44×44 px` (con estado deshabilitado claro al llegar a `0` sin stock negativo), mejor contraste en precio `Bs`, unidad unificada a `uds` y retiro de la función sin uso `copyTicketDebugLog`.
+  - Barra inferior con micro-etiquetas legibles (*Etiqueta*, *Kardex*, *Editar*) y tono rojo suave en la papelera de *Eliminar*.
+- `src/components/Products/ProductsTable.jsx`: botones `−` y `+` ampliados a `36×36 px` en móvil (`32×32 px` en escritorio), mejor contraste y unidad unificada a `uds`.
+- `tests/productCardPendingStock.test.jsx`: 2 pruebas nuevas (producto simple sin selector y producto multinivel sumando por bulto con previsualización y nota de Kardex).
+**Casos y errores:** sin caso nuevo (mejora acotada de interfaz).
+**Verificación:** `vitest` dirigido (`tests/productCardPendingStock.test.jsx` y `tests/salesAndInventoryMultilevel.test.jsx`, 16/16), `bun run build` (`0` errores) y `bun run docs:check`. Verificación visual en navegador real: no verificado.
+
+## 2026-12-06 — Botón protegido «Cambiar rol de esta PC» en Equipos y empleados
+
+**Contexto:** el dueño preguntó cómo salir desde «¿Quién está operando?» hacia la pantalla de selección de *Caja Principal vs Caja adicional* y aprobó aplicar las victorias rápidas de la auditoría UX (botón protegido detrás del PIN del dueño + confirmación clara sin borrar datos).
+**Cambios:**
+- `src/nube/NubeScreens.jsx` (`ManagePanel`): nueva tarjeta *Rol de este equipo en la red local* con botón **«Cambiar rol de esta PC»** (o **«Cambiar Caja Principal»** en equipos secundarios) y `ConfirmModal` rojo con consecuencias explícitas aclarando que no se borran ventas, productos ni clientes.
+- `src/nube/NubeGate.jsx`: pasa `isMasterDevice` y `onChangeLanServer` (cierra sesión temporal del dueño y llama a `changeLanServer` / `lan:resetRole`) a `ManagePanel`.
+- `tests/nube/nubeTeamScreens.test.jsx`: nueva prueba verificando el botón y la confirmación explícita antes de ejecutar `onChangeLanServer`.
+**Casos y errores:** sin caso nuevo (conexión de flujo ya existente en `desktop/main.js` y `NubeGate.jsx`).
+**Verificación:** `vitest` dirigido (`tests/nube/nubeTeamScreens.test.jsx` y `tests/lan/lanUiFlujos.test.jsx`, 25/25), `eslint` en archivos modificados (`0` errores), `bun run build` y `bun run docs:check`. Prueba real en app instalada de Windows: no verificado.
+
+
+## 2026-12-06 — Protección contra mezcla de inventarios al vincular o abrir una caja con datos locales previos
+
+**Contexto:** al conectar una PC secundaria que conservaba productos viejos de otro negocio (farmacia) en su memoria local, el sincronizador los absorbió automáticamente al inventario general de la Caja Principal. El dueño aprobó agregar una pantalla de confirmación previa con las 2 opciones seguras (*Solo Caja Principal* y *Fusionar*).
+**Cambios:**
+- Nuevo `src/nube/localDataGuard.js`: compara los productos locales guardados en la PC contra la Caja Principal únicamente al vincular por primera vez, reasignar equipo o cambiar de servidor LAN (`BOUND_ACCOUNT_KEY` / `PENDING_CHECK_KEY`). Si la PC ya estaba vinculada a la misma cuenta (uso diario normal) o venía sincronizando antes de esta actualización, no interrumpe ni muestra alertas.
+- Nuevo `src/nube/LocalDataConflictScreen.jsx`: pantalla de confirmación en español sencillo que muestra cuántos productos locales trae la PC (con ejemplos de nombres) frente a los de la Caja Principal, preseleccionando **Usar solo lo de la Caja Principal (Recomendado)** y ofreciendo **Fusionar ambos inventarios** con advertencia visible.
+- `src/nube/NubeGate.jsx`: marca revisión pendiente al registrar/rebindear/cambiar servidor LAN y detiene la entrada al POS (`conflicto-local`) antes de arrancar `useNubeSync` cuando hay datos locales ajenos.
+- `docs/ESTADO-ACTUAL.md`: documentada la regla de protección contra mezcla de inventarios en la sección Red Local (LAN).
+- Pruebas nuevas: `tests/nube/localDataGuard.test.jsx` (9 pruebas unitarias y de interfaz).
+**Casos y errores:** sin caso nuevo (guarda preventiva acotada en el arranque de sincronización).
+**Verificación:** `vitest` dirigido (`tests/nube/localDataGuard.test.jsx`, `tests/nube/nubeGate.test.jsx`, `tests/lan/lanOfflineBoot.test.jsx`: 21/21), `bun run lint`, `bun run build` y `bun run docs:check`. Verificación visual con dos PCs reales en red local: no verificado.
+
+
+## 2026-12-06 — Auditoría de audio UI y migración a sonidos de estudio (latencia cero)
+
+**Contexto:** el dueño pidió auditar todos los sonidos del sistema, mejorarlos con estándares de estudio y agregar los faltantes para una operación de caja rápida y clara.
+**Cambios:**
+- Nuevo `scripts/generate-sounds.py` y 9 archivos WAV de estudio (44.1 kHz, estéreo, 16-bit, ~460 KB en total) en `public/sounds/`: `scan.wav`, `add.wav`, `remove.wav`, `checkout.wav` (*cha-ching* con golpe de gaveta y campana inarmónica real), `error.wav` (doble golpe grave sin onda cuadrada chirriante), `warning.wav`, `success.wav`, `tap.wav` y `hold.wav`.
+- Nuevo `src/utils/soundEngine.js`: motor singleton de latencia cero (`AudioBuffer`), desbloqueo automático al primer toque (política Autoplay), precarga en memoria, variación orgánica de tono (`±2.5%` a `±4%`) en sonidos repetitivos, protección anti-solapamiento y persistencia de silencio (`pda_sound_muted`) y volumen (`pda_sound_volume`) en `localStorage`.
+- `src/hooks/useSounds.js`: conectado al nuevo motor singleton manteniendo 100% de compatibilidad con la API previa y añadiendo `playScan`, `playWarning`, `playHold`, `muted`, `volume`, `setMuted`, `toggleMuted` y `setVolume`.
+- Nuevo `src/components/SoundToggleButton.jsx`: botón discreto de silencio en 1 toque integrado en `src/app/SideNav.jsx` (PC) y `src/components/Sales/SalesHeader.jsx` (móvil).
+- Nuevo `src/components/Settings/SoundSettingsCard.jsx`: tarjeta **Sonidos de la caja** en *Ajustes → Ventas → Terminal & Cobro* (`SettingsTabVentas.jsx`) con interruptor, 3 niveles de volumen (*Suave*, *Normal*, *Mostrador ruidoso*) y botones para probar cada sonido en vivo.
+- Disparadores mejorados y nuevos: escaneo de código de barras diferenciado (`playScan`), cesta en espera y recuperación (`playHold`), vaciar cesta (`playRemove`) en `SalesView.jsx`; apertura de caja y aporte de efectivo (`playSuccess`) en `useCheckoutFlow.js`; alerta de stock recién agotado/bajo (`warning`) en `useNotifications.js`; abonos, pagos y remesas Cashea (`playSuccess` / `playError`) en `CustomersView.jsx`.
+- `vite.config.js`: incluidos los `.wav` en `workbox.globPatterns` para precarga sin internet en la PWA.
+- Pruebas nuevas: `tests/soundEngine.test.js` (3 pruebas unitarias de persistencia, límites de volumen y seguridad sin `AudioContext`).
+**Casos y errores:** sin caso nuevo (mejora autocontenida de experiencia sonora).
+**Verificación:** `vitest` dirigido (`tests/soundEngine.test.js`, 3/3), `eslint` en todos los archivos nuevos y modificados (`0` errores), `bun run build` (`0` errores, 9 `.wav` en `dist/sounds/` y precacheados en PWA) y `bun run docs:check` (`0` errores). Prueba auditiva en navegador/equipo físico real: no verificado.
+
+
+## 2026-12-06 — Release v2.3.3 (sonidos de estudio, creación/rescate rápido en Caja, rol de PC y protección contra mezcla de inventarios)
+
+**Contexto:** el dueño pidió auditar todos los cambios pendientes en el repositorio, preparar el nuevo release `v2.3.3`, hacer commit y publicar en GitHub.
+**Cambios:**
+- `desktop/package.json`, `AGENT.md`, `docs/ESTADO-ACTUAL.md`: versión actualizada a `v2.3.3`.
+- Agrupa y publica: sistema de sonidos de estudio con control de silencio/volumen (`public/sounds/*.wav`, `soundEngine.js`, `SoundToggleButton.jsx`, `SoundSettingsCard.jsx`), creación rápida y rescate de stock desde Caja (`QuickCreateProductModal.jsx`, `QuickStockRescueModal.jsx`, `StockZeroConfirmModal.jsx`), mejoras de fichas de Inventario (`ProductCard.jsx`, `ProductFormQuick.jsx`, `ProductsTable.jsx`), botón protegido *Cambiar rol de esta PC* (`NubeScreens.jsx`, `NubeGate.jsx`) y protección contra mezcla de inventarios LAN (`localDataGuard.js`, `LocalDataConflictScreen.jsx`).
+**Casos y errores:** sin caso nuevo.
+**Verificación:** 7 suites dirigidas de Vitest (`58/58` pasan), ESLint `--quiet` en los 30 archivos cambiados/nuevos (`0` errores), `bun run docs:check` (`0` errores) y `bun run build` (`0` errores, versión `v2.3.3`).

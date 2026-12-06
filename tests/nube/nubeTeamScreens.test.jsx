@@ -262,4 +262,31 @@ describe('F1b · pantallas del equipo', () => {
         expect(document.body.textContent).toContain('Confirma que eres el dueño');
         expect(byText('Crear cuenta')).toBeUndefined();
     });
+
+    it('«Equipos y empleados» permite cambiar rol de esta PC con confirmación explícita', async () => {
+        const onChangeLanServer = vi.fn().mockResolvedValue(undefined);
+        await render(
+            <ManagePanel
+                license={{ max_cajas: 2, status: 'active' }}
+                devices={[{ id: 'PDN-1', label: 'Caja A', role: 'caja', caja_letter: 'A' }]}
+                members={TEAM}
+                currentDeviceId="PDN-1"
+                isMasterDevice
+                onChangeLanServer={onChangeLanServer}
+                onRename={vi.fn()}
+                onRevoke={vi.fn()}
+                onSaveMember={vi.fn()}
+                onClose={vi.fn()}
+            />,
+        );
+        const btn = $('[data-testid="lan-change-role-btn"]');
+        expect(btn).not.toBeNull();
+        expect(btn.textContent).toContain('Cambiar rol de esta PC');
+        await click(btn);
+        expect(document.body.textContent).toContain('¿Cambiar el rol de esta Caja Principal?');
+        expect(document.body.textContent).toContain('NO se borran');
+        expect(onChangeLanServer).not.toHaveBeenCalled();
+        await click($('[data-testid="nube-confirm-ok"]'));
+        expect(onChangeLanServer).toHaveBeenCalledTimes(1);
+    });
 });

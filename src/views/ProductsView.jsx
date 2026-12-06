@@ -47,6 +47,9 @@ import { findSimilarNameProduct, shouldCheckName } from '../utils/similarName';
 import { validatePresentationCoherence } from '../utils/presentations';
 import DuplicateNameConfirm from '../components/Products/DuplicateNameConfirm';
 import DuplicateMergeModal from '../components/Products/DuplicateMergeModal';
+import StockZeroConfirmModal from '../components/Products/StockZeroConfirmModal';
+import { useCart } from '../context/CartContext';
+import { deriveCartFields } from '../utils/cartSync';
 import {
     CHECK_DUPS_AFTER_IMPORT_KEY,
     buildMergedProduct,
@@ -68,7 +71,7 @@ import { uploadProductImage, migrateCatalogImagesOnce } from '../utils/imageUplo
 import { useAudit } from '../hooks/useAudit';
 import { flushNubeStockNow, isNubeSyncActive, submitNubeStockCount, submitNubeStockMovement } from '../nube/localWriteHook';
 
-export const ProductsView = ({ rates, triggerHaptic }) => {
+export const ProductsView = ({ rates, triggerHaptic, onNavigate }) => {
     // v1.2.0: reveal-on-scroll para banners y secciones de cabecera (NO en grid paginado para evitar re-trigger).
     const revealRef = useReveal();
 
@@ -91,7 +94,9 @@ export const ProductsView = ({ rates, triggerHaptic }) => {
     const canEditProducts = can(PERMISSIONS.PRODUCTS_EDIT);
     const canDeleteProducts = can(PERMISSIONS.PRODUCTS_DELETE);
     const canViewCost = can(PERMISSIONS.PRODUCTS_VIEW_COST);
+    const canSellProducts = can(PERMISSIONS.SALES_CREATE);
     const isCajero = !canEditProducts;
+    const { setCart } = useCart();
     const { log: auditLog } = useAudit();
 
     // Envolver adjustStock para incluir registro de movimiento + motivo + haptic
@@ -230,6 +235,8 @@ export const ProductsView = ({ rates, triggerHaptic }) => {
     const savingProductRef = useRef(false);
     const [highPriceConfirm, setHighPriceConfirm] = useState(null); // { price, pendingData }
     const [nameDupConfirm, setNameDupConfirm] = useState(null); // { owner, pendingData }
+    const [stockZeroConfirm, setStockZeroConfirm] = useState(null); // { pendingData }
+    const sellAfterSaveRef = useRef(false);
 
     const [isShareOpen, setIsShareOpen] = useState(false);
     const [isBulkPriceOpen, setIsBulkPriceOpen] = useState(false);
@@ -743,8 +750,9 @@ export const ProductsView = ({ rates, triggerHaptic }) => {
 
     // ─── CRUD ───────────────────────────────────────────────
 
-    const handleSave = () => {
+    const handleSave = (options = {}) => {
         triggerHaptic && triggerHaptic();
+        sellAfterSaveRef.current = Boolean(options?.sellAfterSave);
         const hasValidPrice = packagingMode !== 'granel' && Array.isArray(presentations) && presentations.length > 0
             ? presentations.some((l) => l.sellable && ((Number(l.priceUsd) || 0) > 0 || (Number(l.priceCop) || 0) > 0))
             : Boolean(priceUsd || priceBs);
@@ -822,7 +830,7 @@ export const ProductsView = ({ rates, triggerHaptic }) => {
         _confirmPriceThenCommit(productData);
     };
 
-    // Tras el aviso de nombre parecido (o sin él): advertencia de precio alto y guardado.
+    // Tras el aviso de nombre parecido (o sin él): advertencia de precio alto, stock 0 y guardado.
     const _confirmPriceThenCommit = (productData) => {
         setNameDupConfirm(null);
         // Advertencia si el precio parece inusualmente alto
@@ -832,6 +840,17 @@ export const ProductsView = ({ rates, triggerHaptic }) => {
             return;
         }
 
+        _confirmStockThenCommit(productData);
+    };
+
+    const _confirmStockThenCommit = (productData) => {
+        setHighPriceConfirm(null);
+        const allowNeg = localStorage.getItem('allow_negative_stock') === 'true';
+        const stockNum = parseFloat(productData?.stock) || 0;
+        if (!editingId && !allowNeg && stockNum <= 0) {
+            setStockZeroConfirm({ pendingData: productData });
+            return;
+        }
         _commitSave(productData);
     };
 
@@ -840,6 +859,7 @@ export const ProductsView = ({ rates, triggerHaptic }) => {
         savingProductRef.current = true;
         setIsSavingProduct(true);
         setHighPriceConfirm(null);
+        setStockZeroConfirm(null);
 
         try {
             const productId = editingId || crypto.randomUUID();
@@ -855,6 +875,7 @@ export const ProductsView = ({ rates, triggerHaptic }) => {
                 if (url) finalImage = url;
             }
 
+            let createdProduct = null;
             let updatedProducts;
             if (editingId) {
                 updatedProducts = products.map(p =>
@@ -865,12 +886,13 @@ export const ProductsView = ({ rates, triggerHaptic }) => {
                 );
                 auditLog('INVENTARIO', 'PRODUCTO_EDITADO', `Producto "${name}" editado`);
             } else {
-                updatedProducts = [{
+                createdProduct = {
                     id: productId,
                     ...productData,
                     image: finalImage,
                     createdAt: new Date().toISOString()
-                }, ...products];
+                };
+                updatedProducts = [createdProduct, ...products];
                 auditLog('INVENTARIO', 'PRODUCTO_CREADO', `Producto "${name}" creado - $${priceUsd || '0'}`);
             }
 
@@ -890,10 +912,49 @@ export const ProductsView = ({ rates, triggerHaptic }) => {
             });
 
             setProducts(persistedProducts);
+            const shouldSell = sellAfterSaveRef.current && createdProduct && canSellProducts;
+            sellAfterSaveRef.current = false;
             posIsDirtyRef.current = false;
             clearProductDraft('pos');
             refreshSavedDraft();
             handleClose();
+
+            if (shouldSell) {
+                const allowNeg = localStorage.getItem('allow_negative_stock') === 'true';
+                const hasStock = (parseFloat(createdProduct.stock) || 0) > 0;
+                if (hasStock || allowNeg) {
+                    const targetMode = Array.isArray(createdProduct.presentations) && createdProduct.presentations.length > 0 && !isGranelProduct(createdProduct)
+                        ? (createdProduct.presentations.find((l) => l.sellable)?.id || 'unit')
+                        : 'package';
+                    const derived = deriveCartFields(createdProduct, targetMode, createdProduct.unitsPerPackage, { tasaCop, effectiveRate });
+                    setCart((prev) => [
+                        ...prev,
+                        {
+                            id: createdProduct.id,
+                            productId: createdProduct.id,
+                            name: createdProduct.name,
+                            priceUsd: derived.priceUsd,
+                            priceBs: derived.priceBs,
+                            priceCop: derived.priceCop,
+                            costUsd: derived.costUsd,
+                            costBs: derived.costBs,
+                            qty: 1,
+                            isWeight: isGranelProduct(createdProduct),
+                            unit: createdProduct.unit || 'unidad',
+                            _presentationId: derived._presentationId,
+                            _presentationFactor: derived._presentationFactor,
+                            _presentationLabel: derived._presentationLabel,
+                            pricingMode: createdProduct.pricingMode,
+                            priceBsUsdRef: createdProduct.priceBsUsdRef,
+                            ivaMode: createdProduct.ivaMode,
+                        },
+                    ]);
+                    showToast(`«${createdProduct.name}» guardado y agregado al carrito`, 'success');
+                    onNavigate?.('ventas');
+                } else {
+                    showToast(`«${createdProduct.name}» guardado con stock 0`, 'info');
+                }
+            }
         } finally {
             savingProductRef.current = false;
             setIsSavingProduct(false);
@@ -1467,6 +1528,7 @@ export const ProductsView = ({ rates, triggerHaptic }) => {
                 isSaving={isSavingProduct}
                 handleImageUpload={handleImageUpload}
                 handleSave={handleSave}
+                onSaveAndSell={!editingId && canSellProducts && onNavigate ? () => handleSave({ sellAfterSave: true }) : null}
                 categories={categories}
             />
 
@@ -1541,7 +1603,7 @@ export const ProductsView = ({ rates, triggerHaptic }) => {
                                 </button>
                                 <button
                                     disabled={isSavingProduct}
-                                    onClick={() => _commitSave(highPriceConfirm.pendingData)}
+                                    onClick={() => _confirmStockThenCommit(highPriceConfirm.pendingData)}
                                     className="flex-1 py-2.5 min-h-[48px] rounded-xl bg-amber-500 text-white text-sm font-bold hover:bg-amber-600 disabled:opacity-60 transition-colors"
                                 >
                                     {isSavingProduct ? 'Guardando...' : 'Sí, es correcto'}
@@ -1551,6 +1613,24 @@ export const ProductsView = ({ rates, triggerHaptic }) => {
                     </div>
                 </div>
             )}
+
+            {/* Confirmación suave: producto nuevo con stock 0 */}
+            <StockZeroConfirmModal
+                isOpen={!!stockZeroConfirm}
+                productName={stockZeroConfirm?.pendingData?.name || name}
+                isGranel={packagingMode === 'granel'}
+                isSaving={isSavingProduct}
+                onCancel={() => { sellAfterSaveRef.current = false; setStockZeroConfirm(null); }}
+                onConfirmZero={() => _commitSave(stockZeroConfirm.pendingData)}
+                onConfirmWithStock={(qty) => {
+                    const nextData = {
+                        ...stockZeroConfirm.pendingData,
+                        stock: normalizeStockValue(qty, packagingMode === 'granel'),
+                    };
+                    setStock(String(qty));
+                    _commitSave(nextData);
+                }}
+            />
 
             {/* Share Modal */}
             <ProductShareModal

@@ -69,7 +69,7 @@ function ProductsTableRow({
     canViewCost,
 }) {
     const isGranel = isGranelProduct(p);
-    const unitShort = isGranel ? granelStockUnitLabel(p) : 'UND';
+    const unitShort = isGranel ? granelStockUnitLabel(p) : 'uds';
     const [isEditingStock, setIsEditingStock] = useState(false);
     const [stockDraft, setStockDraft] = useState('');
     const [pendingDelta, setPendingDelta] = useState(0);
@@ -286,9 +286,9 @@ function ProductsTableRow({
                             onClick={() => tapStock(-1)}
                             disabled={confirming}
                             aria-label={`Restar 1 a ${p.name}`}
-                            className="w-7 h-7 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-red-50 hover:text-red-600 flex items-center justify-center text-slate-500 transition-colors cursor-pointer"
+                            className="w-9 h-9 sm:w-8 sm:h-8 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-red-50 hover:text-red-600 flex items-center justify-center text-slate-600 dark:text-slate-300 transition-colors cursor-pointer"
                         >
-                            <Minus size={13} strokeWidth={2.5} />
+                            <Minus size={14} strokeWidth={2.5} />
                         </button>
                     )}
 
@@ -318,7 +318,7 @@ function ProductsTableRow({
                                 className={`text-sm font-black leading-none ${stockTextClass} ${readOnly ? '' : 'cursor-text hover:text-brand'}`}
                             >
                                 {formatStockDisplay(p.stock ?? 0, isGranel)}
-                                <span className="ml-1 text-[9px] font-bold text-slate-400 uppercase">{unitShort}</span>
+                                <span className="ml-1 text-[10px] font-bold text-slate-500 dark:text-slate-400">{unitShort}</span>
                             </button>
                         )}
                     </div>
@@ -329,9 +329,9 @@ function ProductsTableRow({
                             onClick={() => tapStock(1)}
                             disabled={confirming}
                             aria-label={`Sumar 1 a ${p.name}`}
-                            className="w-7 h-7 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-emerald-50 hover:text-emerald-600 flex items-center justify-center text-slate-500 transition-colors cursor-pointer"
+                            className="w-9 h-9 sm:w-8 sm:h-8 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-emerald-50 hover:text-emerald-600 flex items-center justify-center text-slate-600 dark:text-slate-300 transition-colors cursor-pointer"
                         >
-                            <Plus size={13} strokeWidth={2.5} />
+                            <Plus size={14} strokeWidth={2.5} />
                         </button>
                     )}
 

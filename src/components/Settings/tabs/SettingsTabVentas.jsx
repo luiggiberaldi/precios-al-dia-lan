@@ -7,6 +7,7 @@ import {
 import { SectionCard, Toggle } from '../../SettingsShared';
 import PaymentMethodsManager from '../PaymentMethodsManager';
 import TouchKeypadSetting from '../TouchKeypadSetting';
+import SoundSettingsCard from '../SoundSettingsCard';
 import CasheaIcon from '../../CasheaIcon';
 import PrinterHardwareManager from '../PrinterHardwareManager';
 import { useProductContext } from '../../../context/ProductContext';
@@ -425,6 +426,9 @@ export default function SettingsTabVentas({
 
                     {/* Teclado numérico del cobro (pantallas táctiles) */}
                     <TouchKeypadSetting triggerHaptic={triggerHaptic} showToast={showToast} />
+
+                    {/* Sonidos de la caja (silencio, volumen y prueba) */}
+                    <SoundSettingsCard triggerHaptic={triggerHaptic} showToast={showToast} />
 
                     {/* Ticket de Venta */}
                     <SectionCard icon={DollarSign} title="IVA" subtitle="Impuesto al valor agregado sobre la venta" iconColor="text-emerald-600">

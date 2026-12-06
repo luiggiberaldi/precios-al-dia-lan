@@ -1,5 +1,5 @@
 import { forwardRef, useState, useEffect, useRef } from 'react';
-import { Search, Mic, Package, X, Box, Keyboard, Hand } from 'lucide-react';
+import { Search, Mic, Package, X, Box, Keyboard, Hand, PlusCircle } from 'lucide-react';
 import { BODEGA_CATEGORIES, CATEGORY_ICONS, CATEGORY_COLORS } from '../../config/categories';
 import { formatCop, formatUsd, getCop, getUsd } from '../../utils/calculatorUtils';
 import {
@@ -53,6 +53,7 @@ const SearchBar = forwardRef(function SearchBar({
     // desplegable) | grid (galería táctil, sin desplegable).
     posSearchViewMode = 'hybrid',
     onViewModeChange,
+    onQuickCreateProduct = null,
 }, ref) {
     const scrollContainerRef = useRef(null);
 
@@ -278,6 +279,26 @@ const SearchBar = forwardRef(function SearchBar({
                             <span className="px-1 py-0.5 bg-slate-200 dark:bg-slate-800 rounded font-mono text-slate-600 dark:text-slate-300">↵</span>
                         </span>
                     </div>
+                </div>
+            )}
+
+            {/* Sin coincidencias: atajo directo para crear producto (solo si el rol tiene permiso) */}
+            {typeof onQuickCreateProduct === 'function' && searchTerm.trim().length >= 2 && searchResults.length === 0 && !hierarchyPending && !weightPending && (
+                <div className="absolute top-full mt-2 left-0 right-0 z-50 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-xl p-2.5">
+                    <button
+                        type="button"
+                        data-testid="pos-search-quick-create"
+                        onClick={() => onQuickCreateProduct(searchTerm.trim())}
+                        className="w-full min-h-[44px] flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-brand/10 hover:bg-brand/15 text-brand dark:text-brand font-bold text-xs sm:text-sm transition-colors cursor-pointer"
+                    >
+                        <span className="flex items-center gap-2 min-w-0">
+                            <PlusCircle size={17} className="shrink-0" aria-hidden="true" />
+                            <span className="truncate">Crear «{searchTerm.trim()}» y agregar al carrito</span>
+                        </span>
+                        <span className="shrink-0 text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-lg bg-brand text-white">
+                            Rápido
+                        </span>
+                    </button>
                 </div>
             )}
 

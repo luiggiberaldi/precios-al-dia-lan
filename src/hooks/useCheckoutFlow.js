@@ -22,7 +22,7 @@ export function useCheckoutFlow({
     effectiveRate, tasaCop, copEnabled, discountData, useAutoRate, granelUnitMode,
     setSalesData, setShowReceipt, setSaleSuccess, setShowCheckout, setSelectedCustomerId,
     setCart, setCartSelectedIndex, setShowConfetti, setTodayAperturaData, setIsAperturaOpen,
-    playCheckout, playError, notifyLowStock, notifySaleComplete, triggerHaptic
+    playCheckout, playError, playSuccess, notifyLowStock, notifySaleComplete, triggerHaptic
 }) {
     const [isProcessing, setIsProcessing] = useState(false);
     const isProcessingRef = useRef(false);
@@ -208,6 +208,7 @@ export function useCheckoutFlow({
                 return;
             }
             showToast(sharedMode ? 'Caja compartida abierta para todos los equipos' : 'Caja abierta exitosamente', 'success');
+            if (playSuccess) playSuccess();
             if (triggerHaptic) triggerHaptic();
 
         } catch (error) {
@@ -244,6 +245,7 @@ export function useCheckoutFlow({
                 setSalesData(prev => [stamped, ...prev]);
             });
             showToast('Aporte de efectivo registrado', 'success');
+            if (playSuccess) playSuccess();
             if (triggerHaptic) triggerHaptic();
             return true;
         } catch (error) {

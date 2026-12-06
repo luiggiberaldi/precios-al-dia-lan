@@ -579,7 +579,7 @@ export default function App() {
           <ErrorBoundary>
             <PremiumGuard featureName="Inventario de Productos">
               {(activeTab === 'catalogo' || mountedViews.catalogo) && (
-                <ProductsView rates={rates} triggerHaptic={triggerHaptic} />
+                <ProductsView rates={rates} triggerHaptic={triggerHaptic} onNavigate={goTo} />
               )}
             </PremiumGuard>
           </ErrorBoundary>

@@ -24,6 +24,7 @@ import EmptyState from '../components/EmptyState';
 import SwipeableItem from '../components/SwipeableItem';
 import { useProductContext } from '../context/ProductContext';
 import { useAudit } from '../hooks/useAudit';
+import { useSounds } from '../hooks/useSounds';
 import { useAuthStore } from '../hooks/store/useAuthStore';
 import { usePermissions, PERMISSIONS } from '../hooks/usePermissions';
 import { useSupplierManagement } from '../hooks/useSupplierManagement';
@@ -71,6 +72,7 @@ export default function CustomersView({ triggerHaptic, isActive }) {
     // conversión (Bs 120 de un fiado de $3 a 40 Bs/$ acreditaban $0,14).
     const bcvRate = rates?.bcv?.price || 0;
     const { log: auditLog } = useAudit();
+    const { playSuccess, playError } = useSounds();
     const [expandedHistory, setExpandedHistory] = useState(null);
     const [historyData, setHistoryData] = useState([]);
     const expandedHistoryRef = useRef(null);
@@ -324,11 +326,13 @@ export default function CustomersView({ triggerHaptic, isActive }) {
         });
 
         if (res?.error) {
+            playError();
             showToast(res.error, 'error');
             return;
         }
 
         await saveCustomers(res.newCustomers);
+        playSuccess();
         showToast(`Remesa Cashea de $${res.aplicado.toFixed(2)} registrada para ${target.name}`, 'success');
         auditLog('CLIENTE', 'REMESA_CASHEA', `Remesa Cashea de $${res.aplicado.toFixed(2)} recibida por ${target.name}`);
         setCasheaModalCustomer(null);
@@ -353,10 +357,12 @@ export default function CustomersView({ triggerHaptic, isActive }) {
         });
 
         if (transactionResult?.error) {
+            playError();
             showToast(transactionResult.error, 'error');
             return;
         }
         await saveCustomers(transactionResult.newCustomers);
+        playSuccess();
         showToast(`Operación de ${transactionModal.type} exitosa`, 'success');
         const detalle = mixedPayments
             ? mixedPayments.filter(p => Number(p.amount) > 0).map(p => `${p.amount} ${p.currency}`).join(' + ')

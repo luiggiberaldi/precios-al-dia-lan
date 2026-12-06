@@ -19,6 +19,8 @@ import { readMemberSession, saveMemberSession, clearMemberSession, applyToAuthSt
 import { useNubeSync } from './useNubeSync';
 import { flushNubeBeforeLogout } from './localWriteHook';
 import { checkAccountReset, takeResetNotice, wipeLocalData } from './accountReset';
+import { inspectLocalDataConflict, markPendingLocalDataCheck, resolveLocalDataConflict } from './localDataGuard';
+import LocalDataConflictScreen from './LocalDataConflictScreen';
 import { setNubeLicense } from './nubeLicense';
 import { memberPinLength } from './teamRules';
 import NubeOwnerDashboard from './NubeOwnerDashboard';
@@ -97,6 +99,7 @@ function NubeGateFlow({ children }) {
     // Ya montada con el enlace en su estado: la próxima apertura vuelve a mirar la URL.
     useEffect(() => { pendingEmailLink = undefined; }, []);
     const [pendingConfirmation, setPendingConfirmation] = useState(null); // correo por confirmar
+    const [localConflict, setLocalConflict] = useState(null);
     const [authPrefill, setAuthPrefill] = useState({ email: '', mode: 'login', key: 0 });
     const appUrl = () => `${window.location.origin}${window.location.pathname}`;
     // F2: catálogo, clientes y ajustes sincronizados por registro mientras hay alguien dentro.
@@ -178,6 +181,14 @@ function NubeGateFlow({ children }) {
                     .catch(() => {});
             }
             if (await guardReset()) return;
+            if (st.device?.role !== 'consulta' && st.account?.id) {
+                const conflict = await inspectLocalDataConflict(device, st.account.id);
+                if (conflict?.hasConflict) {
+                    setLocalConflict({ ...conflict, accountName: st.account?.name || 'Caja Principal' });
+                    setPhase('conflicto-local');
+                    return;
+                }
+            }
             const saved = readMemberSession();
             if (saved) {
                 if (saved.offline && offlinePinRef.current?.memberId === saved.memberId) {
@@ -564,6 +575,7 @@ function NubeGateFlow({ children }) {
         const uid = deviceUserId || await svc.ensureDeviceSession(device);
         if (!deviceUserId) setDeviceUserId(uid);
         await svc.registerDevice(ownerRef.current, { deviceUserId: uid, label, role, sedeId });
+        await markPendingLocalDataCheck().catch(() => {});
         await closeOwner();
         await refresh();
     });
@@ -572,6 +584,7 @@ function NubeGateFlow({ children }) {
         const uid = deviceUserId || await svc.ensureDeviceSession(device);
         if (!deviceUserId) setDeviceUserId(uid);
         await ownerRef.current.lan.rebindDevice({ deviceId: targetDeviceId, deviceUserId: uid });
+        await markPendingLocalDataCheck().catch(() => {});
         await closeOwner();
         await refresh();
     });
@@ -636,14 +649,24 @@ function NubeGateFlow({ children }) {
     });
 
     const changeLanServer = async () => {
+        await markPendingLocalDataCheck().catch(() => {});
         clearLanServerUrl();
         resetDeviceClient();
         if (electronLan?.resetRole) await electronLan.resetRole().catch(() => {});
+        setLocalConflict(null);
         setLanUrl('');
         setLanReady(false);
         setError(null);
         setPhase('cargando');
     };
+
+    const handleResolveLocalConflict = (mode) => run(async () => {
+        if (!localConflict?.accountId) return;
+        await resolveLocalDataConflict(mode, localConflict.accountId);
+        setLocalConflict(null);
+        setPhase('cargando');
+        await refresh();
+    });
 
     const handleForgot = async (email) => Boolean(await run(async () => {
         setInfo(null);
@@ -685,6 +708,14 @@ function NubeGateFlow({ children }) {
             saveMemberSession(session);
             setPicked(null);
             if (isConsulta) { setPhase('consulta'); return { success: true }; }
+            if (status?.account?.id) {
+                const conflict = await inspectLocalDataConflict(device, status.account.id);
+                if (conflict?.hasConflict) {
+                    setLocalConflict({ ...conflict, accountName: status.account?.name || 'Caja Principal' });
+                    setPhase('conflicto-local');
+                    return { success: true };
+                }
+            }
             applyToAuthStore(useAuthStore, session);
             setPhase('listo');
             return { success: true };
@@ -830,6 +861,18 @@ function NubeGateFlow({ children }) {
     }
     if (phase === 'cargando') return <NubeLoading />;
 
+    if (phase === 'conflicto-local' && localConflict) {
+        return (
+            <LocalDataConflictScreen
+                conflict={localConflict}
+                busy={busy}
+                error={error}
+                onResolve={handleResolveLocalConflict}
+                onChangeLanServer={lanMode ? changeLanServer : undefined}
+            />
+        );
+    }
+
     if (phase === 'error') {
         return (
             <NubeShell
@@ -907,6 +950,8 @@ function NubeGateFlow({ children }) {
                         await reloadManage();
                     } : null}
                     onOpenLanPairing={lanMode ? (tab = 'conectar') => setLanPairingTab(typeof tab === 'string' ? tab : 'conectar') : undefined}
+                    isMasterDevice={isMasterDevice}
+                    onChangeLanServer={lanMode ? async () => { setLanPairingTab(null); await closeOwner(); await changeLanServer(); } : null}
                     onRename={async (id, label) => {
                         if (adminSession()) await svc.teamRenameDevice(device, adminSession(), id, { label });
                         else await svc.renameDevice(ownerRef.current, id, { label });

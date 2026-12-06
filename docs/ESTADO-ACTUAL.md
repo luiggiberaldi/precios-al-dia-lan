@@ -1,6 +1,6 @@
 # Memoria Viva — Cómo funciona Precios al Día hoy
 
-**Última actualización:** 2026-12-06 · **Versión actual:** `v2.3.2` · **Ficha técnica completa:** [FICHA-TECNICA.md](sistema/FICHA-TECNICA.md) · **Diagramas de flujo:** [FLUJOS-DEL-SISTEMA.md](sistema/FLUJOS-DEL-SISTEMA.md) · **Manual por pantallas:** [INICIO.md](sistema/INICIO.md)
+**Última actualización:** 2026-12-06 · **Versión actual:** `v2.3.3` · **Ficha técnica completa:** [FICHA-TECNICA.md](sistema/FICHA-TECNICA.md) · **Diagramas de flujo:** [FLUJOS-DEL-SISTEMA.md](sistema/FLUJOS-DEL-SISTEMA.md) · **Manual por pantallas:** [INICIO.md](sistema/INICIO.md)
 
 ## En resumen
 
@@ -36,6 +36,7 @@
 ## 5. Red Local (LAN), Modo Supervisor y Nube (`CASO-006`, `CASO-010`)
 
 - **Arquitectura LAN + Offline-First:** una PC actúa como **Caja Principal** (servidor local con base **PGlite / PostgreSQL embebido**) y las cajas secundarias se conectan por WiFi del local. Si cae la Principal o internet, las cajas siguen vendiendo sin congelarse.
+- **Protección contra mezcla de inventarios al vincular cajas:** si una PC trae productos o datos locales guardados de antes y se conecta por primera vez o cambia de Caja Principal, el sistema detiene la sincronización y muestra una confirmación para elegir entre **Usar solo lo de la Caja Principal** (recomendado, limpia los datos viejos de esa PC) o **Fusionar ambos inventarios**; en el uso diario normal no pregunta nada.
 - **Modo Supervisor / Consulta:** el dueño ve ventas, inventario y caja desde su celular o PC, con paridad visual estilo Bodega (5 pestañas móviles, edición de productos desde Caja Principal y sincronización WiFi instantánea).
 - **Web Supervisor PWA en Cloudflare:** instalable con QR de 1 toque y recarga automática cuando sale una versión nueva.
 - **Ahorro de datos en la nube (Egress):** los avisos en vivo viajan livianos en lugar de enviar documentos completos, y las pestañas ocultas sueltan la conexión en vivo para no gastar cuota de Supabase.

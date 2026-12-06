@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { RefreshCw, ShoppingCart, Keyboard, LogOut, Wallet, ShoppingBag } from 'lucide-react';
 import Tooltip from '../Tooltip';
+import SoundToggleButton from '../SoundToggleButton';
 import { pushLocalSync } from '../../hooks/useCloudSync';
 import { useAuthStore } from '../../hooks/store/useAuthStore';
 import { usePermissions, PERMISSIONS } from '../../hooks/usePermissions';
@@ -97,8 +98,13 @@ export default function SalesHeader({
                         </div>
                         Punto de Venta
                     </h2>
-                    {/* Controles del Encabezado Móvil (Tasa + Salir) */}
+                    {/* Controles del Encabezado Móvil (Sonido + Tasa + Salir) */}
                     <div className="flex items-center gap-2">
+                        <SoundToggleButton
+                            iconSize={16}
+                            triggerHaptic={triggerHaptic}
+                            className="w-9 h-9 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 flex items-center justify-center active:scale-95 transition-all shrink-0 cursor-pointer"
+                        />
                         {canEditRate && (
                         <button
                             onClick={handleRateToggle}
