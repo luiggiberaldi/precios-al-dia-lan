@@ -392,3 +392,15 @@
   - `src/components/SwipeableItem.jsx`, `src/views/ProductsView.jsx` y `src/components/Products/ProductCard.jsx`: se añadió `h-full` a toda la cadena de la ficha y `min-h-[2.45em]` al título para igualar alturas por fila; `SwipeableItem` ahora solo monta la capa de acciones y el `transform` mientras hay deslizamiento táctil (`offset !== 0`).
   - `src/hooks/useInventoryVelocity.js` y `src/context/ProductContext.jsx`: se precalienta la caché de días de stock (`prefetchInventoryVelocity`) al iniciar la app para que el badge `~X días de stock` aparezca desde el primer fotograma sin empujar las fichas.
   - `src/components/Products/ProductsToolbar.jsx`: se quitó el cambio de grosor `font-bold` → `font-black` y `transition-all` en las pestañas de categoría y el botón *Seleccionar todo* (ahora `transition-colors` con peso constante).
+
+
+## 2026-12-06 — Release v2.3.1 (desplegables redondeados y fichas de Inventario sin saltos)
+
+**Contexto:** cierre y publicación de la versión `v2.3.1` incluyendo todas las mejoras de interfaz pendientes en el repositorio.
+**Cambios incluidos en v2.3.1:**
+- Reemplazo de los 15 desplegables nativos en 14 pantallas por `CustomSelect` con bordes redondeados y navegación por teclado.
+- Etiqueta corta de la barra lateral plegada actualizada a `Inventario`.
+- Estabilización de fichas de Inventario (alturas uniformes por fila, precalentamiento de caché de días de stock y cero saltos al cambiar pestañas o categorías).
+- Subida de versión a `v2.3.1` en `desktop/package.json`, `AGENT.md` y `docs/ESTADO-ACTUAL.md`.
+**Casos y errores:** ninguno nuevo.
+**Verificación:** pruebas unitarias afectadas (`10/10`), `ESLint`, `tsc --noEmit`, `bun run docs:check`, `bun run build` y verificación sin llaves heredadas.
