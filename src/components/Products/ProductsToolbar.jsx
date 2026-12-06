@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { DUPLICATE_CODE_FILTER, findDuplicateCodeIndex } from '../../utils/barcodeAssign';
-import { Store, Plus, Trash2, Pencil, Search, Percent, CheckSquare, Boxes, TrendingUp, DollarSign, PieChart, ChevronDown, ChevronUp, AlertTriangle, X, Wrench, GitMerge } from 'lucide-react';
+import { INVENTORY_STOCK_FILTERS } from '../../utils/inventoryStockStatus';
+import { Store, Plus, Trash2, Pencil, Search, Percent, CheckSquare, Boxes, TrendingUp, DollarSign, PieChart, ChevronDown, ChevronUp, AlertTriangle, X, Wrench, GitMerge, ArrowUpDown, LayoutGrid, List, History } from 'lucide-react';
 import { CATEGORY_COLORS } from '../../config/categories';
 import { useProductContext } from '../../context/ProductContext';
 import { formatBs, formatCop } from '../../utils/calculatorUtils';
@@ -11,7 +12,14 @@ const ProductsToolbar = ({
     activeCategory,
     searchTerm,
     selectedIds,
+    negativeCount = 0,
+    outOfStockCount = 0,
     lowStockCount,
+    sortField = null,
+    sortDir = 'asc',
+    onChangeSort,
+    viewMode = 'grid',
+    onChangeViewMode,
     isCajero,
     canViewCost = !isCajero,
     categoryScrollRef,
@@ -25,6 +33,7 @@ const ProductsToolbar = ({
     setIsDeleteAllModalOpen,
     setIsCategoryManagerOpen,
     setIsStockBatchOpen,
+    onOpenMovements,
     duplicateGroupCount = 0,
     onOpenDuplicateMerge,
     triggerHaptic,
@@ -119,8 +128,11 @@ const ProductsToolbar = ({
     };
 
     const isAllSelected = products.length > 0 && selectedIds && selectedIds.size === products.length;
-    const isLowStockActive = activeCategory === 'bajo-stock';
+    const isNegativeActive = activeCategory === INVENTORY_STOCK_FILTERS.NEGATIVE;
+    const isOutActive = activeCategory === INVENTORY_STOCK_FILTERS.OUT;
+    const isLowStockActive = activeCategory === INVENTORY_STOCK_FILTERS.LOW;
     const isDupActive = activeCategory === DUPLICATE_CODE_FILTER;
+    const sortValue = sortField ? `${sortField}:${sortDir}` : '';
     const duplicateCodeCount = useMemo(() => findDuplicateCodeIndex(products).size, [products]);
 
     return (
@@ -140,7 +152,7 @@ const ProductsToolbar = ({
                             Inventario
                         </h2>
                         <span className="text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 px-2 py-0.5 rounded-full">
-                            {products.length} uds
+                            {products.length.toLocaleString('es-VE')} {products.length === 1 ? 'producto' : 'productos'}
                         </span>
                     </div>
 
@@ -203,12 +215,54 @@ const ProductsToolbar = ({
                         </button>
                     )}
 
+                    {/* Chip de Alerta de Stock Negativo (Toggle) */}
+                    {negativeCount > 0 && (
+                        <button
+                            type="button"
+                            onClick={() => {
+                                handleSetActiveCategory(isNegativeActive ? 'todos' : INVENTORY_STOCK_FILTERS.NEGATIVE);
+                                triggerHaptic && triggerHaptic();
+                            }}
+                            className={`text-[11px] font-bold px-2.5 py-1 rounded-xl flex items-center gap-1.5 cursor-pointer transition-all shadow-2xs active:scale-95 border ${
+                                isNegativeActive
+                                    ? 'bg-red-600 text-white border-red-700 shadow-sm font-black'
+                                    : 'bg-red-50 dark:bg-red-950/30 text-red-700 dark:text-red-300 border-red-200/80 dark:border-red-800/40 hover:bg-red-100 dark:hover:bg-red-900/40'
+                            }`}
+                            title={isNegativeActive ? 'Quitar filtro de stock negativo' : 'Ver productos con stock negativo (revisar conteo)'}
+                        >
+                            <AlertTriangle size={12} className={isNegativeActive ? 'text-white shrink-0' : 'text-red-600 shrink-0'} />
+                            <span>{negativeCount} {negativeCount === 1 ? 'negativo' : 'negativos'}</span>
+                            {isNegativeActive && <X size={11} className="ml-0.5 opacity-80" />}
+                        </button>
+                    )}
+
+                    {/* Chip de Alerta de Agotados (stock en 0) */}
+                    {outOfStockCount > 0 && (
+                        <button
+                            type="button"
+                            onClick={() => {
+                                handleSetActiveCategory(isOutActive ? 'todos' : INVENTORY_STOCK_FILTERS.OUT);
+                                triggerHaptic && triggerHaptic();
+                            }}
+                            className={`text-[11px] font-bold px-2.5 py-1 rounded-xl flex items-center gap-1.5 cursor-pointer transition-all shadow-2xs active:scale-95 border ${
+                                isOutActive
+                                    ? 'bg-rose-500 text-white border-rose-600 shadow-sm font-black'
+                                    : 'bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 border-rose-200/70 dark:border-rose-800/40 hover:bg-rose-100 dark:hover:bg-rose-900/40'
+                            }`}
+                            title={isOutActive ? 'Quitar filtro de agotados' : 'Ver productos agotados (stock en 0)'}
+                        >
+                            <AlertTriangle size={12} className={isOutActive ? 'text-white shrink-0' : 'text-rose-500 shrink-0'} />
+                            <span>{outOfStockCount} {outOfStockCount === 1 ? 'agotado' : 'agotados'}</span>
+                            {isOutActive && <X size={11} className="ml-0.5 opacity-80" />}
+                        </button>
+                    )}
+
                     {/* Chip de Alerta de Bajo Stock (Toggle) */}
                     {lowStockCount > 0 && (
                         <button
                             type="button"
                             onClick={() => {
-                                handleSetActiveCategory(isLowStockActive ? 'todos' : 'bajo-stock');
+                                handleSetActiveCategory(isLowStockActive ? 'todos' : INVENTORY_STOCK_FILTERS.LOW);
                                 triggerHaptic && triggerHaptic();
                             }}
                             className={`text-[11px] font-bold px-2.5 py-1 rounded-xl flex items-center gap-1.5 cursor-pointer transition-all shadow-2xs active:scale-95 border ${
@@ -216,7 +270,7 @@ const ProductsToolbar = ({
                                     ? 'bg-amber-500 text-white border-amber-600 shadow-sm font-black'
                                     : 'bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-300 border-amber-200/70 dark:border-amber-800/40 hover:bg-amber-100 dark:hover:bg-amber-900/40'
                             }`}
-                            title={isLowStockActive ? "Quitar filtro de bajo stock" : "Filtrar productos con stock agotado o por agotarse"}
+                            title={isLowStockActive ? "Quitar filtro de bajo stock" : "Filtrar productos por agotarse"}
                         >
                             <AlertTriangle size={12} className={isLowStockActive ? 'text-white shrink-0' : 'text-amber-500 shrink-0'} />
                             <span>{lowStockCount} bajo stock</span>
@@ -225,8 +279,20 @@ const ProductsToolbar = ({
                     )}
                 </div>
 
-                {/* LADO DERECHO: Herramientas en Lote + Toggle Vista + Botón Nuevo */}
+                {/* LADO DERECHO: Movimientos + Herramientas en Lote + Toggle Vista + Botón Nuevo */}
                 <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 ml-auto sm:ml-0">
+                    {onOpenMovements && (
+                        <button
+                            type="button"
+                            onClick={() => { triggerHaptic && triggerHaptic(); onOpenMovements(); }}
+                            className="h-9 px-2.5 sm:px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:border-indigo-400 hover:text-indigo-600 dark:hover:text-indigo-400 text-xs font-bold inline-flex items-center gap-1.5 shadow-2xs active:scale-95 transition-all"
+                            title="Ver movimientos de inventario (Kardex)"
+                            aria-label="Movimientos de inventario"
+                        >
+                            <History size={15} className="shrink-0" />
+                            <span className="hidden sm:inline">Movimientos</span>
+                        </button>
+                    )}
                     {products.length > 0 && !isCajero && (
                         <div className="relative" ref={toolsMenuRef}>
                             <button
@@ -346,6 +412,52 @@ const ProductsToolbar = ({
                                     </button>
                                 </div>
                             )}
+                        </div>
+                    )}
+
+                    {/* Toggle Vista: Tarjetas vs Tabla compacta */}
+                    {onChangeViewMode && (
+                        <div
+                            className="inline-flex items-center p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700"
+                            role="group"
+                            aria-label="Cambiar vista de inventario"
+                        >
+                            <button
+                                type="button"
+                                data-testid="inventory-view-toggle-grid"
+                                aria-pressed={viewMode === 'grid'}
+                                onClick={() => {
+                                    onChangeViewMode('grid');
+                                    triggerHaptic && triggerHaptic();
+                                }}
+                                title="Vista de tarjetas"
+                                className={`flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                                    viewMode === 'grid'
+                                        ? 'bg-white dark:bg-slate-900 text-brand shadow-2xs'
+                                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
+                                }`}
+                            >
+                                <LayoutGrid size={13} />
+                                <span className="hidden md:inline">Tarjetas</span>
+                            </button>
+                            <button
+                                type="button"
+                                data-testid="inventory-view-toggle-table"
+                                aria-pressed={viewMode === 'table'}
+                                onClick={() => {
+                                    onChangeViewMode('table');
+                                    triggerHaptic && triggerHaptic();
+                                }}
+                                title="Vista de tabla compacta"
+                                className={`flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                                    viewMode === 'table'
+                                        ? 'bg-white dark:bg-slate-900 text-brand shadow-2xs'
+                                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
+                                }`}
+                            >
+                                <List size={13} />
+                                <span className="hidden md:inline">Tabla</span>
+                            </button>
                         </div>
                     )}
 
@@ -470,6 +582,33 @@ const ProductsToolbar = ({
                         <span className="hidden md:inline">{isAllSelected ? 'Deseleccionar todo' : 'Seleccionar todo'}</span>
                         <span className="md:hidden">{isAllSelected ? 'Ninguno' : 'Todos'}</span>
                     </button>
+
+                    {/* Selector de Ordenamiento */}
+                    {onChangeSort && (
+                        <div className="relative shrink-0">
+                            <ArrowUpDown size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+                            <select
+                                aria-label="Ordenar productos"
+                                value={sortValue}
+                                onChange={(e) => {
+                                    onChangeSort(e.target.value);
+                                    triggerHaptic && triggerHaptic();
+                                }}
+                                className="appearance-none bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl py-2 pl-7 pr-6 text-[11px] font-bold text-slate-600 dark:text-slate-300 outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand transition-all shadow-2xs cursor-pointer"
+                            >
+                                <option value="">Ordenar</option>
+                                <option value="name:asc">Nombre (A–Z)</option>
+                                <option value="name:desc">Nombre (Z–A)</option>
+                                <option value="stock:asc">Menor stock</option>
+                                <option value="stock:desc">Mayor stock</option>
+                                <option value="price:asc">Menor precio</option>
+                                <option value="price:desc">Mayor precio</option>
+                                {canViewCost && <option value="margin:asc">Menor margen</option>}
+                                {canViewCost && <option value="margin:desc">Mayor margen</option>}
+                            </select>
+                            <ChevronDown size={12} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+                        </div>
+                    )}
                 </div>
 
                 {/* Divisor Vertical sutil en pantallas medianas/grandes */}
@@ -501,8 +640,8 @@ const ProductsToolbar = ({
                             </span>
                         </button>
 
-                        {/* Categorías dinámicas */}
-                        {categories.map(cat => {
+                        {/* Categorías dinámicas (evitar duplicar 'todos') */}
+                        {categories.filter(cat => cat.id !== 'todos').map(cat => {
                             const count = getCategoryProductCount(cat.id);
                             const isActive = activeCategory === cat.id;
                             const catColorClass = CATEGORY_COLORS[cat.color] || 'bg-brand text-white border-brand';

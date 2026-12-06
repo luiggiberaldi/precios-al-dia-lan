@@ -354,3 +354,14 @@
 - `docs/ESTADO-ACTUAL.md`: actualizada la sección de Inventario con el Kardex General y exportación a PDF.
 **Casos y errores:** ninguno nuevo.
 **Verificación:** `bun run test`, `bun run docs:check` y `bun run build`. No verificado con clics en pantalla.
+
+## 2026-12-05 — Mover Kardex General a ventana «Movimientos» dentro de Inventario
+
+**Contexto:** el dueño pidió mover el Kardex General desde Reportes hacia la pestaña de Inventario, en una ventana separada llamada **Movimientos**.
+**Cambios:**
+- Nuevo `src/components/Products/InventoryMovementsModal.jsx`: ventana separada (`Movimientos de inventario`) con selector propio de rango de fechas (`Hoy`, `Ayer`, `Esta Semana`, `Este Mes`, `Mes Anterior`, `Personalizado`), filtros por producto/motivo/empleado y exportación a **PDF**.
+- `src/components/Products/ProductsToolbar.jsx` y `src/views/ProductsView.jsx`: botón **Movimientos** en la barra superior de Inventario conectado al modal.
+- `src/views/ReportsView.jsx`: se retiró la pestaña `Kardex` para dejar Reportes limpio con sus 5 pestañas financieras.
+- `docs/ESTADO-ACTUAL.md`: actualizada la ubicación en la sección de Inventario.
+**Casos y errores:** ninguno nuevo.
+**Verificación:** `bun run test`, `bun run docs:check` y `bun run build`. No verificado con clics en pantalla.

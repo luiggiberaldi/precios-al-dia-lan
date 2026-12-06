@@ -1,10 +1,14 @@
 import { useMemo, useDeferredValue } from 'react';
-import { isLowStockProduct } from '../utils/granel';
+import {
+    INVENTORY_STOCK_FILTERS,
+    getInventoryStockStatus,
+    computeDaysRemaining,
+} from '../utils/inventoryStockStatus';
 import { matchesSearch as matchesSearchFields } from '../utils/searchMatch';
 import { marginOverPricePercent } from '../utils/productCostFactor';
 import { DUPLICATE_CODE_FILTER, findDuplicateCodeIndex } from '../utils/barcodeAssign';
 
-export function useProductFiltering(products, searchTerm, activeCategory, sortField, sortDir, effectiveRate) {
+export function useProductFiltering(products, searchTerm, activeCategory, sortField, sortDir, effectiveRate, salesVelocityMap = null) {
     const deferredSearchTerm = useDeferredValue(searchTerm);
 
     const filteredProducts = useMemo(() => {
@@ -13,8 +17,14 @@ export function useProductFiltering(products, searchTerm, activeCategory, sortFi
         let result = products.filter(p => {
             const matchesSearch = matchesSearchFields([p.name, p.barcode], deferredSearchTerm);
             if (dupIndex) return matchesSearch && dupIndex.has(String(p.id));
-            if (activeCategory === 'bajo-stock') {
-                return matchesSearch && isLowStockProduct(p);
+            if (activeCategory === INVENTORY_STOCK_FILTERS.NEGATIVE) {
+                return matchesSearch && getInventoryStockStatus(p, computeDaysRemaining(p, salesVelocityMap)) === 'negative';
+            }
+            if (activeCategory === INVENTORY_STOCK_FILTERS.OUT) {
+                return matchesSearch && getInventoryStockStatus(p, computeDaysRemaining(p, salesVelocityMap)) === 'out';
+            }
+            if (activeCategory === INVENTORY_STOCK_FILTERS.LOW) {
+                return matchesSearch && getInventoryStockStatus(p, computeDaysRemaining(p, salesVelocityMap)) === 'low';
             }
             const matchesCategory = activeCategory === 'todos' || p.category === activeCategory;
             return matchesSearch && matchesCategory;
@@ -29,7 +39,7 @@ export function useProductFiltering(products, searchTerm, activeCategory, sortFi
             result = [...result].sort((a, b) => {
                 let valA, valB;
                 switch (sortField) {
-                    case 'name': valA = a.name.toLowerCase(); valB = b.name.toLowerCase(); break;
+                    case 'name': valA = (a.name || '').toLowerCase(); valB = (b.name || '').toLowerCase(); break;
                     case 'price': valA = a.priceUsdt || 0; valB = b.priceUsdt || 0; break;
                     case 'stock': valA = a.stock ?? 0; valB = b.stock ?? 0; break;
                     case 'margin': {
@@ -47,7 +57,7 @@ export function useProductFiltering(products, searchTerm, activeCategory, sortFi
             });
         }
         return result;
-    }, [products, deferredSearchTerm, activeCategory, sortField, sortDir, effectiveRate]);
+    }, [products, deferredSearchTerm, activeCategory, sortField, sortDir, effectiveRate, salesVelocityMap]);
 
     return { filteredProducts };
 }

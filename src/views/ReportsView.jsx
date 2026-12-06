@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 // v1.2.0: useReveal hook para animaciones reveal-on-scroll (design system "Precios al Día")
 import { useReveal } from '../hooks/useReveal';
-import { BarChart3, Download, History, LockIcon, Recycle, ShoppingBag, TrendingDown } from 'lucide-react';
+import { BarChart3, Download, LockIcon, Recycle, ShoppingBag, TrendingDown } from 'lucide-react';
 import { storageService } from '../utils/storageService';
 import { formatBs } from '../utils/calculatorUtils';
 import { useProductContext } from '../context/ProductContext';
@@ -25,7 +25,6 @@ import ReportsMetricsTab from '../components/Reports/ReportsMetricsTab';
 import ReportsHistoryTab from '../components/Reports/ReportsHistoryTab';
 import ReportsExpensesTab from '../components/Reports/ReportsExpensesTab';
 import ReportsPurchasesTab from '../components/Reports/ReportsPurchasesTab';
-import ReportsKardexTab from '../components/Reports/ReportsKardexTab';
 import { useMerchandisePurchases } from '../hooks/useMerchandisePurchases';
 import { printThermalTicket } from '../utils/ticketGenerator';
 import { showToast } from '../components/Toast';
@@ -365,7 +364,7 @@ export default function ReportsView({ rates, triggerHaptic, onNavigate, isActive
                             </button>
                         </div>
                     )}
-                    {activeTab !== 'expenses' && activeTab !== 'purchases' && activeTab !== 'kardex' && (
+                    {activeTab !== 'expenses' && activeTab !== 'purchases' && (
                         <button
                             onClick={onExportPDF}
                             disabled={salesForStats.length === 0 && salesForCashFlow.length === 0}
@@ -408,12 +407,6 @@ export default function ReportsView({ rates, triggerHaptic, onNavigate, isActive
                     className={`flex-1 py-2.5 min-h-[40px] text-xs font-bold rounded-lg transition-colors duration-150 flex items-center justify-center gap-1 ${activeTab === 'history' ? 'bg-white dark:bg-surface-900 text-brand-dark dark:text-brand shadow-tone-sm' : 'text-slate-600 hover:text-slate-800 dark:text-surface-400'}`}
                 >
                     <LockIcon size={14} aria-hidden="true"/> Cierres
-                </button>
-                <button
-                    onClick={() => { triggerHaptic && triggerHaptic(); setActiveTab('kardex'); }}
-                    className={`flex-1 px-2 py-2.5 min-h-[40px] text-xs font-bold rounded-lg transition-colors duration-150 flex items-center justify-center gap-1 whitespace-nowrap ${activeTab === 'kardex' ? 'bg-white dark:bg-surface-900 text-brand-dark dark:text-brand shadow-tone-sm' : 'text-slate-600 hover:text-slate-800 dark:text-surface-400'}`}
-                >
-                    <History size={14} aria-hidden="true"/> Kardex
                 </button>
             </div>
 
@@ -578,15 +571,6 @@ export default function ReportsView({ rates, triggerHaptic, onNavigate, isActive
                     businessName={localStorage.getItem('business_name') || ''}
                     onSave={savePurchase}
                     onDelete={deletePurchase}
-                    triggerHaptic={triggerHaptic}
-                />
-            )}
-
-            {activeTab === 'kardex' && (
-                <ReportsKardexTab
-                    from={from}
-                    to={to}
-                    products={products}
                     triggerHaptic={triggerHaptic}
                 />
             )}

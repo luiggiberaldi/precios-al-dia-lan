@@ -26,6 +26,7 @@ import CategoryManagerModal from '../components/Products/CategoryManagerModal';
 import BulkPriceAdjustModal from '../components/Products/BulkPriceAdjustModal';
 import StockBatchModal from '../components/Products/StockBatchModal';
 import ProductKardexModal from '../components/Products/ProductKardexModal';
+import InventoryMovementsModal from '../components/Products/InventoryMovementsModal';
 import { useProductContext } from '../context/ProductContext';
 import EmptyState from '../components/EmptyState';
 import Skeleton from '../components/Skeleton';
@@ -440,6 +441,7 @@ export const ProductsView = ({ rates, triggerHaptic }) => {
     const [isDeleteAllModalOpen, setIsDeleteAllModalOpen] = useState(false);
     const [deleteAllConfirmText, setDeleteAllConfirmText] = useState('');
     const [kardexProduct, setKardexProduct] = useState(null);
+    const [isMovementsOpen, setIsMovementsOpen] = useState(false);
 
     // ─── SALES VELOCITY (Días de Inventario) ────────────────
     const { salesVelocityMap } = useInventoryVelocity(products.length);
@@ -1076,6 +1078,7 @@ export const ProductsView = ({ rates, triggerHaptic }) => {
                 setIsDeleteAllModalOpen={setIsDeleteAllModalOpen}
                 setIsCategoryManagerOpen={setIsCategoryManagerOpen}
                 setIsStockBatchOpen={setIsStockBatchOpen}
+                onOpenMovements={() => setIsMovementsOpen(true)}
                 duplicateGroupCount={dupSummary.groups.length}
                 onOpenDuplicateMerge={() => { dismissPostImportDups(); setIsDuplicateMergeOpen(true); }}
                 triggerHaptic={triggerHaptic}
@@ -1471,6 +1474,14 @@ export const ProductsView = ({ rates, triggerHaptic }) => {
             <ProductKardexModal
                 product={kardexProduct}
                 onClose={() => setKardexProduct(null)}
+            />
+
+            {/* Ventana de Movimientos de Inventario (Kardex General) */}
+            <InventoryMovementsModal
+                isOpen={isMovementsOpen}
+                onClose={() => setIsMovementsOpen(false)}
+                products={products}
+                triggerHaptic={triggerHaptic}
             />
 
             {/* Ajuste por Lotes */}
