@@ -99,6 +99,24 @@ export async function submitNubeStockCount(productId, targetQty, note) {
     }
 }
 
+// ─── Encolar movimiento explícito con motivo y nota (COMPRA, AJUSTE, etc.) ───
+let stockMovementSubmitter = null;
+
+export function setNubeStockMovementSubmitter(fn) {
+    stockMovementSubmitter = typeof fn === 'function' ? fn : null;
+}
+
+export async function submitNubeStockMovement(productId, delta, reason, note) {
+    if (!stockMovementSubmitter) return false;
+    try {
+        await stockMovementSubmitter(productId, delta, reason, note);
+        return true;
+    } catch (e) {
+        console.warn('[nube] no se pudo encolar movimiento de stock', e?.message || e);
+        return false;
+    }
+}
+
 /**
  * Espera a que las escrituras ya avisadas se encolen y sube los ajustes de stock al
  * momento. null con la nube apagada (Bodega sigue igual). Nunca lanza.

@@ -165,6 +165,33 @@ export function createStockWatcher({ client, getSession, store, onStatus = () =>
         return 1;
     }
 
+    /**
+     * Encola un movimiento delta explícito con motivo y nota (COMPRA, AJUSTE, etc.)
+     * y actualiza el baseline atómicamente para que la escritura posterior del catálogo
+     * no duplique el ajuste.
+     */
+    async function submitStockMovement(productId, delta, reason = 'AJUSTE', note = 'Cambio de stock desde la caja') {
+        if (productId === undefined || productId === null) return 0;
+        const id = String(productId);
+        const d = round3(Number(delta));
+        if (!Number.isFinite(d) || d === 0) return 0;
+        const allowed = ['COMPRA', 'AJUSTE', 'CONTEO', 'INICIAL'];
+        const cleanReason = allowed.includes(String(reason || '').toUpperCase())
+            ? String(reason).toUpperCase()
+            : 'AJUSTE';
+        const cleanNote = String(note || '').trim() || 'Cambio de stock desde la caja';
+        await withStateLock(async () => {
+            const { queue, baseline } = await read();
+            const prev = baseline[id] ?? 0;
+            queue.push({ id: newId(), product_id: id, qty: d, reason: cleanReason, note: cleanNote });
+            baseline[id] = round3(prev + d);
+            await store.setItem(STOCK_BASELINE_KEY, baseline);
+            await store.setItem(STOCK_QUEUE_KEY, queue);
+        });
+        flush();
+        return 1;
+    }
+
     async function removeFromQueueAndRevert(sentIds, revertedItems = [], flushedItems = []) {
         await withStateLock(async () => {
             const current = await read();
@@ -304,6 +331,7 @@ export function createStockWatcher({ client, getSession, store, onStatus = () =>
         adjustBaseline,
         onProductsWrite,
         submitStockCount,
+        submitStockMovement,
         flush,
         flushNow,
         pendingProducts,

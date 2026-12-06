@@ -102,7 +102,7 @@ export function buildLocalProductKardex(salesList, product) {
             raw.push({
                 id: `${sale.id}_in`,
                 timestamp: baseTs,
-                reason: 'AJUSTE',
+                reason: sale.reason && KARDEX_REASONS[sale.reason] ? sale.reason : 'AJUSTE',
                 qty: totalQty,
                 reference: saleRef,
                 note: sale.note || 'Ajuste de entrada en inventario',
@@ -113,7 +113,7 @@ export function buildLocalProductKardex(salesList, product) {
             raw.push({
                 id: `${sale.id}_out`,
                 timestamp: baseTs,
-                reason: 'AJUSTE',
+                reason: sale.reason && KARDEX_REASONS[sale.reason] ? sale.reason : 'AJUSTE',
                 qty: -totalQty,
                 reference: saleRef,
                 note: sale.note || 'Ajuste de salida en inventario',

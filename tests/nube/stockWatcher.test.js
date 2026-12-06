@@ -87,6 +87,24 @@ describe('F3 · vigilante de stock', () => {
         expect((await w.pendingProducts()).size).toBe(0);
         expect((await fetchStockLevels(ctx.client)).o).toBe(6);
     });
+
+    it('submitStockMovement encola con motivo/nota explícitos y actualiza baseline sin duplicar', async () => {
+        const ctx = await setup(db);
+        const w = createStockWatcher({ client: ctx.client, getSession: () => ctx.admin, store: memoryStore() });
+        await w.setBaseline([{ id: 'm1', stock: 10 }]);
+        await moveStock(ctx.client, ctx.admin, 'INICIAL', [{ product_id: 'm1', qty: 10 }]);
+
+        expect(await w.submitStockMovement('m1', 5, 'COMPRA', 'Compra / reposición')).toBe(1);
+        // La escritura posterior del catálogo con stock=15 NO debe duplicar el movimiento
+        expect(await w.onProductsWrite([{ id: 'm1', stock: 15 }])).toBe(0);
+        await w.flush();
+
+        expect((await fetchStockLevels(ctx.client)).m1).toBe(15);
+        const { data: movs } = await ctx.client.from('stock_movements').select('reason, qty, note').eq('product_id', 'm1').eq('reason', 'COMPRA');
+        expect(movs).toHaveLength(1);
+        expect(movs[0]).toMatchObject({ reason: 'COMPRA', note: 'Compra / reposición' });
+        expect(Number(movs[0].qty)).toBe(5);
+    });
 });
 
 describe('F3 · anular pasa por el servidor', () => {

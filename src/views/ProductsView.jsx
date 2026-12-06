@@ -65,7 +65,7 @@ import {
 import { uploadProductImage, migrateCatalogImagesOnce } from '../utils/imageUpload';
 // useAuthStore removed - single-user app
 import { useAudit } from '../hooks/useAudit';
-import { flushNubeStockNow, isNubeSyncActive, submitNubeStockCount } from '../nube/localWriteHook';
+import { flushNubeStockNow, isNubeSyncActive, submitNubeStockCount, submitNubeStockMovement } from '../nube/localWriteHook';
 
 export const ProductsView = ({ rates, triggerHaptic }) => {
     // v1.2.0: reveal-on-scroll para banners y secciones de cabecera (NO en grid paginado para evitar re-trigger).
@@ -93,9 +93,12 @@ export const ProductsView = ({ rates, triggerHaptic }) => {
     const isCajero = !canEditProducts;
     const { log: auditLog } = useAudit();
 
-    // Envolver adjustStock para incluir registro de movimiento + haptic
-    const adjustStock = async (productId, delta) => {
+    // Envolver adjustStock para incluir registro de movimiento + motivo + haptic
+    const adjustStock = async (productId, delta, meta = null) => {
         triggerHaptic && triggerHaptic();
+        if (isNubeSyncActive() && meta?.reason) {
+            await submitNubeStockMovement(productId, delta, meta.reason, meta.note);
+        }
         await baseAdjustStock(productId, delta);
         // Nube: el ajuste confirmado sube al servidor YA (las otras cajas lo ven por
         // Realtime). Sin la nube devuelve null y todo sigue como en Bodega.
@@ -114,6 +117,8 @@ export const ProductsView = ({ rates, triggerHaptic }) => {
                 id: `adj_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
                 timestamp: new Date().toISOString(),
                 tipo: delta > 0 ? 'AJUSTE_ENTRADA' : 'AJUSTE_SALIDA',
+                reason: meta?.reason || 'AJUSTE',
+                note: meta?.note || (delta > 0 ? 'Ajuste de entrada en inventario' : 'Ajuste de salida en inventario'),
                 items: [{ id: productId, name: product?.name || 'Producto', qty: Math.abs(delta) }],
                 totalUsd: 0,
                 totalBs: 0,

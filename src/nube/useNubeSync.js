@@ -17,6 +17,7 @@ import {
     setNubeStockFlusher,
     setNubeStockBaselineAdjuster,
     setNubeStockCountSubmitter,
+    setNubeStockMovementSubmitter,
     setNubeAllFlusher,
 } from './localWriteHook';
 import { createBackupRestorer } from './backupRestore';
@@ -179,6 +180,7 @@ export function useNubeSync({ client, accountId, sedeId, deviceId, enabled, onAc
         });
         setNubeStockBaselineAdjuster((deltas) => watcher.adjustBaseline(deltas));
         setNubeStockCountSubmitter((productId, targetQty, note) => watcher.submitStockCount(productId, targetQty, note));
+        setNubeStockMovementSubmitter((productId, delta, reason, note) => watcher.submitStockMovement(productId, delta, reason, note));
         // Ajustes → Importar respaldo: con la nube activa sube también stock y saldos.
         setNubeBackupRestorer(createBackupRestorer({ client, accountId, sedeId, getSession: () => readMemberSession() }));
         // tokenOverride: sesión temporal de un encargado que autorizó con su PIN en línea (CASO-011).
@@ -539,6 +541,7 @@ export function useNubeSync({ client, accountId, sedeId, deviceId, enabled, onAc
             setNubeStockFlusher(null);
             setNubeStockBaselineAdjuster(null);
             setNubeStockCountSubmitter(null);
+            setNubeStockMovementSubmitter(null);
             setNubeSaleSubmitter(null);
             setNubeVoider(null);
             setNubeBackupRestorer(null);

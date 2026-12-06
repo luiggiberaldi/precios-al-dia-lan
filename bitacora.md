@@ -331,3 +331,14 @@
 - Nueva prueba: `tests/unit/productsTable.test.jsx`.
 **Casos y errores:** ninguno nuevo.
 **Verificación:** `vitest` en `productsTable.test.jsx` e `inventoryStockStatus.test.js`, `eslint --quiet` en archivos tocados, `bun run docs:check`, `bun run build` y revisión visual en navegador.
+
+## 2026-12-05 — Motivos rápidos al ajustar stock desde Inventario (PC)
+
+**Contexto:** como continuación de la auditoría del Kardex (Mejora #2), se añadieron chips de motivo rápido al confirmar ajustes manuales (`+` / `-`) en las tarjetas de producto para que el Kardex explique el porqué de cada cambio.
+**Cambios:**
+- `src/nube/stockWatcher.js`, `src/nube/localWriteHook.js` y `src/nube/useNubeSync.js`: nuevo `submitStockMovement(productId, delta, reason, note)` que encola movimientos con motivo/nota explícitos (`COMPRA`, `AJUSTE`, etc.) y actualiza el baseline atómicamente para no duplicar con `onProductsWrite`.
+- `src/components/Products/ProductCard.jsx`: chips de motivo rápido en el panel de confirmación pendiente (`Compra`, `Devolución`, `Ajuste` al sumar; `Merma / daño`, `Consumo`, `Ajuste` al restar), 100 % opcionales y retrocompatibles.
+- `src/views/ProductsView.jsx` y `src/services/productKardexService.js`: `adjustStock` envía motivo/nota al servidor y también los guarda en el respaldo local (`bodega_sales_v1`) para el Kardex sin conexión.
+- `tests/productCardPendingStock.test.jsx` y `tests/nube/stockWatcher.test.js`: pruebas unitarias de chips de motivo y encolado sin duplicación.
+**Casos y errores:** ninguno nuevo.
+**Verificación:** `bun run test` (archivos afectados), `bun run docs:check` y `bun run build`. No verificado con clics en pantalla.

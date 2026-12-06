@@ -14,6 +14,18 @@ import {
     pluralizePresentationName,
 } from '../../utils/presentations';
 
+const STOCK_IN_REASONS = [
+    { id: 'compra', label: 'Compra', reason: 'COMPRA', note: 'Compra / reposición' },
+    { id: 'devolucion', label: 'Devolución', reason: 'AJUSTE', note: 'Devolución de cliente' },
+    { id: 'ajuste_in', label: 'Ajuste', reason: 'AJUSTE', note: 'Ajuste de entrada' },
+];
+
+const STOCK_OUT_REASONS = [
+    { id: 'merma', label: 'Merma / daño', reason: 'AJUSTE', note: 'Merma / producto dañado' },
+    { id: 'consumo', label: 'Consumo', reason: 'AJUSTE', note: 'Consumo interno' },
+    { id: 'ajuste_out', label: 'Ajuste', reason: 'AJUSTE', note: 'Ajuste de salida' },
+];
+
 export default function ProductCard({
     product: p,
     effectiveRate,
@@ -65,6 +77,7 @@ export default function ProductCard({
     // Los toques de − / + se acumulan como cambio pendiente; solo «Confirmar» guarda,
     // en un solo ajuste con la diferencia (en la nube: UN movimiento AJUSTE).
     const [pendingDelta, setPendingDelta] = useState(0);
+    const [selectedReason, setSelectedReason] = useState(null);
     const [confirming, setConfirming] = useState(false);
     const currentStock = Number(p.stock ?? 0) || 0;
     const tapStock = (step) => {
@@ -73,17 +86,29 @@ export default function ProductCard({
             const next = adjustStockValue(prev, step, isGranel);
             // Sin stock negativo no se baja de 0 (mismo tope que al guardar).
             if (!allowNeg && adjustStockValue(currentStock, next, isGranel) < 0) return prev;
+            if (next === 0 || (prev > 0 && next < 0) || (prev < 0 && next > 0)) {
+                setSelectedReason(null);
+            }
             return next;
         });
     };
-    const cancelPending = () => setPendingDelta(0);
+    const cancelPending = () => {
+        setPendingDelta(0);
+        setSelectedReason(null);
+    };
     const confirmPending = async () => {
         if (!pendingDelta || confirming) return;
         const delta = pendingDelta;
+        const meta = selectedReason ? { reason: selectedReason.reason, note: selectedReason.note } : null;
         setConfirming(true);
         try {
-            await onAdjustStock(p.id, delta);
+            if (meta) {
+                await onAdjustStock(p.id, delta, meta);
+            } else {
+                await onAdjustStock(p.id, delta);
+            }
             setPendingDelta(0);
+            setSelectedReason(null);
         } finally {
             setConfirming(false);
         }
@@ -473,7 +498,27 @@ ${showSecondary ? `[PRECIO SECUNDARIO]
                                 {formatStockDisplay(currentStock, isGranel)} → {formatStockDisplay(adjustStockValue(currentStock, pendingDelta, isGranel), isGranel)}{' '}
                                 ({pendingDelta > 0 ? '+' : ''}{formatStockDisplay(pendingDelta, isGranel)})
                             </p>
-                            <div className="mt-1 flex gap-1">
+                            <div className="mt-1 flex flex-wrap justify-center gap-1" data-testid="stock-reason-chips">
+                                {(pendingDelta > 0 ? STOCK_IN_REASONS : STOCK_OUT_REASONS).map((opt) => {
+                                    const active = selectedReason?.id === opt.id;
+                                    return (
+                                        <button
+                                            key={opt.id}
+                                            type="button"
+                                            disabled={confirming}
+                                            onClick={() => setSelectedReason(active ? null : opt)}
+                                            className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold border transition-all active:scale-95 ${
+                                                active
+                                                    ? 'bg-amber-600 text-white border-amber-600 shadow-sm'
+                                                    : 'bg-white/90 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-amber-200/80 dark:border-slate-700 hover:border-amber-400'
+                                            }`}
+                                        >
+                                            {opt.label}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                            <div className="mt-1.5 flex gap-1">
                                 <button type="button" onClick={cancelPending} disabled={confirming} className="flex-1 py-1.5 rounded-lg text-[11px] font-bold bg-white dark:bg-slate-700 text-slate-600 dark:text-slate-200 active:scale-95 transition-all">
                                     Cancelar
                                 </button>

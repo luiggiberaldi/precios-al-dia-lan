@@ -90,4 +90,26 @@ describe('ProductCard · cambio de stock pendiente', () => {
         unmount();
         expect(toast).not.toHaveBeenCalled();
     });
+
+    it('al elegir un chip de motivo al sumar (Compra), envía reason y note', async () => {
+        const { onAdjustStock } = renderCard();
+        plus(); plus();
+        fireEvent.click(screen.getByText('Compra'));
+        await act(async () => { fireEvent.click(screen.getByText('Confirmar')); });
+        expect(onAdjustStock).toHaveBeenCalledWith('p1', 2, {
+            reason: 'COMPRA',
+            note: 'Compra / reposición',
+        });
+    });
+
+    it('al elegir un chip de motivo al restar (Merma / daño), envía reason y note', async () => {
+        const { onAdjustStock } = renderCard();
+        minus();
+        fireEvent.click(screen.getByText('Merma / daño'));
+        await act(async () => { fireEvent.click(screen.getByText('Confirmar')); });
+        expect(onAdjustStock).toHaveBeenCalledWith('p1', -1, {
+            reason: 'AJUSTE',
+            note: 'Merma / producto dañado',
+        });
+    });
 });
