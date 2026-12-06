@@ -20,6 +20,7 @@ import { buildSupplierPeriodSummary, rangeLabel } from '../../utils/supplierRepo
 import { storageService } from '../../utils/storageService';
 import { getPaymentIcon, getPaymentLabel } from '../../config/paymentMethods';
 import EmptyState from '../EmptyState';
+import CustomSelect from '../CustomSelect';
 
 const CATEGORY_META = {
     insumos: { label: 'Insumos', icon: Package, bgIcon: 'bg-blue-100 dark:bg-blue-900/30 text-blue-500 dark:text-blue-400' },
@@ -296,16 +297,20 @@ export default function ReportsExpensesTab({
                         {/* Category Selector */}
                         <div className="flex items-center gap-2">
                             <Filter size={14} className="text-slate-400 shrink-0" />
-                            <select
+                            <CustomSelect
                                 value={categoryFilter}
-                                onChange={e => setCategoryFilter(e.target.value)}
-                                className="px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-white text-xs font-bold cursor-pointer transition-all focus:outline-none focus:ring-2 focus:ring-brand/35"
-                            >
-                                <option value="all">Todas las Categorías</option>
-                                {Object.entries(CATEGORY_META).map(([key, value]) => (
-                                    <option key={key} value={key}>{value.label}</option>
-                                ))}
-                            </select>
+                                onChange={setCategoryFilter}
+                                ariaLabel="Filtrar por categoría"
+                                className="min-w-[185px]"
+                                buttonClassName="!px-3.5 !py-2.5 !rounded-xl !border-slate-200 dark:!border-slate-800 !bg-slate-50 dark:!bg-slate-900 !text-slate-800 dark:!text-white !text-xs !font-bold !shadow-none"
+                                options={[
+                                    { value: 'all', label: 'Todas las Categorías' },
+                                    ...Object.entries(CATEGORY_META).map(([key, value]) => ({
+                                        value: key,
+                                        label: value.label,
+                                    })),
+                                ]}
+                            />
                         </div>
                     </div>
 

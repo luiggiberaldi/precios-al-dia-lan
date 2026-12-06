@@ -377,3 +377,18 @@
 - Subida de versión a `v2.3.0` en `desktop/package.json`, `AGENT.md` y `docs/ESTADO-ACTUAL.md`.
 **Casos y errores:** ninguno nuevo.
 **Verificación:** pruebas unitarias de los módulos modificados (`18/18` + `21/21`), `tsc --noEmit`, `ESLint`, `bun run docs:check` y `bun run build`.
+
+## 2026-12-06 — Desplegables con bordes redondeados en todo el sistema y etiqueta "Inventario" en barra lateral
+- **Por qué:** El dueño reportó que algunos menús desplegables aún usaban el selector nativo del sistema operativo (cuadrado) y pidió renombrar la etiqueta corta `Stock` de la barra lateral plegada a `Inventario`.
+- **Qué cambió:**
+  - `src/components/CustomSelect.jsx`: se amplió con props opcionales (`id`, `ariaLabel`, `disabled`, `icon`, `selectedLabel`, `menuClassName`, `menuAlign`), cierre con `Escape` y roles ARIA (`listbox`/`option`).
+  - Se reemplazaron los 15 `<select>` nativos visibles en 14 pantallas (`ReportsKardexTab`, `ProductsToolbar`, `ReportsExpensesTab`, `ManualMode`, `CalculatorInput`, `RemoteSupplierModals`, `EmergencyPinResetModal`, `PrinterHardwareManager`, `WalletView`, `SupervisorBatchStockModal`, `SupervisorLanProductModal`, `NubeOwnerDashboard`, `NubeScreens`, `NubeTeamUI`) por `CustomSelect` con menú `rounded-2xl` y opciones `rounded-xl`.
+  - `src/app/SideNav.jsx`: se cambió la etiqueta plegada de `Stock` a `Inventario` (`text-[10.5px]`).
+  - Se actualizaron `tests/sideNavUpgrades.test.jsx`, `tests/memberFormRolePack.test.jsx` y `tests/lan/lanSupervisorFase2.test.jsx`.
+
+## 2026-12-06 — Estabilización de fichas de Inventario al cambiar pestañas (cero saltos)
+- **Por qué:** Al cambiar de pestaña hacia Inventario o entre categorías, las fichas mostraban pequeños saltos de altura y desplazamiento horizontal por milisegundos.
+- **Qué cambió:**
+  - `src/components/SwipeableItem.jsx`, `src/views/ProductsView.jsx` y `src/components/Products/ProductCard.jsx`: se añadió `h-full` a toda la cadena de la ficha y `min-h-[2.45em]` al título para igualar alturas por fila; `SwipeableItem` ahora solo monta la capa de acciones y el `transform` mientras hay deslizamiento táctil (`offset !== 0`).
+  - `src/hooks/useInventoryVelocity.js` y `src/context/ProductContext.jsx`: se precalienta la caché de días de stock (`prefetchInventoryVelocity`) al iniciar la app para que el badge `~X días de stock` aparezca desde el primer fotograma sin empujar las fichas.
+  - `src/components/Products/ProductsToolbar.jsx`: se quitó el cambio de grosor `font-bold` → `font-black` y `transition-all` en las pestañas de categoría y el botón *Seleccionar todo* (ahora `transition-colors` con peso constante).

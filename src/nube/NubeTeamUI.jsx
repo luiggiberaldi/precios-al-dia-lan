@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import { X, Loader2, KeyRound, UserPlus, Save, Eye, EyeOff, ShieldCheck } from 'lucide-react';
 import { validatePin, validateMemberName, onlyPinDigits, roleLabel, roleDescription, pinHint } from './teamRules';
 import { isLanModeEnabled } from '../lan/lanConfig';
+import CustomSelect from '../components/CustomSelect';
 
 const FIELD = 'w-full rounded border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-4 py-3 min-h-[48px] text-slate-800 dark:text-white outline-none focus:border-brand focus:ring-2 focus:ring-brand/30 transition-colors';
 const PIN_FIELD = `${FIELD} text-center text-lg font-black tracking-[0.4em] placeholder:tracking-normal placeholder:font-medium placeholder:text-sm`;
@@ -153,11 +154,18 @@ export function MemberFormModal({ member = null, roles, onSubmit, onClose, packs
                 {packs.length > 0 && (
                     <div>
                         <label className={LABEL} htmlFor="nube-member-pack">Paquete de permisos</label>
-                        <select id="nube-member-pack" className={FIELD} value={packIdForRole} data-testid="nube-member-pack"
-                            onChange={(e) => setPackId(e.target.value)}>
-                            <option value="">Estándar ({roleLabel(role)})</option>
-                            {packs.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                        </select>
+                        <CustomSelect
+                            id="nube-member-pack"
+                            testId="nube-member-pack"
+                            ariaLabel="Paquete de permisos"
+                            value={packIdForRole}
+                            onChange={setPackId}
+                            buttonClassName="!rounded-xl !border-2 !border-slate-200 dark:!border-slate-700 !bg-slate-50 dark:!bg-slate-800 !px-4 !py-3 !min-h-[48px] !text-sm !font-bold !text-slate-800 dark:!text-white !shadow-none"
+                            options={[
+                                { value: '', label: `Estándar (${roleLabel(role)})` },
+                                ...packs.map((p) => ({ value: p.id, label: p.name })),
+                            ]}
+                        />
                     </div>
                 )}
                 {role === 'cajero' && (

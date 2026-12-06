@@ -30,7 +30,7 @@ describe('SideNav · mejoras UX barra lateral', () => {
         cleanup();
     });
 
-    it('en modo plegado muestra micro-etiquetas cortas bajo cada ícono (Inicio, Vender, Stock)', () => {
+    it('en modo plegado muestra micro-etiquetas cortas bajo cada ícono (Inicio, Vender, Inventario)', () => {
         render(
             <SideNav
                 tabs={TABS}
@@ -47,7 +47,7 @@ describe('SideNav · mejoras UX barra lateral', () => {
 
         expect(screen.getByText('Inicio')).toBeTruthy();
         expect(screen.getByText('Vender')).toBeTruthy();
-        expect(screen.getByText('Stock')).toBeTruthy();
+        expect(screen.getByText('Inventario')).toBeTruthy();
     });
 
     it('protege Cerrar sesión cuando hay productos en la cesta pidiendo confirmación', () => {

@@ -316,7 +316,7 @@ ${showSecondary ? `[PRECIO SECUNDARIO]
     };
 
     return (
-        <div className={`bg-white dark:bg-slate-900 rounded-2xl shadow-sm border flex flex-col overflow-hidden group ${cardBorderClass} ${isSelected ? 'ring-2 ring-brand border-brand shadow-brand/20 bg-brand/5 dark:bg-brand/10' : ''}`}>
+        <div className={`h-full bg-white dark:bg-slate-900 rounded-2xl shadow-sm border flex flex-col overflow-hidden group ${cardBorderClass} ${isSelected ? 'ring-2 ring-brand border-brand shadow-brand/20 bg-brand/5 dark:bg-brand/10' : ''}`}>
             {/* Image */}
             <div className="w-full h-24 lg:h-20 bg-white dark:bg-slate-900 overflow-hidden relative shrink-0">
                 {/* Select Checkbox */}
@@ -360,7 +360,7 @@ ${showSecondary ? `[PRECIO SECUNDARIO]
 
             {/* Info */}
             <div className="p-3 lg:p-2.5 flex flex-col flex-1">
-                <h3 className="font-bold text-slate-700 dark:text-slate-200 text-[13px] lg:text-[12px] leading-tight line-clamp-2 mb-2">{p.name}</h3>
+                <h3 className="font-bold text-slate-700 dark:text-slate-200 text-[13px] lg:text-[12px] leading-tight line-clamp-2 min-h-[2.45em] mb-2">{p.name}</h3>
 
                 {/* Presentaciones configuradas */}
                 {hasHierarchy && (

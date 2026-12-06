@@ -5,6 +5,7 @@ import { Store, Plus, Trash2, Pencil, Search, Percent, CheckSquare, Boxes, Trend
 import { CATEGORY_COLORS } from '../../config/categories';
 import { useProductContext } from '../../context/ProductContext';
 import { formatBs, formatCop } from '../../utils/calculatorUtils';
+import CustomSelect from '../CustomSelect';
 
 const ProductsToolbar = ({
     products,
@@ -571,9 +572,9 @@ const ProductsToolbar = ({
                                 onSelectAllToast && onSelectAllToast();
                             }
                         }}
-                        className={`shrink-0 px-2.5 py-2 rounded-xl text-[11px] font-bold border transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 shadow-2xs ${
+                        className={`shrink-0 px-2.5 py-2 rounded-xl text-[11px] font-bold border transition-colors flex items-center gap-1.5 cursor-pointer active:scale-95 shadow-2xs ${
                             isAllSelected
-                                ? 'bg-brand text-white border-brand shadow-xs font-black'
+                                ? 'bg-brand text-white border-brand shadow-xs'
                                 : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-brand-light hover:text-brand'
                         }`}
                         title={isAllSelected ? "Deseleccionar todos los productos" : "Seleccionar todos los productos visibles para acciones en lote"}
@@ -585,29 +586,31 @@ const ProductsToolbar = ({
 
                     {/* Selector de Ordenamiento */}
                     {onChangeSort && (
-                        <div className="relative shrink-0">
-                            <ArrowUpDown size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-                            <select
-                                aria-label="Ordenar productos"
-                                value={sortValue}
-                                onChange={(e) => {
-                                    onChangeSort(e.target.value);
-                                    triggerHaptic && triggerHaptic();
-                                }}
-                                className="appearance-none bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl py-2 pl-7 pr-6 text-[11px] font-bold text-slate-600 dark:text-slate-300 outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand transition-all shadow-2xs cursor-pointer"
-                            >
-                                <option value="">Ordenar</option>
-                                <option value="name:asc">Nombre (A–Z)</option>
-                                <option value="name:desc">Nombre (Z–A)</option>
-                                <option value="stock:asc">Menor stock</option>
-                                <option value="stock:desc">Mayor stock</option>
-                                <option value="price:asc">Menor precio</option>
-                                <option value="price:desc">Mayor precio</option>
-                                {canViewCost && <option value="margin:asc">Menor margen</option>}
-                                {canViewCost && <option value="margin:desc">Mayor margen</option>}
-                            </select>
-                            <ChevronDown size={12} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-                        </div>
+                        <CustomSelect
+                            ariaLabel="Ordenar productos"
+                            value={sortValue}
+                            onChange={(val) => {
+                                onChangeSort(val);
+                                triggerHaptic && triggerHaptic();
+                            }}
+                            icon={<ArrowUpDown size={13} className="text-slate-400" />}
+                            className="shrink-0"
+                            buttonClassName="!bg-white dark:!bg-slate-900 !border-slate-200 dark:!border-slate-800 !rounded-xl !py-2 !px-2.5 !text-[11px] !font-bold !text-slate-600 dark:!text-slate-300 !shadow-2xs"
+                            menuClassName="min-w-[170px]"
+                            options={[
+                                { value: '', label: 'Ordenar' },
+                                { value: 'name:asc', label: 'Nombre (A–Z)' },
+                                { value: 'name:desc', label: 'Nombre (Z–A)' },
+                                { value: 'stock:asc', label: 'Menor stock' },
+                                { value: 'stock:desc', label: 'Mayor stock' },
+                                { value: 'price:asc', label: 'Menor precio' },
+                                { value: 'price:desc', label: 'Mayor precio' },
+                                ...(canViewCost ? [
+                                    { value: 'margin:asc', label: 'Menor margen' },
+                                    { value: 'margin:desc', label: 'Mayor margen' },
+                                ] : []),
+                            ]}
+                        />
                     )}
                 </div>
 
@@ -628,9 +631,9 @@ const ProductsToolbar = ({
                                 handleSetActiveCategory('todos');
                                 triggerHaptic && triggerHaptic();
                             }}
-                            className={`shrink-0 px-2.5 py-1.5 rounded-xl text-[11px] font-bold transition-all border shadow-2xs ${
+                            className={`shrink-0 px-2.5 py-1.5 rounded-xl text-[11px] font-bold transition-colors border shadow-2xs ${
                                 activeCategory === 'todos'
-                                    ? 'bg-brand text-white border-brand font-black shadow-xs'
+                                    ? 'bg-brand text-white border-brand shadow-xs'
                                     : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 active:scale-95'
                             }`}
                         >
@@ -654,9 +657,9 @@ const ProductsToolbar = ({
                                         handleSetActiveCategory(cat.id);
                                         triggerHaptic && triggerHaptic();
                                     }}
-                                    className={`shrink-0 px-2.5 py-1.5 rounded-xl text-[11px] font-bold transition-all border shadow-2xs ${
+                                    className={`shrink-0 px-2.5 py-1.5 rounded-xl text-[11px] font-bold transition-colors border shadow-2xs ${
                                         isActive
-                                            ? `${catColorClass} shadow-xs border-transparent font-black`
+                                            ? `${catColorClass} shadow-xs border-transparent`
                                             : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 active:scale-95'
                                     }`}
                                 >

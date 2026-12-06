@@ -10,6 +10,7 @@ import CalculatorInput from '../../components/CalculatorInput';
 import { AccountSelector } from './AccountSelector';
 import { Modal } from '../../components/Modal';
 import { MessageService } from '../../services/MessageService';
+import CustomSelect from '../../components/CustomSelect';
 // PaymentSummaryChat removed
 
 export const ManualMode = ({ rates, accounts, theme, triggerHaptic, isKeyboardOpen }) => {
@@ -210,17 +211,19 @@ export const ManualMode = ({ rates, accounts, theme, triggerHaptic, isKeyboardOp
                     <div className="grid grid-cols-2 gap-4">
                         <div>
                             <label className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2 block">Mostrar Total en</label>
-                            <select
+                            <CustomSelect
                                 value={mainCurrency}
-                                onChange={(e) => setMainCurrency(e.target.value)}
-                                className="w-full bg-slate-50 dark:bg-slate-800 p-2.5 rounded-xl font-bold text-slate-700 dark:text-white outline-none text-xs"
-                            >
-                                <option value="auto">Automático</option>
-                                <option value="BS">Bolívares (Bs)</option>
-                                <option value="USDT">USD</option>
-                                <option value="BCV">Dólar BCV ($)</option>
-                                <option value="EUR">Euros (€)</option>
-                            </select>
+                                onChange={setMainCurrency}
+                                ariaLabel="Mostrar total en"
+                                buttonClassName="!p-2.5 !rounded-xl !text-xs !shadow-none"
+                                options={[
+                                    { value: 'auto', label: 'Automático' },
+                                    { value: 'BS', label: 'Bolívares (Bs)' },
+                                    { value: 'USDT', label: 'USD' },
+                                    { value: 'BCV', label: 'Dólar BCV ($)' },
+                                    { value: 'EUR', label: 'Euros (€)' },
+                                ]}
+                            />
                         </div>
                         <div className="flex flex-col justify-end pb-1">
                             <button

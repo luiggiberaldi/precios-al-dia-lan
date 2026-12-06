@@ -15,6 +15,7 @@ import { CardBody, CardContainer, CardItem } from '../components/ui/3d-card';
 import { toAppRole } from './accountService';
 import { describeDeviceLocation, roleLabel } from './teamRules';
 import NubeLogo from './NubeLogo';
+import CustomSelect from '../components/CustomSelect';
 import { MemberFormModal, PinChangeModal, ConfirmModal, TextPromptModal, NubeModal, MasterKeyConfigModal } from './NubeTeamUI';
 
 export { NubeLogo };
@@ -193,9 +194,13 @@ export function RegisterDeviceScreen({ account, sedes, devices = [], license = n
                     <input id="nube-register-label" className={INPUT} placeholder="Ej. Caja del frente o Teléfono dueño" value={label} onChange={(e) => setLabel(e.target.value)} required maxLength={40} />
                 </div>
                 {sedes?.length > 1 && (
-                    <select className={INPUT} value={sedeId} onChange={(e) => setSedeId(e.target.value)}>
-                        {sedes.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                    </select>
+                    <CustomSelect
+                        value={sedeId}
+                        onChange={setSedeId}
+                        ariaLabel="Sede"
+                        buttonClassName="!rounded-xl !border-slate-200 dark:!border-slate-700 !bg-white dark:!bg-slate-900 !px-3.5 !py-3 !text-sm !font-bold !text-slate-800 dark:!text-white !shadow-none"
+                        options={sedes.map((s) => ({ value: s.id, label: s.name }))}
+                    />
                 )}
                 {role === 'caja' && cajasFull && (
                     <p className="text-xs font-bold text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/20 border border-amber-200/80 dark:border-amber-800/50 rounded-xl px-3.5 py-2.5 leading-relaxed" role="status" data-testid="nube-register-full">

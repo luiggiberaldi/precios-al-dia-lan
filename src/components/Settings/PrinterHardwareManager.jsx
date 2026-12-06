@@ -22,6 +22,7 @@ import {
 } from '../../utils/printerUtils';
 import { getElectronPrinterApi, isLanModeEnabled } from '../../lan/lanConfig';
 import { getDeviceClient } from '../../nube/nubeSupabase';
+import CustomSelect from '../CustomSelect';
 
 export default function PrinterHardwareManager({ paperWidth, setPaperWidth, showToast, triggerHaptic }) {
     const electronPrinter = getElectronPrinterApi();
@@ -92,8 +93,8 @@ export default function PrinterHardwareManager({ paperWidth, setPaperWidth, show
         showToast?.(next ? 'Impresión directa sin diálogo activada' : 'Se mostrará el diálogo de Windows al imprimir', 'info');
     };
 
-    const handleSelectLocalPrinter = (e) => {
-        const val = e.target.value;
+    const handleSelectLocalPrinter = (valOrEvent) => {
+        const val = typeof valOrEvent === 'string' ? valOrEvent : valOrEvent.target.value;
         setSelectedPrinterState(val);
         setSavedPrinterName(val);
         triggerHaptic?.();
@@ -112,8 +113,8 @@ export default function PrinterHardwareManager({ paperWidth, setPaperWidth, show
         );
     };
 
-    const handleSelectLanPrinter = (e) => {
-        const val = e.target.value;
+    const handleSelectLanPrinter = (valOrEvent) => {
+        const val = typeof valOrEvent === 'string' ? valOrEvent : valOrEvent.target.value;
         setSelectedLanPrinterState(val);
         setSavedLanPrinterName(val);
         triggerHaptic?.();
@@ -205,19 +206,20 @@ export default function PrinterHardwareManager({ paperWidth, setPaperWidth, show
 
                     {silentEnabled && (
                         <div className="flex items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-                            <select
-                                aria-label="Ticketera local"
+                            <CustomSelect
+                                ariaLabel="Ticketera local"
                                 value={selectedPrinter}
                                 onChange={handleSelectLocalPrinter}
-                                className="flex-1 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 px-2.5 py-2"
-                            >
-                                <option value="">Impresora predeterminada de Windows</option>
-                                {localPrinters.map((p) => (
-                                    <option key={p.name} value={p.name}>
-                                        {p.displayName || p.name}{p.isDefault ? ' (Predeterminada)' : ''}
-                                    </option>
-                                ))}
-                            </select>
+                                className="flex-1 min-w-0"
+                                buttonClassName="!text-xs !font-semibold !rounded-xl !border-slate-200 dark:!border-slate-700 !bg-slate-50 dark:!bg-slate-950 !text-slate-800 dark:!text-slate-100 !px-2.5 !py-2 !shadow-none"
+                                options={[
+                                    { value: '', label: 'Impresora predeterminada de Windows' },
+                                    ...localPrinters.map((p) => ({
+                                        value: p.name,
+                                        label: `${p.displayName || p.name}${p.isDefault ? ' (Predeterminada)' : ''}`,
+                                    })),
+                                ]}
+                            />
                             <button
                                 type="button"
                                 onClick={loadLocalPrinters}
@@ -266,21 +268,23 @@ export default function PrinterHardwareManager({ paperWidth, setPaperWidth, show
 
                     {lanPrintOn && (
                         <div className="flex items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-                            <select
-                                aria-label="Ticketera de Caja Principal"
+                            <CustomSelect
+                                ariaLabel="Ticketera de Caja Principal"
                                 value={selectedLanPrinter}
                                 onChange={handleSelectLanPrinter}
-                                className="flex-1 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 px-2.5 py-2"
-                            >
-                                <option value="">
-                                    {lanPrinterSupported ? 'Predeterminada de la Caja Principal' : 'Caja Principal (predeterminada)'}
-                                </option>
-                                {lanPrinters.map((p) => (
-                                    <option key={p.name} value={p.name}>
-                                        {p.displayName || p.name}{p.isDefault ? ' (Predeterminada)' : ''}
-                                    </option>
-                                ))}
-                            </select>
+                                className="flex-1 min-w-0"
+                                buttonClassName="!text-xs !font-semibold !rounded-xl !border-slate-200 dark:!border-slate-700 !bg-slate-50 dark:!bg-slate-950 !text-slate-800 dark:!text-slate-100 !px-2.5 !py-2 !shadow-none"
+                                options={[
+                                    {
+                                        value: '',
+                                        label: lanPrinterSupported ? 'Predeterminada de la Caja Principal' : 'Caja Principal (predeterminada)',
+                                    },
+                                    ...lanPrinters.map((p) => ({
+                                        value: p.name,
+                                        label: `${p.displayName || p.name}${p.isDefault ? ' (Predeterminada)' : ''}`,
+                                    })),
+                                ]}
+                            />
                             <button
                                 type="button"
                                 onClick={loadLanPrinters}

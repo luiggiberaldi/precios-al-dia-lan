@@ -7,6 +7,7 @@ import { KARDEX_REASONS, loadGlobalKardex } from '../../services/productKardexSe
 import { formatStockDisplay } from '../../utils/granel';
 import { round3 } from '../../utils/dinero';
 import { showToast } from '../Toast';
+import CustomSelect from '../CustomSelect';
 
 const FILTER_OPTIONS = [
     { id: 'ALL', label: 'Todos' },
@@ -193,17 +194,17 @@ export default function ReportsKardexTab({ from, to, products = [], triggerHapti
                     </div>
 
                     {actors.length > 0 && (
-                        <select
+                        <CustomSelect
                             value={actorFilter}
-                            onChange={(e) => { setActorFilter(e.target.value); setVisibleCount(PAGE_SIZE); }}
-                            aria-label="Filtrar por empleado"
-                            className="px-3 py-2 rounded-xl text-xs font-bold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 outline-none focus:ring-2 focus:ring-brand/30"
-                        >
-                            <option value="ALL">Todos los empleados</option>
-                            {actors.map((name) => (
-                                <option key={name} value={name}>{name}</option>
-                            ))}
-                        </select>
+                            onChange={(val) => { setActorFilter(val); setVisibleCount(PAGE_SIZE); }}
+                            ariaLabel="Filtrar por empleado"
+                            className="min-w-[175px]"
+                            buttonClassName="!px-3 !py-2 !rounded-xl !text-xs !font-bold !bg-slate-50 dark:!bg-slate-800 !border-slate-200 dark:!border-slate-700 !text-slate-700 dark:!text-slate-200 !shadow-none"
+                            options={[
+                                { value: 'ALL', label: 'Todos los empleados' },
+                                ...actors.map((name) => ({ value: name, label: name })),
+                            ]}
+                        />
                     )}
 
                     <div className="flex items-center gap-1.5 shrink-0">

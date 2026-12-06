@@ -3,6 +3,7 @@ import { Plus, Trash2, Send, CreditCard, Landmark, DollarSign, X, Bitcoin, Smart
 import { useSecurity } from '../hooks/useSecurity';
 import { storageService } from '../utils/storageService';
 import PaymentQr from '../components/PaymentQr';
+import CustomSelect from '../components/CustomSelect';
 
 // ✅ LISTA OFICIAL DE BANCOS VENEZOLANOS (2025)
 const VENEZUELA_BANKS = [
@@ -330,24 +331,17 @@ export default function WalletView({ rates }) {
                             {(newAccount.type === 'pago_movil' || newAccount.type === 'transferencia') && (
                                 <div>
                                     <label className={labelClass}>Banco</label>
-                                    <div className="relative">
-                                        <select
-                                            required
-                                            value={newAccount.bank}
-                                            onChange={e => setNewAccount({ ...newAccount, bank: e.target.value })}
-                                            className="input-std appearance-none"
-                                        >
-                                            <option value="" disabled>Selecciona un banco</option>
-                                            {VENEZUELA_BANKS.map((b) => (
-                                                <option key={b.code} value={b.name}>
-                                                    {b.code} - {b.name}
-                                                </option>
-                                            ))}
-                                        </select>
-                                        <div className="absolute inset-y-0 right-3 flex items-center pointer-events-none text-slate-400">
-                                            <svg className="w-4 h-4 fill-current" viewBox="0 0 20 20"><path d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" /></svg>
-                                        </div>
-                                    </div>
+                                    <CustomSelect
+                                        value={newAccount.bank}
+                                        onChange={(bank) => setNewAccount({ ...newAccount, bank })}
+                                        placeholder="Selecciona un banco"
+                                        ariaLabel="Banco"
+                                        buttonClassName="!bg-slate-50 dark:!bg-slate-800 !border-slate-200 dark:!border-slate-700 !rounded-xl !px-3.5 !py-2.5 !text-sm !font-bold !text-slate-800 dark:!text-white !shadow-none"
+                                        options={VENEZUELA_BANKS.map((b) => ({
+                                            value: b.name,
+                                            label: `${b.code} - ${b.name}`,
+                                        }))}
+                                    />
                                 </div>
                             )}
 

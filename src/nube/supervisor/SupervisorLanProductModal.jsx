@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Loader2, Save, History } from 'lucide-react';
 import { Modal } from '../../components/Modal';
+import CustomSelect from '../../components/CustomSelect';
 import { ProductContext } from '../../context/ProductContext';
 import ProductFormQuick from '../../components/Products/ProductFormQuick';
 import {
@@ -628,14 +629,15 @@ export default function SupervisorLanProductModal({
                         <label htmlFor="supervisor-prod-sede" className="text-[11px] font-black uppercase tracking-wider text-slate-500 mb-1 block">
                             Sede para stock inicial
                         </label>
-                        <select
+                        <CustomSelect
                             id="supervisor-prod-sede"
                             value={sedeId}
-                            onChange={(e) => setSedeId(e.target.value)}
-                            className="w-full sm:max-w-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm font-bold text-slate-800 dark:text-white outline-none focus:border-brand"
-                        >
-                            {sedes.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                        </select>
+                            onChange={setSedeId}
+                            ariaLabel="Sede para stock inicial"
+                            className="w-full sm:max-w-xs"
+                            buttonClassName="!rounded-xl !border-slate-200 dark:!border-slate-700 !bg-white dark:!bg-slate-900 !px-3 !py-2 !text-sm !font-bold !text-slate-800 dark:!text-white !shadow-none"
+                            options={sedes.map((s) => ({ value: s.id, label: s.name }))}
+                        />
                     </div>
                 )}
 

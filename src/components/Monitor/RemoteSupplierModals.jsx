@@ -6,6 +6,7 @@
 import React, { useEffect, useState } from 'react';
 import { Modal } from '../Modal';
 import { showToast } from '../Toast';
+import CustomSelect from '../CustomSelect';
 import { Save } from 'lucide-react';
 import { sendSupervisorCommand } from '../../services/supervisorCommandService';
 import { trackSupervisorCommand } from '../../services/supervisorCommandTracker';
@@ -218,19 +219,19 @@ export function RemoteInvoiceFormModal({
             <form onSubmit={handleSubmit} className="space-y-4">
                 <div>
                     <label className={labelClass} htmlFor="remote-invoice-supplier">Proveedor</label>
-                    <select
+                    <CustomSelect
                         id="remote-invoice-supplier"
                         value={supplierId}
-                        onChange={(e) => setSupplierId(e.target.value)}
+                        onChange={setSupplierId}
                         disabled={isEdit}
-                        className={inputClass}
-                        required
-                    >
-                        <option value="">Selecciona un proveedor</option>
-                        {suppliers.map((supplier) => (
-                            <option key={supplier.id} value={supplier.id}>{supplier.name}</option>
-                        ))}
-                    </select>
+                        ariaLabel="Proveedor"
+                        placeholder="Selecciona un proveedor"
+                        buttonClassName="!bg-white dark:!bg-slate-950 !border-slate-200 dark:!border-slate-800 !rounded-xl !px-3 !py-2.5 !text-sm !font-bold !text-slate-800 dark:!text-white !shadow-none"
+                        options={[
+                            { value: '', label: 'Selecciona un proveedor' },
+                            ...suppliers.map((supplier) => ({ value: supplier.id, label: supplier.name })),
+                        ]}
+                    />
                 </div>
                 <div>
                     <label className={labelClass} htmlFor="remote-invoice-number">Nº de factura (opcional)</label>

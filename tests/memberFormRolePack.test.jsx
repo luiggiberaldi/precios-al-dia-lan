@@ -16,9 +16,10 @@ describe('MemberFormModal · paquete de rol', () => {
         render(<MemberFormModal roles={['cajero', 'inventario', 'administrador']} onClose={() => {}}
             onSubmit={onSubmit} packsFor={(r) => (r ? listRolePacks(r) : [])} />);
 
-        const select = screen.getByTestId('nube-member-pack');
-        expect([...select.options].map((o) => o.textContent)).toEqual(['Estándar (Cajero)', 'Cajero de confianza']);
-        fireEvent.change(select, { target: { value: caj.id } });
+        const selectBtn = screen.getByTestId('nube-member-pack');
+        fireEvent.click(selectBtn);
+        expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Estándar (Cajero)', 'Cajero de confianza']);
+        fireEvent.click(screen.getByTestId(`nube-member-pack-option-${caj.id}`));
 
         // Inventario no tiene paquetes: no hay selector.
         fireEvent.click(screen.getByTestId('nube-member-role-inventario'));

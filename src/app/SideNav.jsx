@@ -16,9 +16,9 @@ const ITEM_IDLE = 'text-slate-500 hover:text-slate-800 hover:bg-slate-100 dark:t
 const SHORT_TAB_LABELS = {
   inicio: 'Inicio',
   ventas: 'Vender',
-  catalogo: 'Stock',
-  productos: 'Stock',
-  inventario: 'Stock',
+  catalogo: 'Inventario',
+  productos: 'Inventario',
+  inventario: 'Inventario',
   gestion: 'Gestión',
   clientes: 'Gestión',
   reportes: 'Reportes',
@@ -144,7 +144,7 @@ export default function SideNav({ tabs, activeTab, setActiveTab, triggerHaptic, 
                     <tab.icon size={19} strokeWidth={isActive ? 2.4 : 1.9} className="shrink-0" />
                   </span>
                   <span
-                    className={`text-[11px] leading-tight text-center whitespace-nowrap transition-colors ${
+                    className={`text-[10.5px] leading-tight text-center whitespace-nowrap transition-colors ${
                       isActive
                         ? 'font-bold text-slate-900 dark:text-white'
                         : 'font-medium text-slate-500 group-hover:text-slate-800 dark:text-slate-400 dark:group-hover:text-white'

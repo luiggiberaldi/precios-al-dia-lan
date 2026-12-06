@@ -11,6 +11,7 @@ import {
 import { NUBE_BRAND } from './brand';
 import { keepChannel } from './realtimeChannel';
 import SafeImg, { APP_ICON_SRC } from '../components/SafeImg';
+import CustomSelect from '../components/CustomSelect';
 import { calculateInventoryMetrics } from '../services/supervisorMetrics';
 import { loadProductDraft, clearProductDraft, formatDraftAge } from '../utils/productDraftStorage';
 import SupervisorNav from './supervisor/SupervisorNav';
@@ -925,18 +926,18 @@ export default function NubeOwnerDashboard({
                                 ))}
                             </div>
                             {productCategories.length > 1 && (
-                                <select
+                                <CustomSelect
                                     value={categoryFilter}
-                                    onChange={(e) => setCategoryFilter(e.target.value)}
-                                    data-testid="supervisor-filter-category"
-                                    aria-label="Filtrar por categoría"
-                                    className="max-w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs font-bold text-slate-700 dark:text-slate-200 outline-none focus:border-brand"
-                                >
-                                    <option value="all">Todas las categorías</option>
-                                    {productCategories.map((cat) => (
-                                        <option key={cat} value={cat}>{cat}</option>
-                                    ))}
-                                </select>
+                                    onChange={setCategoryFilter}
+                                    testId="supervisor-filter-category"
+                                    ariaLabel="Filtrar por categoría"
+                                    className="min-w-[175px] max-w-full"
+                                    buttonClassName="!rounded-xl !border-slate-200 dark:!border-slate-700 !bg-white dark:!bg-slate-900 !px-3 !py-1.5 !text-xs !font-bold !text-slate-700 dark:!text-slate-200 !shadow-none"
+                                    options={[
+                                        { value: 'all', label: 'Todas las categorías' },
+                                        ...productCategories.map((cat) => ({ value: cat, label: cat })),
+                                    ]}
+                                />
                             )}
                         </div>
 

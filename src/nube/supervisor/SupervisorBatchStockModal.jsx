@@ -1,5 +1,6 @@
 import { useDeferredValue, useMemo, useState } from 'react';
 import { Loader2, PackagePlus, Search, Trash2, X } from 'lucide-react';
+import CustomSelect from '../../components/CustomSelect';
 
 const INPUT = 'w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm font-semibold text-slate-800 dark:text-white outline-none focus:border-brand';
 
@@ -129,14 +130,14 @@ export default function SupervisorBatchStockModal({
                     </div>
 
                     {sedes.length > 1 && (
-                        <select
+                        <CustomSelect
                             value={sedeId}
-                            onChange={(e) => setSedeId(e.target.value)}
-                            className={INPUT}
-                            data-testid="supervisor-batch-sede"
-                        >
-                            {sedes.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                        </select>
+                            onChange={setSedeId}
+                            testId="supervisor-batch-sede"
+                            ariaLabel="Sede"
+                            buttonClassName="!rounded-xl !border-slate-200 dark:!border-slate-700 !bg-white dark:!bg-slate-950 !px-3 !py-2 !text-sm !font-semibold !text-slate-800 dark:!text-white !shadow-none"
+                            options={sedes.map((s) => ({ value: s.id, label: s.name }))}
+                        />
                     )}
 
                     <input

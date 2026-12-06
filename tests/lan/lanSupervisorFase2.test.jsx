@@ -219,8 +219,10 @@ describe('Fase 2 · Paridad completa Supervisor y Modo Consulta', () => {
         });
         const catSelect = container.querySelector('[data-testid="supervisor-filter-category"]');
         await act(async () => {
-            catSelect.value = 'bebidas';
-            catSelect.dispatchEvent(new Event('change', { bubbles: true }));
+            catSelect.click();
+        });
+        await act(async () => {
+            container.querySelector('[data-testid="supervisor-filter-category-option-bebidas"]').click();
         });
         await flush();
         expect(container.querySelectorAll('[data-testid="supervisor-products-panel"] ul > li')).toHaveLength(1);

@@ -1376,7 +1376,7 @@ export const ProductsView = ({ rates, triggerHaptic }) => {
                         ) : (
                             <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-6 gap-3">
                                 {paginatedProducts.map(p => (
-                                    <div key={p.id}>
+                                    <div key={p.id} className="h-full">
                                     <SwipeableItem
                                         onEdit={canEditProducts ? () => handleEdit(p) : undefined}
                                         onDelete={canDeleteProducts ? () => handleDelete(p.id) : undefined}

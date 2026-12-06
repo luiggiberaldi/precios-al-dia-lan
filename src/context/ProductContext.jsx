@@ -14,6 +14,7 @@ import { withLock } from '../utils/withLock';
 // Cierre FIX-VENTAS-STOCK-SUPERVISOR §4: escrituras del catálogo serializadas
 // bajo `pos_write_lock` y merge 3-way con lo que otros escritores hayan aplicado.
 import { mergeCatalog3Way, persistCatalogLocked, mutateCatalogLocked } from '../utils/catalogLock';
+import { prefetchInventoryVelocity } from '../hooks/useInventoryVelocity';
 
 // Mantener una única instancia durante HMR y cargas lazy. Si Vite recarga este
 // módulo mientras una vista lazy conserva la versión anterior, un Context nuevo
@@ -70,6 +71,12 @@ export function ProductProvider({ children }) {
     useEffect(() => {
         productsRef.current = products;
     }, [products]);
+
+    // Precalentar velocidad de ventas al iniciar para que las fichas de Inventario
+    // muestren el badge "~X días de stock" desde el primer fotograma sin saltar.
+    useEffect(() => {
+        prefetchInventoryVelocity().catch(() => {});
+    }, []);
 
     // Último snapshot de storage con el que el estado local está sincronizado.
     // Es el "base" del merge 3-way al persistir (ver utils/catalogLock).
