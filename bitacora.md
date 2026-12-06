@@ -365,3 +365,15 @@
 - `docs/ESTADO-ACTUAL.md`: actualizada la ubicación en la sección de Inventario.
 **Casos y errores:** ninguno nuevo.
 **Verificación:** `bun run test`, `bun run docs:check` y `bun run build`. No verificado con clics en pantalla.
+
+## 2026-12-05 — Liberación v2.3.0 (Kardex, Movimientos PDF, tabla de inventario y seguridad LAN)
+
+**Contexto:** cierre y publicación de la versión `v2.3.0` tras auditar todos los cambios pendientes del repositorio.
+**Cambios incluidos en v2.3.0:**
+- Visor de Kardex por producto en Inventario (con correlativos cortos de recibo y respaldo local sin conexión).
+- Motivos rápidos en 1 toque al ajustar stock en la PC (`Compra`, `Devolución`, `Merma / daño`, `Consumo`, `Ajuste`).
+- Ventana separada **Movimientos** dentro de Inventario con filtros por fecha, producto, motivo y empleado, y exportación a **PDF**.
+- Vista tabla de Inventario, filtros de estado de stock (`negativo`, `agotado`, `bajo stock`), detección anti-bot, prefijo `PDL-` para licencias LAN y mejoras de vinculación/UI.
+- Subida de versión a `v2.3.0` en `desktop/package.json`, `AGENT.md` y `docs/ESTADO-ACTUAL.md`.
+**Casos y errores:** ninguno nuevo.
+**Verificación:** pruebas unitarias de los módulos modificados (`18/18` + `21/21`), `tsc --noEmit`, `ESLint`, `bun run docs:check` y `bun run build`.
