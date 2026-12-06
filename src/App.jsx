@@ -114,7 +114,8 @@ export default function App() {
   // escuchar mientras exista al menos una capacidad remota activa.
   // Nube: el supervisor, el emparejamiento por QR y los avisos de cambio de ID son de
   // Bodega; esas tablas/RPC no existen en el Supabase de la nube (solo daban 404).
-  const legacyCloudDeviceId = isMonitorMode || isNubeAccountsEnabled() ? null : deviceId;
+  const hasActiveAccess = Boolean(isPremium || isDemo);
+  const legacyCloudDeviceId = isMonitorMode || isNubeAccountsEnabled() || !hasActiveAccess ? null : deviceId;
   useRemoteCommands(
     legacyCloudDeviceId,
     SUPERVISOR_REMOTE_MUTATIONS_ENABLED
@@ -556,7 +557,7 @@ export default function App() {
         />
         {/* En PC el contenido deja el ancho de la barra lateral (--sbw) y se centra hasta 1600px.
             Cada vista administra su propio scroll vertical interno para no crear/quitar barra en <main>. */}
-        <main style={{ '--sbw': effectiveSidebarCollapsed ? '4rem' : '14rem' }} className={`flex-1 min-h-0 w-full max-w-full px-0 ${activeTab === 'ventas' ? 'lg:px-4 xl:px-5 2xl:px-8' : 'lg:pl-[max(1.5rem,calc((100vw-var(--sbw)-1600px)/2))] lg:pr-[max(1.5rem,calc((100vw-var(--sbw)-1600px)/2))]'} mx-auto relative ${isKeyboardOpen ? 'pb-2' : 'pb-[4.75rem] lg:pb-1'} flex flex-col overflow-hidden ${shouldAnimateLayout ? 'transition-[margin,padding] duration-200' : ''} lg:w-auto lg:mr-0 ${effectiveSidebarCollapsed ? 'lg:ml-16' : 'lg:ml-56'}`}>
+        <main style={{ '--sbw': effectiveSidebarCollapsed ? '5rem' : '14rem' }} className={`flex-1 min-h-0 w-full max-w-full px-0 ${activeTab === 'ventas' ? 'lg:px-4 xl:px-5 2xl:px-8' : 'lg:pl-[max(1.5rem,calc((100vw-var(--sbw)-1600px)/2))] lg:pr-[max(1.5rem,calc((100vw-var(--sbw)-1600px)/2))]'} mx-auto relative ${isKeyboardOpen ? 'pb-2' : 'pb-[4.75rem] lg:pb-1'} flex flex-col overflow-hidden ${shouldAnimateLayout ? 'transition-[margin,padding] duration-200' : ''} lg:w-auto lg:mr-0 ${effectiveSidebarCollapsed ? 'lg:ml-20' : 'lg:ml-56'}`}>
 
           {/* Hidden Admin Trigger Area */}
         <div

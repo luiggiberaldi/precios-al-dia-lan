@@ -4,7 +4,7 @@
  *   · exportar o restaurar un respaldo completo (F-21),
  *   · activar licencia offline RSA para 3+ cajas (F-22).
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import { QrCode, RefreshCw, Download, Upload, Wifi, Loader2, CheckCircle2, KeyRound, Smartphone, Globe, Copy } from 'lucide-react';
 import { NubeModal } from '../nube/NubeTeamUI';
@@ -22,19 +22,24 @@ export default function LanPairingModal({ client, accountId, onRestored, onLicen
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState(null);
     const [statusMsg, setStatusMsg] = useState(null);
-    const [codeCopied, setCodeCopied] = useState(false);
+    const [copiedKey, setCopiedKey] = useState(null);
+    const copyTimerRef = useRef(null);
     const [licenseToken, setLicenseToken] = useState('');
     const [autoStart, setAutoStart] = useState({ loaded: false, supported: false, enabled: false });
     const [autoStartBusy, setAutoStartBusy] = useState(false);
 
-    const copyBusinessCode = async (code) => {
-        if (!code) return;
+    useEffect(() => () => {
+        if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    }, []);
+
+    const copyText = async (key, value, label = 'Copiado al portapapeles.') => {
+        if (!value) return;
         try {
             if (navigator.clipboard?.writeText) {
-                await navigator.clipboard.writeText(code);
+                await navigator.clipboard.writeText(value);
             } else {
                 const ta = document.createElement('textarea');
-                ta.value = code;
+                ta.value = value;
                 ta.style.position = 'fixed';
                 ta.style.opacity = '0';
                 document.body.appendChild(ta);
@@ -42,11 +47,13 @@ export default function LanPairingModal({ client, accountId, onRestored, onLicen
                 document.execCommand('copy');
                 document.body.removeChild(ta);
             }
-            setCodeCopied(true);
-            setStatusMsg('Código copiado al portapapeles.');
-            setTimeout(() => setCodeCopied(false), 2000);
+            setCopiedKey(key);
+            setError(null);
+            setStatusMsg(label);
+            if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+            copyTimerRef.current = setTimeout(() => setCopiedKey((curr) => (curr === key ? null : curr)), 2000);
         } catch {
-            setError('No se pudo copiar automáticamente; selecciona el código.');
+            setError('No se pudo copiar automáticamente; selecciona el texto manualmente.');
         }
     };
     const envCloud = getLanCloudBridgeConfig();
@@ -292,135 +299,227 @@ export default function LanPairingModal({ client, accountId, onRestored, onLicen
                     </div>
                 ) : info ? (
                     <div className="space-y-3">
-                        <p className="text-xs text-slate-500 leading-relaxed">
-                            Para conectar otra <strong>Caja PC</strong>, usa la dirección de red y este código de 6 dígitos (dura 10 minutos):
-                        </p>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
-                            {qrDataUrl && (
-                                <div className="flex flex-col items-center gap-1">
-                                    <div className="rounded-2xl border border-slate-200 bg-white p-2.5">
-                                        <img src={qrDataUrl} alt="QR de conexión LAN" className="w-36 h-36 block" style={{ imageRendering: 'pixelated' }} />
-                                    </div>
-                                    <span className="text-[10px] font-bold text-slate-400">QR Caja PC</span>
-                                </div>
-                            )}
-                            {supervisorQrUrl && (
-                                <div className="flex flex-col items-center gap-1">
-                                    <div className="rounded-2xl border border-slate-200 bg-white p-2.5">
-                                        <img src={supervisorQrUrl} alt="QR Supervisor móvil" className="w-36 h-36 block" style={{ imageRendering: 'pixelated' }} />
-                                    </div>
-                                    <span className="text-[10px] font-bold text-brand flex items-center gap-1">
-                                        <Smartphone size={11} /> Supervisor móvil (Wi-Fi)
-                                    </span>
-                                </div>
-                            )}
-                        </div>
-
-                        <div className="rounded-2xl bg-slate-50 dark:bg-slate-800 p-3 text-center space-y-1">
-                            <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">Código temporal</p>
-                            <p className="text-3xl font-black tracking-[0.25em] text-brand font-mono" data-testid="lan-pairing-code">
-                                {info.code}
+                        <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/50 p-3 space-y-3">
+                            <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                                Para conectar otra <strong>Caja PC</strong>, escanea el QR o copia la dirección de red y el código de 6 dígitos (dura 10 minutos):
                             </p>
-                        </div>
 
-                        {(() => {
-                            const availableUrls = (info.urls?.length ? info.urls : [info.primaryUrl]).filter(Boolean);
-                            const activeUrl = selectedUrl || info.primaryUrl || availableUrls[0];
-                            return (
-                                <div className="rounded-xl border border-slate-200 dark:border-slate-700 p-3 space-y-1.5">
-                                    <p className="text-[10px] font-black uppercase tracking-widest text-slate-400 flex items-center gap-1">
-                                        <Wifi size={12} className="text-brand" /> Direcciones de esta Caja Principal
-                                    </p>
-                                    {availableUrls.length <= 1 ? (
-                                        availableUrls.map((u) => (
-                                            <p key={u} className="text-xs font-mono font-bold text-slate-700 dark:text-slate-200 select-all">
-                                                {u}
-                                            </p>
-                                        ))
-                                    ) : (
-                                        <div className="space-y-1">
-                                            {availableUrls.map((u) => {
-                                                const isActive = u === activeUrl;
-                                                return (
-                                                    <button
-                                                        key={u}
-                                                        type="button"
-                                                        onClick={() => setSelectedUrl(u)}
-                                                        aria-pressed={isActive}
-                                                        data-testid={`lan-url-option-${u}`}
-                                                        className={`w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-mono font-bold transition-colors ${
-                                                            isActive
-                                                                ? 'bg-brand/10 text-brand border border-brand/30'
-                                                                : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 border border-transparent'
-                                                        }`}
-                                                    >
-                                                        <span className="truncate">{u}</span>
-                                                        {isActive && (
-                                                            <span className="shrink-0 rounded bg-brand text-white px-1.5 py-0.5 text-[10px] font-sans font-black uppercase tracking-wide">
-                                                                En QR
-                                                            </span>
-                                                        )}
-                                                    </button>
-                                                );
-                                            })}
+                            <div className="flex flex-col sm:flex-row items-center gap-3">
+                                {qrDataUrl && (
+                                    <div className="flex flex-col items-center gap-1 shrink-0">
+                                        <div className="rounded-2xl border border-slate-200 bg-white p-2">
+                                            <img src={qrDataUrl} alt="QR de conexión LAN" className="w-32 h-32 block" style={{ imageRendering: 'pixelated' }} />
                                         </div>
-                                    )}
-                                </div>
-                            );
-                        })()}
+                                        <span className="text-[10px] font-bold text-slate-400">QR Caja PC</span>
+                                    </div>
+                                )}
 
-                        <button
-                            type="button"
-                            disabled={busy}
-                            onClick={generate}
-                            className="w-full rounded-xl border border-slate-200 dark:border-slate-700 py-2.5 text-xs font-bold text-slate-600 dark:text-slate-200 flex items-center justify-center gap-1.5"
-                        >
-                            <RefreshCw size={14} /> Generar código nuevo
-                        </button>
+                                <div className="w-full flex-1 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 p-3 text-center space-y-2">
+                                    <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">Código temporal</p>
+                                    <div className="flex items-center justify-center gap-2">
+                                        <span className="text-3xl font-black tracking-[0.22em] text-brand font-mono select-all" data-testid="lan-pairing-code">
+                                            {info.code}
+                                        </span>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        data-testid="lan-copy-pairing-code"
+                                        onClick={() => copyText('pairing-code', info.code, 'Código temporal copiado.')}
+                                        className={`w-full min-h-[40px] rounded-xl border text-xs font-black flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                                            copiedKey === 'pairing-code'
+                                                ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300'
+                                                : 'bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-brand hover:text-brand'
+                                        }`}
+                                    >
+                                        {copiedKey === 'pairing-code' ? <CheckCircle2 size={14} /> : <Copy size={14} />}
+                                        {copiedKey === 'pairing-code' ? '¡Código copiado!' : 'Copiar código'}
+                                    </button>
+                                </div>
+                            </div>
+
+                            {(() => {
+                                const availableUrls = (info.urls?.length ? info.urls : [info.primaryUrl]).filter(Boolean);
+                                const activeUrl = selectedUrl || info.primaryUrl || availableUrls[0];
+                                return (
+                                    <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-2.5 space-y-1.5">
+                                        <p className="text-[10px] font-black uppercase tracking-widest text-slate-400 flex items-center gap-1">
+                                            <Wifi size={12} className="text-brand" /> Direcciones de esta Caja Principal
+                                        </p>
+                                        {availableUrls.length <= 1 ? (
+                                            availableUrls.map((u) => {
+                                                const key = `url-${u}`;
+                                                const isCopied = copiedKey === key;
+                                                return (
+                                                    <div key={u} className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 dark:bg-slate-800/70 px-2.5 py-1.5">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => copyText(key, u, 'Dirección IP copiada.')}
+                                                            title="Toca para copiar dirección IP"
+                                                            className="min-w-0 flex-1 text-left text-xs font-mono font-bold text-slate-700 dark:text-slate-200 truncate hover:text-brand cursor-pointer"
+                                                        >
+                                                            {u}
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            data-testid="lan-copy-primary-url"
+                                                            onClick={() => copyText(key, u, 'Dirección IP copiada.')}
+                                                            className={`shrink-0 inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition-colors cursor-pointer ${
+                                                                isCopied
+                                                                    ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300'
+                                                                    : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-200 hover:border-brand hover:text-brand'
+                                                            }`}
+                                                        >
+                                                            {isCopied ? <CheckCircle2 size={12} /> : <Copy size={12} />}
+                                                            {isCopied ? 'Copiado' : 'Copiar'}
+                                                        </button>
+                                                    </div>
+                                                );
+                                            })
+                                        ) : (
+                                            <div className="space-y-1.5">
+                                                {availableUrls.map((u) => {
+                                                    const isActive = u === activeUrl;
+                                                    const key = `url-${u}`;
+                                                    const isCopied = copiedKey === key;
+                                                    return (
+                                                        <div key={u} className="flex items-center gap-1.5">
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setSelectedUrl(u)}
+                                                                aria-pressed={isActive}
+                                                                data-testid={`lan-url-option-${u}`}
+                                                                className={`min-w-0 flex-1 flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-mono font-bold transition-colors cursor-pointer ${
+                                                                    isActive
+                                                                        ? 'bg-brand/10 text-brand border border-brand/30'
+                                                                        : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 border border-transparent'
+                                                                }`}
+                                                            >
+                                                                <span className="truncate">{u}</span>
+                                                                {isActive && (
+                                                                    <span className="shrink-0 rounded bg-brand text-white px-1.5 py-0.5 text-[10px] font-sans font-black uppercase tracking-wide">
+                                                                        En QR
+                                                                    </span>
+                                                                )}
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                data-testid={`lan-copy-url-${u}`}
+                                                                onClick={() => copyText(key, u, 'Dirección IP copiada.')}
+                                                                title={`Copiar ${u}`}
+                                                                className={`shrink-0 inline-flex items-center gap-1 rounded-lg border px-2 py-1.5 text-[11px] font-bold transition-colors cursor-pointer ${
+                                                                    isCopied
+                                                                        ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300'
+                                                                        : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-200 hover:border-brand hover:text-brand'
+                                                                }`}
+                                                            >
+                                                                {isCopied ? <CheckCircle2 size={12} /> : <Copy size={12} />}
+                                                                {isCopied ? 'Copiado' : 'Copiar'}
+                                                            </button>
+                                                        </div>
+                                                    );
+                                                })}
+                                            </div>
+                                        )}
+                                    </div>
+                                );
+                            })()}
+
+                            <button
+                                type="button"
+                                disabled={busy}
+                                onClick={generate}
+                                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 py-2.5 text-xs font-bold text-slate-600 dark:text-slate-200 flex items-center justify-center gap-1.5 hover:border-slate-300 cursor-pointer"
+                            >
+                                <RefreshCw size={14} /> Generar código nuevo
+                            </button>
+                        </div>
 
                         {pwaInstallLink && (
                             <div
                                 data-testid="lan-connect-pwa-card"
-                                className="rounded-2xl border border-sky-200 dark:border-sky-900/70 bg-sky-50/60 dark:bg-sky-950/30 p-3 flex flex-col sm:flex-row items-center gap-3"
+                                className="rounded-2xl border border-sky-200 dark:border-sky-900/70 bg-sky-50/60 dark:bg-sky-950/30 p-3 space-y-2.5"
                             >
-                                {pwaInstallQrUrl && (
-                                    <div className="rounded-xl border border-slate-200 bg-white p-2.5 shrink-0">
-                                        <img
-                                            src={pwaInstallQrUrl}
-                                            alt="QR Instalar App móvil (PWA)"
-                                            data-testid="lan-connect-pwa-qr"
-                                            className="w-36 h-36 block"
-                                            style={{ imageRendering: 'pixelated' }}
-                                        />
-                                    </div>
-                                )}
-                                <div className="min-w-0 flex-1 space-y-1.5">
-                                    <p className="text-xs font-black text-slate-800 dark:text-white flex items-center gap-1.5">
-                                        <Smartphone size={13} className="text-brand shrink-0" />
-                                        Instalar App en tu celular (PWA)
-                                    </p>
-                                    {bridgeStatus?.enabled && bridgeStatus?.supervisorCode ? (
-                                        <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-snug">
-                                            Escanea para instalar la app y conectar directo (incluye tu código{' '}
-                                            <span className="font-mono font-bold text-brand">{bridgeStatus.supervisorCode}</span>).
-                                        </p>
-                                    ) : (
-                                        <>
-                                            <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-snug">
-                                                Escanea para instalar la app en tu celular y conectarte desde cualquier lugar.
-                                            </p>
-                                            <button
-                                                type="button"
-                                                data-testid="lan-goto-internet-tab"
-                                                onClick={() => { setTab('internet'); setError(null); setStatusMsg(null); }}
-                                                className="inline-flex items-center gap-1 rounded-lg bg-brand text-white px-2.5 py-1 text-[11px] font-black"
-                                            >
-                                                <Globe size={12} /> Activar acceso por internet (código + PIN)
-                                            </button>
-                                        </>
+                                <div className="flex flex-col sm:flex-row items-center gap-3">
+                                    {pwaInstallQrUrl && (
+                                        <div className="rounded-xl border border-slate-200 bg-white p-2 shrink-0">
+                                            <img
+                                                src={pwaInstallQrUrl}
+                                                alt="QR Instalar App móvil (PWA)"
+                                                data-testid="lan-connect-pwa-qr"
+                                                className="w-32 h-32 block"
+                                                style={{ imageRendering: 'pixelated' }}
+                                            />
+                                        </div>
                                     )}
+                                    <div className="min-w-0 flex-1 space-y-1.5">
+                                        <p className="text-xs font-black text-slate-800 dark:text-white flex items-center gap-1.5">
+                                            <Smartphone size={13} className="text-brand shrink-0" />
+                                            Instalar App en tu celular (PWA)
+                                        </p>
+                                        {bridgeStatus?.enabled && bridgeStatus?.supervisorCode ? (
+                                            <div className="space-y-1.5">
+                                                <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-snug">
+                                                    Escanea para instalar la app y conectar directo:
+                                                </p>
+                                                <button
+                                                    type="button"
+                                                    data-testid="lan-copy-pwa-code"
+                                                    onClick={() => copyText('pwa-sup-code', bridgeStatus.supervisorCode, 'Código de Supervisor copiado.')}
+                                                    title="Toca para copiar código de Supervisor"
+                                                    className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-mono font-black transition-colors cursor-pointer ${
+                                                        copiedKey === 'pwa-sup-code'
+                                                            ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 text-emerald-700 dark:text-emerald-300'
+                                                            : 'bg-white dark:bg-slate-900 border-sky-200 dark:border-sky-800 text-brand hover:border-brand'
+                                                    }`}
+                                                >
+                                                    <span>{bridgeStatus.supervisorCode}</span>
+                                                    {copiedKey === 'pwa-sup-code' ? <CheckCircle2 size={12} /> : <Copy size={12} />}
+                                                </button>
+                                            </div>
+                                        ) : (
+                                            <>
+                                                <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-snug">
+                                                    Escanea para instalar la app en tu celular y conectarte desde cualquier lugar.
+                                                </p>
+                                                <button
+                                                    type="button"
+                                                    data-testid="lan-goto-internet-tab"
+                                                    onClick={() => { setTab('internet'); setError(null); setStatusMsg(null); }}
+                                                    className="inline-flex items-center gap-1 rounded-lg bg-brand text-white px-2.5 py-1 text-[11px] font-black cursor-pointer"
+                                                >
+                                                    <Globe size={12} /> Activar acceso por internet (código + PIN)
+                                                </button>
+                                            </>
+                                        )}
+                                    </div>
                                 </div>
+
+                                {supervisorQrUrl && (
+                                    <details className="rounded-xl border border-sky-200/80 dark:border-sky-900/60 bg-white/80 dark:bg-slate-900/60 px-3 py-2">
+                                        <summary className="text-[11px] font-bold text-slate-600 dark:text-slate-300 cursor-pointer select-none">
+                                            ¿Prefieres abrir Supervisor solo por Wi-Fi local (sin instalar app)?
+                                        </summary>
+                                        <div className="pt-2.5 flex flex-col items-center gap-2">
+                                            <div className="rounded-xl border border-slate-200 bg-white p-2">
+                                                <img src={supervisorQrUrl} alt="QR Supervisor móvil" className="w-32 h-32 block" style={{ imageRendering: 'pixelated' }} />
+                                            </div>
+                                            {(() => {
+                                                const supUrl = `${selectedUrl || info.primaryUrl}/?supervisor=1`;
+                                                const isCopied = copiedKey === 'wifi-sup-url';
+                                                return (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => copyText('wifi-sup-url', supUrl, 'Enlace Wi-Fi copiado.')}
+                                                        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1 text-[11px] font-mono font-bold text-slate-700 dark:text-slate-200 hover:border-brand cursor-pointer"
+                                                    >
+                                                        <span className="truncate max-w-[210px]">{supUrl}</span>
+                                                        {isCopied ? <CheckCircle2 size={12} className="text-emerald-600 shrink-0" /> : <Copy size={12} className="shrink-0" />}
+                                                    </button>
+                                                );
+                                            })()}
+                                        </div>
+                                    </details>
+                                )}
                             </div>
                         )}
 
@@ -539,17 +638,17 @@ export default function LanPairingModal({ client, accountId, onRestored, onLicen
                                 <button
                                     type="button"
                                     data-testid="lan-bridge-code"
-                                    onClick={() => copyBusinessCode(bridgeStatus.supervisorCode)}
+                                    onClick={() => copyText('bridge-code', bridgeStatus.supervisorCode, 'Código del negocio copiado.')}
                                     title="Copiar código del negocio"
                                     className="inline-flex items-center gap-2 rounded-xl px-3.5 py-1.5 bg-white/80 dark:bg-slate-900/70 hover:bg-white dark:hover:bg-slate-900 border border-emerald-200 dark:border-emerald-800/80 text-2xl font-black tracking-widest text-brand font-mono cursor-pointer transition-colors shadow-2xs"
                                 >
                                     <span>{bridgeStatus.supervisorCode}</span>
-                                    {codeCopied
+                                    {copiedKey === 'bridge-code'
                                         ? <CheckCircle2 size={18} className="text-emerald-600 shrink-0" />
                                         : <Copy size={18} className="text-slate-400 shrink-0" />}
                                 </button>
                                 <p className="text-[10px] font-bold mt-1 text-emerald-700 dark:text-emerald-300">
-                                    {codeCopied ? '¡Código copiado!' : 'Toca para copiar'}
+                                    {copiedKey === 'bridge-code' ? '¡Código copiado!' : 'Toca para copiar'}
                                 </p>
                             </div>
                             {cloudSupervisorLink && (
@@ -568,25 +667,22 @@ export default function LanPairingModal({ client, accountId, onRestored, onLicen
                                     <p className="text-[11px] font-bold text-slate-600 dark:text-slate-300 text-center">
                                         Escanea desde tu celular en cualquier red (4G / Wi-Fi)
                                     </p>
-                                    <p
-                                        data-testid="lan-bridge-url"
-                                        className="w-full text-[11px] font-mono text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800 rounded-lg px-2.5 py-1.5 break-all select-all text-center"
-                                    >
-                                        {cloudSupervisorLink}
-                                    </p>
                                     <button
                                         type="button"
-                                        onClick={async () => {
-                                            try {
-                                                await navigator.clipboard?.writeText(cloudSupervisorLink);
-                                                setStatusMsg('Enlace copiado al portapapeles.');
-                                            } catch {
-                                                setError('No se pudo copiar automáticamente; selecciona el enlace de arriba.');
-                                            }
-                                        }}
-                                        className="w-full rounded-xl border border-emerald-200 dark:border-emerald-800 py-1.5 text-xs font-bold text-emerald-700 dark:text-emerald-300 flex items-center justify-center gap-1.5"
+                                        data-testid="lan-bridge-url"
+                                        onClick={() => copyText('bridge-url', cloudSupervisorLink, 'Enlace copiado al portapapeles.')}
+                                        title="Toca para copiar enlace"
+                                        className="w-full text-[11px] font-mono text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg px-2.5 py-1.5 break-all text-center cursor-pointer transition-colors"
                                     >
-                                        <Copy size={13} /> Copiar enlace
+                                        {cloudSupervisorLink}
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => copyText('bridge-url', cloudSupervisorLink, 'Enlace copiado al portapapeles.')}
+                                        className="w-full rounded-xl border border-emerald-200 dark:border-emerald-800 py-1.5 text-xs font-bold text-emerald-700 dark:text-emerald-300 flex items-center justify-center gap-1.5 cursor-pointer"
+                                    >
+                                        {copiedKey === 'bridge-url' ? <CheckCircle2 size={13} /> : <Copy size={13} />}
+                                        {copiedKey === 'bridge-url' ? '¡Enlace copiado!' : 'Copiar enlace'}
                                     </button>
                                 </div>
                             )}
@@ -720,29 +816,41 @@ export default function LanPairingModal({ client, accountId, onRestored, onLicen
                 </div>
             )}
 
-            {tab === 'licencia' && (
+            {tab === 'licencia' && (() => {
+                const lanBusinessCode = accountId
+                    ? (String(accountId).trim().toUpperCase().startsWith('PDL-')
+                        ? String(accountId).trim().toUpperCase()
+                        : `PDL-${String(accountId).trim().toUpperCase()}`)
+                    : '';
+                return (
                 <form onSubmit={handleActivateLicense} className="space-y-3">
                     <p className="text-xs text-slate-500 leading-relaxed">
                         Activa tu licencia una sola vez aquí en la Caja Principal; todas las cajas conectadas quedan cubiertas automáticamente sin necesitar internet.
                     </p>
-                    {accountId && (
+                    {lanBusinessCode && (
                         <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/60 p-2.5 space-y-1.5" data-testid="lan-license-account-id">
                             <div className="flex items-center justify-between gap-2">
                                 <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
-                                    Código de tu negocio (envíalo al pedir tu licencia):
+                                    Código de tu negocio LAN (envíalo al pedir tu licencia):
                                 </span>
                                 <button
                                     type="button"
-                                    onClick={() => copyBusinessCode(accountId)}
+                                    onClick={() => copyText('account-id', lanBusinessCode, 'Código del negocio copiado.')}
                                     data-testid="lan-copy-account-id"
-                                    className="shrink-0 inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1 text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:border-brand"
+                                    className="shrink-0 inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1 text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:border-brand cursor-pointer"
                                 >
-                                    <Copy size={12} /> {codeCopied ? 'Copiado' : 'Copiar'}
+                                    {copiedKey === 'account-id' ? <CheckCircle2 size={12} className="text-emerald-600" /> : <Copy size={12} />}
+                                    {copiedKey === 'account-id' ? 'Copiado' : 'Copiar'}
                                 </button>
                             </div>
-                            <p className="font-mono text-[11px] select-all break-all text-slate-700 dark:text-slate-200">
-                                {accountId}
-                            </p>
+                            <button
+                                type="button"
+                                onClick={() => copyText('account-id', lanBusinessCode, 'Código del negocio copiado.')}
+                                title="Toca para copiar código del negocio"
+                                className="w-full text-left font-mono text-[11px] break-all text-slate-700 dark:text-slate-200 hover:text-brand cursor-pointer"
+                            >
+                                {lanBusinessCode}
+                            </button>
                         </div>
                     )}
                     <label className="w-full rounded-xl border-2 border-dashed border-brand/40 bg-brand-light/20 hover:bg-brand-light/40 text-brand py-2.5 text-xs font-black flex items-center justify-center gap-2 cursor-pointer">
@@ -777,7 +885,8 @@ export default function LanPairingModal({ client, accountId, onRestored, onLicen
                         <KeyRound size={15} /> Activar licencia offline
                     </button>
                 </form>
-            )}
+                );
+            })()}
         </NubeModal>
     );
 }

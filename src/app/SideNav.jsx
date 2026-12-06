@@ -10,7 +10,7 @@ import { NUBE_BRAND } from '../nube/brand';
 import { getRoleLabel } from '../security/permissions';
 import { isLanModeEnabled, getSavedLanRole, isLocalMasterUrl } from '../lan/lanConfig';
 
-const ITEM_BASE = 'flex items-center rounded-xl text-sm font-bold transition-colors';
+const ITEM_BASE = 'flex items-center rounded-[12px] text-sm font-bold transition-colors';
 const ITEM_IDLE = 'text-slate-500 hover:text-slate-800 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-white dark:hover:bg-white/5';
 
 const SHORT_TAB_LABELS = {
@@ -103,7 +103,7 @@ export default function SideNav({ tabs, activeTab, setActiveTab, triggerHaptic, 
   return (
     <>
       <aside
-        className={`hidden lg:flex fixed left-0 top-0 bottom-0 z-30 flex-col bg-white dark:bg-surface-900 border-r border-slate-200 dark:border-white/10 ${animateTransition ? 'transition-[width] duration-200' : ''} ${collapsed ? 'w-16' : 'w-56'}`}
+        className={`hidden lg:flex fixed left-0 top-0 bottom-0 z-30 flex-col bg-white dark:bg-surface-900 border-r border-slate-200 dark:border-white/10 ${animateTransition ? 'transition-[width] duration-200' : ''} ${collapsed ? 'w-20' : 'w-56'}`}
         aria-label="Navegación principal"
       >
         <div className={`flex items-center gap-3 px-3 pt-4 pb-2 ${collapsed ? 'justify-center px-0' : ''}`}>
@@ -117,36 +117,72 @@ export default function SideNav({ tabs, activeTab, setActiveTab, triggerHaptic, 
           )}
         </div>
         <div className="mx-3 my-2 border-t border-slate-200 dark:border-white/15" aria-hidden="true" />
-        <nav className="flex-1 flex flex-col gap-1 p-2 pt-0 overflow-y-auto">
+        <nav className={`flex-1 flex flex-col pb-2 pt-0 overflow-y-auto ${collapsed ? 'gap-1.5 px-1.5' : 'gap-1 px-2.5'}`}>
           {tabs.map((tab, idx) => {
             const isActive = activeTab === tab.id;
             const badge = tab.id === 'ventas' ? totalCartItems : (tab.badge || 0);
             const shortLabel = SHORT_TAB_LABELS[tab.id] || tab.label;
+
+            if (collapsed) {
+              return (
+                <button
+                  key={tab.id}
+                  data-tour={`tab-${tab.id}`}
+                  data-testid={`sidenav-${tab.id}`}
+                  title={`${tab.label} (Alt+${idx + 1})`}
+                  aria-current={isActive ? 'page' : undefined}
+                  onClick={() => { triggerHaptic?.(); setActiveTab(tab.id); }}
+                  className="group relative w-full flex flex-col items-center justify-center gap-1 py-1.5 px-1 rounded-[12px] transition-colors"
+                >
+                  <span
+                    className={`w-12 h-8 rounded-full flex items-center justify-center transition-all duration-200 ${
+                      isActive
+                        ? 'bg-slate-800 text-white shadow-sm dark:bg-white dark:text-slate-900'
+                        : 'text-slate-500 group-hover:bg-slate-100 group-hover:text-slate-800 dark:text-slate-400 dark:group-hover:bg-white/10 dark:group-hover:text-white'
+                    }`}
+                  >
+                    <tab.icon size={19} strokeWidth={isActive ? 2.4 : 1.9} className="shrink-0" />
+                  </span>
+                  <span
+                    className={`text-[11px] leading-tight text-center whitespace-nowrap transition-colors ${
+                      isActive
+                        ? 'font-bold text-slate-900 dark:text-white'
+                        : 'font-medium text-slate-500 group-hover:text-slate-800 dark:text-slate-400 dark:group-hover:text-white'
+                    }`}
+                  >
+                    {shortLabel}
+                  </span>
+                  {badge > 0 && (
+                    <span className="absolute top-0.5 right-2 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-black flex items-center justify-center">
+                      {badge > 99 ? '99+' : badge}
+                    </span>
+                  )}
+                </button>
+              );
+            }
+
             return (
               <button
                 key={tab.id}
                 data-tour={`tab-${tab.id}`}
                 data-testid={`sidenav-${tab.id}`}
-                title={collapsed ? `${tab.label} (Alt+${idx + 1})` : undefined}
                 aria-current={isActive ? 'page' : undefined}
                 onClick={() => { triggerHaptic?.(); setActiveTab(tab.id); }}
-                className={`relative w-full overflow-hidden ${ITEM_BASE} ${
-                  isActive ? 'bg-brand/15 text-brand-dark dark:bg-white/10 dark:text-white' : ITEM_IDLE
-                } ${collapsed ? 'h-14 flex-col justify-center gap-0.5 px-0.5' : 'h-12 gap-3 px-3'}`}
+                className={`relative w-full h-11 flex items-center gap-3 px-3 rounded-[12px] text-sm font-bold transition-colors ${
+                  isActive
+                    ? 'bg-slate-800 text-white shadow-sm dark:bg-white dark:text-slate-900'
+                    : ITEM_IDLE
+                }`}
               >
-                <tab.icon size={collapsed ? 19 : 20} strokeWidth={isActive ? 2.5 : 2} className="shrink-0" />
-                {collapsed ? (
-                  <span className="text-[9.5px] font-bold leading-none truncate max-w-full px-0.5">{shortLabel}</span>
-                ) : (
-                  <span className="truncate">{tab.label}</span>
-                )}
+                <tab.icon size={20} strokeWidth={isActive ? 2.4 : 2} className="shrink-0" />
+                <span className="truncate">{tab.label}</span>
                 {badge > 0 && (
-                  <span className={`min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-black flex items-center justify-center ${collapsed ? 'absolute top-1 right-1' : 'ml-auto'}`}>
+                  <span className="ml-auto min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-black flex items-center justify-center">
                     {badge > 99 ? '99+' : badge}
                   </span>
                 )}
-                {!collapsed && !badge && (
-                  <kbd className={`ml-auto text-[9px] font-mono font-bold px-1.5 py-0.5 rounded border ${isActive ? 'border-brand/30 text-brand-dark dark:border-white/30 dark:text-white/80' : 'border-slate-200 text-slate-400 dark:border-white/10 dark:text-slate-500'}`}>Alt+{idx + 1}</kbd>
+                {!badge && (
+                  <kbd className={`ml-auto text-[9px] font-mono font-bold px-1.5 py-0.5 rounded border ${isActive ? 'border-white/25 text-white/80 dark:border-slate-900/20 dark:text-slate-700' : 'border-slate-200 text-slate-400 dark:border-white/10 dark:text-slate-500'}`}>Alt+{idx + 1}</kbd>
                 )}
               </button>
             );
@@ -158,7 +194,7 @@ export default function SideNav({ tabs, activeTab, setActiveTab, triggerHaptic, 
           <div
             data-testid="sidenav-connection-status"
             title={conn.tooltip}
-            className={`flex items-center border rounded-xl transition-colors ${conn.bgCls} ${collapsed ? 'justify-center py-1.5 px-1 gap-1' : 'px-2.5 py-1.5 gap-2'}`}
+            className={`flex items-center border transition-colors ${conn.bgCls} ${collapsed ? 'justify-center py-1.5 px-1 gap-1 rounded-full' : 'px-2.5 py-1.5 gap-2 rounded-[12px]'}`}
           >
             <span className={`w-2 h-2 rounded-full shrink-0 ${conn.dotCls}`} aria-hidden="true" />
             <conn.Icon size={13} className={`shrink-0 ${conn.textCls}`} aria-hidden="true" />
@@ -168,9 +204,9 @@ export default function SideNav({ tabs, activeTab, setActiveTab, triggerHaptic, 
           </div>
 
           {requireLogin && usuarioActivo && (
-            <div className={`flex items-center gap-2 rounded-xl bg-slate-100/80 dark:bg-white/5 ${collapsed ? 'flex-col p-1.5' : 'p-2'}`}>
+            <div className={`flex items-center gap-2 rounded-[14px] bg-slate-100/80 dark:bg-white/5 ${collapsed ? 'flex-col p-1.5' : 'p-2'}`}>
               <div
-                className="w-9 h-9 rounded-full bg-brand/15 text-brand-dark dark:text-brand border border-brand/25 font-black text-xs flex items-center justify-center shrink-0"
+                className="w-9 h-9 rounded-full bg-slate-200/90 text-slate-800 dark:bg-white/15 dark:text-white border border-slate-300/70 dark:border-white/15 font-black text-xs flex items-center justify-center shrink-0"
                 title={`${usuarioActivo.nombre} (${getRoleLabel(usuarioActivo)})`}
               >
                 {(usuarioActivo.nombre || 'U').substring(0, 2).toUpperCase()}

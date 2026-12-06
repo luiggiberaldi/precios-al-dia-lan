@@ -14,6 +14,6 @@ export const NUBE_BRAND = Object.freeze({
     edition: lan ? 'LAN' : 'Nube',
     themeColor: '#2b59c3',
     appId: lan ? 'com.preciosaldia.lan' : 'com.preciosaldia.nube',
-    deviceIdPrefix: 'PDN-',
+    deviceIdPrefix: lan ? 'PDL-' : 'PDN-',
     licenseProduct: lan ? 'lan' : 'nube',
 });

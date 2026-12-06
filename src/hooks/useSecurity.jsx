@@ -8,6 +8,7 @@ import { useDemoCountdown } from './useDemoCountdown';
 import { LICENSE_POLICY } from '../utils/securityConstants';
 import { resolveLicenseState, demoDurationDays } from '../config/licensePolicy';
 import { sendDeviceHeartbeat } from '../services/deviceHeartbeat';
+import { isAutomatedBrowser } from '../security/botDetection';
 import { isNubeAccountsEnabled } from '../nube/nubeSupabase';
 import { getNubeLicense, subscribeNubeLicense, isAccountLicenseValid, licenseExpiresAtMs } from '../nube/nubeLicense';
 
@@ -130,9 +131,12 @@ function useSecurityState() {
         },
     });
 
+    const isAutomated = !(import.meta.env?.DEV && import.meta.env.VITE_SUPERVISOR_E2E_STAGING === 'true')
+        && isAutomatedBrowser();
+
     // License monitoring hook
     useLicenseMonitoring({
-        deviceId,
+        deviceId: isAutomated ? '' : deviceId,
         isPremium,
         isDemo,
         onRevoked: (msg) => {
@@ -404,10 +408,11 @@ function useSecurityState() {
 
                 // Auto-registro idempotente de filas al iniciar; los heartbeats posteriores
                 // actualizan last_seen sin repetir comprobaciones/inserciones de registro.
-                // Con techo de tiempo: la nube colgada no frena el arranque (el registro es
-                // idempotente y el heartbeat posterior lo reintentará).
-                try {
-                    if (!supervisorStagingE2E && import.meta.env.VITE_SUPABASE_URL) {
+                // Los bots/crawlers nunca se registran; los navegadores completamente nuevos
+                // difieren el registro hasta la primera interacción o 5s visibles para evitar
+                // que escáneres de 1–2s ensucien la tabla de licencias.
+                const runAutoRegister = async () => {
+                    try {
                         const bName = localStorage.getItem('business_name') || localStorage.getItem('restaurant_name') || '';
                         const mEmail = localStorage.getItem('marketing_email') || '';
                         const clientName = mEmail ? `${bName} | ${mEmail}` : bName;
@@ -417,10 +422,48 @@ function useSecurityState() {
                             p_client_name: clientName,
                         }));
                         if (error) throw error;
+                    } catch (error) {
+                        if (import.meta.env?.DEV) {
+                            console.warn('[Security] auto_register_device falló:', error?.message ?? error);
+                        }
                     }
-                } catch (error) {
-                    if (import.meta.env?.DEV) {
-                        console.warn('[Security] auto_register_device falló:', error?.message ?? error);
+                };
+
+                if (!supervisorStagingE2E && !isAutomated && import.meta.env.VITE_SUPABASE_URL) {
+                    const isEstablishedInstall = Boolean(
+                        localStorage.getItem('business_name')
+                        || localStorage.getItem('restaurant_name')
+                        || localStorage.getItem('pda_license_cache')
+                        || localStorage.getItem('pda_premium_token'),
+                    );
+                    if (isEstablishedInstall) {
+                        await runAutoRegister();
+                    } else if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+                        let registered = false;
+                        let timerId = null;
+                        const triggerOnce = () => {
+                            if (registered) return;
+                            registered = true;
+                            cleanupDeferred();
+                            void runAutoRegister();
+                        };
+                        const onVisibleTimer = () => {
+                            if (document.visibilityState === 'visible') {
+                                triggerOnce();
+                            }
+                        };
+                        const cleanupDeferred = () => {
+                            if (timerId !== null) {
+                                clearTimeout(timerId);
+                                timerId = null;
+                            }
+                            window.removeEventListener('pointerdown', triggerOnce);
+                            window.removeEventListener('keydown', triggerOnce);
+                        };
+                        window.addEventListener('pointerdown', triggerOnce, { once: true, passive: true });
+                        window.addEventListener('keydown', triggerOnce, { once: true, passive: true });
+                        timerId = setTimeout(onVisibleTimer, 5000);
+                        cancelDeferredRegister = cleanupDeferred;
                     }
                 }
             } catch (error) {
@@ -443,12 +486,17 @@ function useSecurityState() {
             }
         };
 
+        let cancelDeferredRegister = null;
         initDeviceId();
 
         // FIX 3: Leer demo flag desde IndexedDB
-                        storageService.getItem('pda_demo_flag_v1', null).then(r => {
+        storageService.getItem('pda_demo_flag_v1', null).then(r => {
             if (r?.used) setDemoUsed(true);
         }).catch(() => { /* storage no disponible */ });
+
+        return () => {
+            if (cancelDeferredRegister) cancelDeferredRegister();
+        };
     }, [checkLicense]);
 
     // Tras cambiar el ID de la estación, la licencia y la presencia se

@@ -1152,7 +1152,10 @@ export async function createLanDb({
             const accRows = (await db.query('select id from public.accounts where owner_user_id = $1 limit 1', [user.id])).rows;
             const accountId = accRows[0]?.id;
             if (!accountId) throw Object.assign(new Error('Primero crea el negocio.'), { status: 400 });
-            if (boundAccount && String(boundAccount) !== String(accountId)) {
+            const normalizedBoundAccount = boundAccount
+                ? String(boundAccount).trim().replace(/^PDL-/i, '').toLowerCase()
+                : null;
+            if (normalizedBoundAccount && normalizedBoundAccount !== String(accountId).trim().toLowerCase()) {
                 throw Object.assign(new Error('Esta licencia es de otro negocio.'), { status: 400 });
             }
             const { rows } = await db.query(

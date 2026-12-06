@@ -219,30 +219,30 @@ export function RegisterDeviceScreen({ account, sedes, devices = [], license = n
                     )}
                     <ul className="space-y-2.5">
                         {devices.map((d) => (
-                            <li key={d.id} className="flex flex-col sm:flex-row sm:items-center gap-3 rounded-xl border border-slate-200/75 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 shadow-xs">
-                                <div className="flex items-center gap-3 min-w-0 flex-1">
-                                    <div className="w-9 h-9 rounded-xl bg-brand/10 text-brand flex items-center justify-center shrink-0">
+                            <li key={d.id} className="flex flex-col gap-2.5 rounded-xl border border-slate-200/75 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 shadow-xs">
+                                <div className="flex items-start gap-3 min-w-0">
+                                    <div className="w-9 h-9 rounded-xl bg-brand/10 text-brand flex items-center justify-center shrink-0 mt-0.5">
                                         {d.role === 'caja' ? <Monitor size={18} /> : <Smartphone size={18} />}
                                     </div>
                                     <div className="min-w-0 flex-1">
-                                        <p className="text-sm font-black text-slate-800 dark:text-white truncate">{describeDeviceLocation({ device: d }).device}</p>
-                                        <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                                        <p className="text-sm font-black text-slate-800 dark:text-white break-words leading-snug">{describeDeviceLocation({ device: d }).device}</p>
+                                        <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug mt-0.5">
                                             {d.role === 'caja' ? 'Caja' : 'Solo consulta'} · {lastSeen(d.last_seen_at)}
                                         </p>
                                     </div>
                                 </div>
                                 {(onRebind || onRevoke) && (
-                                    <div className="flex items-center gap-2 sm:shrink-0">
+                                    <div className="flex items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800/80">
                                         {onRebind && (
                                             <button type="button" disabled={busy} onClick={() => onRebind(d.id)}
-                                                className="flex-1 sm:flex-initial justify-center inline-flex items-center gap-1.5 text-xs font-black text-brand bg-brand/10 hover:bg-brand/15 rounded-xl px-3 py-2 min-h-[40px] whitespace-nowrap cursor-pointer transition-colors disabled:opacity-50"
+                                                className="flex-1 justify-center inline-flex items-center gap-1.5 text-xs font-black text-brand bg-brand/10 hover:bg-brand/15 rounded-xl px-3 py-2 min-h-[44px] whitespace-nowrap cursor-pointer transition-colors disabled:opacity-50"
                                                 data-testid={`nube-rebind-${d.id}`}>
                                                 Reconectar aquí
                                             </button>
                                         )}
                                         {onRevoke && (
                                             <button type="button" disabled={busy} onClick={() => setRevoking(d)}
-                                                className="inline-flex items-center justify-center gap-1.5 text-xs font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-950/70 rounded-xl px-3 py-2 min-h-[40px] whitespace-nowrap cursor-pointer transition-colors disabled:opacity-50"
+                                                className="shrink-0 inline-flex items-center justify-center gap-1.5 text-xs font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-950/70 rounded-xl px-3 py-2 min-h-[44px] whitespace-nowrap cursor-pointer transition-colors disabled:opacity-50"
                                                 aria-label={`Desvincular ${d.label}`}>
                                                 <Trash2 size={14} />Desvincular
                                             </button>
