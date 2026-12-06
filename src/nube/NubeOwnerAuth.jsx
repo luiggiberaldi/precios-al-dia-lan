@@ -7,12 +7,12 @@
  */
 import { useState } from 'react';
 import {
-    Mail, Key, Eye, EyeOff, ArrowRight, ArrowLeft, ShieldCheck, AlertTriangle, CheckCircle, LogIn, Loader2, QrCode,
+    Mail, Key, Eye, EyeOff, ArrowRight, ArrowLeft, ShieldCheck, AlertTriangle, CheckCircle, CheckCircle2, LogIn, Loader2, QrCode, Wifi,
 } from 'lucide-react';
 import NubeLogo from './NubeLogo';
 import { isEmail, passwordStrength } from './teamRules';
 import { NUBE_BRAND } from './brand';
-import { isLanModeEnabled } from '../lan/lanConfig';
+import { isLanModeEnabled, getLanServerUrl } from '../lan/lanConfig';
 
 const FIELD = 'w-full pl-10 pr-4 py-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-medium text-slate-800 dark:text-white placeholder-slate-400 focus:ring-2 focus:ring-brand/30 focus:border-brand outline-none transition-all';
 const CTA = 'w-full py-3.5 text-white text-sm font-black rounded-xl transition-all shadow-lg shadow-brand/25 active:scale-[0.98] flex items-center justify-center gap-2 disabled:opacity-70 bg-gradient-to-br from-[#01696f] to-[#0b8a91] hover:brightness-105';
@@ -22,10 +22,10 @@ const Spinner = () => <div className="w-5 h-5 border-2 border-white/30 border-t-
 /** Fondo suave + tarjeta centrada con destellos del azul Nube. */
 function AuthCard({ children, onBack, testId }) {
     return (
-        <div className="relative min-h-[100dvh] flex flex-col items-center justify-center bg-slate-50 dark:bg-slate-950 p-4 overflow-x-hidden">
+        <div className="relative min-h-[100dvh] flex flex-col items-center justify-center bg-canvas dark:bg-slate-950 p-4 overflow-x-hidden">
             <div className="absolute inset-0 pointer-events-none overflow-hidden" aria-hidden="true">
-                <div className="absolute -top-[30%] -left-[15%] w-[600px] h-[600px] bg-sky-500/10 rounded-full blur-[120px]" />
-                <div className="absolute -bottom-[30%] -right-[15%] w-[600px] h-[600px] bg-brand/10 rounded-full blur-[120px]" />
+                <div className="absolute -top-[30%] -left-[15%] w-[520px] h-[520px] bg-brand/8 rounded-full blur-[110px]" />
+                <div className="absolute -bottom-[30%] -right-[15%] w-[520px] h-[520px] bg-brand/8 rounded-full blur-[110px]" />
             </div>
             <div className="relative w-full max-w-sm bg-white dark:bg-slate-900 rounded-[2rem] shadow-2xl border border-slate-100 dark:border-slate-800 overflow-hidden animate-in fade-in zoom-in-95 duration-300" data-testid={testId}>
                 {/* Destellos dentro de un marco recortado: si sobresalen, el navegador desplaza la tarjeta al enfocar un campo. */}
@@ -308,21 +308,51 @@ export function OwnerAuthScreen({
         }
 
         if (onClaimCode) {
+            const rawServer = getLanServerUrl();
+            const cleanServer = rawServer ? rawServer.replace(/^https?:\/\//i, '').replace(/\/+$/, '') : '';
+            const codeComplete = pairingCode.length === 6;
             return (
                 <AuthCard testId="nube-owner-auth" onBack={onBack}>
                     <Logo caption="Escribe el código de 6 dígitos que muestra la Caja Principal." />
                     <form onSubmit={submit} className="space-y-3" noValidate>
-                        <Field
-                            icon={QrCode}
-                            type="text"
-                            inputMode="numeric"
-                            maxLength={6}
-                            placeholder="Código de 6 dígitos"
-                            value={pairingCode}
-                            onChange={(e) => { setPairingCode(e.target.value.replace(/\D/g, '').slice(0, 6)); setErrors((x) => ({ ...x, code: null })); }}
-                            error={errors.code}
-                            data-testid="lan-claim-code-input"
-                        />
+                        {cleanServer && (
+                            <div className="flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl bg-brand-light/70 dark:bg-brand/15 border border-brand/20 text-[11px] font-bold text-brand">
+                                <Wifi size={12} className="shrink-0" aria-hidden="true" />
+                                <span className="truncate">Caja Principal: <span className="font-mono">{cleanServer}</span></span>
+                            </div>
+                        )}
+                        <div>
+                            <div className="flex items-center justify-between text-xs font-bold text-slate-500 dark:text-slate-400 mb-1.5">
+                                <span>Código de vinculación</span>
+                                <span className={`inline-flex items-center gap-1 text-[11px] font-bold tabular-nums ${codeComplete ? 'text-brand' : 'text-slate-400 dark:text-slate-500'}`}>
+                                    {codeComplete && <CheckCircle2 size={12} aria-hidden="true" />}
+                                    {pairingCode.length}/6
+                                </span>
+                            </div>
+                            <div className="relative">
+                                <QrCode size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" aria-hidden="true" />
+                                <input
+                                    type="text"
+                                    inputMode="numeric"
+                                    pattern="[0-9]*"
+                                    autoComplete="one-time-code"
+                                    maxLength={6}
+                                    placeholder="••••••"
+                                    value={pairingCode}
+                                    onChange={(e) => { setPairingCode(e.target.value.replace(/\D/g, '').slice(0, 6)); setErrors((x) => ({ ...x, code: null })); }}
+                                    data-testid="lan-claim-code-input"
+                                    aria-invalid={Boolean(errors.code)}
+                                    className={`w-full pl-10 pr-10 py-3 rounded-xl border bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-mono font-black text-lg tracking-[0.38em] text-center placeholder:text-slate-400 outline-none transition-all ${
+                                        errors.code
+                                            ? 'border-rose-400 focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20'
+                                            : codeComplete
+                                                ? 'border-brand ring-2 ring-brand/20'
+                                                : 'border-slate-200 dark:border-slate-700 focus:border-brand focus:ring-2 focus:ring-brand/25'
+                                    }`}
+                                />
+                            </div>
+                            {errors.code && <p role="alert" className="mt-1 text-xs font-bold text-rose-600 dark:text-rose-400">{errors.code}</p>}
+                        </div>
                         <Alert message={error} />
                         <Info message={info} />
                         <button type="submit" disabled={busy} className={CTA} data-testid="nube-owner-submit">

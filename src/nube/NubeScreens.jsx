@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { NUBE_BRAND } from './brand';
 import { isLanModeEnabled, getElectronUpdaterApi, triggerManualUpdateCheck } from '../lan/lanConfig';
-import LoginAvatar from '../components/security/LoginAvatar';
+import LoginAvatar, { getRoleVisual } from '../components/security/LoginAvatar';
 import { CardBody, CardContainer, CardItem } from '../components/ui/3d-card';
 import { toAppRole } from './accountService';
 import { describeDeviceLocation, roleLabel } from './teamRules';
@@ -271,19 +271,12 @@ export function RegisterDeviceScreen({ account, sedes, devices = [], license = n
 
 // ─── «¿Quién está operando?» ─────────────────────────────────────────────────
 
-const CARD_STYLE = {
-    dueno: { ring: 'bg-gradient-to-br from-brand to-teal-500 shadow-lg shadow-brand/30', depth: 'bg-brand/20', label: 'text-brand' },
-    administrador: { ring: 'bg-gradient-to-br from-brand to-teal-500 shadow-lg shadow-brand/25', depth: 'bg-brand/20', label: 'text-brand' },
-    inventario: { ring: 'bg-gradient-to-br from-amber-500 to-orange-500 shadow-lg shadow-amber-500/30', depth: 'bg-amber-500/20', label: 'text-amber-600' },
-    cajero: { ring: 'bg-gradient-to-br from-emerald-500 to-teal-500 shadow-lg shadow-emerald-500/30', depth: 'bg-emerald-500/20', label: 'text-emerald-600' },
-};
-
 const titleCase = (s) => String(s || '').toLowerCase().split(' ').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
 
-/** Tarjeta 3D de empleado: limpia, ligera y con corona fija para el dueño. */
+/** Tarjeta 3D de empleado: paleta unificada por rol, emblema propio y 2 iniciales sin borde oscuro. */
 export function NubeMemberCard({ member, onClick }) {
-    const style = CARD_STYLE[member.role] || CARD_STYLE.cajero;
-    const avatar = <LoginAvatar user={{ nombre: member.display_name, rol: toAppRole(member.role) }} />;
+    const appRole = toAppRole(member.role);
+    const visual = getRoleVisual(appRole);
     return (
         <button type="button" onClick={onClick} data-testid={`nube-member-${member.id}`} aria-label={`${member.display_name}, ${roleLabel(member.role)}`}
             className="cursor-pointer outline-none focus-visible:ring-4 focus-visible:ring-brand/30 rounded-3xl active:scale-95 transition-transform duration-200">
@@ -291,23 +284,16 @@ export function NubeMemberCard({ member, onClick }) {
                 <CardBody className="relative group/card w-auto h-auto rounded-xl p-0 border-transparent bg-transparent">
                     <CardItem translateZ="100" rotateX={10} rotateZ={-5} className="w-full flex justify-center">
                         <div className="relative">
-                            <div className="absolute inset-0 bg-black/30 rounded-3xl translate-y-4 translate-x-3 blur-xl" />
-                            <div className={`absolute inset-0 rounded-3xl translate-y-2 translate-x-1 ${style.depth}`} />
-                            {member.role === 'dueno' && (
-                                <div className="absolute -top-3 -left-3 z-50">
-                                    <div className="bg-gradient-to-br from-yellow-300 to-amber-500 p-1.5 rounded-full shadow-[0_4px_14px_rgba(251,191,36,0.5)] border border-yellow-100/70">
-                                        <Crown size={19} className="text-yellow-900 fill-yellow-100" strokeWidth={2.5} />
-                                    </div>
-                                </div>
-                            )}
-                            <div className={`relative z-10 p-[4px] rounded-2xl overflow-hidden flex justify-center items-center ${style.ring}`}>
-                                <div className="relative z-20 bg-slate-900 rounded-2xl">{avatar}</div>
+                            <div className="absolute inset-0 bg-black/25 rounded-3xl translate-y-4 translate-x-2 blur-xl" />
+                            <div className={`absolute inset-0 rounded-2xl translate-y-2 translate-x-1 ${visual.depth}`} />
+                            <div className="relative z-10">
+                                <LoginAvatar user={{ nombre: member.display_name, rol: appRole }} showBadge />
                             </div>
                         </div>
                     </CardItem>
-                    <CardItem translateZ="60" className="text-center w-full mt-8 space-y-1">
-                        <h3 className="text-lg font-bold text-slate-800 dark:text-white drop-shadow-sm max-w-[9rem] truncate mx-auto">{titleCase(member.display_name)}</h3>
-                        <span className={`block text-[9px] font-black uppercase tracking-[0.2em] ${style.label}`}>{roleLabel(member.role)}</span>
+                    <CardItem translateZ="60" className="text-center w-full mt-7 space-y-1.5">
+                        <h3 className="text-lg font-bold text-slate-800 dark:text-white drop-shadow-sm max-w-[9.5rem] truncate mx-auto">{titleCase(member.display_name)}</h3>
+                        <span className={`inline-block px-2.5 py-0.5 rounded-full border text-[10px] font-black uppercase tracking-[0.14em] ${visual.pill}`}>{roleLabel(member.role)}</span>
                     </CardItem>
                 </CardBody>
             </CardContainer>

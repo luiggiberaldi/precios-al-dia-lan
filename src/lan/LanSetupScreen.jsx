@@ -500,6 +500,11 @@ export default function LanSetupScreen({ onConfigured, onCloudSupervisorLogin, i
                     <Globe size={14} /> ¿Fuera del local? Entrar como Supervisor por internet
                 </button>
             )}
+            {!electronLan && (
+                <p className="mt-3 text-center text-[11px] text-slate-400 dark:text-slate-500 leading-snug">
+                    ¿Esta PC será tu Caja Principal? Ábrela desde el programa instalado en Windows.
+                </p>
+            )}
         </NubeShell>
     );
 }

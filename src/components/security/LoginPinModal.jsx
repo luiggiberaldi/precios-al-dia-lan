@@ -122,7 +122,7 @@ export default function LoginPinModal({ isOpen, onClose, user, onSubmit, subtitl
 
         <div className="flex flex-col items-center mb-6">
           <div className="mb-3.5">
-            <LoginAvatar user={user} />
+            <LoginAvatar user={user} showBadge />
           </div>
           <h2 className="text-xl font-black text-slate-900 dark:text-white tracking-tight">{userName}</h2>
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400 mt-1 text-center">
