@@ -2,10 +2,11 @@ import React, { useState, useEffect } from 'react';
 import { KeyRound, ShieldAlert, ShieldCheck, Clock, Calendar, Hash, Copy, Check, Monitor } from 'lucide-react';
 import { SectionCard } from '../../SettingsShared';
 import { productPrice } from '../../../config/licensePolicy';
-import { isNubeAccountsEnabled } from '../../../nube/nubeSupabase';
+import { isNubeAccountsEnabled, getDeviceClient } from '../../../nube/nubeSupabase';
 import { isLanModeEnabled } from '../../../lan/lanConfig';
 import { getNubeLicense, subscribeNubeLicense, isAccountLicenseValid, licenseExpiresAtMs } from '../../../nube/nubeLicense';
 import { readOfflinePassport } from '../../../lan/offlinePassport';
+import LanPairingModal from '../../../lan/LanPairingModal';
 
 // Precio de venta oficial: única fuente de verdad en config/licensePolicy.js.
 // Antes el número estaba escrito a mano aquí (y decía otra cosa en la Estación).
@@ -34,6 +35,7 @@ function getDaysRemainingMs(expiresAtMs) {
 function AccountLicenseTab({ deviceId, triggerHaptic }) {
     const lanMode = isLanModeEnabled();
     const [copied, setCopied] = useState(false);
+    const [showLanLicenseModal, setShowLanLicenseModal] = useState(false);
     const [license, setLicense] = useState(getNubeLicense);
 
     useEffect(() => subscribeNubeLicense(setLicense), []);
@@ -185,10 +187,18 @@ function AccountLicenseTab({ deviceId, triggerHaptic }) {
                         </div>
 
                         {lanMode && (
-                            <div className="rounded-xl border border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/20 p-3.5 space-y-1.5">
-                                <p className="text-xs font-bold text-slate-600 dark:text-slate-300">¿Cómo activar o ampliar cajas?</p>
-                                <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                                    Se activa <strong>una sola vez en la Caja Principal</strong> (botón <strong>Red Local → Licencia</strong>) cargando el archivo <code>.pdalic</code> o pegando el token firmado. Todas las demás cajas se actualizan automáticamente sin necesitar internet.
+                            <div className="space-y-2">
+                                <button
+                                    type="button"
+                                    data-testid="settings-open-lan-license"
+                                    onClick={() => { triggerHaptic?.(); setShowLanLicenseModal(true); }}
+                                    className="w-full py-2.5 min-h-[44px] bg-brand hover:bg-brand-dark text-white text-xs font-black rounded-xl transition-all shadow-sm shadow-brand/20 active:scale-[0.98] flex items-center justify-center gap-2 cursor-pointer"
+                                >
+                                    <KeyRound size={15} aria-hidden="true" />
+                                    {isPermanent ? 'Gestionar o cambiar licencia (.pdalic)' : 'Activar licencia ahora (.pdalic)'}
+                                </button>
+                                <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed text-center">
+                                    Al activarla en la Caja Principal, todas las cajas conectadas se actualizan solas sin internet.
                                 </p>
                             </div>
                         )}
@@ -235,6 +245,19 @@ function AccountLicenseTab({ deviceId, triggerHaptic }) {
                     </p>
                 </SectionCard>
             </div>
+
+            {lanMode && showLanLicenseModal && (
+                <LanPairingModal
+                    client={getDeviceClient()}
+                    accountId={accountId}
+                    initialTab="licencia"
+                    onLicenseApplied={() => {
+                        setShowLanLicenseModal(false);
+                        window.location.reload();
+                    }}
+                    onClose={() => setShowLanLicenseModal(false)}
+                />
+            )}
         </div>
     );
 }

@@ -6,14 +6,14 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
-import { QrCode, RefreshCw, Download, Upload, Wifi, Loader2, CheckCircle2, KeyRound, Smartphone, Globe, Copy } from 'lucide-react';
-import { NubeModal } from '../nube/NubeTeamUI';
+import { QrCode, RefreshCw, Download, Upload, Wifi, Loader2, CheckCircle2, KeyRound, Smartphone, Globe, Copy, ShieldCheck, AlertTriangle } from 'lucide-react';
+import { NubeModal, ConfirmModal, PinInput } from '../nube/NubeTeamUI';
 import { NubeError } from '../nube/NubeScreens';
 import { buildCloudSupervisorUrl, getLanCloudBridgeConfig } from './cloudSupervisorClient';
 import { getElectronLanApi } from './lanConfig';
 
-export default function LanPairingModal({ client, accountId, onRestored, onLicenseApplied, onClose }) {
-    const [tab, setTab] = useState('conectar'); // conectar | respaldo | licencia
+export default function LanPairingModal({ client, accountId, initialTab = 'conectar', onRestored, onLicenseApplied, onClose }) {
+    const [tab, setTab] = useState(initialTab || 'conectar'); // conectar | internet | respaldo | licencia
     const [info, setInfo] = useState(null);
     const [selectedUrl, setSelectedUrl] = useState('');
     const [qrDataUrl, setQrDataUrl] = useState('');
@@ -25,6 +25,7 @@ export default function LanPairingModal({ client, accountId, onRestored, onLicen
     const [copiedKey, setCopiedKey] = useState(null);
     const copyTimerRef = useRef(null);
     const [licenseToken, setLicenseToken] = useState('');
+    const [pendingRestoreFile, setPendingRestoreFile] = useState(null);
     const [autoStart, setAutoStart] = useState({ loaded: false, supported: false, enabled: false });
     const [autoStartBusy, setAutoStartBusy] = useState(false);
 
@@ -200,9 +201,17 @@ export default function LanPairingModal({ client, accountId, onRestored, onLicen
         }
     };
 
-    const handleRestoreFile = async (file) => {
+    const handleRestoreFile = (file) => {
         if (!file) return;
-        if (!window.confirm('Esto reemplazará la base local de esta Caja Principal con el archivo elegido. ¿Continuar?')) return;
+        setError(null);
+        setStatusMsg(null);
+        setPendingRestoreFile(file);
+    };
+
+    const confirmRestoreFile = async () => {
+        const file = pendingRestoreFile;
+        setPendingRestoreFile(null);
+        if (!file) return;
         setBusy(true);
         setError(null);
         setStatusMsg(null);
@@ -437,7 +446,7 @@ export default function LanPairingModal({ client, accountId, onRestored, onLicen
                         {pwaInstallLink && (
                             <div
                                 data-testid="lan-connect-pwa-card"
-                                className="rounded-2xl border border-sky-200 dark:border-sky-900/70 bg-sky-50/60 dark:bg-sky-950/30 p-3 space-y-2.5"
+                                className="rounded-2xl border border-brand/20 bg-brand-light/30 dark:bg-brand/10 p-3 space-y-2.5"
                             >
                                 <div className="flex flex-col sm:flex-row items-center gap-3">
                                     {pwaInstallQrUrl && (
@@ -495,7 +504,7 @@ export default function LanPairingModal({ client, accountId, onRestored, onLicen
                                 </div>
 
                                 {supervisorQrUrl && (
-                                    <details className="rounded-xl border border-sky-200/80 dark:border-sky-900/60 bg-white/80 dark:bg-slate-900/60 px-3 py-2">
+                                    <details className="rounded-xl border border-brand/20 bg-white/80 dark:bg-slate-900/60 px-3 py-2">
                                         <summary className="text-[11px] font-bold text-slate-600 dark:text-slate-300 cursor-pointer select-none">
                                             ¿Prefieres abrir Supervisor solo por Wi-Fi local (sin instalar app)?
                                         </summary>
@@ -545,22 +554,9 @@ export default function LanPairingModal({ client, accountId, onRestored, onLicen
                                         setBusy(false);
                                     }
                                 }}
-                                className="w-full rounded-xl border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/70 dark:bg-emerald-950/30 py-2.5 text-xs font-bold text-emerald-700 dark:text-emerald-300 flex items-center justify-center gap-1.5"
+                                className="w-full rounded-xl border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/70 dark:bg-emerald-950/30 py-2.5 text-xs font-bold text-emerald-700 dark:text-emerald-300 flex items-center justify-center gap-1.5 cursor-pointer"
                             >
-                                <svg
-                                    viewBox="0 0 24 24"
-                                    width="14"
-                                    height="14"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    strokeWidth="2.2"
-                                    strokeLinecap="round"
-                                    strokeLinejoin="round"
-                                    aria-hidden="true"
-                                >
-                                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                                    <path d="m9 12 2 2 4-4" />
-                                </svg>
+                                <ShieldCheck size={15} aria-hidden="true" />
                                 Reparar permiso de red (Firewall)
                             </button>
                         )}
@@ -758,25 +754,26 @@ export default function LanPairingModal({ client, accountId, onRestored, onLicen
                                     />
                                 </>
                             )}
-                            <input
-                                type="password"
-                                inputMode="numeric"
-                                required
-                                minLength={6}
-                                maxLength={6}
-                                data-testid="lan-bridge-pin-input"
-                                value={bridgeForm.ownerPin}
-                                onChange={(e) => setBridgeForm((f) => ({ ...f, ownerPin: e.target.value.replace(/\D/g, '').slice(0, 6) }))}
-                                placeholder="PIN de supervisor remoto (6 dígitos)"
-                                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-xs font-bold"
-                            />
+                            <div>
+                                <span className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+                                    PIN de supervisor remoto (6 dígitos)
+                                </span>
+                                <PinInput
+                                    maxLength={6}
+                                    testId="lan-bridge-pin-input"
+                                    value={bridgeForm.ownerPin}
+                                    onChange={(v) => setBridgeForm((f) => ({ ...f, ownerPin: v }))}
+                                    placeholder="6 números"
+                                />
+                            </div>
                             <button
                                 type="submit"
                                 data-testid="lan-bridge-submit"
                                 disabled={busy || !bridgeForm.cloudUrl || !bridgeForm.cloudAnonKey || bridgeForm.ownerPin.length !== 6}
-                                className="w-full rounded-xl bg-brand text-white py-2.5 text-xs font-black flex items-center justify-center gap-1.5 disabled:opacity-50"
+                                className="w-full rounded-xl bg-brand hover:bg-brand-dark text-white py-3 text-xs font-black flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer transition-colors"
                             >
-                                <Globe size={14} /> Activar Modo Supervisor por internet
+                                {busy ? <Loader2 size={14} className="animate-spin" /> : <Globe size={14} />}
+                                {busy ? 'Activando…' : 'Activar Modo Supervisor por internet'}
                             </button>
                         </form>
                     )}
@@ -785,20 +782,21 @@ export default function LanPairingModal({ client, accountId, onRestored, onLicen
 
             {tab === 'respaldo' && (
                 <div className="space-y-3">
-                    <p className="text-xs text-slate-500 leading-relaxed">
-                        Guarda una copia completa en un pendrive o recupera el negocio desde un respaldo anterior si cambiaste de computadora.
+                    <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                        Guarda una copia completa (productos, clientes, ventas y equipo) en un pendrive o recupera el negocio si cambiaste de computadora.
                     </p>
                     <button
                         type="button"
                         disabled={busy}
                         onClick={downloadBackup}
                         data-testid="lan-download-backup"
-                        className="w-full rounded-xl bg-slate-900 text-white py-3 text-xs font-black flex items-center justify-center gap-2"
+                        className="w-full rounded-xl bg-brand hover:bg-brand-dark disabled:opacity-60 text-white py-3 text-xs font-black flex items-center justify-center gap-2 shadow-sm shadow-brand/20 cursor-pointer transition-colors"
                     >
-                        <Download size={15} /> Descargar respaldo completo (.json)
+                        {busy ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />}
+                        {busy ? 'Generando respaldo…' : 'Descargar respaldo completo'}
                     </button>
 
-                    <label className="w-full rounded-xl border-2 border-dashed border-brand/40 bg-brand-light/20 hover:bg-brand-light/40 text-brand py-3 text-xs font-black flex items-center justify-center gap-2 cursor-pointer">
+                    <label className="w-full rounded-xl border-2 border-dashed border-brand/40 bg-brand-light/20 hover:bg-brand-light/40 text-brand py-3 text-xs font-black flex items-center justify-center gap-2 cursor-pointer transition-colors">
                         <Upload size={15} /> Restaurar respaldo desde archivo
                         <input
                             type="file"
@@ -813,6 +811,10 @@ export default function LanPairingModal({ client, accountId, onRestored, onLicen
                             }}
                         />
                     </label>
+                    <p className="flex items-start gap-1.5 text-[11px] text-slate-400 dark:text-slate-500 leading-snug">
+                        <AlertTriangle size={13} className="shrink-0 mt-0.5 text-amber-500" aria-hidden="true" />
+                        <span>Restaurar reemplaza los datos actuales de la Caja Principal por los del archivo elegido.</span>
+                    </p>
                 </div>
             )}
 
@@ -872,7 +874,7 @@ export default function LanPairingModal({ client, accountId, onRestored, onLicen
                         rows={4}
                         value={licenseToken}
                         onChange={(e) => setLicenseToken(e.target.value)}
-                        placeholder="O pega el código de licencia firmado (base64.firma)"
+                        placeholder="O pega aquí el código de licencia que te enviamos"
                         data-testid="lan-license-input"
                         className="w-full rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-3 text-xs font-mono outline-none focus:border-brand"
                     />
@@ -880,13 +882,24 @@ export default function LanPairingModal({ client, accountId, onRestored, onLicen
                         type="submit"
                         disabled={busy || !licenseToken.trim()}
                         data-testid="lan-license-submit"
-                        className="w-full rounded-xl bg-brand text-white py-3 text-xs font-black flex items-center justify-center gap-2"
+                        className="w-full rounded-xl bg-brand hover:bg-brand-dark disabled:opacity-50 text-white py-3 text-xs font-black flex items-center justify-center gap-2 cursor-pointer transition-colors"
                     >
-                        <KeyRound size={15} /> Activar licencia offline
+                        {busy ? <Loader2 size={15} className="animate-spin" /> : <KeyRound size={15} />}
+                        {busy ? 'Activando…' : 'Activar licencia'}
                     </button>
                 </form>
                 );
             })()}
+            {pendingRestoreFile && (
+                <ConfirmModal
+                    danger
+                    title="¿Restaurar este respaldo?"
+                    message={`Se reemplazarán los datos actuales de la Caja Principal por el archivo «${pendingRestoreFile.name}». Conviene descargar un respaldo antes si tienes ventas recientes.`}
+                    confirmLabel="Sí, restaurar"
+                    onClose={() => setPendingRestoreFile(null)}
+                    onConfirm={confirmRestoreFile}
+                />
+            )}
         </NubeModal>
     );
 }

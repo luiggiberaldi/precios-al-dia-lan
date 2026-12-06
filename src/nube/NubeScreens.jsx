@@ -580,20 +580,21 @@ export function ManagePanel({
 
     const memberRow = (m) => {
         const inactive = m.active === false;
+        const visual = getRoleVisual(toAppRole(m.role));
         const badgeCls = inactive
             ? 'bg-slate-100 dark:bg-slate-800 text-slate-500 border-slate-200 dark:border-slate-700'
-            : (ROLE_BADGE_CLASS[m.role] || 'bg-slate-100 text-slate-600 border-slate-200');
+            : visual.pill;
         return (
             <li key={m.id} className={`flex items-center gap-3 rounded-xl border bg-white dark:bg-slate-900 px-3.5 py-3 shadow-xs transition-colors ${inactive ? 'border-dashed border-slate-200 dark:border-slate-700 opacity-75' : 'border-slate-200/75 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'}`}>
                 <LoginAvatar user={{ nombre: m.display_name, rol: toAppRole(m.role) }} size="sm" />
                 <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
-                        <p className="text-sm font-black text-slate-800 dark:text-white truncate">{m.display_name}</p>
-                        <span className={`inline-flex items-center rounded-md border px-1.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider ${badgeCls}`}>
+                        <p className="text-sm font-black text-slate-800 dark:text-white truncate">{titleCase(m.display_name)}</p>
+                        <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider ${badgeCls}`}>
                             {roleLabel(m.role)}
                         </span>
                         {inactive && (
-                            <span className="inline-flex items-center rounded-md bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-[10px] font-bold text-slate-500">
+                            <span className="inline-flex items-center rounded-full bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-[10px] font-bold text-slate-500">
                                 Desactivado
                             </span>
                         )}
@@ -630,9 +631,9 @@ export function ManagePanel({
         <NubeShell title="Equipos y empleados" onBack={onClose} wide>
             {license && (
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/75 dark:border-slate-700/70 px-4 py-2.5 mb-5">
-                    <div className="flex items-center gap-3 min-w-0">
+                    <div className="flex items-center gap-3 min-w-0 flex-wrap">
                         <p className="text-xs font-bold text-slate-600 dark:text-slate-300 tabular-nums">
-                            Licencia: <span className="font-black text-slate-900 dark:text-white">{cajas} de {license.max_cajas}</span> caja(s) en uso
+                            Licencia: <span className="font-black text-slate-900 dark:text-white">{cajas} de {license.max_cajas}</span> {maxCajas === 1 ? 'caja' : 'cajas'} en uso
                         </p>
                         <div className="hidden sm:block w-20 h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden" aria-hidden="true">
                             <div
@@ -640,10 +641,29 @@ export function ManagePanel({
                                 style={{ width: `${licensePct}%` }}
                             />
                         </div>
+                        {cajas >= maxCajas && (
+                            <span className="text-[10px] font-extrabold text-amber-700 dark:text-amber-300 bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 rounded-full">
+                                Límite alcanzado
+                            </span>
+                        )}
                     </div>
-                    <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-black uppercase tracking-wider ${isTrial ? 'bg-sky-500/10 text-sky-700 dark:text-sky-300' : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'}`}>
-                        {isTrial ? 'Prueba' : license.status}
-                    </span>
+                    <div className="flex items-center gap-2 shrink-0">
+                        <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-black uppercase tracking-wider ${isTrial ? 'bg-sky-500/10 text-sky-700 dark:text-sky-300' : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'}`}>
+                            {isTrial ? 'Prueba' : license.status}
+                        </span>
+                        {onOpenLanPairing && (
+                            <button
+                                type="button"
+                                disabled={busy}
+                                data-testid="lan-open-license"
+                                onClick={() => onOpenLanPairing('licencia')}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-brand hover:bg-brand-dark text-white text-[11px] font-black shadow-xs cursor-pointer transition-colors disabled:opacity-50"
+                            >
+                                <KeyRound size={12} aria-hidden="true" />
+                                {isTrial ? 'Activar licencia' : 'Licencia'}
+                            </button>
+                        )}
+                    </div>
                 </div>
             )}
 
@@ -661,48 +681,65 @@ export function ManagePanel({
                     {onOpenLanPairing && (
                         <button type="button" disabled={busy} onClick={onOpenLanPairing} data-testid="lan-open-pairing"
                             className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded-xl bg-brand/10 hover:bg-brand/15 text-brand text-xs font-black cursor-pointer transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40">
-                            <QrCode size={14} />Conectar caja / Respaldo
+                            <QrCode size={14} />Conectar caja
                         </button>
                     )}
                 </div>
-                <ul className="space-y-2">
-                    {devices.map((d) => {
-                        const isThis = d.id === currentDeviceId;
-                        const shortId = String(d.id || '').length > 14 ? `…${String(d.id).slice(-8)}` : d.id;
-                        return (
-                            <li key={d.id} className="flex items-center gap-3 rounded-xl border border-slate-200/75 dark:border-slate-800 bg-white dark:bg-slate-900 px-3.5 py-3 shadow-xs hover:border-slate-300 dark:hover:border-slate-700 transition-colors">
-                                <div className="w-10 h-10 rounded-xl bg-brand/10 text-brand flex items-center justify-center shrink-0">
-                                    {d.role === 'caja' ? <Monitor size={18} /> : <Smartphone size={18} />}
-                                </div>
-                                <div className="flex-1 min-w-0">
-                                    <div className="flex items-center gap-2 flex-wrap">
-                                        <p className="text-sm font-black text-slate-800 dark:text-white truncate">
-                                            {describeDeviceLocation({ device: d }).device}
+                {devices.length === 0 ? (
+                    <p className="text-xs text-slate-500 dark:text-slate-400 text-center py-4">
+                        Aún no hay equipos vinculados. Usa «Conectar caja» para enlazar otro dispositivo.
+                    </p>
+                ) : (
+                    <ul className="space-y-2">
+                        {devices.map((d) => {
+                            const isThis = d.id === currentDeviceId;
+                            const dayRow = Array.isArray(summary)
+                                ? summary.find((r) => (r.device_id && r.device_id === d.id) || (d.caja_letter && r.caja_letter === d.caja_letter))
+                                : null;
+                            const isOpen = Boolean(dayRow?.caja_abierta);
+                            const roleSubtitle = d.role === 'caja'
+                                ? (dayRow ? (isOpen ? 'Caja de ventas · Turno abierto' : 'Caja de ventas · Cerrada') : 'Caja de ventas')
+                                : 'Equipo de consulta';
+                            return (
+                                <li key={d.id} className="flex items-center gap-3 rounded-xl border border-slate-200/75 dark:border-slate-800 bg-white dark:bg-slate-900 px-3.5 py-3 shadow-xs hover:border-slate-300 dark:hover:border-slate-700 transition-colors">
+                                    <div className="w-10 h-10 rounded-xl bg-brand/10 text-brand flex items-center justify-center shrink-0">
+                                        {d.role === 'caja' ? <Monitor size={18} /> : <Smartphone size={18} />}
+                                    </div>
+                                    <div className="flex-1 min-w-0">
+                                        <div className="flex items-center gap-2 flex-wrap">
+                                            <p className="text-sm font-black text-slate-800 dark:text-white truncate">
+                                                {describeDeviceLocation({ device: d }).device}
+                                            </p>
+                                            {isThis && (
+                                                <span className="inline-flex items-center rounded-full bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 text-[10px] font-extrabold text-emerald-700 dark:text-emerald-300">
+                                                    Este equipo
+                                                </span>
+                                            )}
+                                        </div>
+                                        <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium truncate mt-0.5 flex items-center gap-1.5" title={`ID técnico: ${d.id}`}>
+                                            {d.role === 'caja' && dayRow && (
+                                                <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${isOpen ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-600'}`} aria-hidden="true" />
+                                            )}
+                                            <span className="truncate">{roleSubtitle}</span>
                                         </p>
-                                        {isThis && (
-                                            <span className="inline-flex items-center rounded-md bg-emerald-500/10 border border-emerald-500/20 px-1.5 py-0.5 text-[10px] font-extrabold text-emerald-700 dark:text-emerald-300">
-                                                Este equipo
-                                            </span>
+                                    </div>
+                                    <div className="flex items-center gap-1.5 shrink-0">
+                                        <button type="button" disabled={busy} onClick={() => setModal({ kind: 'rename', device: d })}
+                                            className="px-3 py-1.5 min-h-[38px] rounded-xl bg-slate-100 hover:bg-slate-200/80 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40">
+                                            Renombrar
+                                        </button>
+                                        {!isThis && (
+                                            <button type="button" disabled={busy} aria-label="Expulsar" title="Expulsar equipo" onClick={() => setModal({ kind: 'revoke', device: d })}
+                                                className="min-h-[38px] min-w-[38px] rounded-xl bg-slate-50 dark:bg-slate-800/80 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-slate-400 hover:text-rose-600 flex items-center justify-center cursor-pointer transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400/40">
+                                                <Trash2 size={16} />
+                                            </button>
                                         )}
                                     </div>
-                                    <p className="text-[11px] text-slate-400 font-mono truncate mt-0.5" title={d.id}>
-                                        ID · {shortId}
-                                    </p>
-                                </div>
-                                <div className="flex items-center gap-1.5 shrink-0">
-                                    <button type="button" disabled={busy} onClick={() => setModal({ kind: 'rename', device: d })}
-                                        className="px-3 py-1.5 min-h-[38px] rounded-xl bg-slate-100 hover:bg-slate-200/80 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40">
-                                        Renombrar
-                                    </button>
-                                    <button type="button" disabled={busy} aria-label="Expulsar" title="Expulsar equipo" onClick={() => setModal({ kind: 'revoke', device: d })}
-                                        className="min-h-[38px] min-w-[38px] rounded-xl bg-slate-50 dark:bg-slate-800/80 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-slate-400 hover:text-rose-600 flex items-center justify-center cursor-pointer transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400/40">
-                                        <Trash2 size={16} />
-                                    </button>
-                                </div>
-                            </li>
-                        );
-                    })}
-                </ul>
+                                </li>
+                            );
+                        })}
+                    </ul>
+                )}
             </section>
 
             <section className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/55 dark:bg-slate-950/40 p-4 mb-5">
@@ -782,10 +819,10 @@ export function ManagePanel({
             )}
 
             {modal?.kind === 'create' && (
-                <MemberFormModal roles={['cajero', 'administrador']} onClose={close} onSubmit={done(onSaveMember)} />
+                <MemberFormModal roles={['cajero', 'inventario', 'administrador']} onClose={close} onSubmit={done(onSaveMember)} />
             )}
             {modal?.kind === 'edit' && (
-                <MemberFormModal member={modal.member} roles={['cajero', 'administrador']} onClose={close} onSubmit={done(onSaveMember)} />
+                <MemberFormModal member={modal.member} roles={['cajero', 'inventario', 'administrador']} onClose={close} onSubmit={done(onSaveMember)} />
             )}
             {modal?.kind === 'pin' && (
                 <PinChangeModal title={`PIN de ${modal.member.display_name}`} role={modal.member.role} onClose={close}

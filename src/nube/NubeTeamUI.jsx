@@ -9,11 +9,11 @@ import { validatePin, validateMemberName, onlyPinDigits, roleLabel, roleDescript
 import { isLanModeEnabled } from '../lan/lanConfig';
 import CustomSelect from '../components/CustomSelect';
 
-const FIELD = 'w-full rounded border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-4 py-3 min-h-[48px] text-slate-800 dark:text-white outline-none focus:border-brand focus:ring-2 focus:ring-brand/30 transition-colors';
+const FIELD = 'w-full rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-4 py-3 min-h-[48px] text-slate-800 dark:text-white outline-none focus:border-brand focus:ring-2 focus:ring-brand/30 transition-colors';
 const PIN_FIELD = `${FIELD} text-center text-lg font-black tracking-[0.4em] placeholder:tracking-normal placeholder:font-medium placeholder:text-sm`;
 const LABEL = 'text-[11px] uppercase tracking-wider font-extrabold text-slate-500 dark:text-slate-400 block mb-1.5';
-const BTN_PRIMARY = 'flex-1 px-4 py-3 min-h-[48px] rounded bg-brand hover:bg-brand-dark text-white font-bold text-sm whitespace-nowrap active:scale-[0.98] disabled:opacity-60 flex items-center justify-center gap-2 transition-colors';
-const BTN_SECONDARY = 'px-5 py-3 min-h-[48px] rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200/80 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 font-bold text-sm whitespace-nowrap active:scale-[0.98] transition-colors';
+const BTN_PRIMARY = 'flex-1 px-4 py-3 min-h-[48px] rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-sm whitespace-nowrap active:scale-[0.98] disabled:opacity-60 flex items-center justify-center gap-2 transition-colors cursor-pointer';
+const BTN_SECONDARY = 'px-5 py-3 min-h-[48px] rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200/80 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 font-bold text-sm whitespace-nowrap active:scale-[0.98] transition-colors cursor-pointer';
 
 export function NubeModal({ title, subtitle, onClose, children, testId }) {
     useEffect(() => {
@@ -25,7 +25,7 @@ export function NubeModal({ title, subtitle, onClose, children, testId }) {
         <div className="fixed inset-0 z-[400] flex items-center justify-center p-3 sm:p-4" data-testid={testId}>
             <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm" onClick={onClose} />
             <div role="dialog" aria-modal="true" aria-label={title}
-                className="relative w-full max-w-[420px] bg-white dark:bg-slate-900 rounded-lg shadow-2xl border border-slate-100 dark:border-slate-800 overflow-hidden animate-in zoom-in-95 fade-in duration-150">
+                className="relative w-full max-w-[420px] bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-100 dark:border-slate-800 overflow-hidden animate-in zoom-in-95 fade-in duration-150">
                 <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex items-start justify-between gap-3 bg-slate-50/60 dark:bg-slate-800/40">
                     <div className="min-w-0">
                         <h3 className="font-black text-slate-800 dark:text-white text-base tracking-tight">{title}</h3>
@@ -43,11 +43,13 @@ export function NubeModal({ title, subtitle, onClose, children, testId }) {
 
 function FormError({ message }) {
     if (!message) return null;
-    return <p role="alert" className="text-xs font-bold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 rounded px-3.5 py-2.5">{message}</p>;
+    return <p role="alert" className="text-xs font-bold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 rounded-xl px-3.5 py-2.5">{message}</p>;
 }
 
 export function PinInput({ value, onChange, placeholder, autoFocus, testId, onEnter, maxLength = 6 }) {
     const [show, setShow] = useState(false);
+    const len = String(value || '').length;
+    const showCount = Boolean(maxLength && maxLength <= 6);
     return (
         <div className="relative">
             <input type={show ? 'text' : 'password'} inputMode="numeric" autoComplete="new-password" autoFocus={autoFocus}
@@ -57,9 +59,14 @@ export function PinInput({ value, onChange, placeholder, autoFocus, testId, onEn
                     onChange(maxLength ? digits.slice(0, maxLength) : digits);
                 }}
                 onKeyDown={(e) => { if (e.key === 'Enter') onEnter?.(); }}
-                className={`${PIN_FIELD} px-12`} />
+                className={`${PIN_FIELD} ${showCount ? 'pl-12 pr-16' : 'px-12'}`} />
+            {showCount && (
+                <span className={`absolute left-3.5 top-1/2 -translate-y-1/2 text-[11px] font-bold tabular-nums pointer-events-none ${len === maxLength ? 'text-brand' : 'text-slate-400'}`}>
+                    {len}/{maxLength}
+                </span>
+            )}
             <button type="button" tabIndex={-1} onClick={() => setShow((s) => !s)} aria-label={show ? 'Ocultar PIN' : 'Ver PIN'}
-                className="absolute right-3.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600">
+                className="absolute right-3.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600 cursor-pointer">
                 {show ? <EyeOff size={18} /> : <Eye size={18} />}
             </button>
         </div>
@@ -132,7 +139,7 @@ export function MemberFormModal({ member = null, roles, onSubmit, onClose, packs
                 {roles.length > 1 ? (
                     <div>
                         <span className={LABEL}>Rol</span>
-                        <div className="grid grid-cols-2 gap-2">
+                        <div className={`grid gap-2 ${roles.length === 3 ? 'grid-cols-1 sm:grid-cols-3' : 'grid-cols-2'}`}>
                             {roles.map((r) => (
                                 <button key={r} type="button" onClick={() => {
                                     const nextMax = r === 'cajero' ? 4 : (lanMode ? 6 : 32);
@@ -141,7 +148,7 @@ export function MemberFormModal({ member = null, roles, onSubmit, onClose, packs
                                     setConfirm((c) => c.slice(0, nextMax));
                                     setError(null);
                                 }} data-testid={`nube-member-role-${r}`}
-                                    className={`rounded border-2 p-3 text-left transition-colors ${role === r ? 'border-brand bg-brand-light' : 'border-slate-200 dark:border-slate-700'}`}>
+                                    className={`rounded-xl border-2 p-3 text-left transition-colors cursor-pointer ${role === r ? 'border-brand bg-brand-light' : 'border-slate-200 dark:border-slate-700 hover:border-slate-300'}`}>
                                     <p className="text-sm font-black text-slate-800 dark:text-white">{roleLabel(r)}</p>
                                     <p className="text-[11px] text-slate-500 leading-snug mt-0.5">{roleDescription(r)}</p>
                                 </button>
@@ -169,7 +176,7 @@ export function MemberFormModal({ member = null, roles, onSubmit, onClose, packs
                     </div>
                 )}
                 {role === 'cajero' && (
-                    <label className="flex items-center justify-between gap-3 rounded border-2 border-slate-200 dark:border-slate-700 px-4 py-3 cursor-pointer">
+                    <label className="flex items-center justify-between gap-3 rounded-xl border-2 border-slate-200 dark:border-slate-700 px-4 py-3 cursor-pointer">
                         <span>
                             <span className="block text-sm font-black text-slate-800 dark:text-white">Entrar sin PIN</span>
                             <span className="block text-[11px] text-slate-500 leading-snug">Entra con solo tocar su nombre</span>

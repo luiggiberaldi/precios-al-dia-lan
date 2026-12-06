@@ -71,7 +71,7 @@ function NubeGateFlow({ children }) {
     const [localHasAccount, setLocalHasAccount] = useState(null);
     const isMasterDevice = lanMode && isLocalMasterUrl(lanUrl) && getSavedLanRole() !== 'client';
     const [cloudSup, setCloudSup] = useState(() => (lanMode ? readCloudSupervisorSession() : null));
-    const [showLanPairing, setShowLanPairing] = useState(false);
+    const [lanPairingTab, setLanPairingTab] = useState(null);
     const [offlineMode, setOfflineMode] = useState(false);
     const offlinePinRef = useRef(null);
     // Cliente fijo durante la conexión actual (si cambia el servidor LAN, se recrea).
@@ -906,7 +906,7 @@ function NubeGateFlow({ children }) {
                         });
                         await reloadManage();
                     } : null}
-                    onOpenLanPairing={lanMode ? () => setShowLanPairing(true) : undefined}
+                    onOpenLanPairing={lanMode ? (tab = 'conectar') => setLanPairingTab(typeof tab === 'string' ? tab : 'conectar') : undefined}
                     onRename={async (id, label) => {
                         if (adminSession()) await svc.teamRenameDevice(device, adminSession(), id, { label });
                         else await svc.renameDevice(ownerRef.current, id, { label });
@@ -952,13 +952,15 @@ function NubeGateFlow({ children }) {
                         const saldos = await importInitialBalances(adminClient(), json, { accountId, session });
                         setInfo(`Listo: ${Object.entries(result).map(([c, n]) => `${n} ${IMPORT_LABELS[c] || c}`).join(', ')}, stock inicial de ${stock} producto(s) y saldo de ${saldos} cliente(s). Las cajas los verán en segundos.`);
                     })}
-                    onClose={async () => { setShowLanPairing(false); await closeOwner(); await refresh(); }}
+                    onClose={async () => { setLanPairingTab(null); await closeOwner(); await refresh(); }}
                 />
-                {showLanPairing && (
+                {lanPairingTab && (
                     <LanPairingModal
                         client={ownerRef.current || device}
                         accountId={status?.account?.id}
-                        onClose={() => setShowLanPairing(false)}
+                        initialTab={lanPairingTab}
+                        onLicenseApplied={reloadManage}
+                        onClose={() => setLanPairingTab(null)}
                     />
                 )}
             </>
