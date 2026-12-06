@@ -18,12 +18,14 @@ import { generarEtiquetas } from '../utils/ticketGenerator';
 import { useWallet } from '../hooks/useWallet';
 import { BODEGA_CATEGORIES, UNITS, CATEGORY_COLORS } from '../config/categories';
 import ProductCard from '../components/Products/ProductCard';
+import ProductsTable from '../components/Products/ProductsTable';
 import ProductFormModal from '../components/Products/ProductFormModal';
 import ProductsToolbar from '../components/Products/ProductsToolbar';
 import ConfirmModal from '../components/ConfirmModal';
 import CategoryManagerModal from '../components/Products/CategoryManagerModal';
 import BulkPriceAdjustModal from '../components/Products/BulkPriceAdjustModal';
 import StockBatchModal from '../components/Products/StockBatchModal';
+import ProductKardexModal from '../components/Products/ProductKardexModal';
 import { useProductContext } from '../context/ProductContext';
 import EmptyState from '../components/EmptyState';
 import Skeleton from '../components/Skeleton';
@@ -54,7 +56,12 @@ import {
 import { isLikelyBarcode, normalizeBarcode } from '../utils/barcodeNormalizer';
 import { useProductSorting } from '../hooks/useProductSorting';
 import { buildProductPayload, applyProductFormEdit, derivePricingFromEdit, roundDerivedPrice, formatPriceUsdInput } from '../utils/productProcessor';
-import { isLowStockProduct, getGranelUnitMode, isGranelProduct, normalizeStockValue } from '../utils/granel'; // GRANEL-001 / GRANEL-DUAL
+import { getGranelUnitMode, isGranelProduct, normalizeStockValue } from '../utils/granel'; // GRANEL-001 / GRANEL-DUAL
+import {
+    INVENTORY_STOCK_FILTERS,
+    computeDaysRemaining,
+    countInventoryStockBuckets,
+} from '../utils/inventoryStockStatus';
 import { uploadProductImage, migrateCatalogImagesOnce } from '../utils/imageUpload';
 // useAuthStore removed - single-user app
 import { useAudit } from '../hooks/useAudit';
@@ -243,7 +250,40 @@ export const ProductsView = ({ rates, triggerHaptic }) => {
         }
     }, [currentPage]);
 
-    const { sortField, sortDir } = useProductSorting();
+    const { sortField, sortDir, setSortField, setSortDir } = useProductSorting();
+    const [viewMode, setViewMode] = useState(() => {
+        try {
+            return localStorage.getItem('inventory_view_mode') === 'table' ? 'table' : 'grid';
+        } catch {
+            return 'grid';
+        }
+    });
+    const handleChangeViewMode = (mode) => {
+        const next = mode === 'table' ? 'table' : 'grid';
+        setViewMode(next);
+        try { localStorage.setItem('inventory_view_mode', next); } catch { /* sin almacenamiento */ }
+        setCurrentPage(1);
+    };
+    const handleSortColumn = (field) => {
+        if (sortField === field) {
+            setSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'));
+        } else {
+            setSortField(field);
+            setSortDir('asc');
+        }
+        setCurrentPage(1);
+    };
+    const handleChangeSort = (value) => {
+        if (!value) {
+            setSortField(null);
+            setSortDir('asc');
+        } else {
+            const [field, dir] = value.split(':');
+            setSortField(field);
+            setSortDir(dir || 'asc');
+        }
+        setCurrentPage(1);
+    };
     const [itemsPerPage, setItemsPerPage] = useState(() => {
         const w = window.innerWidth;
         return w >= 1536 ? 30 : w >= 1280 ? 24 : w >= 1024 ? 20 : w >= 768 ? 12 : w >= 640 ? 9 : 8;
@@ -394,7 +434,7 @@ export const ProductsView = ({ rates, triggerHaptic }) => {
     const [deleteId, setDeleteId] = useState(null);
     const [isDeleteAllModalOpen, setIsDeleteAllModalOpen] = useState(false);
     const [deleteAllConfirmText, setDeleteAllConfirmText] = useState('');
-    const [productMovements, setProductMovements] = useState([]);
+    const [kardexProduct, setKardexProduct] = useState(null);
 
     // ─── SALES VELOCITY (Días de Inventario) ────────────────
     const { salesVelocityMap } = useInventoryVelocity(products.length);
@@ -417,7 +457,7 @@ export const ProductsView = ({ rates, triggerHaptic }) => {
         return () => window.removeEventListener(SMART_FILTER_EVENT, onSmartFilter);
     }, []);
 
-    const { filteredProducts: baseFilteredProducts } = useProductFiltering(products, searchTerm, activeCategory, sortField, sortDir, effectiveRate);
+    const { filteredProducts: baseFilteredProducts } = useProductFiltering(products, searchTerm, activeCategory, sortField, sortDir, effectiveRate, salesVelocityMap);
 
     const filteredProducts = useMemo(() => {
         if (!smartStockFilter || !Array.isArray(smartStockFilter.ids) || smartStockFilter.ids.length === 0) {
@@ -429,10 +469,11 @@ export const ProductsView = ({ rates, triggerHaptic }) => {
             .sort((a, b) => (orderMap.get(String(a.id)) ?? 0) - (orderMap.get(String(b.id)) ?? 0));
     }, [baseFilteredProducts, smartStockFilter]);
 
-    const totalPages = Math.ceil(filteredProducts.length / itemsPerPage);
+    const effectiveItemsPerPage = viewMode === 'table' ? 50 : itemsPerPage;
+    const totalPages = Math.ceil(filteredProducts.length / effectiveItemsPerPage);
     const paginatedProducts = filteredProducts.slice(
-        (currentPage - 1) * itemsPerPage,
-        currentPage * itemsPerPage
+        (currentPage - 1) * effectiveItemsPerPage,
+        currentPage * effectiveItemsPerPage
     );
 
     // Auto-reset page when filter changes
@@ -449,8 +490,11 @@ export const ProductsView = ({ rates, triggerHaptic }) => {
         setCurrentPage(1);
     }
 
-    // Low stock count
-    const lowStockCount = products.filter(p => (p.stock ?? 0) >= 0 && isLowStockProduct(p)).length;
+    // Conteos de estado de stock (negativo, agotado en 0, bajo stock)
+    const { negativeCount, outOfStockCount, lowStockCount } = useMemo(
+        () => countInventoryStockBuckets(products, salesVelocityMap),
+        [products, salesVelocityMap],
+    );
 
     // ─── IMAGE HANDLER ──────────────────────────────────────
 
@@ -889,28 +933,6 @@ export const ProductsView = ({ rates, triggerHaptic }) => {
         }
 
         setIsModalOpen(true);
-
-        // Load product movements (Kardex Lite)
-        try {
-            const allSales = await storageService.getItem('bodega_sales_v1', []);
-            const movements = allSales
-                .filter(s => (s.items || []).some(i => i.id === product.id || i.name === product.name))
-                .map(s => {
-                    const item = (s.items || []).find(i => i.id === product.id || i.name === product.name);
-                    return {
-                        id: s.id,
-                        timestamp: s.timestamp,
-                        tipo: s.tipo || 'VENTA',
-                        qty: item?.qty,
-                        clienteName: s.clienteName || null,
-                    };
-                })
-                .sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp))
-                .slice(0, 20);
-            setProductMovements(movements);
-        } catch (e) {
-            setProductMovements([]);
-        }
     };
 
     const handleDelete = (id) => { triggerHaptic && triggerHaptic(); setDeleteId(id); };
@@ -967,7 +989,6 @@ export const ProductsView = ({ rates, triggerHaptic }) => {
         setUnitPriceCop('');
         setCostCop('');
         setIsModalOpen(false);
-        setProductMovements([]);
         refreshSavedDraft();
     };
 
@@ -1030,7 +1051,14 @@ export const ProductsView = ({ rates, triggerHaptic }) => {
                 activeCategory={activeCategory}
                 searchTerm={searchTerm}
                 selectedIds={selectedIds}
+                negativeCount={negativeCount}
+                outOfStockCount={outOfStockCount}
                 lowStockCount={lowStockCount}
+                sortField={sortField}
+                sortDir={sortDir}
+                onChangeSort={handleChangeSort}
+                viewMode={viewMode}
+                onChangeViewMode={handleChangeViewMode}
                 isCajero={isCajero}
                 canViewCost={canViewCost}
                 categoryScrollRef={categoryScrollRef}
@@ -1275,8 +1303,26 @@ export const ProductsView = ({ rates, triggerHaptic }) => {
                             </button>
                         </div>
                     )}
+                    {/* Stock negativo banner */}
+                    {activeCategory === INVENTORY_STOCK_FILTERS.NEGATIVE && (
+                        <div className="reveal flex items-center justify-between bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800/30 px-3 py-2 rounded-xl mb-3 shrink-0">
+                            <span className="text-xs font-bold text-red-600 dark:text-red-400">Mostrando productos con stock negativo (revisar conteo)</span>
+                            <button onClick={() => handleSetActiveCategory('todos')} className="px-3 py-2 min-h-[40px] flex items-center text-xs font-bold text-red-500 hover:text-red-700 transition-colors gap-1">
+                                × Ver todos
+                            </button>
+                        </div>
+                    )}
+                    {/* Agotados (0) banner */}
+                    {activeCategory === INVENTORY_STOCK_FILTERS.OUT && (
+                        <div className="reveal flex items-center justify-between bg-rose-50 dark:bg-rose-900/20 border border-rose-200 dark:border-rose-800/30 px-3 py-2 rounded-xl mb-3 shrink-0">
+                            <span className="text-xs font-bold text-rose-600 dark:text-rose-400">Mostrando productos agotados (stock en 0)</span>
+                            <button onClick={() => handleSetActiveCategory('todos')} className="px-3 py-2 min-h-[40px] flex items-center text-xs font-bold text-rose-500 hover:text-rose-700 transition-colors gap-1">
+                                × Ver todos
+                            </button>
+                        </div>
+                    )}
                     {/* Bajo stock banner */}
-                    {activeCategory === 'bajo-stock' && (
+                    {activeCategory === INVENTORY_STOCK_FILTERS.LOW && (
                         // v1.2.0: reveal-on-scroll + border-surface-300 (warm border).
                         <div className="reveal flex items-center justify-between bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800/30 px-3 py-2 rounded-xl mb-3 shrink-0">
                             <span className="text-xs font-bold text-amber-600 dark:text-amber-400">Mostrando productos con stock bajo</span>
@@ -1287,41 +1333,72 @@ export const ProductsView = ({ rates, triggerHaptic }) => {
                         </div>
                     )}
                     <div ref={productsScrollRef} className="flex-1 overflow-y-auto scroll-pane-stable pb-28 sm:pb-32 lg:pb-0 scrollbar-hide">
-                        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-6 gap-3">
-                            {paginatedProducts.map(p => (
-                                <div key={p.id}>
-                                <SwipeableItem
-                                    onEdit={canEditProducts ? () => handleEdit(p) : undefined}
-                                    onDelete={canDeleteProducts ? () => handleDelete(p.id) : undefined}
-                                    triggerHaptic={triggerHaptic}
-                                >
-                                    <ProductCard
-                                        product={p}
-                                        effectiveRate={effectiveRate}
-                                        streetRate={streetRate}
-                                        categories={categories}
-                                        copEnabled={copEnabled}
-                                        copPrimary={copPrimary}
-                                        tasaCop={tasaCop}
-                                        onAdjustStock={adjustStock}
-                                        onSetDirectStock={setDirectStock}
-                                        onShare={setShareProduct}
-                                        onEdit={canEditProducts ? handleEdit : undefined}
-                                        onDelete={canDeleteProducts ? handleDelete : undefined}
-                                        readOnly={!canEditProducts}
-                                        daysRemaining={
-                                            salesVelocityMap[p.id] > 0 && (p.stock ?? 0) > 0
-                                                ? Math.round((p.stock ?? 0) / salesVelocityMap[p.id])
-                                                : null
+                        {viewMode === 'table' ? (
+                            <ProductsTable
+                                products={paginatedProducts}
+                                categories={categories}
+                                effectiveRate={effectiveRate}
+                                copEnabled={copEnabled}
+                                copPrimary={copPrimary}
+                                tasaCop={tasaCop}
+                                salesVelocityMap={salesVelocityMap}
+                                selectedIds={selectedIds}
+                                onToggleSelect={handleToggleSelect}
+                                onToggleSelectPage={(pageItems, allSelected) => {
+                                    setSelectedIds((prev) => {
+                                        const next = new Set(prev);
+                                        for (const item of pageItems) {
+                                            if (allSelected) next.delete(item.id);
+                                            else next.add(item.id);
                                         }
-                                        isSelected={selectedIds.has(p.id)}
-                                        onToggleSelect={() => handleToggleSelect(p.id)}
-                                        onPrint={() => handlePrintSingle(p)}
-                                    />
-                                </SwipeableItem>
-                                </div>
-                            ))}
-                        </div>
+                                        return next;
+                                    });
+                                }}
+                                onAdjustStock={adjustStock}
+                                onSetDirectStock={setDirectStock}
+                                onPrint={handlePrintSingle}
+                                onEdit={canEditProducts ? handleEdit : undefined}
+                                onDelete={canDeleteProducts ? handleDelete : undefined}
+                                readOnly={!canEditProducts}
+                                canViewCost={canViewCost}
+                                sortField={sortField}
+                                sortDir={sortDir}
+                                onSortColumn={handleSortColumn}
+                            />
+                        ) : (
+                            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-6 gap-3">
+                                {paginatedProducts.map(p => (
+                                    <div key={p.id}>
+                                    <SwipeableItem
+                                        onEdit={canEditProducts ? () => handleEdit(p) : undefined}
+                                        onDelete={canDeleteProducts ? () => handleDelete(p.id) : undefined}
+                                        triggerHaptic={triggerHaptic}
+                                    >
+                                        <ProductCard
+                                            product={p}
+                                            effectiveRate={effectiveRate}
+                                            streetRate={streetRate}
+                                            categories={categories}
+                                            copEnabled={copEnabled}
+                                            copPrimary={copPrimary}
+                                            tasaCop={tasaCop}
+                                            onAdjustStock={adjustStock}
+                                            onSetDirectStock={setDirectStock}
+                                            onShare={setShareProduct}
+                                            onOpenKardex={() => { triggerHaptic && triggerHaptic(); setKardexProduct(p); }}
+                                            onEdit={canEditProducts ? handleEdit : undefined}
+                                            onDelete={canDeleteProducts ? handleDelete : undefined}
+                                            readOnly={!canEditProducts}
+                                            daysRemaining={computeDaysRemaining(p, salesVelocityMap)}
+                                            isSelected={selectedIds.has(p.id)}
+                                            onToggleSelect={() => handleToggleSelect(p.id)}
+                                            onPrint={() => handlePrintSingle(p)}
+                                        />
+                                    </SwipeableItem>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
 
                         {/* Pagination */}
                         {totalPages > 1 && (
@@ -1383,7 +1460,12 @@ export const ProductsView = ({ rates, triggerHaptic }) => {
                 handleImageUpload={handleImageUpload}
                 handleSave={handleSave}
                 categories={categories}
-                productMovements={editingId ? productMovements : null}
+            />
+
+            {/* Kardex por Producto */}
+            <ProductKardexModal
+                product={kardexProduct}
+                onClose={() => setKardexProduct(null)}
             />
 
             {/* Ajuste por Lotes */}

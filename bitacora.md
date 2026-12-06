@@ -278,3 +278,56 @@
 - `tests/nube/sql/fase4BlindajeLan.test.js` y `tests/fase4OfflineQueueCancel.test.js`: pruebas de regresión en PGlite real y cola offline.
 **Casos y errores:** `CASO-017`, `ERR-051` a `ERR-054`.
 **Verificación:** todas las pruebas de Fases 1–4 (unitarias y SQL PGlite) en verde, ESLint con 0 errores y `bun run docs:check` limpio. No verificado con equipos reales en red WiFi.
+
+
+## 2026-12-05 — Victorias rápidas de auditoría UX en la pestaña Inventario
+
+**Contexto:** tras auditar la pestaña Inventario contra referentes del mercado y una captura real de catálogo (+2.300 artículos), el dueño aprobó aplicar las 4 victorias rápidas.
+**Cambios:**
+- Nuevo `src/utils/inventoryStockStatus.js`: clasifica cada artículo en `negative` (< 0), `out` (0), `low` (debajo del mínimo con ≤ 30 días de cobertura) u `ok`, sin alterar `isLowStockProduct` en `src/utils/granel.js`.
+- `src/hooks/useProductFiltering.js`: filtros dedicados `stock-negativo`, `sin-stock` y `bajo-stock` usando `salesVelocityMap` opcional, más ordenamiento seguro por nombre.
+- `src/views/ProductsView.jsx` y `src/components/Products/ProductsToolbar.jsx`:
+  - Eliminado el botón `"Todos"` duplicado en el carril de categorías.
+  - Corregido el contador de cabecera de `uds` a `productos`.
+  - Chips y banners separados para `negativos` (rojo), `agotados` (rosa) y `bajo stock` (ámbar).
+  - Selector visible de **Ordenar** (Nombre A–Z/Z–A, Menor/Mayor stock, Menor/Mayor precio y Menor/Mayor margen si tiene permiso de costos).
+- `src/components/Products/ProductCard.jsx`: bordes y badges diferenciados (`Negativo`, `Agotado`, `Bajo`), tilde corregida en `días de stock`, botones de acción con altura táctil `44px`, tooltips/aria-labels y botón **Eliminar** separado a la derecha.
+- Nueva prueba unitaria: `tests/unit/inventoryStockStatus.test.js`.
+**Casos y errores:** ninguno nuevo.
+**Verificación:** `bun run test`, `bun run lint`, `bun run docs:check` y `bun run build` (no verificado con clics en pantalla real).
+
+
+## 2026-12-05 — Mejoras UX en «Este equipo es…» y «Caja Principal · Red Local» (copiar en 1 clic)
+
+**Contexto:** tras auditar las pantallas de registro de equipo y vinculación LAN, el dueño pidió corregir el nombre truncado (`C...`), limpiar la saturación de 3 códigos QR y hacer copiable con 1 clic todo código o IP.
+**Cambios:**
+- `src/nube/NubeScreens.jsx`: en la lista `Equipos ya conectados`, el nombre y la última conexión se muestran siempre en una fila superior completa (`break-words`) y los botones `Reconectar aquí` / `Desvincular` en una segunda fila con altura táctil `44px`.
+- `src/lan/LanPairingModal.jsx`:
+  - Helper unificado `copyText` con feedback visual independiente (`¡Copiado! ✓`) para el **código temporal**, **todas las direcciones IP** (única o múltiple), el **código de Supervisor (`SUP-XXXXXX`)** en la tarjeta PWA, el enlace de **Internet** y el **código del negocio** en **Licencia**.
+  - Reorganización de la pestaña `Conectar` en dos bloques claros (Caja PC arriba, Celular PWA abajo) y QR Wi-Fi local secundario colapsable con enlace copiable.
+**Casos y errores:** ninguno nuevo.
+**Verificación:** `vitest` en `lanCloudSupervisorWeb.test.jsx` y `lanUiFlujos.test.jsx`, `eslint --quiet` en los archivos tocados, `bun run docs:check` y `bun run build`.
+
+## 2026-12-05 — Visor de Kardex por producto en Inventario
+
+**Contexto:** tras auditar el Kardex del sistema, se comprobó que el libro inmutable `stock_movements` ya registraba cada movimiento pero no tenía interfaz visible para el usuario (y existía un resto huérfano de "Kardex Lite" en `ProductsView.jsx`). El dueño aprobó implementar la Victoria Rápida #1.
+**Cambios:**
+- Nuevo `src/services/productKardexService.js`: consulta `stock_movements` bajo demanda (sin gasto de datos en segundo plano), traduce empleado, caja y referencias UUID de ventas a su correlativo corto (`#B-00012`), calcula el saldo antes/después (incluyendo productos a granel) y ofrece respaldo local desde `bodega_sales_v1` si no hay conexión.
+- Nuevo `src/components/Products/ProductKardexModal.jsx`: modal de solo lectura con stock actual (incluyendo desglose en bultos/paquetes), filtros por motivo (`Ventas`, `Compras`, `Ajustes`, `Conteos`, `Anulaciones`), botón Actualizar y aviso de vista local sin conexión.
+- `src/components/Products/ProductCard.jsx` y `src/views/ProductsView.jsx`: botón de Kardex en cada tarjeta de producto y limpieza del código huérfano `productMovements` ("Kardex Lite").
+- Nuevo `tests/services/productKardexService.test.js`: pruebas unitarias de cálculo de saldos, lectura del servidor, traducción de correlativos y respaldo local.
+- `docs/ESTADO-ACTUAL.md`: actualizada la sección de Inventario con el Kardex por producto.
+**Casos y errores:** ninguno nuevo.
+**Verificación:** `bun run test`, `bun run lint`, `bun run docs:check`, `bun run build` y prueba en pantalla real contra la Caja Principal LAN (`http://localhost:5174/`).
+
+
+## 2026-12-05 — Vista Tabla compacta ↔ Tarjetas en la pestaña Inventario (Mejora #5)
+
+**Contexto:** tras aplicar las victorias rápidas de Inventario, el dueño aprobó agregar una Vista Tabla compacta para auditar más rápido catálogos de +2.000 productos en PC.
+**Cambios:**
+- Nuevo `src/components/Products/ProductsTable.jsx`: tabla compacta con cabecera fija, ordenamiento por columna (`Producto`, `Precio`, `Costo / Margen`, `Stock`), badges `Negativo` / `Agotado` / `Bajo`, edición de stock inline con confirmación segura, respeto de permisos (`canViewCost`, `readOnly`) y acciones con botón Eliminar separado.
+- `src/components/Products/ProductsToolbar.jsx`: interruptor segmentado `Tarjetas | Tabla`.
+- `src/views/ProductsView.jsx`: persistencia de la vista elegida en `localStorage` (`inventory_view_mode`) y 50 filas por página en modo Tabla.
+- Nueva prueba: `tests/unit/productsTable.test.jsx`.
+**Casos y errores:** ninguno nuevo.
+**Verificación:** `vitest` en `productsTable.test.jsx` e `inventoryStockStatus.test.js`, `eslint --quiet` en archivos tocados, `bun run docs:check`, `bun run build` y revisión visual en navegador.

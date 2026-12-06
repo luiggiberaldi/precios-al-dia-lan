@@ -1,10 +1,11 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Tag, Banknote, AlertTriangle, Box, Minus, Plus, Pencil, Trash2, Package, Layers, Clock, Printer, FileText } from 'lucide-react';
+import { Tag, Banknote, AlertTriangle, Box, Minus, Plus, Pencil, Trash2, Package, Layers, Clock, Printer, FileText, History } from 'lucide-react';
 import { CATEGORY_COLORS, CATEGORY_ICONS, UNITS } from '../../config/categories';
 import { formatUsd, formatBs, formatCop, smartCashRounding, getCop, getUsd } from '../../utils/calculatorUtils';
 import { showToast } from '../Toast';
 import SmartImage from '../SmartImage';
-import { isGranelProduct, isLowStockProduct, granelStockUnitLabel, parseStockInput, formatStockDisplay, formatLowStockAlert, adjustStockValue } from '../../utils/granel'; // GRANEL-001
+import { isGranelProduct, granelStockUnitLabel, parseStockInput, formatStockDisplay, formatLowStockAlert, adjustStockValue } from '../../utils/granel'; // GRANEL-001
+import { getInventoryStockStatus } from '../../utils/inventoryStockStatus';
 import { marginOverPricePercent } from '../../utils/productCostFactor';
 import {
     resolveProductPresentations,
@@ -27,6 +28,7 @@ export default function ProductCard({
     isSelected,
     onToggleSelect,
     onPrint,
+    onOpenKardex,
     readOnly = false,
 
     onEdit,
@@ -102,7 +104,23 @@ export default function ProductCard({
     const effectiveUsd = getUsd(p, tasaCop);
     const valBs = effectiveUsd * effectiveRate;
     const valCop = getCop(p, tasaCop);
-    const isLowStock = isLowStockProduct(p);
+    const stockStatus = getInventoryStockStatus(p, daysRemaining);
+    const cardBorderClass =
+        stockStatus === 'negative'
+            ? 'border-red-400 dark:border-red-700'
+            : stockStatus === 'out'
+                ? 'border-rose-300 dark:border-rose-800'
+                : stockStatus === 'low'
+                    ? 'border-amber-300 dark:border-amber-700'
+                    : 'border-slate-100 dark:border-slate-800';
+    const stockTextClass =
+        stockStatus === 'negative'
+            ? 'text-red-600 dark:text-red-400'
+            : stockStatus === 'out'
+                ? 'text-rose-600 dark:text-rose-400'
+                : stockStatus === 'low'
+                    ? 'text-amber-500'
+                    : 'text-slate-700 dark:text-slate-200';
     const effectiveCostUsd = p.costUsd || (p.costBs && effectiveRate > 0 ? p.costBs / effectiveRate : 0);
     // Mismo criterio que el formulario y el dashboard: margen sobre el precio de venta.
     const margin = marginOverPricePercent(effectiveUsd, effectiveCostUsd);
@@ -273,7 +291,7 @@ ${showSecondary ? `[PRECIO SECUNDARIO]
     };
 
     return (
-        <div className={`bg-white dark:bg-slate-900 rounded-2xl shadow-sm border flex flex-col overflow-hidden group ${isLowStock ? 'border-amber-300 dark:border-amber-700' : 'border-slate-100 dark:border-slate-800'} ${isSelected ? 'ring-2 ring-brand border-brand shadow-brand/20 bg-brand/5 dark:bg-brand/10' : ''}`}>
+        <div className={`bg-white dark:bg-slate-900 rounded-2xl shadow-sm border flex flex-col overflow-hidden group ${cardBorderClass} ${isSelected ? 'ring-2 ring-brand border-brand shadow-brand/20 bg-brand/5 dark:bg-brand/10' : ''}`}>
             {/* Image */}
             <div className="w-full h-24 lg:h-20 bg-white dark:bg-slate-900 overflow-hidden relative shrink-0">
                 {/* Select Checkbox */}
@@ -297,8 +315,18 @@ ${showSecondary ? `[PRECIO SECUNDARIO]
                         {(() => { const CatIcon = CATEGORY_ICONS[catInfo.id]; return CatIcon ? <CatIcon size={9} /> : catInfo.icon; })()} {catInfo.label}
                     </div>
                 )}
-                {/* Low stock alert */}
-                {isLowStock && (
+                {/* Stock status alert */}
+                {stockStatus === 'negative' && (
+                    <div className="absolute top-1 right-1 bg-red-600 text-white text-[9px] font-black px-1.5 py-0.5 rounded flex items-center gap-0.5">
+                        <AlertTriangle size={9} /> Negativo
+                    </div>
+                )}
+                {stockStatus === 'out' && (
+                    <div className="absolute top-1 right-1 bg-rose-500 text-white text-[9px] font-black px-1.5 py-0.5 rounded flex items-center gap-0.5">
+                        <AlertTriangle size={9} /> Agotado
+                    </div>
+                )}
+                {stockStatus === 'low' && (
                     <div className="absolute top-1 right-1 bg-amber-500 text-white text-[9px] font-black px-1.5 py-0.5 rounded flex items-center gap-0.5">
                         <AlertTriangle size={9} /> Bajo
                     </div>
@@ -421,7 +449,7 @@ ${showSecondary ? `[PRECIO SECUNDARIO]
                                     disabled={readOnly}
                                     onClick={() => { setStockDraft(''); setIsEditingStock(true); }}
                                     title="Toca para editar el stock"
-                                    className={`text-base font-black leading-none mb-0.5 ${isLowStock ? 'text-amber-500' : 'text-slate-700 dark:text-slate-200'} ${readOnly ? '' : 'cursor-text hover:text-brand'}`}
+                                    className={`text-base font-black leading-none mb-0.5 ${stockTextClass} ${readOnly ? '' : 'cursor-text hover:text-brand'}`}
                                 >
                                     {formatStockDisplay(p.stock ?? 0, isGranel)}
                                 </button>
@@ -468,7 +496,7 @@ ${showSecondary ? `[PRECIO SECUNDARIO]
                             <Clock size={10} />
                             {daysRemaining <= 3
                                 ? `Agotado en ~${daysRemaining}d`
-                                : `~${daysRemaining} dias de stock`
+                                : `~${daysRemaining} días de stock`
                             }
                         </div>
                     )}
@@ -476,27 +504,47 @@ ${showSecondary ? `[PRECIO SECUNDARIO]
             </div>
 
             {/* Actions */}
-            <div className="flex border-t border-slate-100 dark:border-slate-800 bg-slate-50/30 dark:bg-slate-800/20">
-                <button 
-                    onClick={onPrint} 
-                    className="flex-1 py-2 flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-brand hover:bg-brand/10 transition-colors border-r border-slate-100 dark:border-slate-800" 
-                    title="Imprimir Etiqueta"
+            <div className="flex items-stretch border-t border-slate-100 dark:border-slate-800 bg-slate-50/30 dark:bg-slate-800/20">
+                <button
+                    type="button"
+                    onClick={onPrint}
+                    className="flex-1 min-h-[44px] flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-brand hover:bg-brand/10 transition-colors border-r border-slate-100 dark:border-slate-800"
+                    title="Imprimir etiqueta"
+                    aria-label={`Imprimir etiqueta de ${p.name}`}
                 >
                     <Printer size={15} />
                 </button>
 
+                {onOpenKardex && (
+                    <button
+                        type="button"
+                        onClick={() => onOpenKardex(p)}
+                        className="flex-1 min-h-[44px] flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-indigo-500 hover:bg-indigo-50 dark:hover:bg-indigo-950/30 transition-colors border-r border-slate-100 dark:border-slate-800"
+                        title="Ver Kardex (historial de stock)"
+                        aria-label={`Ver Kardex de ${p.name}`}
+                    >
+                        <History size={15} />
+                    </button>
+                )}
+
                 {!readOnly && (
-                    <button 
-                        onClick={() => onEdit(p)} 
-                        className="flex-1 py-2 flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-amber-500 hover:bg-amber-50 dark:hover:bg-amber-950/30 transition-colors border-r border-slate-100 dark:border-slate-800"
+                    <button
+                        type="button"
+                        onClick={() => onEdit(p)}
+                        className="flex-1 min-h-[44px] flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-amber-500 hover:bg-amber-50 dark:hover:bg-amber-950/30 transition-colors"
+                        title="Editar producto"
+                        aria-label={`Editar ${p.name}`}
                     >
                         <Pencil size={15} />
                     </button>
                 )}
                 {!readOnly && (
-                    <button 
-                        onClick={() => onDelete(p.id)} 
-                        className="flex-1 py-2 flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors"
+                    <button
+                        type="button"
+                        onClick={() => onDelete(p.id)}
+                        className="w-11 shrink-0 min-h-[44px] ml-2 border-l border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-400 dark:text-slate-500 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors"
+                        title="Eliminar producto"
+                        aria-label={`Eliminar ${p.name}`}
                     >
                         <Trash2 size={15} />
                     </button>
