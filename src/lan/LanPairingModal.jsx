@@ -572,7 +572,7 @@ export default function LanPairingModal({ client, accountId, onRestored, onLicen
                                         Iniciar Caja Principal con Windows
                                     </div>
                                     <div className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
-                                        Arranca el servidor LAN en segundo plano al encender esta PC y mantiene las cajas conectadas aunque cierres la ventana.
+                                        Arranca la Caja Principal en segundo plano al encender esta PC y mantiene las cajas conectadas aunque cierres la ventana.
                                     </div>
                                 </div>
                                 <input

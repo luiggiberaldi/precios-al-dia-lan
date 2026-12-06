@@ -404,3 +404,32 @@
 - Subida de versión a `v2.3.1` en `desktop/package.json`, `AGENT.md` y `docs/ESTADO-ACTUAL.md`.
 **Casos y errores:** ninguno nuevo.
 **Verificación:** pruebas unitarias afectadas (`10/10`), `ESLint`, `tsc --noEmit`, `bun run docs:check`, `bun run build` y verificación sin llaves heredadas.
+
+
+## 2026-12-06 — Rebrandeo integral a «Precios al Día» y paleta Turquesa oficial (`CASO-018`)
+
+**Contexto:** el dueño decidió unificar el producto principal bajo el nombre único **Precios al Día** (*Actualizado donde vayas*), dejando atrás las etiquetas visibles *LAN*, *Nube* y *Bodega* y eliminando el azul heredado `#2b59c3`.
+**Cambios:**
+- Íconos y logos oficiales en turquesa copiados a `public/` (10 archivos) y `NubeLogo.jsx` unificado a `logo.png`/`logodark.png`.
+- Paleta Turquesa `#01696f` + Crema `#fbfaf7` aplicada en `index.html`, `vite.config.js`, `brand.js`, `brand.css`, `forceLightTheme.js`, `NubeSplash.jsx`, `NubeOwnerAuth.jsx`, `NubeTeamUI.jsx`, `LanUpdateBanner.jsx`, `SaleSuccessOverlay.jsx` y `RolePacksEditor.jsx`.
+- Escritorio (`.exe`): `desktop/package.json` (`v2.3.2`, `productName: "Precios al Día"`, `Precios-al-Dia-Setup-2.3.2.exe`) y `desktop/main.js` (ventana, bandeja, fondo `#fbfaf7`, refresco de auto-inicio), manteniendo intactos `name`, `appId`, `repo` y reglas de firewall.
+- Textos, PDFs y Términos: actualizados `App.jsx`, `PremiumGuard.jsx`, `SettingsTabLicencia.jsx`, `SideNav.jsx`, `LanPairingModal.jsx`, `lanClient.js`, `NubeGate.jsx`, `NubeScreens.jsx`, `CasheaRemittanceModal.jsx`, `PayrollSettingsCard.jsx`, `TermsOverlay.jsx`, `TERMINOS_Y_CONDICIONES.md`, `dailyCloseGenerator.js`, `purchasesReportGenerator.js`, `supplierReportGenerator.js`, `supplierReportRange.js`, `ticketGenerator.js` y `wrangler.jsonc` (`preciosaldia-app`).
+- Pruebas ajustadas: `tests/nube/nubeTeamScreens.test.jsx` y `tests/lan/lanUiFlujos.test.jsx`.
+- Documentación: `docs/plans/2026-12-06-plan-rebrandeo-precios-al-dia.md`, `docs/casos/CASO-018-rebrandeo-precios-al-dia.md`, `docs/casos/INDICE.md` y `docs/ESTADO-ACTUAL.md`.
+**Casos y errores:** `CASO-018` (sin errores nuevos).
+**Verificación:** pruebas dirigidas (32/32), `bun run lint` (`0` errores), `bun run build` (`0` errores, PWA v2.3.2) y `bun run docs:check`. Instalación real del `.exe` sobre versión previa: no verificado.
+
+
+## 2026-12-06 — Mejoras UX en modales de acceso y Gestión → Clientes (`CASO-018`)
+
+**Contexto:** tras la verificación visual del rebrandeo, el dueño pidió corregir los bordes y jerarquía de los modales de acceso/registro y aplicar la auditoría UX de la pestaña *Gestión → Clientes* y la ficha del cliente.
+**Cambios:**
+- `src/lan/LanSetupScreen.jsx`: modal *Modo Supervisor* con bordes limpios (`12px`), etiquetas visibles arriba de cada campo, jerarquía correcta y bloque de instalación abajo sin texto cortado.
+- `src/nube/NubeScreens.jsx`: bordes limpios (`12px`/`10px`/`14px`) en *Este equipo es…* y formularios hermanos, más aro animado del dueño/administrador pasado a Turquesa oficial.
+- `src/views/CustomersView.jsx`: título y botón unificados (*Clientes / Nuevo Cliente*), 3 tarjetas de resumen financiero arriba (*Por cobrar hoy*, *Saldos a favor*, *Con deuda*) usando `sumR`/`mulR` de `dinero.js`, papelera retirada de la tarjeta de lista, ficha del cliente con botón principal Turquesa (*Registrar Abono*), botón de WhatsApp accionable cuando falta teléfono, *Poner saldo en 0* y *Eliminar cliente* como acciones secundarias protegidas, e historial limpio (*Saldo inicial*, signo `-` en fiados y símbolo `$`).
+**Casos y errores:** `CASO-018` (sin errores nuevos).
+**Verificación:** `eslint` (`0` errores), `tests/lan/lanUiFlujos.test.jsx` (12/12), `tests/nube/nubeTeamScreens.test.jsx` (12/12), pruebas de clientes (`customerCreditLens`, `customerHistory`, `customerWalletService`) y verificación visual de *Modo Supervisor* en `http://localhost:5173`.
+
+- Ajuste global de radios en `src/styles/tokens.css` (`--radius-xl: 12px`, `--radius-lg: 10px`, `--radius: 8px`, `--radius-sm: 6px`) para corregir inputs y botones tipo píldora en todos los modales; título dinámico (*Recibir Abono* / *Agregar Deuda*), spinners ocultos y mejor contraste en `src/components/Customers/TransactionModal.jsx` y `AddCustomerModal`/`EditCustomerModal`.
+
+- Auditoría y mejora integral de *Gestión* (Proveedores y Nómina): 4 emojis `⚠` reemplazados por `AlertTriangle` en `EmployeeFormModal.jsx`, `PayrollEntryModal.jsx`, `PayrollGoodsModal.jsx` y `PayrollPanel.jsx`; vista previa en vivo «Antes → Después» en `PayrollEntryModal.jsx`; `SuppliersList.jsx` unificado a Turquesa, `$` monoespaciado, *"Con Deuda"*, tacto `min-h-[40px]` y filtro rápido *Vencidas*; carga bajo demanda de Proveedores en `CustomersView.jsx`.

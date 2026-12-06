@@ -1,6 +1,6 @@
-# Memoria Viva — Cómo funciona Precios al Día LAN hoy
+# Memoria Viva — Cómo funciona Precios al Día hoy
 
-**Última actualización:** 2026-12-06 · **Versión actual:** `v2.3.1` · **Ficha técnica completa:** [FICHA-TECNICA.md](sistema/FICHA-TECNICA.md) · **Diagramas de flujo:** [FLUJOS-DEL-SISTEMA.md](sistema/FLUJOS-DEL-SISTEMA.md) · **Manual por pantallas:** [INICIO.md](sistema/INICIO.md)
+**Última actualización:** 2026-12-06 · **Versión actual:** `v2.3.2` · **Ficha técnica completa:** [FICHA-TECNICA.md](sistema/FICHA-TECNICA.md) · **Diagramas de flujo:** [FLUJOS-DEL-SISTEMA.md](sistema/FLUJOS-DEL-SISTEMA.md) · **Manual por pantallas:** [INICIO.md](sistema/INICIO.md)
 
 ## En resumen
 
@@ -50,4 +50,4 @@
 
 - **Licencias:** atadas al negocio/servidor y validadas contra la Estación Maestra (Supabase).
 - **Respaldos:** copias diarias locales y respaldo en la nube sin incluir contraseñas ni hashes de PIN.
-- **Publicación actual:** Web / PWA en **Cloudflare** (`wrangler.jsonc` y `wrangler.lan-web.jsonc`), escritorio en `desktop/` y Android vía Capacitor. Gestor de paquetes oficial: **`bun`**.
+- **Publicación actual:** Web / PWA en **Cloudflare** (`wrangler.jsonc` como `preciosaldia-app` y `wrangler.lan-web.jsonc`), escritorio en `desktop/` (`Precios-al-Dia-Setup`) y Android vía Capacitor. Marca oficial unificada: **Precios al Día** (*Actualizado donde vayas*, Turquesa `#01696f` + Crema `#fbfaf7`, `CASO-018`). Gestor de paquetes oficial: **`bun`**.

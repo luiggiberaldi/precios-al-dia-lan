@@ -3,18 +3,16 @@ import SplashScreenPlayer from '../remotion/SplashScreenPlayer';
 import { getLocalISODate } from '../utils/dateHelpers';
 import { NUBE_BRAND } from './brand';
 
-import { isLanModeEnabled } from '../lan/lanConfig';
-
-/** Colores y textos de la animación de inicio de la nube (la misma de Bodega, en azul). */
+/** Colores y textos de la animación de inicio oficial de Precios al Día. */
 export const NUBE_SPLASH_BRAND = Object.freeze({
-    primaryColor: NUBE_BRAND.themeColor, // #2b59c3
-    secondaryColor: '#1d3d86',           // --color-primary-700
+    primaryColor: NUBE_BRAND.themeColor, // #01696f
+    secondaryColor: '#00494e',           // --color-primary-700
     title: 'PRECIOS AL DÍA',
-    subtitle: isLanModeEnabled() ? 'PUNTO DE VENTA EN RED LOCAL' : 'PUNTO DE VENTA EN LA NUBE',
+    subtitle: 'ACTUALIZADO DONDE VAYAS',
 });
 
-// En oscuro, el azul claro de la marca (brand.css .dark) para que no se apague sobre el fondo.
-const NUBE_SPLASH_BRAND_DARK = Object.freeze({ ...NUBE_SPLASH_BRAND, primaryColor: '#6ea8ff', secondaryColor: '#2b59c3' });
+// En oscuro, el turquesa brillante de la marca (brand.css .dark) para que no se apague sobre el fondo.
+const NUBE_SPLASH_BRAND_DARK = Object.freeze({ ...NUBE_SPLASH_BRAND, primaryColor: '#1ce2ee', secondaryColor: '#01696f' });
 const isDarkTheme = () => typeof document !== 'undefined' && document.documentElement.classList.contains('dark');
 
 const LAST_SPLASH_KEY = 'pda_last_splash_date';

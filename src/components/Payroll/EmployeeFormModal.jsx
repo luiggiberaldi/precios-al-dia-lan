@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { AlertTriangle } from 'lucide-react';
 import { Modal } from '../Modal';
 import PinField from './PinField';
 import CustomSelect from '../CustomSelect';
@@ -75,8 +76,9 @@ export default function EmployeeFormModal({ isOpen, employee, onClose, onSave })
                     </Field>
                 </div>
                 {sueldoCambia && (
-                    <p className="text-xs font-bold rounded-xl px-3 py-2 bg-amber-50 text-amber-900 border border-amber-300 dark:bg-amber-950/40 dark:text-amber-200 dark:border-amber-800">
-                        ⚠ Si el periodo actual ya tiene movimientos, sigue con el sueldo anterior. El nuevo vale desde el próximo periodo.
+                    <p className="text-xs font-bold rounded-xl px-3 py-2 bg-amber-50 text-amber-900 border border-amber-300 dark:bg-amber-950/40 dark:text-amber-200 dark:border-amber-800 flex items-start gap-2">
+                        <AlertTriangle size={14} className="shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+                        <span>Si el periodo actual ya tiene movimientos, sigue con el sueldo anterior. El nuevo vale desde el próximo periodo.</span>
                     </p>
                 )}
                 <Field label="Nota"><input className={inputCls} value={form.nota} onChange={set('nota')} /></Field>

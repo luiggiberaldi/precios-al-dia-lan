@@ -15,7 +15,7 @@ import { NUBE_BRAND } from './brand';
 import { isLanModeEnabled } from '../lan/lanConfig';
 
 const FIELD = 'w-full pl-10 pr-4 py-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-medium text-slate-800 dark:text-white placeholder-slate-400 focus:ring-2 focus:ring-brand/30 focus:border-brand outline-none transition-all';
-const CTA = 'w-full py-3.5 text-white text-sm font-black rounded-xl transition-all shadow-lg shadow-brand/25 active:scale-[0.98] flex items-center justify-center gap-2 disabled:opacity-70 bg-gradient-to-br from-[#2b59c3] to-[#6ea8ff] hover:brightness-105';
+const CTA = 'w-full py-3.5 text-white text-sm font-black rounded-xl transition-all shadow-lg shadow-brand/25 active:scale-[0.98] flex items-center justify-center gap-2 disabled:opacity-70 bg-gradient-to-br from-[#01696f] to-[#0b8a91] hover:brightness-105';
 const GHOST = 'w-full py-2 text-sm font-bold text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 transition-colors flex items-center justify-center gap-2';
 const Spinner = () => <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />;
 
@@ -473,7 +473,7 @@ export function NewPasswordScreen({ onSubmit, onCancel, busy, error, done }) {
     };
     return (
         <AuthCard testId="nube-new-password">
-            <div className="w-16 h-16 bg-gradient-to-br from-[#2b59c3] to-[#6ea8ff] rounded-3xl flex items-center justify-center mx-auto mt-2 mb-5 shadow-xl shadow-brand/20">
+            <div className="w-16 h-16 bg-gradient-to-br from-[#01696f] to-[#0b8a91] rounded-3xl flex items-center justify-center mx-auto mt-2 mb-5 shadow-xl shadow-brand/20">
                 {done ? <CheckCircle size={30} className="text-white" /> : <ShieldCheck size={30} className="text-white" />}
             </div>
             <h1 className="text-2xl font-black text-slate-800 dark:text-white text-center mb-1">{done ? 'Contraseña cambiada' : 'Nueva contraseña'}</h1>

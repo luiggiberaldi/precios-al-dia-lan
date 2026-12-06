@@ -91,7 +91,7 @@ export default function LanUpdateBanner() {
                     aria-label="Nueva actualización lista"
                     className="relative w-full max-w-md bg-white dark:bg-slate-900 rounded-[2rem] shadow-2xl border border-slate-100 dark:border-slate-800 overflow-hidden animate-in zoom-in-95 fade-in duration-150"
                 >
-                    <div className="px-6 py-5 bg-gradient-to-br from-[#2b59c3] to-[#4f86f7] text-white flex items-start gap-3.5">
+                    <div className="px-6 py-5 bg-gradient-to-br from-[#01696f] to-[#0b8a91] text-white flex items-start gap-3.5">
                         <div className="p-2.5 rounded-2xl bg-white/15 shrink-0">
                             <Rocket size={22} />
                         </div>
@@ -261,7 +261,7 @@ export default function LanUpdateBanner() {
             >
                 <div className="flex items-start justify-between gap-2">
                     <div>
-                        <p className="text-[10px] font-black uppercase tracking-widest text-brand">Precios al Día LAN</p>
+                        <p className="text-[10px] font-black uppercase tracking-widest text-brand">Precios al Día</p>
                         <h3 className="text-base font-black text-slate-800 dark:text-white">
                             Actualizaciones del sistema
                         </h3>

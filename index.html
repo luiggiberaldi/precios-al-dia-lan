@@ -7,23 +7,23 @@
 
   <meta name="viewport"
     content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-visual" />
-  <!-- v1.2.0: theme-color azul de Precios al Día Nube (Bodega usa cian #01696f) -->
-  <meta name="theme-color" content="#2b59c3" />
+  <!-- Precios al Día: theme-color oficial turquesa petróleo #01696f -->
+  <meta name="theme-color" content="#01696f" />
   <meta name="color-scheme" content="light dark" />
   <meta name="description"
-    content="Sistema de gestión de inventario y punto de venta para bodegas y negocios en Venezuela. Precios actualizados con tasas BCV en tiempo real." />
+    content="Sistema de gestión de inventario y punto de venta para comercios y negocios en Venezuela. Precios actualizados con tasas BCV en tiempo real." />
 
   <!-- Open Graph / Facebook -->
   <meta property="og:type" content="website" />
-  <meta property="og:title" content="Precios al Día Nube" />
+  <meta property="og:title" content="Precios al Día" />
   <meta property="og:description"
-    content="Gestión de inventario, punto de venta y precios actualizados con tasas BCV en tiempo real para bodegas y negocios en Venezuela." />
+    content="Gestión de inventario, punto de venta y precios actualizados con tasas BCV en tiempo real para comercios y negocios en Venezuela." />
   <meta property="og:image" content="/pwa-512x512.png" />
   <meta property="og:locale" content="es_VE" />
 
   <!-- Twitter -->
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="Precios al Día Nube" />
+  <meta name="twitter:title" content="Precios al Día" />
   <meta name="twitter:description"
     content="Gestión de inventario, punto de venta y precios actualizados con tasas BCV en tiempo real." />
   <meta name="twitter:image" content="/pwa-512x512.png" />
@@ -31,11 +31,11 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <meta name="apple-mobile-web-app-title" content="PDA LAN" />
+  <meta name="apple-mobile-web-app-title" content="Precios al Día" />
   <link rel="apple-touch-icon" href="/apple-touch-icon-180x180.png" />
   <link rel="manifest" href="/manifest.webmanifest" />
 
-  <title>Precios al Día LAN</title>
+  <title>Precios al Día</title>
 
   <!-- Fuentes autoalojadas vía @fontsource (importadas en src/main.jsx) para que funcionen offline -->
 
@@ -63,7 +63,7 @@
         if (t === 'dark') document.documentElement.classList.add('dark');
         // Actualizar theme-color meta según tema
         var meta = document.querySelector('meta[name="theme-color"]');
-        if (meta) meta.setAttribute('content', t === 'dark' ? '#1a1917' : '#2b59c3');
+        if (meta) meta.setAttribute('content', t === 'dark' ? '#1a1917' : '#01696f');
       } catch (e) { /* no-op: localStorage puede estar bloqueado */ }
     })();
   </script>
@@ -71,8 +71,8 @@
 
 <body class="bg-slate-50 dark:bg-slate-900">
   <!-- Native HTML Initial Splash Background (First Paint - 0ms Delay) -->
-  <div id="initial-splash-overlay" style="position:fixed;inset:0;z-index:99999;background:#f8fafc;display:flex;align-items:center;justify-content:center;transition:opacity 0.25s ease;">
-    <div style="width:36px;height:36px;border-radius:9999px;border:3px solid #cbd5e1;border-top-color:#2b59c3;animation:pdaSpin 0.8s linear infinite;"></div>
+  <div id="initial-splash-overlay" style="position:fixed;inset:0;z-index:99999;background:#fbfaf7;display:flex;align-items:center;justify-content:center;transition:opacity 0.25s ease;">
+    <div style="width:36px;height:36px;border-radius:9999px;border:3px solid #e2dfd7;border-top-color:#01696f;animation:pdaSpin 0.8s linear infinite;"></div>
   </div>
   <style>@keyframes pdaSpin{to{transform:rotate(360deg)}}</style>
   <script>

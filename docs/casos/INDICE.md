@@ -32,6 +32,7 @@ Un caso es un trabajo grande (varios archivos, visible para el usuario, o que to
 | [CASO-015](CASO-015-integridad-financiera-fase2.md) | Integridad financiera Fase 2 (Precisión matemática y ganancia real) | 2026-12-03 | Verificado | Arregla `NaN` en `dinero.js`, descuentos decimales y `totalCop` con IVA, avances `qty > 1`/COP, ganancia USD inmune a cambio de tasa, Doble Precio, créditos manuales, `netProfitUsd`, ventas `$0,01` y `finally` en cobro. ERR-041 a 045. |
 | [CASO-016](CASO-016-integridad-financiera-fase3.md) | Integridad financiera Fase 3 (Cartera, Proveedores, Aportes y Reportes) | 2026-12-03 | Verificado | Cartera reconstruida sumando movimientos, facturas pagadas con lock/`shiftId`, aportes con caja abierta, filtros de cierres/inicio/topProducts y `totalQty` sin stock negativo. ERR-046 a 050. |
 | [CASO-017](CASO-017-integridad-financiera-fase4.md) | Integridad financiera Fase 4 (Blindaje LAN, Gaveta Compartida y Cola Offline) | 2026-12-03 | Verificado | Migración `034` anti-`NaN`/negativos, inmutabilidad de `supplier_movements`, cierre monotónico en gaveta compartida, `401` en `/lan/rpc/:fn` y limpieza de pares offline cancelados en cartera. ERR-051 a 054. |
+| [CASO-018](CASO-018-rebrandeo-precios-al-dia.md) | Rebrandeo integral a «Precios al Día» y paleta Turquesa oficial | 2026-12-06 | Verificado | Marca única **Precios al Día** (*Actualizado donde vayas*), 10 íconos/logos turquesa `#01696f`, limpieza de azul `#2b59c3`, PDFs, tickets, Términos, `.exe` v2.3.2 y cero jerga LAN/Bodega. |
 
 ## Antes de la ley
 

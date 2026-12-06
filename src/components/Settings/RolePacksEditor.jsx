@@ -91,7 +91,7 @@ function PackForm({ pack, onSave, onCancel }) {
                                 const removed = !on && base.has(it.key);
                                 return (
                                     <label key={it.key} className={`flex items-center gap-2 px-2 py-1.5 rounded-lg cursor-pointer text-xs ${extra ? 'bg-emerald-50 dark:bg-emerald-950/30' : ''}`}>
-                                        <input type="checkbox" checked={on} onChange={() => toggle(it.key)} data-testid={`role-pack-perm-${it.key}`} className="accent-[#2b59c3]" />
+                                        <input type="checkbox" checked={on} onChange={() => toggle(it.key)} data-testid={`role-pack-perm-${it.key}`} className="accent-[#01696f]" />
                                         <span className={`font-semibold ${removed ? 'line-through text-rose-600' : extra ? 'text-emerald-800 dark:text-emerald-200' : 'text-slate-700 dark:text-slate-200'}`}>{it.label}</span>
                                     </label>
                                 );

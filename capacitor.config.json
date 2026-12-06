@@ -1,6 +1,6 @@
 {
   "appId": "com.preciosaldia.lan",
-  "appName": "Precios al Día LAN",
+  "appName": "Precios al Día",
   "webDir": "dist",
   "androidScheme": "https",
   "server": {

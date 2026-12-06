@@ -1,7 +1,7 @@
 {
   "name": "preciosaldia-lan-desktop",
-  "version": "2.3.1",
-  "description": "Aplicación de escritorio multicaja en red local (LAN) para Precios al Día",
+  "version": "2.3.2",
+  "description": "Aplicación de escritorio para Precios al Día (1 caja o multicaja en red local)",
   "main": "main.js",
   "type": "commonjs",
   "author": "Precios al Día",
@@ -19,7 +19,7 @@
   },
   "build": {
     "appId": "com.preciosaldia.lan",
-    "productName": "Precios al Día LAN",
+    "productName": "Precios al Día",
     "directories": {
       "output": "dist"
     },
@@ -68,8 +68,8 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "Precios al Día LAN",
-      "artifactName": "Precios-al-Dia-LAN-Setup-${version}.${ext}",
+      "shortcutName": "Precios al Día",
+      "artifactName": "Precios-al-Dia-Setup-${version}.${ext}",
       "include": "build/installer.nsh"
     }
   }

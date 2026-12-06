@@ -114,14 +114,14 @@ export default function TermsOverlay({ onAccept, isLicenseLoading = true, isPrem
                                 <section>
                                     <h2 className="font-display text-lg text-surface-700 mb-1.5">2. Descripción del Servicio</h2>
                                     <p className="text-xs text-surface-700 leading-relaxed mb-1.5">
-                                        PreciosAlDía es una aplicación web progresiva (PWA) de gestión comercial y punto de venta local e inteligente para bodegas y comercios independientes. La Aplicación proporciona:
+                                        Precios al Día es una aplicación de gestión comercial y punto de venta para comercios y negocios independientes. La Aplicación proporciona:
                                     </p>
                                     <ul className="text-xs text-surface-700 space-y-1 pl-4 list-disc">
                                         <li><strong>Gestión de inventario local</strong> con precios en múltiples monedas (USD, Bolívares, Pesos COP).</li>
                                         <li><strong>Punto de venta (POS) ergonómico</strong> para facturación rápida, cálculo de vuelto físico y recibos.</li>
                                         <li><strong>Dashboard financiero</strong> con gráficos, estadísticas de ventas e informes de auditoría.</li>
                                         <li><strong>Gestión de clientes</strong> con control de cuentas por cobrar (fiados) y alertas de vencimiento.</li>
-                                        <li><strong>Sincronización en la nube (Cloud Sync)</strong> en tiempo real mediante base de datos dedicada.</li>
+                                        <li><strong>Sincronización y respaldo en la nube</strong> de forma cifrada y segura.</li>
                                         <li><strong>Impresión térmica nativa</strong> y generación de etiquetas de precios con calibración física.</li>
                                     </ul>
                                 </section>
@@ -164,7 +164,7 @@ export default function TermsOverlay({ onAccept, isLicenseLoading = true, isPrem
                                 <section>
                                     <h2 className="font-display text-lg text-surface-700 mb-1.5">5. Privacidad y Datos</h2>
                                     <p className="text-xs text-surface-700 leading-relaxed">
-                                        PreciosAlDía opera bajo privacidad por diseño. Todos los datos comerciales se guardan localmente en el dispositivo. En caso de activar Cloud Sync, los datos se sincronizan de manera encriptada y segura directamente en los servidores Supabase del cliente. Sus datos jamás serán compartidos ni comercializados.
+                                        Precios al Día opera bajo privacidad por diseño. Todos los datos comerciales se guardan localmente en el equipo. En caso de activar respaldos o sincronización en la nube, los datos viajan de manera cifrada y segura. Sus datos jamás serán compartidos ni comercializados.
                                     </p>
                                 </section>
 
@@ -186,7 +186,7 @@ export default function TermsOverlay({ onAccept, isLicenseLoading = true, isPrem
 
                                 <div className="text-center pt-2 pb-2">
                                     <p className="text-xs font-bold text-surface-700 m-0">
-                                        PreciosAlDía — Tu Bodega Inteligente 🇻🇪
+                                        Precios al Día — Actualizado donde vayas 🇻🇪
                                     </p>
                                     <p className="text-[10px] text-surface-500 m-0">
                                         Tecnología local para el comerciante venezolano

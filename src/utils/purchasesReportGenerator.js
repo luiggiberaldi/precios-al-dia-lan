@@ -34,7 +34,7 @@ export function generatePurchasesReportPDF({ purchases = [], from = '', to = '',
         doc.setFont('helvetica', 'normal');
         doc.setFontSize(8);
         doc.setTextColor(...MUTED);
-        doc.text(`Precios Al Día Bodega · Compras de mercancía · Página ${pNum}`, WIDTH / 2, HEIGHT - 10, { align: 'center' });
+        doc.text(`Precios al Día · Compras de mercancía · Página ${pNum}`, WIDTH / 2, HEIGHT - 10, { align: 'center' });
     };
     const ensure = (needed) => {
         if (y + needed > HEIGHT - 20) {

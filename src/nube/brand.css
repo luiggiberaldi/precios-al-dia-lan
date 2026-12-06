@@ -1,39 +1,37 @@
 /*
- * Identidad visual de Precios al Día Nube.
+ * Identidad visual unificada de Precios al Día (CASO-018).
  *
- * Bodega y Farmacia usan turquesa (H=192). La nube usa AZUL CIELO (H≈255) para
- * que nadie la confunda en el teléfono ni en la caja. Solo sobreescribe las
- * variables de marca de styles/tokens.css (se importa después), así ese archivo
- * heredado queda intacto y las uniones con upstream no chocan (baranda G9).
+ * Turquesa Petróleo oficial (H=192, #01696f) alineado con styles/tokens.css
+ * y los logos oficiales "Actualizado donde vayas".
  */
 :root {
-  --primary:           oklch(0.50 0.150 262);  /* #2b59c3 azul nube */
-  --primary-hover:     oklch(0.44 0.145 262);  /* #234aa3 */
-  --primary-soft:      oklch(0.95 0.025 262);  /* #eaf0fb */
-  --primary-contrast:  oklch(0.99 0.005 262);
+  --primary:           oklch(0.50 0.085 192);  /* #01696f turquesa petróleo */
+  --primary-hover:     oklch(0.44 0.090 192);  /* #00575d */
+  --primary-soft:      oklch(0.94 0.035 192);  /* #e6f4f5 */
+  --primary-contrast:  oklch(0.99 0.005 192);  /* #fdfdfd */
 
-  --color-primary-50:  234 240 251;  /* #eaf0fb */
-  --color-primary-100: 211 224 247;
-  --color-primary-200: 176 199 240;
-  --color-primary-300: 131 166 229;
-  --color-primary-400: 84 128 214;
-  --color-primary-500: 43 89 195;    /* #2b59c3 */
-  --color-primary-600: 35 74 163;    /* #234aa3 */
-  --color-primary-700: 29 61 134;
-  --color-primary-800: 24 50 108;
-  --color-primary-900: 19 40 86;
+  --color-primary-50:  230 244 245;  /* #e6f4f5 */
+  --color-primary-100: 200 230 233;
+  --color-primary-200: 165 215 218;
+  --color-primary-300: 120 195 200;
+  --color-primary-400: 70 170 178;
+  --color-primary-500: 1 105 111;    /* #01696f */
+  --color-primary-600: 0 87 93;      /* #00575d */
+  --color-primary-700: 0 73 78;      /* #00494e */
+  --color-primary-800: 5 60 65;
+  --color-primary-900: 7 50 54;
 }
 
 .dark {
-  --primary:           oklch(0.74 0.120 255);  /* #6ea8ff */
-  --primary-hover:     oklch(0.69 0.120 255);
-  --primary-soft:      oklch(0.26 0.050 262);
-  --color-primary-500: 110 168 255;  /* #6ea8ff azul nube claro */
-  --color-primary-600: 84 146 240;
+  --primary:           oklch(0.72 0.105 192);  /* #1ce2ee */
+  --primary-hover:     oklch(0.68 0.100 192);
+  --primary-soft:      oklch(0.25 0.040 192);
+  --color-primary-500: 28 226 238;   /* #1ce2ee */
+  --color-primary-600: 20 200 210;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]):not(.dark) {
-    --color-primary-500: 110 168 255;
+    --color-primary-500: 28 226 238;
   }
 }

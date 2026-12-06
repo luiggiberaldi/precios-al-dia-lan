@@ -36,7 +36,7 @@ export async function generateSupplierHistoryPDF({
         doc.setFont('helvetica', 'normal');
         doc.setFontSize(8);
         doc.setTextColor(...MUTED);
-        doc.text(`Precios Al Día Bodega · Estado de Cuenta Individual · Página ${pNum}`, WIDTH / 2, HEIGHT - 10, { align: 'center' });
+        doc.text(`Precios al Día · Estado de Cuenta Individual · Página ${pNum}`, WIDTH / 2, HEIGHT - 10, { align: 'center' });
     };
 
     const checkPageBreak = (neededHeight) => {
@@ -299,7 +299,7 @@ export async function generateGlobalSuppliersPDF({
         doc.setFont('helvetica', 'normal');
         doc.setFontSize(8);
         doc.setTextColor(...MUTED);
-        doc.text(`Precios Al Día Bodega · Reporte General de Proveedores · Página ${pNum}`, WIDTH / 2, HEIGHT - 10, { align: 'center' });
+        doc.text(`Precios al Día · Reporte General de Proveedores · Página ${pNum}`, WIDTH / 2, HEIGHT - 10, { align: 'center' });
     };
 
     const checkPageBreak = (neededHeight) => {

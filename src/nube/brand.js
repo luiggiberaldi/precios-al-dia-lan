@@ -7,12 +7,12 @@ import { isLanModeEnabled } from '../lan/lanConfig';
 const lan = isLanModeEnabled();
 
 export const NUBE_BRAND = Object.freeze({
-    name: lan ? 'Precios al Día LAN' : 'Precios al Día Nube',
-    shortName: lan ? 'PreciosAlDía LAN' : 'PreciosAlDía Nube',
-    wordmark: lan ? 'PreciosAlDía LAN' : 'PreciosAlDía Nube',
-    tagline: lan ? 'Tu negocio conectado en red local' : 'Tu negocio en la nube, en todas tus cajas',
+    name: 'Precios al Día',
+    shortName: 'PreciosAlDía',
+    wordmark: 'Precios al Día',
+    tagline: 'Actualizado donde vayas',
     edition: lan ? 'LAN' : 'Nube',
-    themeColor: '#2b59c3',
+    themeColor: '#01696f',
     appId: lan ? 'com.preciosaldia.lan' : 'com.preciosaldia.nube',
     deviceIdPrefix: lan ? 'PDL-' : 'PDN-',
     licenseProduct: lan ? 'lan' : 'nube',

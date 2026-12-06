@@ -48,7 +48,7 @@ export default function CasheaRemittanceModal({
                 </div>
 
                 <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">
-                    Cashea le remesa a la bodega el monto que financió a <strong>{customer.name}</strong>.
+                    Cashea le remesa a tu negocio el monto que financió a <strong>{customer.name}</strong>.
                     El cliente no debe este dinero.
                 </p>
 

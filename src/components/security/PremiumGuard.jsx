@@ -23,8 +23,8 @@ function NubeLicenseBlocked({ license }) {
         const bizName = typeof localStorage !== 'undefined' ? (localStorage.getItem('business_name') || '') : '';
         const parts = [
             lanMode
-                ? `Hola! Quiero renovar la licencia de Precios al Día LAN.`
-                : `Hola! Quiero renovar la licencia de Precios al Día Nube. ${text}`,
+                ? `Hola! Quiero renovar la licencia de Precios al Día.`
+                : `Hola! Quiero renovar la licencia de Precios al Día. ${text}`,
         ];
         if (bizName) parts.push(`Negocio: ${bizName}`);
         if (license?.account_id) parts.push(`Código del negocio: ${license.account_id}`);

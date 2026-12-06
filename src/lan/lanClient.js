@@ -131,7 +131,7 @@ export async function probeLanServer(rawUrl, fetchImpl = globalThis.fetch, { tim
     }
     const data = await res.json().catch(() => null);
     if (!res.ok || !data?.ok) {
-        throw new Error(data?.error || 'No respondió una Caja Principal de Precios al Día LAN.');
+        throw new Error(data?.error || 'No respondió una Caja Principal de Precios al Día.');
     }
     if (data.protocolVersion !== LAN_PROTOCOL_VERSION) {
         throw new Error(`Versión incompatible (servidor v${data.protocolVersion}, caja v${LAN_PROTOCOL_VERSION}). Actualiza los equipos.`);

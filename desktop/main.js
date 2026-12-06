@@ -273,7 +273,7 @@ function updateTrayMenu() {
   const menu = Menu.buildFromTemplate([
     { label: 'Caja Principal activa (servidor LAN)', enabled: false },
     { type: 'separator' },
-    { label: 'Abrir Precios al Día LAN', click: () => showMainWindow() },
+    { label: 'Abrir Precios al Día', click: () => showMainWindow() },
     {
       label: 'Iniciar automáticamente con Windows',
       type: 'checkbox',
@@ -282,7 +282,7 @@ function updateTrayMenu() {
       click: (item) => applyAutoStartSetting(item.checked),
     },
     { type: 'separator' },
-    { label: 'Salir completamente (apagar servidor LAN)', click: () => { void confirmAndQuitMaster(); } },
+    { label: 'Salir completamente (apagar Caja Principal)', click: () => { void confirmAndQuitMaster(); } },
   ]);
   tray.setContextMenu(menu);
 }
@@ -292,7 +292,7 @@ function ensureMasterTray() {
   if (!tray) {
     try {
       tray = new Tray(resolveTrayIcon());
-      tray.setToolTip('Precios al Día LAN — Caja Principal activa');
+      tray.setToolTip('Precios al Día — Caja Principal activa');
       tray.on('click', () => showMainWindow());
       tray.on('double-click', () => showMainWindow());
     } catch (err) {
@@ -360,6 +360,10 @@ async function startMasterServer(port = 47800) {
 function registerLanIpc() {
   ipcMain.handle('lan:getConfig', async () => {
     const cfg = readDesktopConfig();
+    // Si el cliente tenía inicio automático activado, refrescar la ruta actual del ejecutable.
+    if (cfg.autoStart === true) {
+      applyAutoStartSetting(true);
+    }
     if (cfg.role === 'master') {
       const srv = await startMasterServer(cfg.port || 47800);
       return { ...cfg, serverUrl: srv.baseUrl, urls: srv.urls, localAdminSecret: srv.localAdminSecret, running: true };
@@ -544,8 +548,8 @@ function createWindow() {
     minWidth: 1024,
     minHeight: 768,
     show: false,
-    backgroundColor: '#f8fafc',
-    title: 'Precios al Día LAN',
+    backgroundColor: '#fbfaf7',
+    title: 'Precios al Día',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       nodeIntegration: false,
@@ -610,7 +614,7 @@ function createWindow() {
         trayHintShown = true;
         try {
           tray.displayBalloon({
-            title: 'Precios al Día LAN sigue activo',
+            title: 'Precios al Día sigue activo',
             content: 'La Caja Principal quedó en segundo plano para mantener conectadas a las demás cajas. Haz clic en el ícono para abrirla.',
           });
         } catch {
@@ -650,6 +654,10 @@ if (!gotInstanceLock) {
     });
     registerLanIpc();
     const cfg = readDesktopConfig();
+    // Si el cliente tenía inicio automático activado, refrescar la ruta actual del ejecutable.
+    if (cfg.autoStart === true) {
+      applyAutoStartSetting(true);
+    }
     if (cfg.role === 'master') {
       await startMasterServer(cfg.port || 47800).catch((err) => {
         console.error('[LAN] Error iniciando servidor maestro:', err);

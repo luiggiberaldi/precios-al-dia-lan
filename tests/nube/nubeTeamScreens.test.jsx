@@ -115,7 +115,7 @@ describe('F1b · pantallas del equipo', () => {
         expect($('[data-testid="nube-loc-device"]').textContent).toBe('Caja A');
         expect(container.textContent.match(/Caja A/g)).toHaveLength(1);
         expect($('[data-testid="nube-clock"]')).not.toBeNull();
-        expect($('img[alt="Precios al Día Nube"]')).not.toBeNull();
+        expect($('img[alt="Precios al Día"]')).not.toBeNull();
         expect(container.textContent).toContain('Dueño');
         expect(container.textContent).toContain('Encargado');
         await click($('[data-testid="nube-manage"]'));

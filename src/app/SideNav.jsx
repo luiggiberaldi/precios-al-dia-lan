@@ -54,9 +54,9 @@ function useConnectionBadge() {
   const isLan = isLanModeEnabled();
   const role = getSavedLanRole();
   const isMaster = role === 'master' || isLocalMasterUrl();
-  const label = isLan ? (isMaster ? 'Caja Principal' : 'LAN conectada') : 'En línea';
+  const label = isLan ? (isMaster ? 'Caja Principal' : 'Caja conectada') : 'En línea';
   const tooltip = isLan
-    ? (isMaster ? 'Caja Principal · Servidor LAN activo' : 'Conectada a la Caja Principal por red local')
+    ? (isMaster ? 'Caja Principal activa' : 'Conectada a la Caja Principal del local')
     : 'Conectado en línea';
 
   return {

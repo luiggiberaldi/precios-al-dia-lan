@@ -124,11 +124,11 @@
   --space-8: 2rem;     --space-10: 2.5rem;  --space-12: 3rem;
   --space-16: 4rem;    --space-24: 6rem;
 
-  /* ═══ Radios ═══ */
-  --radius-sm: 8px;
-  --radius: 13.6px;
-  --radius-lg: 20px;
-  --radius-xl: 28px;
+  /* ═══ Radios (escala armónica: inputs/botones 12px, tarjetas 16px, modales 24px) ═══ */
+  --radius-sm: 6px;
+  --radius: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 12px;
   --radius-full: 999px;
 
   /* ═══ Sombras tone-matched (marrón cálido, no negro) ═══ */

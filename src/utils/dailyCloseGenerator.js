@@ -225,7 +225,7 @@ export async function generateDailyClosePDF({
             doc.setFont('helvetica', 'normal');
             doc.setFontSize(8);
             doc.setTextColor(...MUTED);
-            doc.text(`Precios Al Día Bodega · Reporte de Cierre de Caja · Página ${pNum}`, WIDTH / 2, HEIGHT - 10, { align: 'center' });
+            doc.text(`Precios al Día · Reporte de Cierre de Caja · Página ${pNum}`, WIDTH / 2, HEIGHT - 10, { align: 'center' });
         };
 
         // Helper para controlar saltos de página
@@ -260,7 +260,7 @@ export async function generateDailyClosePDF({
             doc.setFont('helvetica', 'bold');
             doc.setFontSize(14);
             doc.setTextColor(...BLUE);
-            doc.text('PRECIOS AL DÍA BODEGA', M + 45, y + 8);
+            doc.text('PRECIOS AL DÍA', M + 45, y + 8);
 
             doc.setFontSize(8.5);
             doc.setFont('helvetica', 'normal');

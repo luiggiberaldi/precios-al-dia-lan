@@ -21,8 +21,8 @@ import { MemberFormModal, PinChangeModal, ConfirmModal, TextPromptModal, NubeMod
 export { NubeLogo };
 export { OwnerAuthScreen, NewPasswordScreen, AuthLinkErrorScreen, EmailConfirmedScreen } from './NubeOwnerAuth';
 
-const INPUT = 'w-full rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-4 py-3 min-h-[48px] text-slate-800 dark:text-white outline-none focus:border-brand focus:ring-2 focus:ring-brand/25 transition-colors placeholder:text-slate-400';
-const BTN = 'w-full rounded-xl bg-brand hover:bg-brand-dark disabled:opacity-60 text-white font-black py-3 min-h-[48px] flex items-center justify-center gap-2 transition-colors shadow-lg shadow-brand/20 active:scale-[0.99]';
+const INPUT = 'w-full rounded-[12px] border-2 border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900 px-3.5 py-3 min-h-[48px] text-slate-800 dark:text-white outline-none focus:bg-white focus:border-brand focus:ring-2 focus:ring-brand/15 transition-all placeholder:text-slate-400';
+const BTN = 'w-full rounded-[12px] bg-brand hover:bg-brand-dark disabled:opacity-50 text-white font-black py-3 min-h-[48px] flex items-center justify-center gap-2 transition-all shadow-md shadow-brand/20 active:scale-[0.99]';
 
 function Glow() {
     return (
@@ -68,7 +68,7 @@ export function NubeShell({ title, subtitle, children, onBack, wide = false }) {
 
 export function NubeError({ message }) {
     if (!message) return null;
-    return <p role="alert" className="text-sm font-bold text-red-600 bg-red-50 dark:bg-red-950/40 border border-red-100 dark:border-red-900/50 rounded-xl px-3 py-2 mb-4">{message}</p>;
+    return <p role="alert" className="text-sm font-bold text-red-600 bg-red-50 dark:bg-red-950/40 border border-red-100 dark:border-red-900/50 rounded-[12px] px-3.5 py-2.5 mb-4">{message}</p>;
 }
 
 export function NubeLoading({ text = 'Conectando con tu cuenta…' }) {
@@ -171,7 +171,7 @@ export function RegisterDeviceScreen({ account, sedes, devices = [], license = n
         return (
             <button type="button" onClick={() => setRole(value)}
                 className={`rounded-2xl border-2 p-3 sm:p-3.5 text-left transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 ${active ? 'border-brand bg-brand-light shadow-xs' : 'border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600'}`}>
-                <div className={`w-9 h-9 rounded-xl flex items-center justify-center mb-2 ${active ? 'bg-brand text-white' : 'bg-brand/10 text-brand'}`}>
+                <div className={`w-9 h-9 rounded-[10px] flex items-center justify-center mb-2 ${active ? 'bg-brand text-white' : 'bg-brand/10 text-brand'}`}>
                     <Icon size={18} />
                 </div>
                 <p className="font-black text-sm text-slate-800 dark:text-white leading-tight">{title}</p>
@@ -198,12 +198,12 @@ export function RegisterDeviceScreen({ account, sedes, devices = [], license = n
                         value={sedeId}
                         onChange={setSedeId}
                         ariaLabel="Sede"
-                        buttonClassName="!rounded-xl !border-slate-200 dark:!border-slate-700 !bg-white dark:!bg-slate-900 !px-3.5 !py-3 !text-sm !font-bold !text-slate-800 dark:!text-white !shadow-none"
+                        buttonClassName="!rounded-[12px] !border-slate-200 dark:!border-slate-700 !bg-white dark:!bg-slate-900 !px-3.5 !py-3 !text-sm !font-bold !text-slate-800 dark:!text-white !shadow-none"
                         options={sedes.map((s) => ({ value: s.id, label: s.name }))}
                     />
                 )}
                 {role === 'caja' && cajasFull && (
-                    <p className="text-xs font-bold text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/20 border border-amber-200/80 dark:border-amber-800/50 rounded-xl px-3.5 py-2.5 leading-relaxed" role="status" data-testid="nube-register-full">
+                    <p className="text-xs font-bold text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/20 border border-amber-200/80 dark:border-amber-800/50 rounded-[12px] px-3.5 py-2.5 leading-relaxed" role="status" data-testid="nube-register-full">
                         Tu licencia permite {license.max_cajas} caja(s) y ya están en uso. {onRebind ? 'Reconecta una de abajo o desvincúlala para registrar esta.' : 'Desvincula una de abajo para registrar esta.'}
                     </p>
                 )}
@@ -224,9 +224,9 @@ export function RegisterDeviceScreen({ account, sedes, devices = [], license = n
                     )}
                     <ul className="space-y-2.5">
                         {devices.map((d) => (
-                            <li key={d.id} className="flex flex-col gap-2.5 rounded-xl border border-slate-200/75 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 shadow-xs">
+                            <li key={d.id} className="flex flex-col gap-2.5 rounded-[14px] border border-slate-200/75 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 shadow-xs">
                                 <div className="flex items-start gap-3 min-w-0">
-                                    <div className="w-9 h-9 rounded-xl bg-brand/10 text-brand flex items-center justify-center shrink-0 mt-0.5">
+                                    <div className="w-9 h-9 rounded-[10px] bg-brand/10 text-brand flex items-center justify-center shrink-0 mt-0.5">
                                         {d.role === 'caja' ? <Monitor size={18} /> : <Smartphone size={18} />}
                                     </div>
                                     <div className="min-w-0 flex-1">
@@ -240,14 +240,14 @@ export function RegisterDeviceScreen({ account, sedes, devices = [], license = n
                                     <div className="flex items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800/80">
                                         {onRebind && (
                                             <button type="button" disabled={busy} onClick={() => onRebind(d.id)}
-                                                className="flex-1 justify-center inline-flex items-center gap-1.5 text-xs font-black text-brand bg-brand/10 hover:bg-brand/15 rounded-xl px-3 py-2 min-h-[44px] whitespace-nowrap cursor-pointer transition-colors disabled:opacity-50"
+                                                className="flex-1 justify-center inline-flex items-center gap-1.5 text-xs font-black text-brand bg-brand/10 hover:bg-brand/15 rounded-[10px] px-3 py-2 min-h-[40px] whitespace-nowrap cursor-pointer transition-colors disabled:opacity-50"
                                                 data-testid={`nube-rebind-${d.id}`}>
                                                 Reconectar aquí
                                             </button>
                                         )}
                                         {onRevoke && (
                                             <button type="button" disabled={busy} onClick={() => setRevoking(d)}
-                                                className="shrink-0 inline-flex items-center justify-center gap-1.5 text-xs font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-950/70 rounded-xl px-3 py-2 min-h-[44px] whitespace-nowrap cursor-pointer transition-colors disabled:opacity-50"
+                                                className="shrink-0 inline-flex items-center justify-center gap-1.5 text-xs font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-950/70 rounded-[10px] px-3 py-2 min-h-[40px] whitespace-nowrap cursor-pointer transition-colors disabled:opacity-50"
                                                 aria-label={`Desvincular ${d.label}`}>
                                                 <Trash2 size={14} />Desvincular
                                             </button>
@@ -271,12 +271,12 @@ export function RegisterDeviceScreen({ account, sedes, devices = [], license = n
 
 // ─── «¿Quién está operando?» ─────────────────────────────────────────────────
 
-// Borde animado del dueño y del administrador: el mismo de Bodega, en los azules de la nube.
-const RING_ANIMATED = 'linear-gradient(180deg, rgb(110, 168, 255), rgb(43, 89, 195), rgb(140, 92, 255))';
+// Borde animado del dueño y del administrador en Turquesa oficial de Precios al Día.
+const RING_ANIMATED = 'linear-gradient(180deg, rgb(28, 226, 238), rgb(1, 105, 111), rgb(36, 168, 112))';
 
 const CARD_STYLE = {
-    dueno: { animated: true, depth: 'bg-brand/20', glow: 'shadow-[0_0_20px_rgba(43,89,195,0.45)]', label: 'text-brand' },
-    administrador: { animated: true, depth: 'bg-brand/20', glow: 'shadow-[0_0_20px_rgba(43,89,195,0.35)]', label: 'text-brand' },
+    dueno: { animated: true, depth: 'bg-brand/20', glow: 'shadow-[0_0_20px_rgba(1,105,111,0.45)]', label: 'text-brand' },
+    administrador: { animated: true, depth: 'bg-brand/20', glow: 'shadow-[0_0_20px_rgba(1,105,111,0.35)]', label: 'text-brand' },
     inventario: { animated: false, depth: 'bg-amber-500/20', ring: 'bg-gradient-to-br from-amber-500 to-orange-500 shadow-lg shadow-amber-500/30', label: 'text-amber-600' },
     cajero: { animated: false, depth: 'bg-emerald-500/20', ring: 'bg-gradient-to-br from-emerald-500 to-teal-500 shadow-lg shadow-emerald-500/30', label: 'text-emerald-600' },
 };
@@ -546,7 +546,7 @@ export function MemberPickerScreen({ status, members, onPick, onManage, onSignOu
                     ) : (
                         <ol className="text-sm text-slate-600 dark:text-slate-300 space-y-2 list-decimal pl-5">
                             <li>Abre el menú del navegador (<strong>⋮</strong> arriba a la derecha en Chrome o Edge).</li>
-                            <li>Elige <strong>Instalar Precios al Día Nube</strong> o <strong>Instalar app</strong>.</li>
+                            <li>Elige <strong>Instalar Precios al Día</strong> o <strong>Instalar app</strong>.</li>
                             <li>Si no aparece, busca el ícono de instalar en la barra de direcciones.</li>
                         </ol>
                     )}

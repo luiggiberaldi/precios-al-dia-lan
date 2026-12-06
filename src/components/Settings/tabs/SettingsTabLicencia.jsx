@@ -80,7 +80,7 @@ function AccountLicenseTab({ deviceId, triggerHaptic }) {
         triggerHaptic?.();
         const bizName = typeof localStorage !== 'undefined' ? (localStorage.getItem('business_name') || '') : '';
         const bizPhone = typeof localStorage !== 'undefined' ? (localStorage.getItem('business_phone') || '') : '';
-        const productLabel = lanMode ? 'Precios al Día LAN' : 'Precios al Día Nube';
+        const productLabel = 'Precios al Día';
         const parts = [`Hola! Quiero activar o ampliar mi licencia de ${productLabel} (${maxCajas} caja(s)).`];
         if (bizName) parts.push(`Negocio: ${bizName}`);
         if (accountId) parts.push(`Código del negocio: ${accountId}`);

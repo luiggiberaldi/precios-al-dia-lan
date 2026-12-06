@@ -110,7 +110,9 @@ export default function TransactionModal({
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/50 backdrop-blur-sm animate-in fade-in duration-200">
             <div data-testid="ajustar-cuenta" className="bg-white dark:bg-slate-900 w-full max-w-sm rounded-t-3xl sm:rounded-3xl shadow-xl animate-in slide-in-from-bottom-10 sm:zoom-in-95 duration-200 flex flex-col max-h-[100dvh] sm:max-h-[92vh]">
                 <div className="p-5 border-b border-slate-100 dark:border-slate-800 flex justify-between items-center shrink-0">
-                    <h3 className="text-xl font-black text-slate-800 dark:text-white">Ajustar Cuenta</h3>
+                    <h3 className="text-xl font-black text-slate-800 dark:text-white">
+                        {transactionModal.type === 'ABONO' ? 'Recibir Abono' : 'Agregar Deuda'}
+                    </h3>
                     <button onClick={() => setTransactionModal({ isOpen: false, type: null, customer: null })} className="p-2 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full transition-colors">
                         <X size={20} />
                     </button>
@@ -197,7 +199,7 @@ export default function TransactionModal({
                                             value={part.value}
                                             onChange={(e) => part.set(e.target.value)}
                                             placeholder="0.00"
-                                            className={`w-full form-input bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-3 ${part.key === 'BS' ? 'pl-12' : 'pl-10'} text-xl font-black text-slate-800 dark:text-white focus:ring-2 focus:ring-brand/50`}
+                                            className={`w-full form-input bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-3 ${part.key === 'BS' ? 'pl-12' : 'pl-10'} text-xl font-mono font-black text-slate-800 dark:text-white focus:ring-2 focus:ring-brand/50 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none`}
                                         />
                                     </div>
                                     <div className="mt-1.5">
@@ -224,7 +226,7 @@ export default function TransactionModal({
                                 value={transactionAmount}
                                 onChange={(e) => setTransactionAmount(e.target.value)}
                                 placeholder="0.00"
-                                className={`w-full form-input bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-4 ${currencyMode === 'BS' ? 'pl-12' : 'pl-10'} text-2xl font-black text-slate-800 dark:text-white focus:ring-2 focus:ring-brand/50 transition-all`}
+                                className={`w-full form-input bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-4 ${currencyMode === 'BS' ? 'pl-12' : 'pl-10'} text-2xl font-mono font-black text-slate-800 dark:text-white focus:ring-2 focus:ring-brand/50 transition-all [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none`}
                                 autoFocus
                             />
                         </div>
@@ -374,9 +376,9 @@ export default function TransactionModal({
                         type="button"
                         onClick={submit}
                         disabled={isSubmitting || (isMixto ? amtUsd <= 0 : (!transactionAmount || parseFloat(transactionAmount) <= 0))}
-                        className={`w-full py-3.5 text-white font-bold rounded-xl active:scale-95 transition-all text-sm flex justify-center items-center gap-2 ${transactionModal.type === 'ABONO'
-                            ? 'bg-emerald-500 hover:bg-emerald-600 disabled:bg-emerald-500/50'
-                            : 'bg-red-500 hover:bg-red-600 disabled:bg-red-500/50'
+                        className={`w-full py-3.5 text-white font-bold rounded-xl active:scale-95 transition-all text-sm flex justify-center items-center gap-2 disabled:bg-slate-200 disabled:text-slate-500 dark:disabled:bg-slate-800 dark:disabled:text-slate-400 disabled:cursor-not-allowed ${transactionModal.type === 'ABONO'
+                            ? 'bg-emerald-600 hover:bg-emerald-700'
+                            : 'bg-red-600 hover:bg-red-700'
                             }`}
                     >
                         {isSubmitting ? <Loader2 size={18} className="animate-spin" /> : <Save size={18} />}

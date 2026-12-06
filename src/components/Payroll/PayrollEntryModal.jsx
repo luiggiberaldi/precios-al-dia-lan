@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { AlertTriangle } from 'lucide-react';
 import { Modal } from '../Modal';
 import PinField from './PinField';
 import CustomSelect from '../CustomSelect';
@@ -6,7 +7,7 @@ import { selectBtnCls } from './EmployeeFormModal';
 import { ENTRY_TYPE_LABELS, MONEY_OUT_TYPES } from '../../utils/payrollModel';
 import { isCashMethodId } from '../../utils/gastoInterno';
 import { formatBs, formatUsd } from '../../utils/calculatorUtils';
-import { mulR } from '../../utils/dinero';
+import { mulR, divR, subR, sumR } from '../../utils/dinero';
 
 const newKey = () => globalThis.crypto?.randomUUID?.() ?? `k_${Date.now()}_${Math.random().toString(36).slice(2)}`;
 const inputCls = 'w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-white font-semibold';
@@ -84,8 +85,9 @@ export default function PayrollEntryModal({ isOpen, tipo, employee, balance, rat
                         {done.entry.moneda === 'BS' ? ` (Bs ${formatBs(done.entry.montoBs)})` : ''}.
                     </p>
                     {done.arrastre && (
-                        <p className="text-xs font-bold rounded-xl px-3 py-2 bg-amber-50 text-amber-900 border border-amber-300">
-                            ⚠ Queda debiendo ${formatUsd(done.arrastre.montoUsd)} para el próximo periodo.
+                        <p className="text-xs font-bold rounded-xl px-3 py-2 bg-amber-50 text-amber-900 border border-amber-300 flex items-center justify-center gap-1.5">
+                            <AlertTriangle size={14} className="shrink-0 text-amber-600" aria-hidden="true" />
+                            <span>Queda debiendo ${formatUsd(done.arrastre.montoUsd)} para el próximo periodo.</span>
                         </p>
                     )}
                     <div className="flex gap-2">
@@ -101,7 +103,11 @@ export default function PayrollEntryModal({ isOpen, tipo, employee, balance, rat
     }
 
     const montoNum = Number(monto) || 0;
-    const equivalente = moneda === 'USD' ? `≈ Bs ${formatBs(mulR(montoNum, rate))}` : (rate > 0 ? `≈ $${formatUsd(montoNum / rate)}` : '');
+    const montoUsdPreview = moneda === 'USD' ? montoNum : (rate > 0 ? divR(montoNum, rate) : 0);
+    const nuevoSaldoPreview = tipo === 'BONO'
+        ? sumR([saldoUsd, montoUsdPreview])
+        : subR(saldoUsd, montoUsdPreview);
+    const equivalente = moneda === 'USD' ? `≈ Bs ${formatBs(mulR(montoNum, rate))}` : (rate > 0 ? `≈ $${formatUsd(montoUsdPreview)}` : '');
     const efectivo = isMoney && isCashMethodId(metodoId);
 
     return (
@@ -174,6 +180,30 @@ export default function PayrollEntryModal({ isOpen, tipo, employee, balance, rat
                     <span className="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1">Nota (opcional)</span>
                     <input className={inputCls} value={nota} onChange={e => setNota(e.target.value)} maxLength={200} />
                 </label>
+
+                {montoUsdPreview > 0 && (
+                    <div
+                        data-testid="payroll-entry-preview"
+                        className={`rounded-xl border px-3 py-2.5 text-xs ${nuevoSaldoPreview < 0 ? 'bg-amber-50/80 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800' : 'bg-brand-light/40 dark:bg-slate-800/60 border-brand/20 dark:border-slate-700'}`}
+                    >
+                        <p className="text-[10px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
+                            Saldo del periodo después de registrar
+                        </p>
+                        <div className="flex items-center justify-between gap-2">
+                            <span className="text-slate-500 line-through font-mono">${formatUsd(saldoUsd)}</span>
+                            <span className={`text-sm font-black font-mono ${nuevoSaldoPreview < 0 ? 'text-amber-800 dark:text-amber-300' : 'text-brand dark:text-brand'}`}>
+                                {nuevoSaldoPreview < 0
+                                    ? `Debe $${formatUsd(Math.abs(nuevoSaldoPreview))}`
+                                    : `$${formatUsd(nuevoSaldoPreview)}`}
+                            </span>
+                        </div>
+                        {rate > 0 && (
+                            <p className="text-[10px] font-bold text-slate-500 dark:text-slate-400 text-right mt-0.5 font-mono">
+                                {nuevoSaldoPreview < 0 ? 'Arrastre: ' : 'Queda: '}Bs {formatBs(mulR(Math.abs(nuevoSaldoPreview), rate))}
+                            </p>
+                        )}
+                    </div>
+                )}
 
                 <PinField value={pin} onChange={setPin} />
 

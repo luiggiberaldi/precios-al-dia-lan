@@ -10,5 +10,5 @@ export function forceLightTheme(doc = globalThis.document, storage = globalThis.
     root.classList.remove('dark');
     root.setAttribute('data-theme', 'light');
     const meta = doc.querySelector?.('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', '#2b59c3');
+    if (meta) meta.setAttribute('content', '#01696f');
 }

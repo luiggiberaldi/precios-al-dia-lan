@@ -508,9 +508,7 @@ export default function App() {
                 const isLan = isNubeAccountsEnabled();
                 const bizName = localStorage.getItem('business_name') || '';
                 const parts = [
-                  isLan
-                    ? 'Hola! Quiero activar la licencia de Precios al Día LAN. Acabo de terminar mi prueba gratuita.'
-                    : 'Hola! Quiero adquirir la licencia Premium de PreciosAlDía. Acabo de terminar mi prueba gratuita.',
+                  'Hola! Quiero activar la licencia de Precios al Día. Acabo de terminar mi prueba gratuita.',
                 ];
                 if (bizName) parts.push(`Negocio: ${bizName}`);
                 if (isLan && nubeLicense?.account_id) parts.push(`Código del negocio: ${nubeLicense.account_id}`);

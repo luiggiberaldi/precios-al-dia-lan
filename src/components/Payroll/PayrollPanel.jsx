@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
     Wallet, Plus, Pencil, ChevronLeft, ChevronRight, Printer, FileDown, Ban,
     UserX, UserCheck, ArrowLeft, ShoppingBag, Banknote, HandCoins, Gift,
-    MinusCircle, Clock, UserRound, Search, Users, CheckCircle2,
+    MinusCircle, Clock, UserRound, Search, Users, CheckCircle2, AlertTriangle,
 } from 'lucide-react';
 import { showToast } from '../Toast';
 import { Modal } from '../Modal';
@@ -334,8 +334,9 @@ export default function PayrollPanel({ rate = 0, isActive = true, triggerHaptic 
                                 </span>
                             </div>
                             {b.saldoUsd < 0 && (
-                                <p className="text-xs font-bold text-amber-800 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/40 rounded-xl px-3 py-2 border border-amber-200 dark:border-amber-800">
-                                    ⚠ El periodo quedó en −${formatUsd(-b.saldoUsd)} (se pagó de más tras anular un bono).
+                                <p className="text-xs font-bold text-amber-800 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/40 rounded-xl px-3 py-2 border border-amber-200 dark:border-amber-800 flex items-start gap-2">
+                                    <AlertTriangle size={14} className="shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+                                    <span>El periodo quedó en −${formatUsd(-b.saldoUsd)} (se pagó de más tras anular un bono).</span>
                                 </p>
                             )}
                         </div>

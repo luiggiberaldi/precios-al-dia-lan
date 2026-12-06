@@ -164,7 +164,7 @@ describe('F-18 · Flujos de interfaz React LAN contra servidor real', () => {
         const picker = container.querySelector('[data-testid="nube-member-picker"]');
         expect(picker).not.toBeNull();
         expect(picker.textContent).toContain('En red local');
-        expect(picker.textContent).toContain('LAN · todas tus cajas en red local');
+        expect(picker.querySelector('img[alt="Precios al Día"]')).not.toBeNull();
         expect(picker.textContent).toContain('Luigi');
 
         // 4. Tocar al dueño y entrar con PIN 654321
@@ -202,7 +202,7 @@ describe('F-18 · Flujos de interfaz React LAN contra servidor real', () => {
         const codeInput = await waitForSelector(container, '[data-testid="lan-claim-code-input"]', 6000);
         expect(codeInput).not.toBeNull();
         expect(container.querySelector('[data-testid="nube-owner-email"]')).toBeNull();
-        expect(container.textContent).toContain('LAN · todas tus cajas en red local');
+        expect(container.querySelector('img[alt="Precios al Día"]')).not.toBeNull();
 
         await setInputValue(codeInput, pairing.code);
         await act(async () => {

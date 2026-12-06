@@ -192,7 +192,7 @@ export function buildSupplierReportTicketHtml({
 export function printSupplierReportThermal({ invoices, payments, desde = '', hasta = '', supplierName = '', title }) {
     const paperWidth = localStorage.getItem('printer_paper_width') || '58';
     const paperConfig = getPaperConfig(paperWidth);
-    const businessName = localStorage.getItem('business_name') || 'Bodega Sin Nombre';
+    const businessName = localStorage.getItem('business_name') || 'Mi Negocio';
     const { lines, facturasUsd, pagosUsd, netoUsd } = buildSupplierActivityLines({ invoices, payments, desde, hasta });
     const html = buildSupplierReportTicketHtml({
         businessName,

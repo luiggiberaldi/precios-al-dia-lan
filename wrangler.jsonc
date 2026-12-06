@@ -6,7 +6,7 @@
   // - INFRA-024: observability habilitada + nodejs_compat compatibility flag.
   // - INFRA-030: console.error ahora se captura en logs de Worker.
 
-  "name": "preciosaldia-bodega",
+  "name": "preciosaldia-app",
   "main": "./worker.js",
   "compatibility_date": "2024-12-01",
   // INFRA-024: nodejs_compat para uso de APIs Node (Buffer, etc.) si se necesitan.

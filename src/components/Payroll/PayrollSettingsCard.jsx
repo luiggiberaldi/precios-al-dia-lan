@@ -6,7 +6,7 @@ import { GOODS_VALUATION_KEY, GOODS_VALUATIONS, GOODS_VALUATION_LABELS, readGood
 import { notifyBusinessConfigChanged } from '../../nube/businessConfigSync';
 
 const DESCRIPTIONS = {
-    costo: 'Se le descuenta lo que le costó a la bodega.',
+    costo: 'Se le descuenta lo que le costó al negocio.',
     venta: 'Se le descuenta como si lo comprara un cliente.',
 };
 

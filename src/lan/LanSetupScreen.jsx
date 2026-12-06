@@ -225,59 +225,21 @@ export default function LanSetupScreen({ onConfigured, onCloudSupervisorLogin, i
     if (step === 'cloud') {
         return (
             <NubeShell
-                title="Modo Supervisor (Internet)"
-                subtitle="Entra desde tu celular (Android / iOS) o PC usando el código generado en la Caja Principal."
+                title="Modo Supervisor"
+                subtitle="Consulta ventas, inventario y caja desde tu celular o PC usando el código de tu Caja Principal."
                 onBack={() => { setError(null); setStep(electronLan ? 'role' : 'connect'); }}
             >
                 <NubeError message={error} />
-                {!electronLan && !pwaInstall.standalone && (
-                    <div
-                        data-testid="lan-cloud-install-banner"
-                        className="mb-3 rounded-2xl border border-brand/25 bg-brand-light/40 dark:bg-slate-800/70 p-3 space-y-2"
-                    >
-                        <div className="flex items-center justify-between gap-2">
-                            <div className="flex items-center gap-2 min-w-0">
-                                <div className="p-1.5 rounded-lg bg-brand text-white shrink-0">
-                                    <Smartphone size={14} />
-                                </div>
-                                <div className="min-w-0">
-                                    <p className="text-xs font-black text-slate-800 dark:text-white truncate">
-                                        Instalar App en tu celular
-                                    </p>
-                                    <p className="text-[11px] text-slate-500 dark:text-slate-300 truncate">
-                                        Acceso directo en 1 toque sin volver a escanear
-                                    </p>
-                                </div>
-                            </div>
-                            <button
-                                type="button"
-                                data-testid="lan-cloud-install-btn"
-                                onClick={pwaInstall.triggerInstall}
-                                className="shrink-0 rounded-xl bg-brand hover:bg-brand-dark text-white px-3 py-1.5 text-xs font-black flex items-center gap-1 shadow-sm"
-                            >
-                                <Download size={13} />
-                                {pwaInstall.canPromptNatively ? 'Instalar' : 'Cómo instalar'}
-                            </button>
-                        </div>
-                        {pwaInstall.showHelp && (
-                            <p className="text-[11px] text-slate-600 dark:text-slate-300 bg-white/80 dark:bg-slate-900/70 rounded-xl px-2.5 py-2 leading-relaxed">
-                                {isIosMobile()
-                                    ? '1. Toca el botón Compartir (cuadro con flecha) en Safari. 2. Elige "Agregar a inicio".'
-                                    : '1. Toca el menú (⋮) de Chrome arriba a la derecha. 2. Elige "Instalar aplicación" o "Agregar a pantalla principal".'}
-                            </p>
-                        )}
-                    </div>
-                )}
-                <form onSubmit={connectCloudSupervisor} className="space-y-3" data-testid="lan-cloud-login-form">
+                <form onSubmit={connectCloudSupervisor} className="space-y-3.5" data-testid="lan-cloud-login-form">
                     {!envCloud.available && (
-                        <>
+                        <div className="space-y-2.5">
                             <input
                                 type="url"
                                 required
                                 value={cloudForm.url}
                                 onChange={(e) => setCloudForm((f) => ({ ...f, url: e.target.value }))}
                                 placeholder="URL de Supabase puente"
-                                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2.5 text-xs font-mono"
+                                className="w-full rounded-[12px] border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2.5 text-xs font-mono outline-none focus:border-brand"
                             />
                             <input
                                 type="text"
@@ -285,37 +247,49 @@ export default function LanSetupScreen({ onConfigured, onCloudSupervisorLogin, i
                                 value={cloudForm.key}
                                 onChange={(e) => setCloudForm((f) => ({ ...f, key: e.target.value }))}
                                 placeholder="Llave anon pública"
-                                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2.5 text-xs font-mono"
+                                className="w-full rounded-[12px] border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2.5 text-xs font-mono outline-none focus:border-brand"
                             />
-                        </>
+                        </div>
                     )}
-                    <input
-                        type="text"
-                        required
-                        value={cloudForm.code}
-                        onChange={(e) => setCloudForm((f) => ({ ...f, code: e.target.value.toUpperCase() }))}
-                        placeholder="Código del negocio (ej. SUP-482910)"
-                        data-testid="lan-cloud-code-input"
-                        className="w-full rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-4 py-3 text-sm font-mono font-bold uppercase outline-none focus:border-brand"
-                    />
-                    <input
-                        type="password"
-                        inputMode="numeric"
-                        required
-                        minLength={6}
-                        maxLength={6}
-                        autoFocus={Boolean(cloudForm.code)}
-                        value={cloudForm.pin}
-                        onChange={(e) => setCloudForm((f) => ({ ...f, pin: e.target.value.replace(/\D/g, '').slice(0, 6) }))}
-                        placeholder="PIN de dueño (6 dígitos)"
-                        data-testid="lan-cloud-pin-input"
-                        className="w-full rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-4 py-3 text-sm font-bold outline-none focus:border-brand"
-                    />
+                    <div className="space-y-1.5">
+                        <label htmlFor="lan-cloud-code-input" className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                            Código del negocio
+                        </label>
+                        <input
+                            id="lan-cloud-code-input"
+                            type="text"
+                            required
+                            value={cloudForm.code}
+                            onChange={(e) => setCloudForm((f) => ({ ...f, code: e.target.value.toUpperCase() }))}
+                            placeholder="Ej. SUP-482910"
+                            data-testid="lan-cloud-code-input"
+                            className="w-full rounded-[12px] border-2 border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900 px-3.5 py-3 text-sm font-mono font-bold uppercase tracking-wide text-slate-800 dark:text-white placeholder:font-normal placeholder:text-slate-400 outline-none focus:bg-white focus:border-brand focus:ring-2 focus:ring-brand/15 transition-all"
+                        />
+                    </div>
+                    <div className="space-y-1.5">
+                        <label htmlFor="lan-cloud-pin-input" className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                            PIN de dueño (6 dígitos)
+                        </label>
+                        <input
+                            id="lan-cloud-pin-input"
+                            type="password"
+                            inputMode="numeric"
+                            required
+                            minLength={6}
+                            maxLength={6}
+                            autoFocus={Boolean(cloudForm.code)}
+                            value={cloudForm.pin}
+                            onChange={(e) => setCloudForm((f) => ({ ...f, pin: e.target.value.replace(/\D/g, '').slice(0, 6) }))}
+                            placeholder="Ingresa tu PIN de 6 dígitos"
+                            data-testid="lan-cloud-pin-input"
+                            className="w-full rounded-[12px] border-2 border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900 px-3.5 py-3 text-sm font-bold text-slate-800 dark:text-white placeholder:font-normal placeholder:text-slate-400 outline-none focus:bg-white focus:border-brand focus:ring-2 focus:ring-brand/15 transition-all"
+                        />
+                    </div>
                     <button
                         type="submit"
                         disabled={busy || !cloudForm.url || !cloudForm.key || !cloudForm.code || cloudForm.pin.length !== 6}
                         data-testid="lan-cloud-login-submit"
-                        className="w-full rounded-xl bg-brand hover:bg-brand-dark disabled:opacity-60 text-white font-black py-3 flex items-center justify-center gap-2 shadow-lg shadow-brand/20"
+                        className="w-full rounded-[12px] bg-brand hover:bg-brand-dark disabled:opacity-50 text-white font-black py-3.5 text-sm flex items-center justify-center gap-2 shadow-md shadow-brand/20 transition-all active:scale-[0.99]"
                     >
                         {busy ? <Loader2 size={18} className="animate-spin" /> : (
                             <>
@@ -325,6 +299,45 @@ export default function LanSetupScreen({ onConfigured, onCloudSupervisorLogin, i
                         )}
                     </button>
                 </form>
+
+                {!electronLan && !pwaInstall.standalone && (
+                    <div
+                        data-testid="lan-cloud-install-banner"
+                        className="mt-4 pt-3.5 border-t border-slate-200/80 dark:border-slate-800 space-y-2"
+                    >
+                        <div className="flex items-center justify-between gap-2.5">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                                <div className="p-2 rounded-[10px] bg-brand-light text-brand shrink-0">
+                                    <Smartphone size={15} />
+                                </div>
+                                <div className="min-w-0">
+                                    <p className="text-xs font-bold text-slate-700 dark:text-slate-200 leading-tight">
+                                        Instalar en tu celular
+                                    </p>
+                                    <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
+                                        Acceso directo en 1 toque
+                                    </p>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                data-testid="lan-cloud-install-btn"
+                                onClick={pwaInstall.triggerInstall}
+                                className="shrink-0 rounded-[10px] border border-brand/30 bg-brand-light/50 hover:bg-brand-light text-brand px-3 py-1.5 text-xs font-bold flex items-center gap-1.5 transition-colors"
+                            >
+                                <Download size={13} />
+                                {pwaInstall.canPromptNatively ? 'Instalar' : 'Cómo instalar'}
+                            </button>
+                        </div>
+                        {pwaInstall.showHelp && (
+                            <p className="text-[11px] text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700 rounded-[10px] px-3 py-2 leading-relaxed">
+                                {isIosMobile()
+                                    ? '1. Toca el botón Compartir (cuadro con flecha) en Safari. 2. Elige "Agregar a inicio".'
+                                    : '1. Toca el menú (⋮) de Chrome arriba a la derecha. 2. Elige "Instalar aplicación" o "Agregar a pantalla principal".'}
+                            </p>
+                        )}
+                    </div>
+                )}
             </NubeShell>
         );
     }
@@ -332,7 +345,7 @@ export default function LanSetupScreen({ onConfigured, onCloudSupervisorLogin, i
     if (step === 'role' && electronLan) {
         return (
             <NubeShell
-                title="Precios al Día en Red Local"
+                title="Configurar Precios al Día"
                 subtitle="Elige qué papel cumple esta computadora dentro del negocio."
             >
                 <NubeError message={error} />

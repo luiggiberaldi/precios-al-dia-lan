@@ -2,7 +2,8 @@ import { useState, useEffect, useMemo, useRef } from 'react';
 // v1.2.0: useReveal hook para animaciones reveal-on-scroll (design system "Precios al Día")
 import { useReveal } from '../hooks/useReveal';
 import { matchesSearch as matchesSearchFields } from '../utils/searchMatch';
-import { Users, Plus, Search, User, X, Trash2, Pencil, Phone, RefreshCw, Save, ArrowUpRight, Clock, CheckCircle2, CreditCard, ShoppingBag, Truck, Smartphone, Download } from 'lucide-react';
+import { Users, Plus, Search, User, X, Trash2, Pencil, Phone, RefreshCw, Save, ArrowUpRight, Clock, CheckCircle2, CreditCard, ShoppingBag, Truck, Smartphone, Download, ChevronRight } from 'lucide-react';
+import { sumR, mulR } from '../utils/dinero';
 import { storageService } from '../utils/storageService';
 import { withLock } from '../utils/withLock';
 import { buildUnifiedCustomerHistory } from '../utils/customerHistory';
@@ -132,23 +133,42 @@ export default function CustomersView({ triggerHaptic, isActive }) {
     } = useSupplierManagement({ bcvRate, tasaCop, copEnabled, triggerHaptic, auditLog });
     const [voidPaymentTarget, setVoidPaymentTarget] = useState(null);
 
-    const loadData = async () => {
-        const [savedCustomers, savedSuppliers, savedInvoices, savedMethods, savedLedger] = await Promise.all([
+    const loadCustomersData = async () => {
+        const [savedCustomers, savedMethods, savedLedger] = await Promise.all([
             storageService.getItem('bodega_customers_v1', []),
-            storageService.getItem('bodega_suppliers_v1', []),
-            storageService.getItem('bodega_supplier_invoices_v1', []),
             getActivePaymentMethods(),
             storageService.getItem(CUSTOMER_LEDGER_KEY, [])
         ]);
         setCustomers(savedCustomers);
-        hydrateSuppliers(savedSuppliers, savedInvoices);
         setActivePaymentMethods(savedMethods);
         setLedger(savedLedger);
     };
 
+    const loadSuppliersData = async () => {
+        const [savedSuppliers, savedInvoices] = await Promise.all([
+            storageService.getItem('bodega_suppliers_v1', []),
+            storageService.getItem('bodega_supplier_invoices_v1', []),
+        ]);
+        hydrateSuppliers(savedSuppliers, savedInvoices);
+    };
+
+    const loadData = async () => {
+        await loadCustomersData();
+        if (mountedSubTabs.proveedores || activeTab === 'proveedores') {
+            await loadSuppliersData();
+        }
+    };
+
     useEffect(() => {
-        loadData();
+        loadCustomersData();
     }, []);
+
+    // Carga bajo demanda de Proveedores: solo lee disco cuando el usuario entra a Proveedores.
+    useEffect(() => {
+        if (activeTab === 'proveedores') {
+            loadSuppliersData();
+        }
+    }, [activeTab]);
 
     // Re-sincronizar cuando el usuario navega a esta tab para reflejar cambios
     // realizados por otras vistas (e.g. ventas fiadas, abonos desde el ticket)
@@ -206,6 +226,12 @@ export default function CustomersView({ triggerHaptic, isActive }) {
     // por saldo a favor). Ver PLAN-LENS-CREDITO-EXTENDIDO.md.
     const creditLens = useMemo(() => buildCustomerCreditLens(ledger, customers), [ledger, customers]);
     const fiadoIdsMes = useMemo(() => fiadoCustomerIds(creditLens), [creditLens]);
+    const portfolioSummary = useMemo(() => {
+        const totalDeudaUsd = sumR(customers.map(c => c.deuda || 0));
+        const totalFavorUsd = sumR(customers.map(c => c.favor || 0));
+        const conDeudaCount = customers.filter(c => (c.deuda || 0) > 0.005).length;
+        return { totalDeudaUsd, totalFavorUsd, conDeudaCount };
+    }, [customers]);
 
     const filteredCustomers = customers.filter(c => {
         const matchesSearch = matchesSearchFields([c.name, c.phone, c.documentId], searchTerm);
@@ -471,25 +497,69 @@ export default function CustomersView({ triggerHaptic, isActive }) {
             {/* ── SUB-PESTAÑA: CLIENTES ── */}
             <div className={`flex-1 min-h-0 overflow-y-auto scroll-pane-stable scrollbar-hide p-3 sm:p-6 pb-20 lg:pb-6 ${isClientesActive ? '' : 'hidden'}`}>
                 {/* Header Clientes */}
-            <div className="reveal shrink-0 mb-5 flex justify-between items-start">
+            <div className="reveal shrink-0 mb-4 flex justify-between items-start gap-3">
                 <div>
-                    {/* v1.2.0: text-surface-700 en vez de slate-700 (warm tone) */}
                     <h2 className="text-2xl font-black text-surface-700 dark:text-white tracking-tight flex items-center gap-2">
-                        <Users size={26} className="text-brand" aria-hidden="true" /> Contactos
+                        <Users size={26} className="text-brand" aria-hidden="true" /> Clientes
                     </h2>
                     <p className="text-sm text-surface-400 font-medium ml-1">
-                        Deudas y Saldos a Favor
+                        Fiados y saldos a favor
                     </p>
                 </div>
-                {/* v1.2.0: touch target ≥ 48px + shadow-primary-tone */}
                 <button
                     onClick={() => { triggerHaptic(); setIsAddModalOpen(true); }}
-                    className="p-3 min-h-[48px] bg-brand text-white rounded-2xl shadow-primary-tone hover:scale-105 active:scale-95 transition-all flex items-center gap-2"
+                    className="px-4 py-2.5 min-h-[46px] bg-brand hover:bg-brand-dark text-white rounded-[12px] shadow-primary-tone active:scale-95 transition-all flex items-center gap-2"
                 >
-                    <Plus size={20} className="shrink-0" aria-hidden="true" />
-                    <span className="text-sm font-bold hidden sm:inline">Nuevo Contacto</span>
+                    <Plus size={19} className="shrink-0" aria-hidden="true" />
+                    <span className="text-sm font-bold hidden sm:inline">Nuevo Cliente</span>
                 </button>
             </div>
+
+            {/* Resumen financiero de 1 vistazo */}
+            {customers.length > 0 && (
+                <div className="reveal shrink-0 mb-4 grid grid-cols-3 gap-2.5">
+                    <button
+                        type="button"
+                        onClick={() => { setFilterType(filterType === 'deuda' ? 'all' : 'deuda'); triggerHaptic && triggerHaptic(); }}
+                        className={`text-left rounded-2xl p-3 border transition-all ${filterType === 'deuda' ? 'bg-rose-50 dark:bg-rose-950/30 border-rose-300 dark:border-rose-800 shadow-sm' : 'bg-white dark:bg-surface-900 border-surface-200 dark:border-surface-800 hover:border-rose-200'}`}
+                    >
+                        <p className="text-[10px] font-black uppercase tracking-wider text-rose-600 dark:text-rose-400">Por cobrar hoy</p>
+                        <p className="text-base sm:text-lg font-black font-mono text-rose-600 dark:text-rose-400 leading-tight mt-0.5">
+                            ${formatUsd(portfolioSummary.totalDeudaUsd)}
+                        </p>
+                        {effectiveRate > 0 && (
+                            <p className="text-[10px] font-bold text-surface-400 truncate mt-0.5">
+                                {formatBs(mulR(portfolioSummary.totalDeudaUsd, effectiveRate))} Bs
+                            </p>
+                        )}
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => { setFilterType(filterType === 'favor' ? 'all' : 'favor'); triggerHaptic && triggerHaptic(); }}
+                        className={`text-left rounded-2xl p-3 border transition-all ${filterType === 'favor' ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800 shadow-sm' : 'bg-white dark:bg-surface-900 border-surface-200 dark:border-surface-800 hover:border-emerald-200'}`}
+                    >
+                        <p className="text-[10px] font-black uppercase tracking-wider text-emerald-700 dark:text-emerald-400">Saldos a favor</p>
+                        <p className="text-base sm:text-lg font-black font-mono text-emerald-600 dark:text-emerald-400 leading-tight mt-0.5">
+                            ${formatUsd(portfolioSummary.totalFavorUsd)}
+                        </p>
+                        {effectiveRate > 0 && (
+                            <p className="text-[10px] font-bold text-surface-400 truncate mt-0.5">
+                                {formatBs(mulR(portfolioSummary.totalFavorUsd, effectiveRate))} Bs
+                            </p>
+                        )}
+                    </button>
+                    <div className="rounded-2xl p-3 bg-white dark:bg-surface-900 border border-surface-200 dark:border-surface-800">
+                        <p className="text-[10px] font-black uppercase tracking-wider text-surface-500 dark:text-surface-400">Con deuda</p>
+                        <p className="text-base sm:text-lg font-black font-mono text-surface-700 dark:text-white leading-tight mt-0.5">
+                            {portfolioSummary.conDeudaCount}
+                            <span className="text-xs font-bold text-surface-400 font-sans"> / {customers.length}</span>
+                        </p>
+                        <p className="text-[10px] font-bold text-surface-400 truncate mt-0.5">
+                            {portfolioSummary.conDeudaCount === 1 ? '1 cliente' : `${portfolioSummary.conDeudaCount} clientes`}
+                        </p>
+                    </div>
+                </div>
+            )}
 
             {/* Búsqueda y Filtros */}
             <div className="reveal mb-5 shrink-0 flex flex-col gap-3">
@@ -500,16 +570,16 @@ export default function CustomersView({ triggerHaptic, isActive }) {
                         placeholder="Buscar cliente..."
                         value={searchTerm}
                         onChange={(e) => setSearchTerm(e.target.value)}
-                        className="input w-full bg-surface dark:bg-surface-900 border border-surface-200 dark:border-surface-800 rounded-2xl pl-11 pr-4 text-surface-700 dark:text-white placeholder:text-surface-400 focus:ring-2 focus:ring-brand/50 shadow-tone-sm"
+                        className="input w-full bg-surface dark:bg-surface-900 border border-surface-200 dark:border-surface-800 rounded-[12px] pl-11 pr-4 text-surface-700 dark:text-white placeholder:text-surface-400 focus:ring-2 focus:ring-brand/50 shadow-tone-sm"
                     />
                 </div>
                 {/* LENTE-CREDITO: resumen del mes (solo si hubo fiados). */}
                 {creditLens.totalFiadoMes > 0.001 && (
-                    <p className="text-[11px] font-bold text-amber-600 dark:text-amber-400 flex items-center gap-1.5 flex-wrap">
-                        <Clock size={12} aria-hidden="true" />
+                    <p className="text-xs font-bold text-amber-800 dark:text-amber-300 flex items-center gap-1.5 flex-wrap">
+                        <Clock size={13} aria-hidden="true" />
                         <span>
-                            Crédito extendido este mes: {formatUsd(creditLens.totalFiadoMes)}
-                            {creditLens.totalConsumoFavorMes > 0.001 && ` · ${formatUsd(creditLens.totalConsumoFavorMes)} cubierto con saldo a favor`}
+                            Fiado este mes: ${formatUsd(creditLens.totalFiadoMes)}
+                            {creditLens.totalConsumoFavorMes > 0.001 && ` · $${formatUsd(creditLens.totalConsumoFavorMes)} cubierto con saldo a favor`}
                         </span>
                     </p>
                 )}
@@ -798,9 +868,9 @@ function CustomerCard({ customer, creditLensEntry, bcvRate, tasaCop, copEnabled,
                             </span>
                         )}
                         {creditLensEntry && creditLensEntry.fiadoMes > 0.001 && (
-                            <span className="text-[9px] font-black text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/20 border border-amber-100 dark:border-amber-900/30 px-1.5 py-0.5 rounded-md leading-none">
-                                Fiado este mes: {formatUsd(creditLensEntry.fiadoMes)}
-                                {creditLensEntry.consumoFavorMes > 0.001 && ` · ${formatUsd(creditLensEntry.consumoFavorMes)} de su saldo a favor`}
+                            <span className="text-[10px] font-bold text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/20 border border-amber-200/80 dark:border-amber-900/30 px-1.5 py-0.5 rounded-md leading-none">
+                                Fiado este mes: ${formatUsd(creditLensEntry.fiadoMes)}
+                                {creditLensEntry.consumoFavorMes > 0.001 && ` · $${formatUsd(creditLensEntry.consumoFavorMes)} de su saldo a favor`}
                             </span>
                         )}
                     </div>
@@ -846,19 +916,7 @@ function CustomerCard({ customer, creditLensEntry, bcvRate, tasaCop, copEnabled,
                     )}
                 </div>
             </div>
-            {onDelete && (
-                // v1.2.0: touch target ≥ 48px (a11y WCAG AA).
-                <button
-                    onClick={(e) => {
-                        e.stopPropagation();
-                        onDelete();
-                    }}
-                    aria-label="Eliminar contacto"
-                    className="p-2 min-h-[48px] min-w-[48px] flex items-center justify-center shrink-0 text-surface-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-xl transition-colors active:scale-95 z-10"
-                >
-                    <Trash2 size={16} aria-hidden="true" />
-                </button>
-            )}
+            <ChevronRight size={16} className="text-surface-300 shrink-0" aria-hidden="true" />
         </article>
     );
 }
@@ -975,14 +1033,14 @@ function CustomerDetailSheet({ customer, isOpen, isAdmin, onClose, onAjustar, on
                 className="relative w-full max-w-md bg-[#FBF9F5] dark:bg-slate-950 rounded-t-[2.5rem] sm:rounded-[2.5rem] max-h-[90vh] overflow-y-auto custom-scrollbar animate-in slide-in-from-bottom-10 sm:zoom-in-95 duration-250 shadow-2xl p-5 border border-stone-200/60 dark:border-slate-800/80"
                 onClick={e => e.stopPropagation()}
             >
-                {/* Botón de Cierre X */}
-                <div className="flex items-center justify-between mb-4">
+                {/* Encabezado compacto */}
+                <div className="flex items-center justify-between mb-3">
                     <div className="w-8 sm:hidden" />
                     <div className="w-10 h-1 bg-stone-300 dark:bg-slate-700 rounded-full sm:hidden mx-auto" />
                     <button 
                         onClick={onClose} 
                         aria-label="Cerrar" 
-                        className="p-2 min-h-[44px] min-w-[44px] flex items-center justify-center text-stone-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-stone-200/50 dark:hover:bg-slate-800 rounded-full transition-colors ml-auto"
+                        className="p-2 min-h-[40px] min-w-[40px] flex items-center justify-center text-stone-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-stone-200/50 dark:hover:bg-slate-800 rounded-[10px] transition-colors ml-auto"
                     >
                         <X size={20} aria-hidden="true" />
                     </button>
@@ -990,86 +1048,98 @@ function CustomerDetailSheet({ customer, isOpen, isAdmin, onClose, onAjustar, on
 
                 <div className="space-y-4">
                     {/* Tarjeta de Perfil del Cliente */}
-                    <div className="bg-white dark:bg-slate-900 rounded-[2rem] p-4 flex items-center gap-4 shadow-sm border border-stone-200/40 dark:border-slate-800">
-                        <div className="w-16 h-16 rounded-2xl bg-stone-100 dark:bg-slate-800 flex items-center justify-center shrink-0 shadow-inner">
-                            <span className="text-2xl font-black text-slate-800 dark:text-white capitalize">
+                    <div className="bg-white dark:bg-slate-900 rounded-2xl p-4 flex items-center gap-3.5 shadow-sm border border-stone-200/50 dark:border-slate-800">
+                        <div className="w-14 h-14 rounded-2xl bg-brand-light dark:bg-slate-800 flex items-center justify-center shrink-0">
+                            <span className="text-xl font-black text-brand dark:text-white capitalize">
                                 {customer.name.charAt(0).toUpperCase()}
                             </span>
                         </div>
                         <div className="flex-1 min-w-0">
-                            <h3 className="text-xl font-bold text-slate-900 dark:text-white capitalize leading-tight truncate">
-                                {customer.name}
-                            </h3>
+                            <div className="flex items-start justify-between gap-2">
+                                <h3 className="text-lg font-black text-slate-900 dark:text-white capitalize leading-tight truncate">
+                                    {customer.name}
+                                </h3>
+                                {onEdit && (
+                                    <button
+                                        type="button"
+                                        onClick={onEdit}
+                                        aria-label="Editar cliente"
+                                        className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-[10px] text-[11px] font-bold text-brand bg-brand-light/60 hover:bg-brand-light transition-colors"
+                                    >
+                                        <Pencil size={12} aria-hidden="true" />
+                                        <span>Editar</span>
+                                    </button>
+                                )}
+                            </div>
                             
-                            <div className="flex flex-wrap items-center gap-2 mt-2">
+                            <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
                                 {customer.documentId && (
-                                    <span className="inline-flex items-center gap-1 bg-stone-100 dark:bg-slate-800 text-stone-600 dark:text-slate-300 px-3 py-1 rounded-full text-xs font-bold font-mono">
-                                        <User size={12} className="text-stone-400" />
+                                    <span className="inline-flex items-center gap-1 bg-stone-100 dark:bg-slate-800 text-stone-600 dark:text-slate-300 px-2.5 py-0.5 rounded-md text-xs font-bold font-mono">
+                                        <User size={11} className="text-stone-400" />
                                         C.I: {customer.documentId}
                                     </span>
                                 )}
                                 {customer.phone && (
-                                    <span className="inline-flex items-center gap-1 bg-stone-100 dark:bg-slate-800 text-stone-600 dark:text-slate-300 px-3 py-1 rounded-full text-xs font-bold">
-                                        <Phone size={12} className="text-stone-400" />
+                                    <span className="inline-flex items-center gap-1 bg-stone-100 dark:bg-slate-800 text-stone-600 dark:text-slate-300 px-2.5 py-0.5 rounded-md text-xs font-bold">
+                                        <Phone size={11} className="text-stone-400" />
                                         {customer.phone}
                                     </span>
                                 )}
                             </div>
 
-                            <p className="text-[11px] font-bold text-stone-400 dark:text-slate-500 uppercase tracking-wider mt-2 flex items-center gap-1">
-                                <span>📅</span> MIEMBRO DESDE {createdDate.toUpperCase()}
+                            <p className="text-[11px] font-bold text-stone-400 dark:text-slate-500 uppercase tracking-wider mt-1.5">
+                                Cliente desde {createdDate}
                             </p>
                         </div>
                     </div>
 
                     {/* Tarjeta de Estado Financiero (Deuda / Favor / Al Día) */}
                     {deuda > 0 ? (
-                        <div className="bg-[#FFF5F3] dark:bg-rose-950/20 border border-rose-200/60 dark:border-rose-900/40 rounded-[2rem] p-5 text-center shadow-sm">
-                            <p className="text-xs font-black uppercase tracking-wider text-rose-600 dark:text-rose-400 mb-1">DEUDA PENDIENTE</p>
-                            <p className="text-3xl font-black text-rose-600 dark:text-rose-400 tracking-tight">
+                        <div className="bg-[#FFF5F3] dark:bg-rose-950/20 border border-rose-200/70 dark:border-rose-900/40 rounded-2xl p-4 text-center shadow-sm">
+                            <p className="text-[11px] font-black uppercase tracking-wider text-rose-600 dark:text-rose-400 mb-1">DEUDA PENDIENTE</p>
+                            <p className="text-3xl font-black font-mono text-rose-600 dark:text-rose-400 tracking-tight">
                                 -${formatUsd(deuda)}
                             </p>
                             {bcvRate > 0 && (
-                                <p className="text-xs font-bold text-stone-400 dark:text-slate-500 mt-1">
-                                    -{formatBs(deuda * bcvRate)} Bs
+                                <p className="text-xs font-bold text-stone-500 dark:text-slate-400 mt-1">
+                                    -{formatBs(mulR(deuda, bcvRate))} Bs
                                 </p>
                             )}
                         </div>
                     ) : favor > 0 ? (
-                        <div className="bg-emerald-50/60 dark:bg-emerald-950/20 border border-emerald-200/60 dark:border-emerald-900/40 rounded-[2rem] p-5 text-center shadow-sm">
-                            <p className="text-xs font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400 mb-1">SALDO A FAVOR</p>
-                            <p className="text-3xl font-black text-emerald-600 dark:text-emerald-400 tracking-tight">
+                        <div className="bg-emerald-50/70 dark:bg-emerald-950/20 border border-emerald-200/70 dark:border-emerald-900/40 rounded-2xl p-4 text-center shadow-sm">
+                            <p className="text-[11px] font-black uppercase tracking-wider text-emerald-700 dark:text-emerald-400 mb-1">SALDO A FAVOR</p>
+                            <p className="text-3xl font-black font-mono text-emerald-600 dark:text-emerald-400 tracking-tight">
                                 +${formatUsd(favor)}
                             </p>
                             {bcvRate > 0 && (
-                                <p className="text-xs font-bold text-stone-400 dark:text-slate-500 mt-1">
-                                    +{formatBs(favor * bcvRate)} Bs
+                                <p className="text-xs font-bold text-stone-500 dark:text-slate-400 mt-1">
+                                    +{formatBs(mulR(favor, bcvRate))} Bs
                                 </p>
                             )}
                         </div>
                     ) : (
-                        <div className="bg-stone-50 dark:bg-slate-900 border border-stone-200/60 dark:border-slate-800 rounded-[2rem] p-5 text-center shadow-sm">
-                            <p className="text-xs font-black uppercase tracking-wider text-stone-400 dark:text-slate-500 mb-1">ESTADO FINANCIERO</p>
+                        <div className="bg-stone-50 dark:bg-slate-900 border border-stone-200/60 dark:border-slate-800 rounded-2xl p-4 text-center shadow-sm">
+                            <p className="text-[11px] font-black uppercase tracking-wider text-stone-500 dark:text-slate-400 mb-1">ESTADO DE CUENTA</p>
                             <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400 flex items-center justify-center gap-2 mt-1">
-                                <CheckCircle2 size={20} className="text-emerald-500" /> Al Día
+                                <CheckCircle2 size={20} className="text-emerald-500" /> Al día
                             </p>
                         </div>
                     )}
 
-                    {/* Por Cobrar a Cashea (Si Aplica) — NO es deuda del cliente:
-                        Cashea le remesa a la bodega. */}
+                    {/* Por Cobrar a Cashea (Si Aplica) */}
                     {casheaDeuda > 0 && (
-                        <div className="bg-purple-50/60 dark:bg-purple-950/20 border border-purple-200/60 dark:border-purple-900/40 rounded-[2rem] p-4 shadow-sm space-y-3">
-                            <div className="flex items-center justify-between px-2">
+                        <div className="bg-purple-50/60 dark:bg-purple-950/20 border border-purple-200/60 dark:border-purple-900/40 rounded-2xl p-4 shadow-sm space-y-3">
+                            <div className="flex items-center justify-between px-1">
                                 <div className="flex items-center gap-2">
                                     <CasheaIcon size={18} />
                                     <span className="text-xs font-black uppercase tracking-wider text-purple-600 dark:text-purple-400">Por cobrar a Cashea</span>
                                 </div>
-                                <span className="text-xl font-black text-purple-600 dark:text-purple-400">${formatUsd(casheaDeuda)}</span>
+                                <span className="text-xl font-black font-mono text-purple-600 dark:text-purple-400">${formatUsd(casheaDeuda)}</span>
                             </div>
                             <button
                                 onClick={() => onSaldarCashea(customer)}
-                                className="w-full bg-purple-600 hover:bg-purple-700 text-white rounded-[1.5rem] py-3 min-h-[48px] flex items-center justify-center gap-2 font-bold text-sm shadow-md active:scale-95 transition-all"
+                                className="w-full bg-purple-600 hover:bg-purple-700 text-white rounded-[12px] py-3 min-h-[46px] flex items-center justify-center gap-2 font-bold text-sm shadow-sm active:scale-[0.99] transition-all"
                             >
                                 <CasheaIcon size={16} />
                                 <span>Registrar remesa recibida</span>
@@ -1077,43 +1147,66 @@ function CustomerDetailSheet({ customer, isOpen, isAdmin, onClose, onAjustar, on
                         </div>
                     )}
 
-                    {/* Botones de Acción Grid */}
-                    <div className="space-y-3 pt-1">
-                        <div className="grid grid-cols-2 gap-3">
-                            <button
-                                onClick={onAjustar}
-                                className="bg-[#1E3A70] dark:bg-indigo-900 hover:bg-[#182E59] text-white rounded-[2rem] py-4 min-h-[56px] flex items-center justify-center gap-2 font-bold text-sm shadow-md active:scale-95 transition-all"
-                            >
-                                <CreditCard size={18} aria-hidden="true" />
-                                <span>Ajustar Cuenta</span>
-                            </button>
-
-                            {isAdmin && (
-                                <button
-                                    onClick={onReset}
-                                    className="bg-white dark:bg-slate-900 text-slate-800 dark:text-white rounded-[2rem] py-4 min-h-[56px] flex items-center justify-center gap-2 font-bold text-sm shadow-sm border border-stone-200/60 dark:border-slate-800 hover:bg-stone-50 transition-all active:scale-95"
-                                >
-                                    <RefreshCw size={18} aria-hidden="true" />
-                                    <span>Poner en 0</span>
-                                </button>
-                            )}
-                        </div>
-
-                        {/* Botón WhatsApp */}
+                    {/* Acciones Principales (jerarquía clara + marca Turquesa) */}
+                    <div className="space-y-2.5 pt-1">
                         <button
-                            onClick={() => {
-                                const url = buildCustomerStatementWhatsAppUrl(customer, sales, bcvRate);
-                                window.open(url, '_blank');
-                            }}
-                            disabled={!customer.phone}
-                            title={!customer.phone ? "Debe configurar un teléfono para el cliente" : "Enviar estado de cuenta por WhatsApp"}
-                            className="w-full bg-[#16A34A] hover:bg-[#15803D] text-white rounded-[2rem] py-4 min-h-[56px] flex items-center justify-center gap-2.5 font-bold text-sm shadow-sm transition-all active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
+                            onClick={onAjustar}
+                            className="w-full bg-brand hover:bg-brand-dark text-white rounded-[12px] py-3.5 min-h-[50px] flex items-center justify-center gap-2 font-black text-sm shadow-md shadow-brand/20 active:scale-[0.99] transition-all"
                         >
-                            <svg className="w-5 h-5 fill-current shrink-0" viewBox="0 0 24 24">
-                                <path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946C.06 5.348 5.397.01 12.008.01c3.202.001 6.212 1.246 8.477 3.514 2.266 2.268 3.507 5.28 3.505 8.484-.004 6.657-5.34 11.997-11.953 11.997-2.005-.001-3.973-.502-5.724-1.455L0 24zm6.59-4.846c1.6.95 3.188 1.449 4.625 1.451 5.403.002 9.803-4.392 9.806-9.8.001-2.617-1.01-5.079-2.859-6.93C16.378 2.025 13.926.994 12.01.994c-5.405 0-9.804 4.393-9.807 9.8-.001 1.77.464 3.5 1.345 5.03L2.57 20.31l4.077-1.156z"/>
-                            </svg>
-                            <span>Enviar Estado de Cuenta (WhatsApp)</span>
+                            <CreditCard size={18} aria-hidden="true" />
+                            <span>{deuda > 0 ? 'Registrar Abono' : 'Registrar Movimiento'}</span>
                         </button>
+
+                        {/* Botón WhatsApp: activo de alto contraste o acción directa para agregar teléfono */}
+                        {customer.phone ? (
+                            <button
+                                onClick={() => {
+                                    const url = buildCustomerStatementWhatsAppUrl(customer, sales, bcvRate);
+                                    window.open(url, '_blank');
+                                }}
+                                className="w-full bg-[#15803D] hover:bg-[#166534] text-white rounded-[12px] py-3 min-h-[46px] flex items-center justify-center gap-2 font-bold text-sm shadow-sm transition-all active:scale-[0.99]"
+                            >
+                                <svg className="w-4 h-4 fill-current shrink-0" viewBox="0 0 24 24">
+                                    <path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946C.06 5.348 5.397.01 12.008.01c3.202.001 6.212 1.246 8.477 3.514 2.266 2.268 3.507 5.28 3.505 8.484-.004 6.657-5.34 11.997-11.953 11.997-2.005-.001-3.973-.502-5.724-1.455L0 24zm6.59-4.846c1.6.95 3.188 1.449 4.625 1.451 5.403.002 9.803-4.392 9.806-9.8.001-2.617-1.01-5.079-2.859-6.93C16.378 2.025 13.926.994 12.01.994c-5.405 0-9.804 4.393-9.807 9.8-.001 1.77.464 3.5 1.345 5.03L2.57 20.31l4.077-1.156z"/>
+                                </svg>
+                                <span>Enviar estado de cuenta por WhatsApp</span>
+                            </button>
+                        ) : (
+                            <button
+                                type="button"
+                                onClick={onEdit}
+                                className="w-full bg-brand-light/40 hover:bg-brand-light border border-brand/25 text-brand rounded-[12px] py-3 min-h-[46px] flex items-center justify-center gap-2 font-bold text-xs transition-all active:scale-[0.99]"
+                            >
+                                <Phone size={15} aria-hidden="true" />
+                                <span>Agregar teléfono para enviar WhatsApp</span>
+                            </button>
+                        )}
+
+                        {/* Acciones delicadas separadas (solo Admin) */}
+                        {isAdmin && (deuda > 0 || favor > 0 || onDelete) && (
+                            <div className="flex items-center gap-2 pt-1">
+                                {(deuda > 0 || favor > 0) && (
+                                    <button
+                                        type="button"
+                                        onClick={onReset}
+                                        className="flex-1 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 rounded-[10px] py-2.5 min-h-[40px] flex items-center justify-center gap-1.5 font-bold text-xs border border-stone-200 dark:border-slate-800 hover:bg-stone-50 transition-all"
+                                    >
+                                        <RefreshCw size={14} aria-hidden="true" />
+                                        <span>Poner saldo en 0</span>
+                                    </button>
+                                )}
+                                {onDelete && (
+                                    <button
+                                        type="button"
+                                        onClick={onDelete}
+                                        className="flex-1 bg-white dark:bg-slate-900 text-rose-600 dark:text-rose-400 rounded-[10px] py-2.5 min-h-[40px] flex items-center justify-center gap-1.5 font-bold text-xs border border-rose-200/70 dark:border-rose-900/40 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-all"
+                                    >
+                                        <Trash2 size={14} aria-hidden="true" />
+                                        <span>Eliminar cliente</span>
+                                    </button>
+                                )}
+                            </div>
+                        )}
                     </div>
 
                     {/* Historial Section */}
@@ -1142,37 +1235,41 @@ function CustomerDetailSheet({ customer, isOpen, isAdmin, onClose, onAjustar, on
                                     const isFiada = sale.tipo === 'VENTA_FIADA';
                                     const isCashea = sale.tipo === 'VENTA_CASHEA';
                                     const isAnulada = sale.status === 'ANULADA';
+                                    const rawItemsText = sale.items && sale.items.length > 0 ? sale.items.map(i => i.name).join(', ') : '';
+                                    const isSaldoInicial = /saldo inicial migrado/i.test(rawItemsText);
+                                    const cleanItemsText = isSaldoInicial ? 'Saldo anterior del cliente' : rawItemsText;
+                                    const signPrefix = isCobro ? '+' : (isFiada || isSaldoInicial) ? '-' : '';
                                     return (
                                         <div 
                                             key={sale.id} 
                                             onClick={() => onSelectTransaction && onSelectTransaction(sale)}
                                             className={`flex items-start gap-3 p-3.5 bg-white dark:bg-slate-900 border border-stone-200/40 dark:border-slate-800 rounded-2xl cursor-pointer hover:bg-stone-50 dark:hover:bg-slate-850 transition-colors ${isAnulada ? 'opacity-50 grayscale' : ''}`}
                                         >
-                                            <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${isAnulada ? 'bg-slate-200 dark:bg-slate-800' : isCobro ? 'bg-emerald-100 dark:bg-emerald-900/30' : isFiada ? 'bg-amber-100 dark:bg-amber-900/30' : isCashea ? 'bg-purple-100 dark:bg-purple-900/30' : 'bg-brand-light dark:bg-surface-800/30'}`}>
+                                            <div className={`w-8 h-8 rounded-[10px] flex items-center justify-center shrink-0 mt-0.5 ${isAnulada ? 'bg-slate-200 dark:bg-slate-800' : isCobro ? 'bg-emerald-100 dark:bg-emerald-900/30' : isFiada ? 'bg-amber-100 dark:bg-amber-900/30' : isCashea ? 'bg-purple-100 dark:bg-purple-900/30' : 'bg-brand-light dark:bg-surface-800/30'}`}>
                                                 {isCobro ? <ArrowUpRight size={16} className={isAnulada ? "text-slate-500" : "text-emerald-600"} /> : isFiada ? <CreditCard size={16} className={isAnulada ? "text-slate-500" : "text-amber-600"} /> : isCashea ? <Smartphone size={16} className={isAnulada ? "text-slate-500" : "text-purple-600"} /> : <ShoppingBag size={16} className={isAnulada ? "text-slate-500" : "text-brand"} />}
                                             </div>
                                             <div className="flex-1 min-w-0">
                                                 <div className="flex justify-between items-start">
                                                     <div>
                                                         <p className={`text-xs font-bold ${isAnulada ? 'text-slate-500 line-through' : 'text-slate-800 dark:text-slate-200'}`}>
-                                                            {isCobro ? 'Abono de deuda' : isFiada ? 'Venta fiada' : isCashea ? 'Venta Cashea' : 'Venta'}
+                                                            {isSaldoInicial ? 'Saldo inicial' : isCobro ? 'Abono de deuda' : isFiada ? 'Venta fiada' : isCashea ? 'Venta Cashea' : 'Venta'}
                                                         </p>
                                                         {isAnulada && <span className="text-[10px] font-black text-rose-500 tracking-wider">ANULADA</span>}
                                                     </div>
                                                     <div className="text-right">
-                                                        <p className={`text-xs font-black ${isAnulada ? 'text-slate-400 line-through' : isCobro ? 'text-emerald-600' : isFiada ? 'text-amber-600' : isCashea ? 'text-purple-600 dark:text-purple-400' : 'text-slate-800 dark:text-white'}`}>
-                                                            {isCobro ? '+' : ''}${formatUsd(sale.totalUsd || 0)}
+                                                        <p className={`text-xs font-black font-mono ${isAnulada ? 'text-slate-400 line-through' : isCobro ? 'text-emerald-600' : isFiada ? 'text-amber-700 dark:text-amber-400' : isCashea ? 'text-purple-600 dark:text-purple-400' : 'text-slate-800 dark:text-white'}`}>
+                                                            {signPrefix}${formatUsd(sale.totalUsd || 0)}
                                                         </p>
                                                         {bcvRate > 0 && !isAnulada && (
-                                                            <p className={`text-[9px] font-bold ${isCobro ? 'text-emerald-500/70' : isFiada ? 'text-amber-500/70' : isCashea ? 'text-purple-500/70' : 'text-slate-400'}`}>
-                                                                {isCobro ? '+' : ''}{formatBs((sale.totalUsd || 0) * bcvRate)} Bs
+                                                            <p className={`text-[9px] font-bold ${isCobro ? 'text-emerald-600/80' : isFiada ? 'text-amber-700/80 dark:text-amber-400/80' : isCashea ? 'text-purple-500/80' : 'text-slate-400'}`}>
+                                                                {signPrefix}{formatBs(mulR(sale.totalUsd || 0, bcvRate))} Bs
                                                             </p>
                                                         )}
                                                     </div>
                                                 </div>
-                                                {sale.items && sale.items.length > 0 && (
-                                                    <p className="text-[10px] text-slate-400 truncate mt-0.5">
-                                                        {sale.items.map(i => i.name).join(', ')}
+                                                {cleanItemsText && (
+                                                    <p className="text-[10px] text-slate-500 truncate mt-0.5">
+                                                        {cleanItemsText}
                                                     </p>
                                                 )}
                                                 {['VENTA', 'VENTA_CASHEA'].includes(sale.tipo) && sale.vueltoParaMonedero > 0 && (
@@ -1304,7 +1401,7 @@ function EditCustomerModal({ customer, onClose, onSave }) {
                     <button
                         type="submit"
                         disabled={!name.trim()}
-                        className="w-full py-3.5 min-h-[48px] bg-brand disabled:bg-surface-300 dark:disabled:bg-surface-700 text-white font-bold rounded-xl active:scale-95 transition-all mt-4 flex justify-center items-center gap-2"
+                        className="w-full py-3.5 min-h-[48px] bg-brand hover:bg-brand-dark disabled:bg-surface-200 disabled:text-surface-500 dark:disabled:bg-surface-800 dark:disabled:text-surface-400 disabled:cursor-not-allowed text-white font-bold rounded-xl active:scale-95 transition-all mt-4 flex justify-center items-center gap-2"
                     >
                         <Save size={18} aria-hidden="true" /> Guardar Cambios
                     </button>
@@ -1393,7 +1490,7 @@ function AddCustomerModal({ onClose, onSave }) {
                     <button
                         type="submit"
                         disabled={!name.trim()}
-                        className="w-full py-3.5 min-h-[48px] bg-brand disabled:bg-surface-300 dark:disabled:bg-surface-700 text-white font-bold rounded-xl active:scale-95 transition-all mt-4 flex justify-center items-center gap-2"
+                        className="w-full py-3.5 min-h-[48px] bg-brand hover:bg-brand-dark disabled:bg-surface-200 disabled:text-surface-500 dark:disabled:bg-surface-800 dark:disabled:text-surface-400 disabled:cursor-not-allowed text-white font-bold rounded-xl active:scale-95 transition-all mt-4 flex justify-center items-center gap-2"
                     >
                         <Save size={18} aria-hidden="true" /> Guardar Cliente
                     </button>

@@ -136,7 +136,7 @@ function NubeGateFlow({ children }) {
                 clearLanServerUrl();
                 setLanUrl('');
                 setLanReady(false);
-                setError(err?.message || 'No se pudo iniciar el servidor local de Precios al Día LAN.');
+                setError(err?.message || 'No se pudo iniciar la Caja Principal de Precios al Día.');
                 setPhase('error');
             });
         return () => { cancelled = true; };
@@ -836,7 +836,7 @@ function NubeGateFlow({ children }) {
                 title="No pudimos conectar"
                 subtitle={lanMode
                     ? 'Verifica que la Caja Principal esté encendida y conectada a la misma red del local.'
-                    : 'Precios al Día Nube necesita internet para empezar en este equipo.'}
+                    : 'Precios al Día necesita internet para empezar en este equipo.'}
             >
                 <NubeError message={error} />
                 <div className="space-y-2">

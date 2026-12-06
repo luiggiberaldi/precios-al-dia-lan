@@ -176,7 +176,7 @@ export function MemberFormModal({ member = null, roles, onSubmit, onClose, packs
                         </span>
                         <input type="checkbox" checked={sinPin} data-testid="nube-member-sin-pin"
                             onChange={(e) => { setSinPin(e.target.checked); setError(null); }}
-                            className="w-5 h-5 shrink-0 accent-[#2b59c3]" />
+                            className="w-5 h-5 shrink-0 accent-[#01696f]" />
                     </label>
                 )}
                 {!noPin && (
@@ -410,7 +410,7 @@ export function MasterKeyAccessModal({ ownerName = 'Dueño', purpose = 'login', 
                         checked={changePin}
                         data-testid="master-key-change-pin-toggle"
                         onChange={(e) => { setChangePin(e.target.checked); setError(null); }}
-                        className="w-5 h-5 shrink-0 accent-[#2b59c3]"
+                        className="w-5 h-5 shrink-0 accent-[#01696f]"
                     />
                 </label>
 

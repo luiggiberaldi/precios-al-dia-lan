@@ -79,8 +79,8 @@ export default function SaleSuccessOverlay({ saleSuccess, onClose }) {
                         <div role="img" aria-label="Precios al Día">
                             <StandaloneLogoAnimation
                                 key={saleKey}
-                                primaryColor="#6ea8ff"
-                                secondaryColor="#34d399"
+                                primaryColor="#1ce2ee"
+                                secondaryColor="#24a870"
                                 backgroundColor="transparent"
                                 subtitleColor="#cbd5e1"
                                 title={NUBE_SPLASH_BRAND.title}

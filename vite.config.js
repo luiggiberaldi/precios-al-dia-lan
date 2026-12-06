@@ -52,8 +52,6 @@ export default defineConfig(({ mode }) => {
         // Logos de fábrica y avatar del asistente: sin esto no se ven sin internet.
         'logo.png',
         'logodark.png',
-        'logo-lan-mark.png',
-        'logo-lan-mark-dark.png',
         'bot-avatar.png',
       ],
       workbox: {
@@ -111,11 +109,11 @@ export default defineConfig(({ mode }) => {
         ],
       },
       manifest: {
-        name: 'Precios al Día LAN',
-        short_name: 'PreciosAlDía LAN',
-        description: 'Punto de venta multicaja en red local: varias cajas con el mismo inventario, clientes y ventas sin depender de internet',
-        theme_color: '#FFFFFF',
-        background_color: '#FFFFFF',
+        name: 'Precios al Día',
+        short_name: 'PreciosAlDía',
+        description: 'Punto de venta y gestión comercial: inventario, clientes y ventas al día con o sin internet',
+        theme_color: '#01696f',
+        background_color: '#fbfaf7',
         display: 'standalone',
         orientation: 'portrait',
         scope: '/',
