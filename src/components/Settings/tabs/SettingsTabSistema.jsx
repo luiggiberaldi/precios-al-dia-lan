@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef } from 'react';
 import {
     Palette, Fingerprint, Upload, Download, Share2, Cloud, HardDrive, Bell,
-    Check, ChevronRight, Trash2, AlertTriangle, ZoomIn, ZoomOut, RotateCcw, QrCode, RefreshCw, Rocket, Clock
+    Check, ChevronRight, Trash2, AlertTriangle, ZoomIn, ZoomOut, RotateCcw, QrCode, RefreshCw, Rocket, Clock,
+    Copy, Lightbulb, X
 } from 'lucide-react';
 import { SectionCard } from '../../SettingsShared';
 import { showToast } from '../../Toast';
@@ -202,8 +203,13 @@ export default function SettingsTabSistema({
         if (fixingId) return;
         triggerHaptic?.();
         setFixingId(true);
+        const previousId = deviceId;
         try {
             const newId = await fixDuplicateDeviceId();
+            if (!newId || newId === previousId) {
+                showToast('No se pudo generar un ID nuevo para esta estación. Intenta de nuevo.', 'error');
+                return;
+            }
             showToast(`ID único generado para esta estación: ${newId}`, 'success');
         } catch (err) {
             console.warn('[SettingsTabSistema] No se pudo generar ID único:', err);
@@ -352,11 +358,14 @@ export default function SettingsTabSistema({
                                     className="text-red-400 hover:text-red-600 dark:hover:text-red-300 text-xs font-bold px-1"
                                     aria-label="Descartar error"
                                 >
-                                    ✕
+                                    <X size={13} />
                                 </button>
                             </div>
                             <p className="text-[11px] text-red-600 dark:text-red-500/90 leading-relaxed">{lastError.detail}</p>
-                            <p className="text-[11px] text-red-700 dark:text-red-400 font-medium leading-relaxed">💡 {lastError.hint}</p>
+                            <p className="text-[11px] text-red-700 dark:text-red-400 font-medium leading-relaxed flex items-start gap-1">
+                                <Lightbulb size={12} className="shrink-0 mt-0.5" />
+                                <span>{lastError.hint}</span>
+                            </p>
                             {lastError.technical && (
                                 <p className="text-[9px] text-red-400/70 font-mono break-all pt-1 border-t border-red-100 dark:border-red-800/30">
                                     {lastError.technical}
@@ -444,7 +453,7 @@ export default function SettingsTabSistema({
                             {uiScale !== 100 && (
                                 <button
                                     onClick={() => { setUiScale(100); triggerHaptic?.(); }}
-                                    className="text-xs font-bold text-slate-550 hover:text-brand flex items-center gap-1 transition-colors"
+                                    className="text-xs font-bold text-slate-500 hover:text-brand flex items-center gap-1 transition-colors"
                                 >
                                     <RotateCcw size={12} /> Restablecer
                                 </button>
@@ -517,15 +526,15 @@ export default function SettingsTabSistema({
             {/* COLUMNA 3: Dispositivo */}
             <div className="space-y-4 min-w-0">
                 <SectionCard icon={Fingerprint} title="Dispositivo" subtitle="Información técnica" iconColor="text-slate-500">
-                    <div className="flex flex-col sm:flex-row items-center gap-3.5 p-3 bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800 rounded">
-                        <div className="p-2 bg-white dark:bg-slate-950 rounded-sm border border-slate-200/60 dark:border-slate-800 shadow-xs shrink-0">
-                            <canvas ref={qrCanvasRef} className="w-[112px] h-[112px] block rounded-xs" />
+                    <div className="flex flex-col sm:flex-row items-center gap-3.5 p-3.5 bg-slate-50 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 rounded-2xl">
+                        <div className="p-2 bg-white dark:bg-slate-950 rounded-xl border border-slate-200/70 dark:border-slate-800 shadow-xs shrink-0">
+                            <canvas ref={qrCanvasRef} className="w-[112px] h-[112px] block rounded-lg" />
                         </div>
                         <div className="min-w-0 flex-1 w-full">
                             <div className="flex items-start justify-between gap-2">
                                 <div className="min-w-0 flex-1">
                                     <p className="text-[11px] uppercase tracking-wider font-extrabold text-slate-500 dark:text-slate-400 mb-1">ID de instalación</p>
-                                    <p className="font-mono text-xs font-black text-slate-700 dark:text-slate-200 select-all break-all leading-relaxed">{deviceId || '...'}</p>
+                                    <p className="font-mono text-xs font-black text-slate-800 dark:text-slate-100 select-all break-all leading-relaxed">{deviceId || '...'}</p>
                                 </div>
                                 <button
                                     type="button"
@@ -533,18 +542,26 @@ export default function SettingsTabSistema({
                                         if (!deviceId) return;
                                         navigator.clipboard.writeText(deviceId).then(() => {
                                             setIdCopied(true);
+                                            triggerHaptic?.();
                                             setTimeout(() => setIdCopied(false), 2000);
                                         });
                                     }}
-                                    className="shrink-0 p-2 min-h-[38px] min-w-[38px] flex items-center justify-center rounded-sm text-slate-400 hover:text-teal-500 hover:bg-teal-50 dark:hover:bg-teal-900/20 transition-all"
+                                    className={`shrink-0 px-2.5 py-2 min-h-[40px] flex items-center justify-center gap-1.5 rounded-xl border text-[11px] font-bold transition-all active:scale-95 cursor-pointer ${
+                                        idCopied
+                                            ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300'
+                                            : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-brand/40 hover:text-brand'
+                                    }`}
                                     title={idCopied ? '¡Copiado!' : 'Copiar ID completo'}
                                     aria-label="Copiar ID de instalación"
                                 >
-                                    {idCopied ? <Check size={14} className="text-emerald-500" /> : <Fingerprint size={14} />}
+                                    {idCopied ? <Check size={14} className="text-emerald-600 dark:text-emerald-400 shrink-0" /> : <Copy size={14} className="shrink-0" />}
+                                    <span>{idCopied ? 'Copiado' : 'Copiar'}</span>
                                 </button>
                             </div>
-                            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-2 leading-snug">
-                                Comparte este ID o escanea su código QR para soporte técnico o activación de licencia.
+                            <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-2 leading-snug">
+                                {isNubeAccountsEnabled()
+                                    ? 'Identifica esta computadora en soporte técnico. Para activar tu licencia usa el Código del Negocio en la pestaña Licencia.'
+                                    : 'Comparte este ID o escanea su código QR para soporte técnico o activación de licencia.'}
                             </p>
                         </div>
                     </div>
@@ -562,7 +579,7 @@ export default function SettingsTabSistema({
                         return (
                             <div
                                 data-testid="lan-settings-updates"
-                                className="mt-3 rounded border border-slate-200/80 dark:border-slate-700/70 bg-slate-50/90 dark:bg-slate-800/50 p-3.5 space-y-3"
+                                className="mt-3 rounded-2xl border border-slate-200/80 dark:border-slate-700/70 bg-slate-50/90 dark:bg-slate-800/50 p-3.5 space-y-3"
                             >
                                 <div className="flex flex-wrap items-center justify-between gap-2.5">
                                     <div className="min-w-0">
@@ -593,7 +610,7 @@ export default function SettingsTabSistema({
                                             type="button"
                                             data-testid="lan-settings-open-center"
                                             onClick={() => triggerManualUpdateCheck()}
-                                            className="px-3 py-2 min-h-[38px] rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] font-bold text-slate-600 dark:text-slate-300 transition-colors cursor-pointer whitespace-nowrap"
+                                            className="px-3 py-2 min-h-[40px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] font-bold text-slate-600 dark:text-slate-300 transition-colors cursor-pointer whitespace-nowrap"
                                         >
                                             Ver detalles
                                         </button>
@@ -602,7 +619,7 @@ export default function SettingsTabSistema({
                                             data-testid="check-update"
                                             onClick={handleCheckUpdate}
                                             disabled={isBusy}
-                                            className="flex items-center gap-1.5 px-3.5 py-2 min-h-[38px] rounded bg-brand hover:bg-brand-dark disabled:opacity-60 text-white text-[11px] font-black uppercase tracking-wider transition-all active:scale-95 cursor-pointer shadow-xs whitespace-nowrap"
+                                            className="flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-xl bg-brand hover:bg-brand-dark disabled:opacity-60 text-white text-[11px] font-black uppercase tracking-wider transition-all active:scale-95 cursor-pointer shadow-xs whitespace-nowrap"
                                         >
                                             <RefreshCw size={13} className={`shrink-0 ${isBusy ? 'animate-spin' : ''}`} />
                                             <span>{isBusy ? 'Buscando…' : 'Buscar actualizaciones'}</span>
@@ -700,19 +717,20 @@ export default function SettingsTabSistema({
                     )}
 
                     {/* Dos equipos con el mismo ID: separar esta estación */}
-                    <div className="mt-3 p-3.5 rounded border border-amber-200/70 dark:border-amber-800/40 bg-amber-50/50 dark:bg-amber-950/20">
-                        <p className="text-[11px] font-bold text-amber-700 dark:text-amber-300 leading-snug">
+                    <div className="mt-3 p-3.5 rounded-2xl border border-amber-200/80 dark:border-amber-800/40 bg-amber-50/60 dark:bg-amber-950/20">
+                        <p className="text-xs font-bold text-amber-900 dark:text-amber-200 leading-snug">
                             ¿Dos equipos muestran el mismo ID? Genera uno propio y único para esta estación.
                         </p>
                         <button
+                            type="button"
                             onClick={() => { triggerHaptic?.(); setShowIdFixConfirm(true); }}
                             disabled={fixingId}
-                            className="mt-2.5 w-full flex items-center justify-center gap-1.5 px-3.5 py-2.5 min-h-[44px] rounded bg-amber-500 hover:bg-amber-600 disabled:opacity-60 text-white text-[11px] font-black uppercase tracking-wider transition-all"
+                            className="mt-2.5 w-full flex items-center justify-center gap-1.5 px-3.5 py-2.5 min-h-[44px] rounded-xl bg-amber-500 hover:bg-amber-600 disabled:opacity-60 text-white text-xs font-black uppercase tracking-wider transition-all active:scale-[0.98] cursor-pointer"
                         >
-                            <Fingerprint size={13} className="shrink-0" />
+                            <Fingerprint size={14} className="shrink-0" />
                             <span>{fixingId ? 'Generando ID único…' : 'Generar ID único para esta estación'}</span>
                         </button>
-                        <p className="mt-1.5 text-[10px] text-amber-700/80 dark:text-amber-300/80">
+                        <p className="mt-2 text-[11px] font-medium text-amber-900/90 dark:text-amber-200/90 leading-snug">
                             No borra ventas, inventario ni la licencia actual; solo cambia el ID de esta estación.
                         </p>
                     </div>
@@ -748,7 +766,7 @@ export default function SettingsTabSistema({
                 <div className="col-span-full">
                     <SectionCard icon={AlertTriangle} title="Zona de Peligro" subtitle="Acciones irreversibles" iconColor="text-red-500">
                         <div className="p-2.5 bg-red-50 dark:bg-red-900/20 border border-red-100 dark:border-red-800/30 rounded-xl mb-3">
-                            <p className="text-xs text-red-750 dark:text-red-400 leading-relaxed font-bold">
+                            <p className="text-xs text-red-700 dark:text-red-400 leading-relaxed font-bold">
                                 Esta acción eliminará todo el historial de ventas y los reportes estadísticos. El inventario NO se verá afectado.
                             </p>
                         </div>

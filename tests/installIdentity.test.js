@@ -155,4 +155,14 @@ describe('migrateDeviceIdentity', () => {
 
         await expect(verifyInstallOwnership(deviceId)).resolves.toBe(true);
     });
+
+    it('en modo Nube/LAN, useNubeSecurityState regenera el ID llamando a migrateDeviceIdentity y escucha el evento', async () => {
+        const fs = await import('node:fs');
+        const path = await import('node:path');
+        const source = fs.readFileSync(path.resolve(process.cwd(), 'src/hooks/useSecurity.jsx'), 'utf8');
+        const nubeBlock = source.slice(source.indexOf('function useNubeSecurityState()'));
+        expect(nubeBlock).toContain('migrateDeviceIdentity()');
+        expect(nubeBlock).toContain('DEVICE_ID_MIGRATED_EVENT');
+        expect(nubeBlock).not.toContain('fixDuplicateDeviceId: async () => deviceId');
+    });
 });

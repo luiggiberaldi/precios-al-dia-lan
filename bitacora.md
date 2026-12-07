@@ -588,3 +588,28 @@
 - Empaquetado en `v2.3.5`: victorias rápidas de *Egresos y Gastos Internos* + `CustomSelect` turquesa, animación navideña de inicio (`LogoMark`, `StandaloneLogoAnimation`, `SeasonalSplashPlayer`, `SeasonalBackdrop`, `seasonalThemes`) y ajustes de identidad/licencia (`SettingsTabLicencia`, `NubeScreens`, `deviceFingerprint`, `installIdentity`, `identityMigrationOrder`).
 **Casos y errores:** sin caso nuevo (empaquetado `v2.3.5`).
 **Verificación:** `vitest` dirigido (`40/40` pruebas pasan), `eslint --quiet` en todos los archivos modificados (`0` errores), `bun run docs:check`, `check-no-legacy-supabase`, `bun run desktop:build` y publicación de Release `v2.3.5` en GitHub Releases.
+
+
+## 2026-12-07 — Corrección de regeneración de ID de instalación y pulido en «Ajustes › Sistema (Dispositivo)»
+
+**Contexto:** el dueño reportó que al pulsar *«Generar ID único para esta estación»* en `v2.3.5` el ID seguía igual y pidió auditar la pestaña con `/auditar-pestana`. Al aplicar las 3 victorias rápidas aprobadas:
+**Cambios:**
+- `src/hooks/useSecurity.jsx`: en `useNubeSecurityState()` (modo LAN/Nube), `fixDuplicateDeviceId` ahora ejecuta realmente `migrateDeviceIdentity()`, actualiza `deviceId` con `setDeviceId` y escucha `DEVICE_ID_MIGRATED_EVENT` (antes era un cascarón vacío que devolvía el mismo ID viejo).
+- `src/components/Settings/tabs/SettingsTabSistema.jsx`:
+  - `handleFixDuplicateId` verifica que el ID nuevo sea realmente distinto al anterior antes de mostrar éxito (elimina el aviso de falso éxito).
+  - Botón de copiar ID cambiado de ícono de huella (`Fingerprint`) a botón visible con ícono `Copy` + texto *«Copiar»* / *«Copiado»*.
+  - Aclarado el texto debajo del ID en modo LAN/Nube para no confundirlo con el *Código del Negocio* de la pestaña *Licencia*.
+  - Bordes redondeados unificados (`rounded-xl` / `rounded-2xl`), mayor contraste en el aviso de regeneración, reemplazado el emoji suelto `💡` por `<Lightbulb />`, `✕` por `<X />`, y corregidas las clases rotas `text-slate-550` y `text-red-750`.
+- `tests/installIdentity.test.js`: agregada prueba de regresión verificando que `useNubeSecurityState` invoca `migrateDeviceIdentity()` y escucha `DEVICE_ID_MIGRATED_EVENT` (`14/14` pasan).
+**Casos y errores:** sin caso nuevo (corrección acotada de identidad en modo LAN/Nube + mejoras visuales de *Dispositivo*).
+**Verificación:** `vitest run tests/installIdentity.test.js` (`14/14` pasan), `eslint --quiet` en los 3 archivos modificados (`0` errores), `bun run build` y `bun run docs:check`. Prueba visual en la app de escritorio instalada: no verificado hasta compilar el siguiente release.
+
+
+## 2026-12-07 — Release v2.3.6 (regeneración real de ID de instalación y pulido en Dispositivo)
+
+**Contexto:** el dueño pidió compilar y publicar el release `v2.3.6` para recibir por auto-actualización la corrección del botón *«Generar ID único para esta estación»* y el pulido visual de *Ajustes › Sistema (Dispositivo)*.
+**Cambios:**
+- `desktop/package.json`, `AGENT.md`, `docs/ESTADO-ACTUAL.md`: versión actualizada a `v2.3.6`.
+- Empaquetado en `v2.3.6`: corrección real de `fixDuplicateDeviceId` en `useNubeSecurityState` (`src/hooks/useSecurity.jsx`), validación anti falso-éxito y pulido de la tarjeta *Dispositivo* (`src/components/Settings/tabs/SettingsTabSistema.jsx`) y prueba de regresión (`tests/installIdentity.test.js`).
+**Casos y errores:** sin caso nuevo (empaquetado `v2.3.6`).
+**Verificación:** `vitest run tests/installIdentity.test.js` (`14/14`), `eslint --quiet` (`0` errores), `bun run docs:check`, `check-no-legacy-supabase`, `electron-builder --win` (`Precios-al-Dia-Setup-2.3.6.exe`), `pre-commit` + `pre-push` e2e y publicación en GitHub Releases (`v2.3.6`).

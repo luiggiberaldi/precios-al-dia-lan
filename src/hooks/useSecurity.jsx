@@ -948,17 +948,32 @@ function useSecurityState() {
 // No se llama a ninguna RPC de licencia de Bodega (no existen en el Supabase de la nube):
 // NubeGate publica la licencia y aquí solo se traduce a isPremium / isDemo.
 function useNubeSecurityState() {
-    const [deviceId] = useState(() => {
+    const [deviceId, setDeviceId] = useState(() => {
         try { return ensureInstallIdentity().deviceId; } catch { return ''; }
     });
     const [license, setLicense] = useState(getNubeLicense);
     const [now, setNow] = useState(() => Date.now());
 
     useEffect(() => subscribeNubeLicense(setLicense), []);
+    // Sincronizar cambios de ID locales o remotos (sin reiniciar la app).
+    useEffect(() => {
+        const onIdentityMigrated = (event) => {
+            const newId = event?.detail?.deviceId;
+            if (newId) setDeviceId(newId);
+        };
+        window.addEventListener(DEVICE_ID_MIGRATED_EVENT, onIdentityMigrated);
+        return () => window.removeEventListener(DEVICE_ID_MIGRATED_EVENT, onIdentityMigrated);
+    }, []);
     // Re-evaluar el vencimiento cada minuto sin depender de la red.
     useEffect(() => {
         const timer = setInterval(() => setNow(Date.now()), 60_000);
         return () => clearInterval(timer);
+    }, []);
+
+    const fixDuplicateDeviceId = useCallback(async () => {
+        const { deviceId: newId } = migrateDeviceIdentity();
+        if (newId) setDeviceId(newId);
+        return newId;
     }, []);
 
     const isPremium = isAccountLicenseValid(license, now);
@@ -987,7 +1002,7 @@ function useNubeSecurityState() {
         dismissExpiredMsg,
         demoUsed: true,
         forceHeartbeat: async () => {},
-        fixDuplicateDeviceId: async () => deviceId,
+        fixDuplicateDeviceId,
         integrityWarning: false,
         dismissIntegrityWarning: () => {},
         revinculacionRequerida: false,
