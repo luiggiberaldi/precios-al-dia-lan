@@ -1,6 +1,6 @@
 # Memoria Viva — Cómo funciona Precios al Día hoy
 
-**Última actualización:** 2026-12-07 · **Versión actual:** `v2.3.7` · **Ficha técnica completa:** [FICHA-TECNICA.md](sistema/FICHA-TECNICA.md) · **Diagramas de flujo:** [FLUJOS-DEL-SISTEMA.md](sistema/FLUJOS-DEL-SISTEMA.md) · **Manual por pantallas:** [INICIO.md](sistema/INICIO.md)
+**Última actualización:** 2026-12-07 · **Versión actual:** `v2.3.8` · **Ficha técnica completa:** [FICHA-TECNICA.md](sistema/FICHA-TECNICA.md) · **Diagramas de flujo:** [FLUJOS-DEL-SISTEMA.md](sistema/FLUJOS-DEL-SISTEMA.md) · **Manual por pantallas:** [INICIO.md](sistema/INICIO.md)
 
 ## En resumen
 
@@ -26,7 +26,7 @@
 ## 3. Apertura, Cierre y Caja Compartida (`CASO-002`, `CASO-008`)
 
 - **Sin aperturas duplicadas:** el sistema impide abrir dos cajas a la vez y toma el fondo real de la gaveta en cada cobro, con avisos claros de vuelto en Bs.
-- **Modo Caja Compartida / Gaveta Única:** en *Ajustes* el dueño elige entre cajas con gaveta separada (`separate`, por defecto) o **gaveta única compartida (`shared`)** entre varias cajas LAN con turnos atómicos, cierre monotónico ante movimientos rezagados y sincronización bidireccional (`CASO-008`, `CASO-017`).
+- **Modo Caja Compartida / Gaveta Única:** en *Ajustes* el dueño elige entre cajas con gaveta separada (`separate`, por defecto) o **gaveta única compartida (`shared`)** entre varias cajas LAN con turnos atómicos, cierre monotónico ante movimientos rezagados, freno de seguridad si faltan ventas por subir o no hay conexión con la Caja Principal, y sincronización bidireccional (`CASO-008`, `CASO-017`).
 
 ## 4. Gestión: Clientes, Proveedores y Nómina (`CASO-005`)
 
@@ -35,7 +35,7 @@
 
 ## 5. Red Local (LAN), Modo Supervisor y Nube (`CASO-006`, `CASO-010`)
 
-- **Arquitectura LAN + Offline-First:** una PC actúa como **Caja Principal** (servidor local con base **PGlite / PostgreSQL embebido**) y las cajas secundarias se conectan por WiFi del local. Si cae la Principal o internet, las cajas siguen vendiendo sin congelarse.
+- **Arquitectura LAN + Offline-First:** una PC actúa como **Caja Principal** (servidor local con base **PGlite / PostgreSQL embebido**) y las cajas secundarias se conectan por WiFi del local. Si cae la Principal o internet, las cajas siguen vendiendo sin congelarse. Al arrancar, si un corte eléctrico daña la base local, la Caja Principal aparta la carpeta dañada y restaura automáticamente el último respaldo `.json.gz`; además *Equipos y empleados* muestra el semáforo en vivo de cajas conectadas y avisa si el reloj de una PC difiere más de 10 min.
 - **Protección contra mezcla de inventarios al vincular cajas:** si una PC trae productos o datos locales guardados de antes y se conecta por primera vez o cambia de Caja Principal, el sistema detiene la sincronización y muestra una confirmación para elegir entre **Usar solo lo de la Caja Principal** (recomendado, limpia los datos viejos de esa PC) o **Fusionar ambos inventarios**; en el uso diario normal no pregunta nada.
 - **Modo Supervisor / Consulta:** el dueño ve ventas, inventario y caja desde su celular o PC, con paridad visual estilo Bodega (5 pestañas móviles, edición de productos desde Caja Principal y sincronización WiFi instantánea).
 - **Web Supervisor PWA en Cloudflare:** instalable con QR de 1 toque y recarga automática cuando sale una versión nueva.

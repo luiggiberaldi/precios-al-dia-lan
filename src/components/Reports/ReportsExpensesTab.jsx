@@ -196,7 +196,7 @@ export default function ReportsExpensesTab({
                         <h3 className="text-sm font-black text-slate-800 dark:text-white">Compras y pagos a proveedores</h3>
                         <p className="text-xs text-slate-500 mt-1">{rangeLabel(from, to)} · Las compras usan la fecha de factura; los pagos, la fecha en que se registraron.</p>
                     </div>
-                    <button type="button" onClick={handleSupplierPdf} className="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">
+                    <button type="button" onClick={handleSupplierPdf} className="inline-flex items-center gap-2 px-3.5 py-2.5 min-h-[44px] rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">
                         <FileText size={14} /> PDF de compras y pagos
                     </button>
                 </div>
@@ -284,14 +284,16 @@ export default function ReportsExpensesTab({
                                 value={searchQuery}
                                 onChange={e => setSearchQuery(e.target.value)}
                                 placeholder="Buscar por concepto o nota..."
-                                className="w-full pl-10 pr-9 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-white text-xs font-bold transition-all focus:outline-none focus:ring-2 focus:ring-brand/35"
+                                className="w-full pl-10 pr-11 py-2.5 min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-white text-xs font-bold transition-all focus:outline-none focus:ring-2 focus:ring-brand/35"
                             />
                             {searchQuery && (
-                                <button 
+                                <button
+                                    type="button"
                                     onClick={() => setSearchQuery('')}
-                                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-605"
+                                    aria-label="Limpiar búsqueda"
+                                    className="absolute right-0.5 top-1/2 -translate-y-1/2 min-h-[44px] min-w-[44px] flex items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
                                 >
-                                    <X size={14} />
+                                    <X size={16} />
                                 </button>
                             )}
                         </div>

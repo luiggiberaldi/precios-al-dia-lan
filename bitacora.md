@@ -624,3 +624,82 @@
 - `desktop/package.json`, `AGENT.md`, `docs/ESTADO-ACTUAL.md`: versión actualizada a `v2.3.7`.
 **Casos y errores:** sin caso nuevo (corrección de permiso en Caja Principal + victorias rápidas UX en activación de licencia).
 **Verificación:** `vitest` (`lanRestoreAndLicense.test.js` + `lanAuditoriaFlujos.test.js`, `13/13` pasan), `eslint --quiet` (`0` errores), `bun run docs:check`, `check-no-legacy-supabase`, `electron-builder --win` (`Precios-al-Dia-Setup-2.3.7.exe`), `pre-commit` + `pre-push` e2e y publicación en GitHub Releases (`v2.3.7`).
+
+
+## 2026-12-07 — Impresión térmica del estado de cuenta de clientes
+
+**Contexto:** el dueño pidió agregar un botón en la ficha del cliente para imprimir su estado de cuenta en impresoras térmicas usando la misma configuración del ticket de venta.
+**Cambios:**
+- Nuevo `src/utils/customerStatementTicket.js`: genera el HTML térmico (58 mm u 80 mm según `printer_paper_width`, datos del negocio, logo, modo de moneda `receipt_currency_mode`, deuda pendiente / saldo a favor / al día, financiamiento Cashea y últimos 15 movimientos con escape XSS) y lo imprime con `printHtmlSmart` (ticketera LAN → Electron silenciosa → navegador).
+- `src/views/CustomersView.jsx`: agregado botón **«Imprimir estado de cuenta»** en `CustomerDetailSheet` debajo de la acción de WhatsApp, con aviso de confirmación cuando se envía a impresora silenciosa/LAN.
+- Nuevo `tests/customerStatementTicket.test.js`: 3 pruebas unitarias cubriendo 58 mm / 80 mm, deuda / saldo a favor / al día, escape XSS y lectura de la configuración de ticket (`3/3` pasan).
+**Casos y errores:** sin caso nuevo (funcionalidad acotada reutilizando el motor de tickets térmicos existente).
+**Verificación:** `vitest run tests/customerStatementTicket.test.js` (`3/3`), `eslint --quiet` (`0` errores), `bun run build` y `bun run docs:check`. Prueba en impresora térmica física: no verificado.
+
+
+
+## 2026-12-07 — Victorias rápidas UX en Historial de Ventas (Inicio y Reportes)
+
+**Contexto:** tras auditar si convenía crear una 7.ª pestaña para el historial de ventas (`/auditar-pestana`), el dueño eligió aplicar primero las 3 victorias rápidas (ícono y tildes en Reportes → Ventas, quitar la papelera de borrado del historial diario en Inicio, y mejorar el tamaño táctil de filtros y sub-pestañas para celular con una mano).
+**Cambios:**
+- `src/views/ReportsView.jsx`: cambiado el ícono de la sub-pestaña **Ventas** de `Download` a `Receipt` y llevadas las 5 sub-pestañas a altura táctil mínima `44px` (`whitespace-nowrap`).
+- `src/components/Reports/ReportsMetricsTab.jsx`: corregidas tildes faltantes (`período`, `búsqueda`, `Mostrar más`, `botón`, `más atrás`) y ampliados a `44px` los filtros (`Todas / Completadas / Anuladas`), el buscador y el botón de limpiar búsqueda.
+- `src/components/Dashboard/SalesHistory.jsx`: retirado el botón de papelera (*Borrar historial*) de la cabecera operativa en **Inicio**, hecho desplazable el selector de sub-pestañas en móvil (`overflow-x-auto`) y ampliados a `44px` las sub-pestañas, los filtros (`Ventas / Cobranzas / Todo`) y el botón de limpiar búsqueda.
+**Casos y errores:** sin caso nuevo (ajustes visuales y de seguridad operativa acotados a 3 archivos).
+**Verificación:** `eslint --quiet` en los 3 archivos modificados (`0` errores), `vitest run` en 5 suites relacionadas (`33/33` pruebas pasan), `bun run build` y `bun run docs:check`. Prueba visual directa en celular físico: no verificado.
+
+
+
+## 2026-12-07 — Victorias rápidas UX en la pestaña Reportes (auditoría completa)
+
+**Contexto:** tras auditar la pestaña **Reportes** completa (`/auditar-pestana`), el dueño eligió aplicar las 4 victorias rápidas (corregir moneda y lenguaje técnico en el aviso de descuadre, mostrar estado/error al cargar «Todas las cajas», pulir textos y botones táctiles en Gastos/Compras/Cierres, y aclarar el botón superior de PDF).
+**Cambios:**
+- `src/components/Reports/ReconciliationNotice.jsx`: corregido el bug donde imprimía `driftUsd` con la etiqueta `Bs` (ahora muestra `$`) y reemplazado el tecnicismo *«ledger»* por *«libro de movimientos»*.
+- `src/views/ReportsView.jsx`: agregada franja de estado/error con botón **Reintentar** cuando falla o tarda la carga de *«Todas las cajas»*, ocultado el botón superior `PDF de ventas y caja` en la sub-pestaña **Cierres** (donde cada cierre ya tiene su propia exportación) y agregado aviso explicativo cuando está deshabilitado por no haber ventas en el rango.
+- `src/components/Reports/ReportsPurchasesTab.jsx`: texto *«sube el stock»* cambiado a *«suma mercancía al inventario»*; botones *Editar* y *Borrar* agrandados (`40px`) y mejor separados.
+- `src/components/Reports/ReportsExpensesTab.jsx`: corregido typo de clase (`hover:text-slate-605`), ampliado botón limpiar búsqueda (`44px`) y botón *PDF de compras y pagos* (`44px`).
+- `src/components/Reports/CierreHistoryCard.jsx`: cambiado *«ops»* por *«venta / ventas»*.
+**Casos y errores:** sin caso nuevo (correcciones visuales, de texto y de visibilidad de estado en Reportes).
+**Verificación:** `eslint --quiet` en los 5 archivos modificados (`0` errores), `vitest run` en 4 suites de Reportes (`38/38` pasan), `bun run build` y `bun run docs:check`. Prueba visual directa en celular físico: no verificado.
+
+
+
+## 2026-12-07 — Correlativo oficial y buscador inteligente en Reportes → Ventas
+
+**Contexto:** el dueño aprobó aplicar la mejora 5 de la auditoría de Reportes para que **Reportes → Ventas** tenga el mismo nivel de búsqueda y trazabilidad que **Inicio** (correlativo `C1-00035`, cajero, caja y búsqueda por código de barras, método de pago o monto exacto).
+**Cambios:**
+- Nuevo `src/utils/salesHistorySearch.js`: buscador puro con puntuación de relevancia por correlativo oficial (`C1-00035` / `A-00035` / dígitos), número de ticket, cliente/cédula/teléfono, producto o código de barras, método de pago (`Pago Móvil`, `Cashea`, `fiado`, `mixto`, `anulada`), monto exacto en USD o Bs (usando `round2`), vendedor/cajero y nombre de caja.
+- `src/components/Reports/ReportsMetricsTab.jsx`: conectó `searchSalesHistory`, agregó el correlativo oficial (`formatSaleCode`), la caja (`_cajaName`) y el cajero en cada tarjeta de venta, y actualizó el comprobante compartido por WhatsApp para enviar `Ticket: C1-00035` en lugar del recorte del ID interno.
+- Nuevo `tests/salesHistorySearch.test.js`: 3 pruebas unitarias cubriendo correlativo, código de barras, métodos de pago, montos exactos, cajero y caja (`3/3` pasan).
+**Casos y errores:** sin caso nuevo (mejora acotada reutilizando `saleHistoryInfo.js` y `dinero.js`).
+**Verificación:** `eslint --quiet` en los 3 archivos (`0` errores), `vitest run tests/salesHistorySearch.test.js tests/reportPdfAndTerms.test.jsx` (`6/6` pasan), `bun run build` y `bun run docs:check`. Prueba visual directa en pantalla: no verificado.
+
+
+
+## 2026-12-07 — Victorias rápidas de blindaje y guardarraíles multicaja
+
+**Contexto:** tras auditar la lógica de multicaja, failovers y guardarraíles (`/auditar-pestana`), el dueño eligió aplicar las 4 victorias rápidas: escuchar la alarma de sesión vencida (`pdn_lan_session_expired`), frenar el cierre silencioso de gaveta compartida cuando faltan ventas por subir o no hay conexión con la Caja Principal, limpiar tecnicismos y mostrar detalle en avisos de sincronización/reconexión, y proteger contra cierre/recarga accidental con ventas en cola.
+**Cambios:**
+- `src/nube/NubeGate.jsx`: conectado el listener `pdn_lan_session_expired` (con throttle de 3 s y respetando modo offline) para revalidar sesión al instante sin perder la cesta; mejorado `NubeSyncBadge` con español de mostrador en modo LAN (*«Sin conexión con la Caja Principal»*), confirmación verde breve al reconectar (*«¡Conectado con la Caja Principal! Todo al día»*) y popover con detalle y botón explícito *«Reintentar ahora»* para ventas rechazadas (`salesRejectedList`).
+- `src/nube/sharedCashShiftBridge.js` y `src/nube/useNubeSync.js`: agregado `getPendingSharedSyncCount()` para consultar ventas/anulaciones en cola antes de cerrar caja compartida, expuesto `salesRejectedList` en el estado de sincronización, y agregado freno `beforeunload` únicamente cuando haya ventas o anulaciones pendientes de subir.
+- `src/views/DashboardView.jsx` y `src/hooks/useCheckoutFlow.js`: bloqueado el cierre silencioso de gaveta compartida cuando existen ventas/anulaciones en cola o falta conexión con la Caja Principal (mostrando aviso claro en español llano), y agregado aviso visible al operador si la apertura compartida cae en modo local.
+- `src/lan/LanPairingModal.jsx`: limpiados tecnicismos visibles (`(PWA)`, `stock`, `Sincronizar ahora`) por lenguaje cotidiano (*Instalar App en tu celular*, *mercancía*, *Actualizar ahora*).
+- `docs/ESTADO-ACTUAL.md`: actualizada la regla de Modo Caja Compartida con el freno de seguridad ante ventas pendientes o desconexión.
+- Nuevo `tests/lan/lanQuickWinGuardrails.test.jsx`: 3 pruebas unitarias cubriendo `getPendingSharedSyncCount`, textos LAN + aviso verde de reconexión y detalle de ventas con problema (`3/3` pasan).
+**Casos y errores:** sin caso nuevo (4 victorias rápidas acotadas sobre la arquitectura multicaja existente).
+**Verificación:** `eslint --quiet` en los 7 archivos tocados (`0` errores), `vitest run` en 5 suites LAN/multicaja (`15/15` pruebas pasan), `bun run build` y `bun run docs:check`. Prueba con 2 PCs físicas en red local: no verificado.
+
+
+
+## 2026-12-07 — Blindaje de fondo multicaja (auto-rescate, semáforo en vivo, reloj y arnés de choque) + Release `v2.3.8`
+
+**Contexto:** el dueño aprobó aplicar las mejoras de fondo (5, 6 y 7) de la auditoría multicaja y publicar el nuevo release `v2.3.8` con todos los cambios verificados del día (estado de cuenta térmico en Clientes, victorias rápidas y buscador inteligente en Reportes, y el blindaje completo de multicaja).
+**Cambios:**
+- Nuevo `desktop/server/lanRecovery.mjs` y `desktop/main.js`: arnés de auto-rescate al arranque de la Caja Principal (`startMasterWithRecovery`). Si un apagón corrompe la base PGlite, aparta la carpeta dañada (`pdn-lan-db-resguardo-<fecha>`), levanta una base limpia, restaura automáticamente el último respaldo `.json.gz` y avisa al dueño; si el puerto `47800` está ocupado (`EADDRINUSE`), devuelve una instrucción clara en español sin tocar los datos.
+- `desktop/server/lanDb.mjs`, `desktop/server/lanServer.mjs`, `src/lan/lanClient.js`, `src/nube/NubeGate.jsx` y `src/nube/NubeScreens.jsx`: agregado `GET /lan/devices/live` y semáforo en vivo (**En línea** / **Sin señal**) por cada equipo en *Equipos y empleados*.
+- `src/lan/LanSetupScreen.jsx`: agregada guía plegable de 3 pasos *«¿Se dañó tu Caja Principal? Activar esta PC como Principal de emergencia»*.
+- `src/lan/lanClient.js` y `src/nube/NubeGate.jsx`: agregado detector de reloj desajustado (`detectClockSkew`, umbral 10 min) con franja de aviso si la hora de una PC difiere de la Caja Principal.
+- Nuevo `tests/lan/lanDisasterHarness.test.js`: 5 pruebas automáticas de choque cubriendo auto-rescate tras base dañada, error `EADDRINUSE`, semáforo SSE en vivo, cambio de IP (DHCP) con venta en cola y reloj desajustado (`5/5` pasan).
+- Release `v2.3.8`: actualizados `desktop/package.json`, `AGENT.md` y `docs/ESTADO-ACTUAL.md`.
+**Casos y errores:** sin caso nuevo (blindaje de continuidad operativa y release acumulativo `v2.3.8`).
+**Verificación:** `eslint --quiet` en todos los archivos nuevos/modificados (`0` errores), `vitest run` en suites multicaja/Clientes/Reportes (`26/26` pruebas pasan), `bun run build` y `bun run docs:check`. Empaquetado de instalador Windows `.exe` (`bun run desktop:release`) y prueba con 2 PCs físicas: no verificado en esta sesión.

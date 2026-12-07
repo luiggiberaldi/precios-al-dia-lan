@@ -505,7 +505,7 @@ export default function LanPairingModal({ client, accountId, initialTab = 'conec
                                         <div className="rounded-xl border border-slate-200 bg-white p-2 shrink-0">
                                             <img
                                                 src={pwaInstallQrUrl}
-                                                alt="QR Instalar App móvil (PWA)"
+                                                alt="QR Instalar App móvil"
                                                 data-testid="lan-connect-pwa-qr"
                                                 className="w-32 h-32 block"
                                                 style={{ imageRendering: 'pixelated' }}
@@ -515,7 +515,7 @@ export default function LanPairingModal({ client, accountId, initialTab = 'conec
                                     <div className="min-w-0 flex-1 space-y-1.5">
                                         <p className="text-xs font-black text-slate-800 dark:text-white flex items-center gap-1.5">
                                             <Smartphone size={13} className="text-brand shrink-0" />
-                                            Instalar App en tu celular (PWA)
+                                            Instalar App en tu celular
                                         </p>
                                         {bridgeStatus?.enabled && bridgeStatus?.supervisorCode ? (
                                             <div className="space-y-1.5">
@@ -667,7 +667,7 @@ export default function LanPairingModal({ client, accountId, initialTab = 'conec
             {tab === 'internet' && (
                 <div className="space-y-3" data-testid="lan-bridge-tab">
                     <p className="text-xs text-slate-500 leading-relaxed">
-                        Activa el puente para ver ventas y editar precios, stock o tasa desde <strong>Android, iOS o Windows</strong> fuera del local con internet.
+                        Activa el puente para ver ventas y editar precios, mercancía o tasa desde <strong>Android, iOS o Windows</strong> fuera del local con internet.
                     </p>
                     {bridgeStatus?.enabled ? (
                         <div className="rounded-2xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900 p-3 space-y-2">
@@ -744,12 +744,12 @@ export default function LanPairingModal({ client, accountId, initialTab = 'conec
                                         try {
                                             const r = await client.lan.syncBridgeNow();
                                             setBridgeStatus(r.status);
-                                            setStatusMsg('Sincronizado con internet.');
+                                            setStatusMsg('Actualizado con internet.');
                                         } catch (e) { setError(e?.message); } finally { setBusy(false); }
                                     }}
                                     className="flex-1 rounded-xl bg-brand text-white py-2 text-xs font-black"
                                 >
-                                    Sincronizar ahora
+                                    Actualizar ahora
                                 </button>
                                 <button
                                     type="button"

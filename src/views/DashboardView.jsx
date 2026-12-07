@@ -34,7 +34,7 @@ import { logoutMember } from '../nube/accountService';
 import { getLocalISODate } from '../utils/dateHelpers';
 import { CASH_SHIFT_TYPES, findOpenCashShift, isRecordInOpenCashShift } from '../utils/cashShift';
 import { isSharedCashDrawerMode } from '../utils/cashDrawerMode';
-import { closeSharedShiftRemote, hasSharedCashShiftBridge } from '../nube/sharedCashShiftBridge';
+import { closeSharedShiftRemote, getPendingSharedSyncCount, hasSharedCashShiftBridge } from '../nube/sharedCashShiftBridge';
 import Skeleton from '../components/Skeleton';
 import { useDashboardData } from '../hooks/useDashboardData';
 import { useDashboardMetrics } from '../hooks/useDashboardMetrics';
@@ -544,6 +544,14 @@ export default function DashboardView({ rates, triggerHaptic, onNavigate, theme,
 
         let effectiveShiftId = todayApertura?.shiftId || '';
         if (sharedMode && hasSharedCashShiftBridge()) {
+            const pendingSharedCount = await getPendingSharedSyncCount().catch(() => 0);
+            if (pendingSharedCount > 0) {
+                showToast(
+                    `Faltan ${pendingSharedCount} venta(s) o anulación(es) por subir a la Caja Principal. Espera a que se envíen antes de cerrar la gaveta compartida.`,
+                    'error'
+                );
+                return;
+            }
             try {
                 const remoteClose = await closeSharedShiftRemote(effectiveShiftId, registroCierre);
                 if (remoteClose?.shift?.id) {
@@ -585,7 +593,12 @@ export default function DashboardView({ rates, triggerHaptic, onNavigate, theme,
                     return;
                 }
             } catch (err) {
-                console.warn('[DashboardView] No se pudo coordinar cierre compartido remoto; cerrando local:', err?.message || err);
+                console.warn('[DashboardView] No se pudo coordinar cierre compartido remoto:', err?.message || err);
+                showToast(
+                    'Sin conexión con la Caja Principal. Espera a reconectar para cerrar la gaveta compartida sin descuadres.',
+                    'error'
+                );
+                return;
             }
         }
 

@@ -162,6 +162,11 @@ async function loadLanServerModule() {
   return import(pathToFileURL(modPath).href);
 }
 
+async function loadLanRecoveryModule() {
+  const modPath = path.join(__dirname, 'server', 'lanRecovery.mjs');
+  return import(pathToFileURL(modPath).href);
+}
+
 async function stopMasterServer() {
   if (backupTimer) {
     clearInterval(backupTimer);
@@ -328,22 +333,43 @@ async function startMasterServer(port = 47800) {
   startingServerPromise = (async () => {
     try {
       const { createLanServer } = await loadLanServerModule();
+      const { startMasterWithRecovery } = await loadLanRecoveryModule();
       const userData = app.getPath('userData');
       const dataDir = path.join(userData, 'pdn-lan-db');
       const imagesDir = path.join(userData, 'pdn-lan-images');
       const backupsDir = path.join(userData, 'pdn-lan-backups');
       const staticDir = resolveStaticDistDir();
-      lanServerHandle = await createLanServer({
-        port,
+      const { server, recovered, backupFile } = await startMasterWithRecovery({
         dataDir,
-        imagesDir,
         backupsDir,
-        staticDir,
-        cloudUrl: process.env.PDN_CLOUD_BRIDGE_URL || process.env.VITE_LAN_CLOUD_URL || '',
-        cloudAnonKey: process.env.PDN_CLOUD_BRIDGE_KEY || process.env.VITE_LAN_CLOUD_KEY || '',
-        listPrinters: listSystemPrinters,
-        printHtmlSilent: printHtmlSilentInElectron,
+        port,
+        startServer: () => createLanServer({
+          port,
+          dataDir,
+          imagesDir,
+          backupsDir,
+          staticDir,
+          cloudUrl: process.env.PDN_CLOUD_BRIDGE_URL || process.env.VITE_LAN_CLOUD_URL || '',
+          cloudAnonKey: process.env.PDN_CLOUD_BRIDGE_KEY || process.env.VITE_LAN_CLOUD_KEY || '',
+          listPrinters: listSystemPrinters,
+          printHtmlSilent: printHtmlSilentInElectron,
+        }),
       });
+      lanServerHandle = server;
+      if (recovered) {
+        console.warn('[LAN] Base local recuperada automáticamente desde respaldo:', backupFile);
+        setTimeout(() => {
+          const parent = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined;
+          dialog.showMessageBox(parent, {
+            type: 'info',
+            title: 'Respaldo restaurado automáticamente',
+            message: 'Tu Caja Principal se recuperó tras un corte inesperado.',
+            detail: `Se restauró automáticamente el respaldo más reciente (${backupFile}). La carpeta anterior quedó guardada aparte por seguridad.`,
+            buttons: ['Entendido'],
+            noLink: true,
+          }).catch(() => {});
+        }, 1200);
+      }
       // T14 (C20): Respaldo atómico cada 30 minutos solo si hubo mutaciones locales.
       backupTimer = setInterval(() => {
         lanServerHandle?.saveDiskBackupNow?.({ onlyIfDirty: true }).catch(() => {});

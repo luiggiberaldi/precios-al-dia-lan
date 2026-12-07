@@ -30,7 +30,7 @@ export default function ReportsPurchasesTab({
     salesUsd = null,
     businessName = '',
     readOnly = false,
-    formHint = 'Ya pagadas: no descuenta de la caja ni sube el stock.',
+    formHint = 'Ya pagadas: no descuenta de la caja ni suma mercancía al inventario.',
     formDisabledReason = null,
     onSave,
     onDelete,
@@ -316,12 +316,12 @@ export default function ReportsPurchasesTab({
                                                             {p.currency === 'BS' && <span className="block text-[10px] text-slate-400">{formatBs(p.amountBs)} Bs</span>}
                                                         </span>
                                                         {!readOnly && (
-                                                            <span className="shrink-0 flex gap-1">
-                                                                <button type="button" onClick={() => startEdit(p)} aria-label={`Corregir compra de ${p.supplier}`} title="Editar" className="flex items-center gap-1 px-2 py-1.5 rounded-lg border border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/30 text-[11px] font-bold">
-                                                                    <Pencil size={13} /><span className="hidden sm:inline">Editar</span>
+                                                            <span className="shrink-0 flex gap-2">
+                                                                <button type="button" onClick={() => startEdit(p)} aria-label={`Corregir compra de ${p.supplier}`} title="Editar" className="flex items-center gap-1 px-2.5 py-2 min-h-[40px] rounded-xl border border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/30 text-xs font-bold">
+                                                                    <Pencil size={14} /><span className="hidden sm:inline">Editar</span>
                                                                 </button>
-                                                                <button type="button" onClick={() => setDeleteTarget(p)} aria-label={`Borrar compra de ${p.supplier}`} title="Borrar" className="flex items-center gap-1 px-2 py-1.5 rounded-lg border border-red-200 dark:border-red-900 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 text-[11px] font-bold">
-                                                                    <Trash2 size={13} /><span className="hidden sm:inline">Borrar</span>
+                                                                <button type="button" onClick={() => setDeleteTarget(p)} aria-label={`Borrar compra de ${p.supplier}`} title="Borrar" className="flex items-center gap-1 px-2.5 py-2 min-h-[40px] rounded-xl border border-red-200 dark:border-red-900 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 text-xs font-bold">
+                                                                    <Trash2 size={14} /><span className="hidden sm:inline">Borrar</span>
                                                                 </button>
                                                             </span>
                                                         )}

@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { Clock, Send, Ban, ChevronDown, ChevronUp, Trash2, Shuffle, Recycle, Receipt, Printer, LockIcon, CornerDownLeft, Smartphone, DollarSign, HandCoins, Wallet, Search, X, Layers, ShoppingBag, Store, RefreshCw } from 'lucide-react';
+import { Clock, Send, Ban, ChevronDown, ChevronUp, Shuffle, Recycle, Receipt, Printer, LockIcon, CornerDownLeft, Smartphone, DollarSign, HandCoins, Wallet, Search, X, Layers, ShoppingBag, Store, RefreshCw } from 'lucide-react';
 import { formatBs, formatCop } from '../../utils/calculatorUtils';
 import { getPaymentLabel, getPaymentMethod, PAYMENT_ICONS, toTitleCase, getPaymentIcon } from '../../config/paymentMethods';
 import EmptyState from '../EmptyState';
@@ -25,7 +25,6 @@ export default function SalesHistory({
     onVoidSale,
     onShareWhatsApp,
     onDownloadPDF,
-    onOpenDeleteModal,
     onRequestClientForTicket,
     onRecycleSale,
     onPrintTicket,
@@ -299,23 +298,14 @@ export default function SalesHistory({
                         {totalSalesCount || allSales.length} histórico
                     </span>
                     )}
-                    {isAdmin && (
-                        <button
-                            onClick={onOpenDeleteModal}
-                            className="text-slate-300 hover:text-red-500 transition-colors bg-slate-50 hover:bg-red-50 dark:bg-slate-800/40 dark:hover:bg-red-900/30 p-1.5 rounded-lg"
-                            title="Borrar historial"
-                        >
-                            <Trash2 size={14} />
-                        </button>
-                    )}
                 </div>
             </div>
 
             {/* Pestañas: Ventas del Turno vs Ventas en General */}
-            <div className="flex items-center gap-1.5 p-1 bg-slate-100 dark:bg-slate-800/80 rounded-xl mb-3">
+            <div className="flex items-center gap-1.5 p-1 bg-slate-100 dark:bg-slate-800/80 rounded-xl mb-3 overflow-x-auto scrollbar-hide">
                 <button
                     onClick={() => { setHistoryTab('turno'); }}
-                    className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg text-xs font-extrabold transition-all ${
+                    className={`flex-1 shrink-0 whitespace-nowrap min-h-[44px] flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs font-extrabold transition-all ${
                         historyTab === 'turno'
                             ? 'bg-brand text-white shadow-sm dark:bg-[#1ce2ee] dark:text-slate-950'
                             : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white'
@@ -336,7 +326,7 @@ export default function SalesHistory({
                 <button
                     data-testid="history-tab-dia"
                     onClick={() => { setHistoryTab('dia'); }}
-                    className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg text-xs font-extrabold transition-all ${
+                    className={`flex-1 shrink-0 whitespace-nowrap min-h-[44px] flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs font-extrabold transition-all ${
                         historyTab === 'dia'
                             ? 'bg-brand text-white shadow-sm dark:bg-[#1ce2ee] dark:text-slate-950'
                             : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white'
@@ -357,7 +347,7 @@ export default function SalesHistory({
                 {isAdmin && (
                 <button
                     onClick={() => { setHistoryTab('general'); }}
-                    className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg text-xs font-extrabold transition-all ${
+                    className={`flex-1 shrink-0 whitespace-nowrap min-h-[44px] flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs font-extrabold transition-all ${
                         historyTab === 'general'
                             ? 'bg-brand text-white shadow-sm dark:bg-[#1ce2ee] dark:text-slate-950'
                             : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white'
@@ -379,7 +369,7 @@ export default function SalesHistory({
                 <button
                     data-testid="history-tab-cajas"
                     onClick={() => { setHistoryTab('cajas'); }}
-                    className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg text-xs font-extrabold transition-all ${
+                    className={`flex-1 shrink-0 whitespace-nowrap min-h-[44px] flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs font-extrabold transition-all ${
                         historyTab === 'cajas'
                             ? 'bg-brand text-white shadow-sm dark:bg-[#1ce2ee] dark:text-slate-950'
                             : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white'
@@ -453,7 +443,7 @@ export default function SalesHistory({
             )}
 
             {(collectionCount > 0 || kindFilter !== 'ventas') && (
-                <div className="flex items-center gap-1.5 mb-3">
+                <div className="flex items-center gap-1.5 mb-3 flex-wrap">
                     {[
                         { id: 'ventas', label: 'Ventas' },
                         { id: 'cobranzas', label: `Cobranzas${collectionCount > 0 ? ` (${collectionCount})` : ''}` },
@@ -461,8 +451,9 @@ export default function SalesHistory({
                     ].map(option => (
                         <button
                             key={option.id}
+                            type="button"
                             onClick={() => setKindFilter(option.id)}
-                            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all ${
+                            className={`px-3 py-2 min-h-[44px] rounded-xl text-xs font-bold transition-all ${
                                 kindFilter === option.id
                                     ? 'bg-amber-500 text-white'
                                     : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
@@ -482,15 +473,17 @@ export default function SalesHistory({
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
                     placeholder="Buscar ticket, cliente, producto, pago o monto..."
-                    className="w-full pl-9 pr-8 py-2 bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 rounded-xl text-xs text-slate-800 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-brand/30 dark:focus:ring-brand/20 transition-all"
+                    className="w-full pl-9 pr-11 py-2.5 min-h-[44px] bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 rounded-xl text-xs text-slate-800 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-brand/30 dark:focus:ring-brand/20 transition-all"
                 />
                 {searchTerm && (
                     <button
+                        type="button"
                         onClick={() => setSearchTerm('')}
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-0.5"
+                        aria-label="Limpiar búsqueda"
+                        className="absolute right-0.5 top-1/2 -translate-y-1/2 min-h-[44px] min-w-[44px] flex items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
                         title="Limpiar búsqueda"
                     >
-                        <X size={14} />
+                        <X size={16} />
                     </button>
                 )}
             </div>

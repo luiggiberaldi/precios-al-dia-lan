@@ -4,7 +4,6 @@
 
 import { useState } from 'react';
 import { AlertTriangle, ChevronDown, ChevronUp, ShieldCheck } from 'lucide-react';
-import { formatBs } from '../../utils/calculatorUtils';
 
 export default function ReconciliationNotice({
     reconciliation,
@@ -30,10 +29,10 @@ export default function ReconciliationNotice({
                     <AlertTriangle size={18} className="text-amber-500 shrink-0 mt-0.5" />
                     <div>
                         <p className="text-sm font-bold text-amber-700 dark:text-amber-400">
-                            Cartera descuadrada con el ledger
+                            Saldos de clientes descuadrados con el libro de movimientos
                         </p>
                         <p className="text-xs text-amber-700/80 dark:text-amber-500/80 mt-0.5">
-                            {driftCount === 1 ? '1 cliente' : `${driftCount} clientes`} · diferencia USD {(driftUsd || 0).toFixed(2)}
+                            {driftCount === 1 ? '1 cliente' : `${driftCount} clientes`} · diferencia ${(driftUsd || 0).toFixed(2)}
                             {' '}· revisado {reconciliation.checkedCount} de {reconciliation.drift.length + reconciliation.checkedCount} clientes
                         </p>
                     </div>
@@ -54,10 +53,10 @@ export default function ReconciliationNotice({
                         <div key={item.customerId} className="flex items-center justify-between text-xs gap-3">
                             <span className="text-amber-800 dark:text-amber-300 truncate">{item.name}</span>
                             <span className="text-amber-800/80 dark:text-amber-400/80 shrink-0">
-                                guardado USD {item.customerDeudaUsd.toFixed(2)}
-                                {' · '}ledger USD {item.ledgerDeudaUsd.toFixed(2)}
+                                guardado ${item.customerDeudaUsd.toFixed(2)}
+                                {' · '}movimientos ${item.ledgerDeudaUsd.toFixed(2)}
                                 <strong className="ml-1.5">
-                                    ({item.deltaUsd > 0 ? '+' : '−'}USD {Math.abs(item.deltaUsd).toFixed(2)})
+                                    ({item.deltaUsd > 0 ? '+' : '−'}${Math.abs(item.deltaUsd).toFixed(2)})
                                 </strong>
                             </span>
                         </div>
@@ -69,12 +68,12 @@ export default function ReconciliationNotice({
                     )}
                     {reconciliation.ledgerOrphans.length > 0 && (
                         <p className="text-[10px] text-amber-700/70 dark:text-amber-500/70">
-                            {reconciliation.ledgerOrphans.length} movimiento(s) del ledger apuntan a clientes que ya no existen.
+                            {reconciliation.ledgerOrphans.length} movimiento(s) del historial apuntan a clientes que ya no existen.
                         </p>
                     )}
                     <p className="text-[10px] text-amber-700/70 dark:text-amber-500/70">
-                        El ledger es la fuente de detalle (cada movimiento con su saldo).
-                        La diferencia suele venir de ediciones manuales o sincronizaciones parciales.
+                        El libro de movimientos guarda cada fiado y abono paso a paso.
+                        La diferencia suele venir de ediciones manuales o sincronizaciones incompletas.
                     </p>
 
                     {canRepair && onRepair && (
@@ -82,10 +81,10 @@ export default function ReconciliationNotice({
                             type="button"
                             onClick={onRepair}
                             disabled={isRepairing}
-                            className="mt-2 w-full flex items-center justify-center gap-2 rounded-xl bg-amber-500 text-white text-xs font-bold py-2.5 disabled:opacity-60"
+                            className="mt-2 w-full min-h-[44px] flex items-center justify-center gap-2 rounded-xl bg-amber-500 text-white text-xs font-bold py-2.5 disabled:opacity-60"
                         >
                             <ShieldCheck size={14} />
-                            {isRepairing ? 'Reconstruyendo…' : `Reconstruir ${driftCount} saldo(s) desde el ledger`}
+                            {isRepairing ? 'Reconstruyendo…' : `Reconstruir ${driftCount} saldo(s) desde el libro de movimientos`}
                         </button>
                     )}
                 </div>
@@ -93,7 +92,7 @@ export default function ReconciliationNotice({
 
             {!expanded && driftUsd > 0 && (
                 <p className="text-[10px] text-amber-700/70 dark:text-amber-500/70 mt-2">
-                    Diferencia total: {formatBs(driftUsd)} Bs · toca para ver el detalle por cliente.
+                    Diferencia total: ${driftUsd.toFixed(2)} · toca la flecha para ver el detalle por cliente.
                 </p>
             )}
         </div>

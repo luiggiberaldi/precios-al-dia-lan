@@ -113,6 +113,22 @@ class LanQueryBuilder {
     }
 }
 
+/**
+ * Detecta si el reloj de esta PC está desajustado frente a la Caja Principal
+ * (p. ej. pila de BIOS agotada), lo que afecta el permiso offline de 72 h y reportes.
+ */
+export function detectClockSkew(serverTimeIso, localNowMs = Date.now(), thresholdMs = 10 * 60_000) {
+    const srvMs = Date.parse(serverTimeIso || '');
+    if (!Number.isFinite(srvMs) || !Number.isFinite(localNowMs)) {
+        return { skewed: false, diffMinutes: 0 };
+    }
+    const diffMs = Math.abs(localNowMs - srvMs);
+    return {
+        skewed: diffMs > thresholdMs,
+        diffMinutes: Math.round(diffMs / 60_000),
+    };
+}
+
 export async function probeLanServer(rawUrl, fetchImpl = globalThis.fetch, { timeoutMs = 8000 } = {}) {
     const baseUrl = normalizeLanUrl(rawUrl);
     if (!baseUrl) throw new Error('Escribe la dirección de la Caja Principal.');
@@ -709,6 +725,11 @@ export function createLanClient({
                 });
                 if (!res.ok) throw new Error(res.error?.message || 'No se pudo reconectar este equipo.');
                 return res.data?.device ?? null;
+            },
+            async getLiveDevices() {
+                const res = await requestJson('/lan/devices/live', { method: 'GET', timeoutMs: 5000 });
+                if (!res.ok) throw new Error(res.error?.message || 'No se pudo consultar el estado en vivo de las cajas.');
+                return res.data;
             },
             async uploadImage(dataUri, id) {
                 const res = await requestJson('/lan/images', { method: 'POST', body: { dataUri, id } });

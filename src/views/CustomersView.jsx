@@ -2,7 +2,8 @@ import { useState, useEffect, useMemo, useRef } from 'react';
 // v1.2.0: useReveal hook para animaciones reveal-on-scroll (design system "Precios al Día")
 import { useReveal } from '../hooks/useReveal';
 import { matchesSearch as matchesSearchFields } from '../utils/searchMatch';
-import { Users, Plus, Search, User, X, Trash2, Pencil, Phone, RefreshCw, Save, ArrowUpRight, Clock, CheckCircle2, CreditCard, ShoppingBag, Truck, Smartphone, Download, ChevronRight } from 'lucide-react';
+import { Users, Plus, Search, User, X, Trash2, Pencil, Phone, RefreshCw, Save, ArrowUpRight, Clock, CheckCircle2, CreditCard, ShoppingBag, Truck, Smartphone, Download, ChevronRight, Printer } from 'lucide-react';
+import { printCustomerStatementThermal } from '../utils/customerStatementTicket';
 import { sumR, mulR } from '../utils/dinero';
 import { storageService } from '../utils/storageService';
 import { withLock } from '../utils/withLock';
@@ -1017,11 +1018,28 @@ function CustomerDetailSheet({ customer, isOpen, isAdmin, onClose, onAjustar, on
     // emite "Expected static flag was missing" (hallazgo H1 de la auditoría E2E).
     // Mini-paginación del historial
     const [historyPage, setHistoryPage] = useState(1);
+    const [printingStatement, setPrintingStatement] = useState(false);
 
     // Resetear página de historial cuando cambia el cliente
     useEffect(() => {
         setHistoryPage(1);
+        setPrintingStatement(false);
     }, [customer?.id]);
+
+    const handlePrintStatement = async () => {
+        if (!customer || printingStatement) return;
+        setPrintingStatement(true);
+        try {
+            const res = await printCustomerStatementThermal(customer, sales, { bcvRate, tasaCop, copEnabled });
+            if (res?.mode === 'electron' || res?.mode === 'lan') {
+                showToast('Estado de cuenta enviado a la impresora', 'success');
+            }
+        } catch (err) {
+            showToast(err?.message || 'No se pudo imprimir el estado de cuenta', 'error');
+        } finally {
+            setPrintingStatement(false);
+        }
+    };
 
     if (!isOpen || !customer) return null;
 
@@ -1187,6 +1205,18 @@ function CustomerDetailSheet({ customer, isOpen, isAdmin, onClose, onAjustar, on
                                 <span>Agregar teléfono para enviar WhatsApp</span>
                             </button>
                         )}
+
+                        {/* Botón Imprimir Estado de Cuenta en impresora térmica (misma config que ticket de venta) */}
+                        <button
+                            type="button"
+                            onClick={handlePrintStatement}
+                            disabled={printingStatement}
+                            data-testid="customer-print-statement"
+                            className="w-full bg-white dark:bg-slate-900 hover:bg-stone-50 dark:hover:bg-slate-800 border border-stone-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 rounded-[12px] py-3 min-h-[46px] flex items-center justify-center gap-2 font-bold text-sm shadow-xs transition-all active:scale-[0.99] disabled:opacity-60 cursor-pointer"
+                        >
+                            <Printer size={16} className="text-brand shrink-0" aria-hidden="true" />
+                            <span>{printingStatement ? 'Imprimiendo…' : 'Imprimir estado de cuenta'}</span>
+                        </button>
 
                         {/* Acciones delicadas separadas (solo Admin) */}
                         {isAdmin && (deuda > 0 || favor > 0 || onDelete) && (

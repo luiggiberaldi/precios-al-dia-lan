@@ -482,13 +482,28 @@ export default function LanSetupScreen({ onConfigured, onCloudSupervisorLogin, i
             </form>
 
             {electronLan && (
-                <button
-                    type="button"
-                    onClick={() => setStep('role')}
-                    className="w-full mt-3 py-2 text-xs font-bold text-slate-400 hover:text-slate-600 flex items-center justify-center gap-1"
-                >
-                    <ArrowLeft size={13} /> Volver a elegir papel del equipo
-                </button>
+                <>
+                    <button
+                        type="button"
+                        onClick={() => setStep('role')}
+                        className="w-full mt-3 py-2 text-xs font-bold text-slate-400 hover:text-slate-600 flex items-center justify-center gap-1"
+                    >
+                        <ArrowLeft size={13} /> Volver a elegir papel del equipo
+                    </button>
+                    <details
+                        data-testid="lan-emergency-master-guide"
+                        className="mt-3 rounded-xl border border-amber-200 dark:border-amber-800/70 bg-amber-50/70 dark:bg-amber-950/30 px-3.5 py-2.5 text-left"
+                    >
+                        <summary className="text-xs font-black text-amber-900 dark:text-amber-200 cursor-pointer select-none">
+                            ¿Se dañó tu Caja Principal? Activar esta PC como Principal de emergencia
+                        </summary>
+                        <ol className="mt-2 space-y-1 text-[11px] text-amber-900/90 dark:text-amber-200/90 list-decimal list-inside leading-relaxed">
+                            <li>Toca <strong>Volver a elegir papel del equipo</strong> y selecciona <strong>Caja Principal</strong>.</li>
+                            <li>Abre <strong>Equipos y empleados → Red Local → Respaldos</strong>.</li>
+                            <li>Carga tu último archivo de respaldo (<code>respaldo-lan-….json.gz</code>) y conecta las demás cajas a esta PC.</li>
+                        </ol>
+                    </details>
+                </>
             )}
             {onCloudSupervisorLogin && !electronLan && (
                 <button

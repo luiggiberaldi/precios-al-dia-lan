@@ -12,6 +12,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuthStore } from '../hooks/store/useAuthStore';
+import { round2 } from '../utils/dinero';
 import LoginPinModal from '../components/security/LoginPinModal';
 import { getDeviceClient, createOwnerClient, resetDeviceClient } from './nubeSupabase';
 import * as svc from './accountService';
@@ -30,6 +31,7 @@ import {
     MemberPickerScreen, ManagePanel, NewPasswordScreen, AuthLinkErrorScreen, EmailConfirmedScreen,
 } from './NubeScreens';
 import { MasterKeyAccessModal } from './NubeTeamUI';
+import { detectClockSkew } from '../lan/lanClient';
 import {
     clearLanServerUrl, getElectronLanApi, getLanServerUrl, getSavedLanRole, isLanModeEnabled, isLocalMasterUrl, setLanServerUrl,
 } from '../lan/lanConfig';
@@ -75,6 +77,7 @@ function NubeGateFlow({ children }) {
     const [cloudSup, setCloudSup] = useState(() => (lanMode ? readCloudSupervisorSession() : null));
     const [lanPairingTab, setLanPairingTab] = useState(null);
     const [offlineMode, setOfflineMode] = useState(false);
+    const [clockSkewMinutes, setClockSkewMinutes] = useState(0);
     const offlinePinRef = useRef(null);
     // Cliente fijo durante la conexión actual (si cambia el servidor LAN, se recrea).
     const device = getDeviceClient();
@@ -176,6 +179,12 @@ function NubeGateFlow({ children }) {
                 return;
             }
             if (lanMode) {
+                device.lan?.health?.()
+                    .then((h) => {
+                        const skew = detectClockSkew(h?.serverTime);
+                        setClockSkewMinutes(skew.skewed ? skew.diffMinutes : 0);
+                    })
+                    .catch(() => {});
                 device.lan?.fetchOfflinePassport?.()
                     .then((p) => { if (p) saveOfflinePassport(p); })
                     .catch(() => {});
@@ -324,8 +333,8 @@ function NubeGateFlow({ children }) {
                 device.lan?.fetchOfflinePassport?.().then((p) => { if (p) saveOfflinePassport(p); }).catch(() => {});
             }
         };
-        const check = async ({ reloadMembers = false } = {}) => {
-            if (document.visibilityState !== 'visible') return;
+        const check = async ({ reloadMembers = false, forceVisible = false } = {}) => {
+            if (!forceVisible && document.visibilityState !== 'visible') return;
             try {
                 if (await guardReset()) return;
                 const st = await svc.getDeviceStatus(device, deviceUserId);
@@ -364,6 +373,17 @@ function NubeGateFlow({ children }) {
         const timer = setInterval(check, 5 * 60_000);
         const passportTimer = lanMode ? setInterval(refreshPassport, 30 * 60_000) : null;
         document.addEventListener('visibilitychange', check);
+        let lastSessionExpiredCheck = 0;
+        const onSessionExpired = () => {
+            if (!lanMode || offlineMode) return;
+            const now = Date.now();
+            if (now - lastSessionExpiredCheck < 3000) return;
+            lastSessionExpiredCheck = now;
+            check({ forceVisible: true });
+        };
+        if (lanMode && typeof window !== 'undefined') {
+            window.addEventListener('pdn_lan_session_expired', onSessionExpired);
+        }
         const accountId = status?.account?.id;
         const currentDeviceId = status?.device?.id;
         const channelCtrl = (accountId && typeof device?.channel === 'function')
@@ -410,6 +430,9 @@ function NubeGateFlow({ children }) {
             clearInterval(timer);
             if (passportTimer) clearInterval(passportTimer);
             document.removeEventListener('visibilitychange', check);
+            if (lanMode && typeof window !== 'undefined') {
+                window.removeEventListener('pdn_lan_session_expired', onSessionExpired);
+            }
             channelCtrl?.dispose?.();
         };
     }, [phase, deviceUserId, device, guardReset, lanMode, offlineMode, status?.account?.id, status?.device?.id]);
@@ -475,12 +498,13 @@ function NubeGateFlow({ children }) {
     };
 
     const loadManage = async (client) => {
-        const [devices, ownerMembers, lic, summary, masterKeyStatus] = await Promise.all([
+        const [devices, ownerMembers, lic, summary, masterKeyStatus, liveRes] = await Promise.all([
             svc.listOwnerDevices(client),
             svc.listTeam(client),
             client.from('account_licenses').select('status, max_cajas, max_sedes, expires_at').limit(1),
             client.rpc('cash_day_summary', {}),
             lanMode ? client.lan?.getMasterKeyStatus?.().catch(() => null) : Promise.resolve(null),
+            lanMode ? client.lan?.getLiveDevices?.().catch(() => null) : Promise.resolve(null),
         ]);
         setManage({
             purpose: 'manage',
@@ -489,6 +513,7 @@ function NubeGateFlow({ children }) {
             license: lic.data?.[0] ?? null,
             summary: summary?.data ?? [],
             masterKeyStatus: masterKeyStatus || null,
+            liveDeviceIds: Array.isArray(liveRes?.liveDeviceIds) ? liveRes.liveDeviceIds : null,
         });
         setPhase('administrar');
     };
@@ -796,7 +821,16 @@ function NubeGateFlow({ children }) {
                         Sin conexión con Caja Principal · verifica que esté abierta en la PC Principal (guardando aquí)
                     </div>
                 )}
-                <NubeSyncBadge sync={sync} />
+                {!offlineMode && clockSkewMinutes > 0 && (
+                    <div
+                        role="alert"
+                        data-testid="lan-clock-skew-banner"
+                        className="fixed top-2 left-1/2 -translate-x-1/2 z-[260] rounded-full bg-amber-600/95 text-white text-[11px] font-black px-3.5 py-1 shadow-lg"
+                    >
+                        La hora de esta PC tiene {clockSkewMinutes} min de diferencia con la Caja Principal · ajústala en Windows
+                    </div>
+                )}
+                <NubeSyncBadge sync={sync} lanMode={lanMode} offlineMode={offlineMode} />
             </>
         );
     }
@@ -939,7 +973,7 @@ function NubeGateFlow({ children }) {
             <>
                 <ManagePanel
                     license={manage.license} devices={manage.devices} members={manage.members} summary={manage.summary}
-                    currentDeviceId={status?.device?.id} busy={busy} error={error}
+                    currentDeviceId={status?.device?.id} liveDeviceIds={manage.liveDeviceIds} busy={busy} error={error}
                     masterKeyStatus={manage.masterKeyStatus}
                     onSaveMasterKey={lanMode ? async ({ currentMasterKey, newMasterKey }) => {
                         await adminClient().lan.setMasterKey({
@@ -1124,42 +1158,131 @@ export default function NubeGate(props) {
     );
 }
 
-/** Aviso discreto: cambios por subir o error de sincronización (F2; F6 lo amplía). */
-function NubeSyncBadge({ sync }) {
+/** Aviso discreto: cambios por subir, reconexión o error de envío (F2; F6 lo amplía). */
+export function NubeSyncBadge({ sync, lanMode = false, offlineMode = false }) {
+    const [showRejectedDetail, setShowRejectedDetail] = useState(false);
+    const [recoveredNotice, setRecoveredNotice] = useState(false);
+    const hadPendingOrOfflineRef = useRef(false);
+
     const pending = (sync?.pending || 0) + (sync?.salesPending || 0) + (sync?.stockPending || 0) + (sync?.ledgerPending || 0);
+    const voids = sync?.voidsPending || 0;
     const lastError = sync?.lastError || sync?.stockError || sync?.ledgerError;
-    // Ventas que el servidor rechazó para siempre: no bloquean la cola, pero el dueño debe verlas.
+    const isBusyOrOffline = offlineMode || pending > 0 || voids > 0;
+
+    useEffect(() => {
+        if (isBusyOrOffline) {
+            hadPendingOrOfflineRef.current = true;
+            setRecoveredNotice(false);
+            return undefined;
+        }
+        if (hadPendingOrOfflineRef.current && !lastError && !sync?.salesRejected && !sync?.voidsRejected) {
+            hadPendingOrOfflineRef.current = false;
+            setRecoveredNotice(true);
+            const timer = setTimeout(() => setRecoveredNotice(false), 4000);
+            return () => clearTimeout(timer);
+        }
+        return undefined;
+    }, [isBusyOrOffline, lastError, sync?.salesRejected, sync?.voidsRejected]);
+
+    // Ventas que el servidor rechazó para siempre: no bloquean la cola, pero el dueño debe ver el detalle.
     if (sync?.salesRejected) {
+        const items = Array.isArray(sync.salesRejectedList) ? sync.salesRejectedList : [];
         return (
-            <button type="button" data-testid="nube-sales-rejected"
-                title={`${sync.salesRejectedError || 'El servidor rechazó la venta'} · Toca para reintentar`}
-                onClick={() => sync.retryRejectedSales?.()}
-                className="fixed bottom-3 left-1/2 -translate-x-1/2 z-[250] rounded-full bg-red-700/95 text-white text-xs font-bold px-3 py-1.5 shadow-lg">
-                {sync.salesRejected} venta(s) con problema · reintentar
-            </button>
+            <div className="fixed bottom-3 left-1/2 -translate-x-1/2 z-[250] flex flex-col items-center gap-2 max-w-[92vw]">
+                {showRejectedDetail && (
+                    <div
+                        role="dialog"
+                        aria-label="Detalle de ventas con problema"
+                        data-testid="nube-sales-rejected-popover"
+                        className="w-80 max-w-[90vw] rounded-2xl bg-white dark:bg-slate-900 border border-red-200 dark:border-red-800 shadow-xl p-3.5 text-left space-y-2.5"
+                    >
+                        <div className="flex items-center justify-between gap-2">
+                            <p className="text-xs font-black text-red-700 dark:text-red-300">
+                                Ventas con problema al enviar ({sync.salesRejected})
+                            </p>
+                            <button
+                                type="button"
+                                onClick={() => setShowRejectedDetail(false)}
+                                className="text-[11px] font-bold text-slate-400 hover:text-slate-600 cursor-pointer"
+                            >
+                                Cerrar
+                            </button>
+                        </div>
+                        <ul className="space-y-1.5 max-h-40 overflow-y-auto">
+                            {(items.length ? items.slice(0, 5) : [{ error: sync.salesRejectedError || 'La Caja Principal rechazó la venta.' }]).map((item, idx) => (
+                                <li key={item.id || idx} className="rounded-xl bg-red-50/70 dark:bg-red-950/30 border border-red-100 dark:border-red-900/60 px-2.5 py-2 text-[11px] text-slate-700 dark:text-slate-200">
+                                    {Number.isFinite(Number(item.totalUsd)) && (
+                                        <span className="font-black text-slate-900 dark:text-white mr-1.5">
+                                            ${new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(round2(Number(item.totalUsd)))}
+                                        </span>
+                                    )}
+                                    <span>{item.error}</span>
+                                </li>
+                            ))}
+                        </ul>
+                        <div className="flex gap-2">
+                            <button
+                                type="button"
+                                data-testid="nube-sales-rejected-retry"
+                                onClick={() => {
+                                    setShowRejectedDetail(false);
+                                    sync.retryRejectedSales?.();
+                                }}
+                                className="flex-1 rounded-xl bg-red-700 hover:bg-red-800 text-white text-xs font-black py-2 cursor-pointer"
+                            >
+                                Reintentar ahora
+                            </button>
+                        </div>
+                    </div>
+                )}
+                <button
+                    type="button"
+                    data-testid="nube-sales-rejected"
+                    title={sync.salesRejectedError || 'La Caja Principal rechazó la venta · Toca para ver detalle'}
+                    onClick={() => setShowRejectedDetail((v) => !v)}
+                    className="rounded-full bg-red-700/95 hover:bg-red-800 text-white text-xs font-bold px-3.5 py-1.5 shadow-lg cursor-pointer"
+                >
+                    {sync.salesRejected} venta(s) con problema · ver detalle
+                </button>
+            </div>
         );
     }
     // CASO-011: anulaciones que el servidor no aceptó (p. ej. carnet revocado antes de subir).
     if (sync?.voidsRejected) {
         return (
             <button type="button" data-testid="nube-voids-rejected"
-                title="El servidor no aceptó la anulación · Toca para reintentar"
+                title="La Caja Principal no aceptó la anulación · Toca para reintentar"
                 onClick={() => sync.retryRejectedVoids?.()}
-                className="fixed bottom-3 left-1/2 -translate-x-1/2 z-[250] rounded-full bg-red-700/95 text-white text-xs font-bold px-3 py-1.5 shadow-lg">
+                className="fixed bottom-3 left-1/2 -translate-x-1/2 z-[250] rounded-full bg-red-700/95 text-white text-xs font-bold px-3 py-1.5 shadow-lg cursor-pointer">
                 {sync.voidsRejected} anulación(es) con problema · reintentar
             </button>
         );
     }
-    const voids = sync?.voidsPending || 0;
+    if (recoveredNotice) {
+        return (
+            <div role="status" data-testid="nube-sync-recovered"
+                className="fixed bottom-3 left-1/2 -translate-x-1/2 z-[250] rounded-full bg-emerald-700/95 text-white text-xs font-bold px-3.5 py-1.5 shadow-lg">
+                {lanMode ? '¡Conectado con la Caja Principal! Todo al día' : '¡Conectado! Todos los cambios están al día'}
+            </div>
+        );
+    }
     if (!pending && !voids && !lastError) return null;
+    const queuedSummary = [
+        sync.salesPending ? `${sync.salesPending} venta(s)` : '',
+        voids ? `${voids} anulación(es)` : '',
+    ].filter(Boolean).join(' y ');
     const text = (sync.salesPending || voids)
-        ? `Sin internet · ${[sync.salesPending ? `${sync.salesPending} venta(s)` : '', voids ? `${voids} anulación(es)` : ''].filter(Boolean).join(' y ')} por subir`
+        ? (lanMode
+            ? `Sin conexión con la Caja Principal · ${queuedSummary} guardadas aquí`
+            : `Sin internet · ${queuedSummary} por subir`)
         : lastError
-            ? `Sin sincronizar${pending ? ` · ${pending} por subir` : ''}`
-            : `${pending} cambio(s) por subir`;
+            ? (lanMode
+                ? `Sin conexión con la Caja Principal${pending ? ` · ${pending} cambio(s) guardados aquí` : ''}`
+                : `Sin actualizar${pending ? ` · ${pending} por subir` : ''}`)
+            : `${pending} cambio(s) por enviar`;
     return (
         <div role="status" title={lastError || ''} data-testid="nube-sync-badge"
-            className="fixed bottom-3 left-1/2 -translate-x-1/2 z-[250] rounded-full bg-slate-900/90 text-white text-xs font-bold px-3 py-1.5 shadow-lg">
+            className="fixed bottom-3 left-1/2 -translate-x-1/2 z-[250] rounded-full bg-slate-900/90 text-white text-xs font-bold px-3.5 py-1.5 shadow-lg">
             {text}
         </div>
     );

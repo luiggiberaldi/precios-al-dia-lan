@@ -97,7 +97,7 @@ export default function CierreHistoryCard({ cierre, correlativo, bcvRate, produc
                                     #{cierre.cierreNumber || correlativo}
                                 </span>
                             )}
-                            <span className="text-[9px] bg-slate-100 dark:bg-slate-800 text-slate-500 px-1.5 py-0.5 rounded uppercase font-black">{cierre.salesCount} ops</span>
+                            <span className="text-[9px] bg-slate-100 dark:bg-slate-800 text-slate-500 px-1.5 py-0.5 rounded uppercase font-black">{cierre.salesCount} {cierre.salesCount === 1 ? 'venta' : 'ventas'}</span>
                         </p>
                         <p className="text-[11px] text-slate-500 dark:text-slate-400 capitalize">{dateLabel}</p>
                     </div>

@@ -35,3 +35,8 @@ export async function pullSharedCashNow() {
     if (!bridge?.pullCash) return 0;
     return bridge.pullCash();
 }
+
+export async function getPendingSharedSyncCount() {
+    if (!bridge?.getPendingCount) return 0;
+    return bridge.getPendingCount();
+}

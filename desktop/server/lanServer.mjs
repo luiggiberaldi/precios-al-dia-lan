@@ -681,12 +681,29 @@ export async function createLanServer({
                 });
                 res.flushHeaders?.();
                 res.write(`event: connected\ndata: ${JSON.stringify({ ok: true, userId: session.user.id })}\n\n`);
-                const entry = { res, userId: session.user.id, accountId: session.accountId || null };
+                const entry = { res, userId: session.user.id, accountId: session.accountId || null, connectedAt: new Date().toISOString() };
                 sseClients.add(entry);
                 const cleanup = () => { sseClients.delete(entry); };
                 req.on('close', cleanup);
                 res.on('close', cleanup);
                 res.on('error', cleanup);
+                return;
+            }
+
+            if (req.method === 'GET' && pathname === '/lan/devices/live') {
+                const token = bearerToken(req, urlObj);
+                const session = await lanDb.getSessionByToken(token);
+                if (!session && !hasValidLocalSecret(req)) {
+                    sendJson(res, 401, { error: 'Sesión requerida' });
+                    return;
+                }
+                const activeAuthIds = [...new Set([...sseClients].map((c) => c?.userId).filter(Boolean))];
+                const liveDeviceIds = await lanDb.getLiveDeviceIdsForAuthUsers(activeAuthIds).catch(() => []);
+                sendJson(res, 200, {
+                    liveDeviceIds,
+                    count: liveDeviceIds.length,
+                    serverTime: new Date().toISOString(),
+                });
                 return;
             }
 
@@ -1135,6 +1152,7 @@ export async function createLanServer({
         lanDb,
         cloudBridge,
         saveDiskBackupNow,
+        restoreLanImagesSnapshot,
         close,
     };
 }

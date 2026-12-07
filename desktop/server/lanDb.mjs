@@ -2085,6 +2085,18 @@ export async function createLanDb({
         maintenanceTimer.unref?.();
     }
 
+    async function getLiveDeviceIdsForAuthUsers(authUserIds = []) {
+        const clean = [...new Set((Array.isArray(authUserIds) ? authUserIds : []).filter((id) => typeof id === 'string' && id.trim()))];
+        if (!clean.length) return [];
+        return enqueue(async () => {
+            const { rows } = await db.query(
+                'select id from public.account_devices where revoked_at is null and auth_user_id = any($1::uuid[])',
+                [clean],
+            );
+            return rows.map((r) => String(r.id));
+        });
+    }
+
     async function close() {
         clearTimeout(checkpointTimer);
         checkpointTimer = null;
@@ -2130,6 +2142,7 @@ export async function createLanDb({
         setMeta,
         buildSupervisorSnapshot,
         executeSupervisorCommand,
+        getLiveDeviceIdsForAuthUsers,
         close,
     };
 }

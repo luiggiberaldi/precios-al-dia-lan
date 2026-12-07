@@ -174,8 +174,9 @@ export function useCheckoutFlow({
                         remoteAlreadyOpen = true;
                     }
                 } catch (remoteErr) {
-                    // Si la red LAN está caída temporalmente, permitir apertura local con shiftId
+                    // Si la red LAN está caída temporalmente, permitir apertura local con aviso claro al operador
                     console.warn('[apertura] No se pudo coordinar turno compartido remoto; abriendo en local:', remoteErr?.message || remoteErr);
+                    showToast('Sin conexión con la Caja Principal: el turno se abrió solo en esta PC hasta reconectar.', 'warning');
                 }
             }
 

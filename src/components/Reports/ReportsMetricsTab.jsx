@@ -1,5 +1,6 @@
 import { useState, useMemo } from 'react';
-import { matchesSearch as matchesSearchFields } from '../../utils/searchMatch';
+import { searchSalesHistory } from '../../utils/salesHistorySearch';
+import { formatSaleCode, saleNubeNumber, saleSellerName } from '../../utils/saleHistoryInfo';
 import { Calendar, DollarSign, TrendingUp, TrendingDown, ShoppingBag, Package, ChevronDown, ChevronUp, Clock, Send, Ban, Shuffle, Search, X, Recycle, LockIcon, CornerDownLeft, Printer, Lightbulb, Car, User, Wrench, FileText } from 'lucide-react';
 import { formatBs, formatCop } from '../../utils/calculatorUtils';
 import { buildPaymentBreakdownRows, toBsEquivalent } from '../../utils/paymentBreakdownView';
@@ -75,12 +76,15 @@ function TransactionRow({ sale: s, bcvRate, isExpanded, onToggle, onVoidSale, on
 
     const isCanceled = s.status === 'ANULADA';
     const dateLabel = d.toLocaleDateString('es-VE', { day: '2-digit', month: 'short' });
+    const saleCode = formatSaleCode(s);
+    const hasOfficialCode = Boolean(saleNubeNumber(s));
+    const sellerName = saleSellerName(s) || s.cashier?.nombre || null;
 
     const handleShare = (e) => {
         e.stopPropagation();
         const useCop = copEnabled && copPrimary && tasaCop > 0;
-        let text = `*COMPROBANTE | PRECIOS AL DIA*\n`;
-        text += `Orden: #${s.id.substring(0, 6).toUpperCase()}\n`;
+        let text = `*COMPROBANTE | PRECIOS AL DÍA*\n`;
+        text += `Ticket: ${saleCode}\n`;
         text += `Fecha: ${d.toLocaleString('es-VE')}\n`;
         text += `================================\n`;
         if (s.items && s.items.length > 0) {
@@ -123,9 +127,17 @@ function TransactionRow({ sale: s, bcvRate, isExpanded, onToggle, onVoidSale, on
                         {s.customerName || 'Consumidor Final'}
                         {s.tipo === 'VENTA_FIADA' && <span className="text-[9px] bg-amber-100 text-amber-600 px-1 rounded uppercase">Fiado</span>}
                         {isCanceled && <span className="text-[9px] bg-red-100 text-red-500 px-1 rounded uppercase">Anulada</span>}
+                        {s._cajaName && <span className="text-[9px] bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 px-1.5 py-0.5 rounded uppercase font-black truncate max-w-[35%]">{s._cajaName}</span>}
                     </p>
-                    <p className="text-[11px] text-slate-500 flex items-center gap-1">
+                    <p className="text-[11px] text-slate-500 flex flex-wrap items-center gap-x-1">
+                        {saleCode && (
+                            <span data-testid={hasOfficialCode ? 'report-nube-number' : 'report-sale-code'} className="font-black text-slate-400">
+                                {saleCode}
+                            </span>
+                        )}
+                        {saleCode && <span>·</span>}
                         <span>{dateLabel}</span> · <span>{d.toLocaleTimeString('es-VE', { hour: '2-digit', minute: '2-digit' })}</span> · <span>{methodLabel}</span>
+                        {sellerName && <><span>·</span><span className="font-semibold text-slate-600 dark:text-slate-300 truncate">{sellerName}</span></>}
                     </p>
                 </div>
                 <div className="text-right shrink-0">
@@ -343,16 +355,12 @@ export default function ReportsMetricsTab({
         if (hideHistory || !Array.isArray(historySales) || historySales.length === 0) {
             return { searchedSales: [], completedInList: [], voidedInList: [], sumUsd: 0 };
         }
-        const q = historySearch.trim();
-        const searchedSales = historySales.filter(s => {
-            const matchesFilter = historyFilter === 'all'
-                || (historyFilter === 'completed' && s.status !== 'ANULADA')
-                || (historyFilter === 'voided' && s.status === 'ANULADA');
-            if (!matchesFilter) return false;
-            if (!q) return true;
-            const itemNames = (s.items || []).map(i => i.name);
-            return matchesSearchFields([s.customerName || 'Consumidor Final', ...itemNames, s.id], q);
-        });
+        const filteredByStatus = historySales.filter(s => (
+            historyFilter === 'all'
+            || (historyFilter === 'completed' && s.status !== 'ANULADA')
+            || (historyFilter === 'voided' && s.status === 'ANULADA')
+        ));
+        const searchedSales = searchSalesHistory(filteredByStatus, historySearch);
         const completedInList = [];
         const voidedInList = [];
         let sumUsd = 0;
@@ -479,7 +487,7 @@ export default function ReportsMetricsTab({
                                 </div>
                                 <div>
                                     <h2 className="text-sm font-black text-slate-800 dark:text-white">Historial de Ventas</h2>
-                                    <p className="text-[10px] text-slate-500 dark:text-slate-400">{historySales.length} {historySales.length === 1 ? 'transacción' : 'transacciones'} en este periodo</p>
+                                    <p className="text-[10px] text-slate-500 dark:text-slate-400">{historySales.length} {historySales.length === 1 ? 'transacción' : 'transacciones'} en este período</p>
                                 </div>
                             </div>
                         </div>
@@ -493,21 +501,27 @@ export default function ReportsMetricsTab({
                                         type="text"
                                         value={historySearch}
                                         onChange={e => { setHistorySearch(e.target.value); setVisibleCount(30); }}
-                                        placeholder="Buscar por cliente, producto u orden..."
-                                        className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg py-2 pl-9 pr-8 text-xs font-medium text-slate-700 dark:text-white outline-none focus:ring-2 focus:ring-brand/30 transition-all"
+                                        placeholder="Buscar ticket (C1-00035), cliente, producto, pago o monto..."
+                                        className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg py-2.5 min-h-[44px] pl-9 pr-11 text-xs font-medium text-slate-700 dark:text-white outline-none focus:ring-2 focus:ring-brand/30 transition-all"
                                     />
                                     {historySearch && (
-                                        <button onClick={() => setHistorySearch('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
-                                            <X size={14} />
+                                        <button
+                                            type="button"
+                                            onClick={() => setHistorySearch('')}
+                                            aria-label="Limpiar búsqueda"
+                                            className="absolute right-0.5 top-1/2 -translate-y-1/2 min-h-[44px] min-w-[44px] flex items-center justify-center text-slate-400 hover:text-slate-600"
+                                        >
+                                            <X size={16} />
                                         </button>
                                     )}
                                 </div>
-                                <div className="flex items-center gap-1.5">
+                                <div className="flex items-center gap-1.5 flex-wrap">
                                     {[{ id: 'all', label: 'Todas' }, { id: 'completed', label: 'Completadas' }, { id: 'voided', label: 'Anuladas' }].map(f => (
                                         <button
                                             key={f.id}
+                                            type="button"
                                             onClick={() => { setHistoryFilter(f.id); setVisibleCount(30); }}
-                                            className={`px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider transition-all ${historyFilter === f.id
+                                            className={`px-3 py-2 min-h-[44px] rounded-xl text-[11px] font-bold uppercase tracking-wider transition-all ${historyFilter === f.id
                                                 ? 'bg-brand-light dark:bg-surface-800/30 text-brand-dark dark:text-brand shadow-sm'
                                                 : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:text-slate-700'}`}
                                         >{f.label}</button>
@@ -551,16 +565,16 @@ export default function ReportsMetricsTab({
                             {searchedSales.length === 0 && (
                                 <div className="text-center py-6">
                                     <Search size={24} className="text-slate-300 mx-auto mb-2" />
-                                    <p className="text-xs font-bold text-slate-500 dark:text-slate-400">Sin resultados para esta busqueda</p>
+                                    <p className="text-xs font-bold text-slate-500 dark:text-slate-400">Sin resultados para esta búsqueda</p>
                                 </div>
                             )}
 
                             {visibleCount < searchedSales.length && (
                                 <button
                                     onClick={() => setVisibleCount(c => c + 30)}
-                                    className="w-full py-3 text-xs font-bold text-brand bg-brand-light dark:bg-surface-800/20 rounded-xl hover:bg-brand-light dark:hover:bg-surface-800/30 transition-colors active:scale-[0.98]"
+                                    className="w-full py-3 min-h-[44px] text-xs font-bold text-brand bg-brand-light dark:bg-surface-800/20 rounded-xl hover:bg-brand-light dark:hover:bg-surface-800/30 transition-colors active:scale-[0.98]"
                                 >
-                                    Mostrar mas ({searchedSales.length - visibleCount} restantes)
+                                    Mostrar más ({searchedSales.length - visibleCount} restantes)
                                 </button>
                             )}
                         </div>
@@ -572,8 +586,8 @@ export default function ReportsMetricsTab({
                 <div className="mt-8">
                     <EmptyState
                         icon={BarChart3}
-                        title="Sin ventas en este periodo"
-                        description="Selecciona otro rango de fechas o usa el boton Personalizado para buscar mas atras."
+                        title="Sin ventas en este período"
+                        description="Selecciona otro rango de fechas o usa el botón Personalizado para buscar más atrás."
                     />
                 </div>
             )}

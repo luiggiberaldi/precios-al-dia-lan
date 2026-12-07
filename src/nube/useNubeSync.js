@@ -56,7 +56,7 @@ function getSyncStore() {
 }
 
 export function useNubeSync({ client, accountId, sedeId, deviceId, enabled, onAccountReset }) {
-    const [status, setStatus] = useState({ lastError: null, pending: 0, salesPending: 0, salesRejected: 0, salesRejectedError: null });
+    const [status, setStatus] = useState({ lastError: null, pending: 0, salesPending: 0, salesRejected: 0, salesRejectedError: null, salesRejectedList: [] });
     const engineRef = useRef(null);
     // Aviso `reset` de account_sync_state: el dueño reinició la cuenta (accountReset.js).
     const onResetRef = useRef(onAccountReset);
@@ -244,7 +244,18 @@ export function useNubeSync({ client, accountId, sedeId, deviceId, enabled, onAc
             const list = await sales.rejected().catch(() => []);
             if (disposed) return;
             const last = list[list.length - 1];
-            setStatus((s) => ({ ...s, salesRejected: list.length, salesRejectedError: last ? last.error : null }));
+            const summaryList = list.map((item) => ({
+                id: item?.sale?.id ?? null,
+                totalUsd: item?.sale?.total_usd ?? null,
+                error: item?.error || 'La Caja Principal rechazó esta venta.',
+                at: item?.at ?? null,
+            }));
+            setStatus((s) => ({
+                ...s,
+                salesRejected: list.length,
+                salesRejectedError: last ? last.error : null,
+                salesRejectedList: summaryList,
+            }));
         };
         setNubeSaleSubmitter(sales);
         setNubeAllFlusher(async () => {
@@ -452,6 +463,13 @@ export function useNubeSync({ client, accountId, sedeId, deviceId, enabled, onAc
                 return data;
             },
             pullCash: () => engine.pull(['cash']),
+            getPendingCount: async () => {
+                const [pendingSales, pendingVoids] = await Promise.all([
+                    sales.pending().catch(() => 0),
+                    sales.pendingVoids().catch(() => 0),
+                ]);
+                return (Number(pendingSales) || 0) + (Number(pendingVoids) || 0);
+            },
         });
 
         // Canales en vivo que se reabren solos si Supabase los corta; al volver se baja
@@ -559,6 +577,19 @@ export function useNubeSync({ client, accountId, sedeId, deviceId, enabled, onAc
             engineRef.current = null;
         };
     }, [client, accountId, sedeId, deviceId, enabled]);
+
+    // Guardarraíl anti-pérdida: advertir si cierran o recargan una caja con ventas/anulaciones en cola.
+    const hasQueuedSalesOrVoids = (status.salesPending || 0) + (status.voidsPending || 0) > 0;
+    useEffect(() => {
+        if (!enabled || !hasQueuedSalesOrVoids || typeof window === 'undefined') return undefined;
+        const onBeforeUnload = (e) => {
+            e.preventDefault();
+            e.returnValue = '';
+            return '';
+        };
+        window.addEventListener('beforeunload', onBeforeUnload);
+        return () => window.removeEventListener('beforeunload', onBeforeUnload);
+    }, [enabled, hasQueuedSalesOrVoids]);
 
     return status;
 }

@@ -584,7 +584,7 @@ const ROLE_BADGE_CLASS = {
 const ICON_BTN = 'min-h-[38px] min-w-[38px] rounded-xl bg-slate-50 dark:bg-slate-800/80 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 hover:text-brand flex items-center justify-center cursor-pointer transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40';
 
 export function ManagePanel({
-    license, devices, members, summary, currentDeviceId, onRename, onRevoke, onSaveMember, onSetOwnerPin,
+    license, devices, members, summary, currentDeviceId, liveDeviceIds = null, onRename, onRevoke, onSaveMember, onSetOwnerPin,
     masterKeyStatus = null, onSaveMasterKey = null,
     onImport, importInfo, onOpenLanPairing, onChangeLanServer = null, isMasterDevice = false, onClose, busy, error,
 }) {
@@ -745,6 +745,22 @@ export function ManagePanel({
                                                     Caja Principal
                                                 </span>
                                             )}
+                                            {Array.isArray(liveDeviceIds) && (() => {
+                                                const online = isThis || liveDeviceIds.includes(d.id);
+                                                return (
+                                                    <span
+                                                        data-testid={`device-live-${d.id}`}
+                                                        className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-extrabold ${
+                                                            online
+                                                                ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300'
+                                                                : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400'
+                                                        }`}
+                                                    >
+                                                        <span className={`w-1.5 h-1.5 rounded-full ${online ? 'bg-emerald-500' : 'bg-slate-400'}`} aria-hidden="true" />
+                                                        {online ? 'En línea' : 'Sin señal'}
+                                                    </span>
+                                                );
+                                            })()}
                                         </div>
                                         <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium truncate mt-0.5 flex items-center gap-1.5" title={`ID técnico: ${d.id}`}>
                                             {d.role === 'caja' && dayRow && (
