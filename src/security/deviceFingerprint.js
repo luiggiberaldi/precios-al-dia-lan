@@ -33,8 +33,8 @@ const FP_PREFIX_V2 = 'PDA-V2-';
 
 // ─── Ancla de identidad (SEC-008-r2) ─────────────────────────────────────────
 const FP_ANCHOR_KEY = 'pda_fp_anchor_v1';
-// IDs válidos: legacy `PDA-<8..64 hex>` y actual `PDA-V2-<8..64 hex>`.
-const FP_VALID_ID_RE = /^PDA(?:-V2)?-[0-9A-F]{8,64}$/;
+// IDs válidos: actual `PDL-V2-<8..64 hex>` y heredados `PDA-<8..64 hex>` / `PDA-V2-<8..64 hex>`.
+const FP_VALID_ID_RE = /^(?:PDL|PDA)(?:-V2)?-[0-9A-F]{8,64}$/;
 // Continuidad de instalación: claves que solo existen en un uso real de la app.
 const FP_CONTINUITY_RE = /^(pda_|bodega_|restaurant_|business_|marketing_|cart_)/;
 const FP_CONTINUITY_MIN_KEYS = 3;

@@ -141,7 +141,7 @@ describe('migrateDeviceIdentity con ID asignado', () => {
         store.set('pda_device_id', OLD);
         const r = migrateDeviceIdentity();
         expect(r.previousDeviceId).toBe(OLD);
-        expect(r.deviceId).toMatch(/^PDA-V2-[0-9A-F]{32}$/);
+        expect(r.deviceId).toMatch(/^PDL-V2-[0-9A-F]{32}$/);
     });
 });
 

@@ -32,10 +32,10 @@ const {
     migrateDeviceIdentity,
 } = await import('../src/security/installIdentity');
 
-const ID_RE = /^PDA-V2-[0-9A-F]{32}$/;
+const ID_RE = /^PDL-V2-[0-9A-F]{32}$/;
 
 describe('generateRandomDeviceId', () => {
-    it('genera IDs con formato PDA-V2-<32hex>', () => {
+    it('genera IDs con formato PDL-V2-<32hex>', () => {
         expect(generateRandomDeviceId()).toMatch(ID_RE);
     });
 

@@ -29,12 +29,12 @@ const PREVIOUS_DEVICE_ID_KEY = 'pda_previous_device_id_v1';
 const LICENSE_CACHE_KEY = 'pda_license_cache';
 const FP_ANCHOR_KEY = 'pda_fp_anchor_v1';
 
-const FP_PREFIX_V2 = 'PDA-V2-';
+const FP_PREFIX_V2 = 'PDL-V2-';
 const FP_HASH_LENGTH = 32; // 32 hex chars = 128 bits de entropía aleatoria.
-// IDs válidos: legacy `PDA-<8..64 hex>` y actual `PDA-V2-<8..64 hex>`.
-const FP_VALID_ID_RE = /^PDA(?:-V2)?-[0-9A-F]{8,64}$/;
-// ID asignado por un aviso remoto: mismo formato que generateRandomDeviceId.
-const ASSIGNED_ID_RE = /^PDA-V2-[0-9A-F]{32}$/;
+// IDs válidos: actual `PDL-V2-<8..64 hex>` y heredados `PDA-<8..64 hex>` / `PDA-V2-<8..64 hex>`.
+const FP_VALID_ID_RE = /^(?:PDL|PDA)(?:-V2)?-[0-9A-F]{8,64}$/;
+// ID asignado por un aviso remoto: acepta PDL-V2 y PDA-V2 por compatibilidad.
+const ASSIGNED_ID_RE = /^(?:PDL|PDA)-V2-[0-9A-F]{32}$/;
 
 /** Genera `bytes` bytes aleatorios en hex mayúsculas. */
 function _randomHex(bytes) {

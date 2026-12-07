@@ -14,6 +14,7 @@ export const StandaloneLogoAnimation = ({
     title = 'PRECIOS AL DÍA',
     subtitle = 'PUNTO DE VENTA & INVENTARIO',
     compact = false,
+    seasonalVariant = null,
     onComplete,
     loop = true,
     mode = 'full', // 'full' (5.0s / 150 frames) | 'express' (1.5s / 45 frames)
@@ -88,6 +89,7 @@ export const StandaloneLogoAnimation = ({
             title={title}
             subtitle={subtitle}
             compact={compact}
+            seasonalVariant={seasonalVariant}
             progressD={progressD}
             progressBar1={progressBar1}
             progressBar2={progressBar2}

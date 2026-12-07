@@ -227,12 +227,20 @@ function AccountLicenseTab({ deviceId, triggerHaptic }) {
                                 {accountId ? 'Código del Negocio (accountId)' : 'ID de Instalación'}
                             </p>
                             <p className="font-mono text-xs font-black text-slate-700 dark:text-slate-200 select-all break-all leading-relaxed">
-                                {accountId || deviceId || '...'}
+                                {(accountId
+                                    ? (String(accountId).trim().toUpperCase().startsWith('PDL-')
+                                        ? String(accountId).trim().toUpperCase()
+                                        : `PDL-${String(accountId).trim().toUpperCase()}`)
+                                    : deviceId) || '...'}
                             </p>
                         </div>
                         <button
                             type="button"
-                            onClick={() => copyText(accountId || deviceId)}
+                            onClick={() => copyText(accountId
+                                ? (String(accountId).trim().toUpperCase().startsWith('PDL-')
+                                    ? String(accountId).trim().toUpperCase()
+                                    : `PDL-${String(accountId).trim().toUpperCase()}`)
+                                : deviceId)}
                             className="shrink-0 p-2.5 min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-slate-400 hover:text-teal-500 hover:bg-teal-50 dark:hover:bg-teal-900/20 transition-all"
                             title="Copiar código completo"
                             aria-label="Copiar código del negocio"

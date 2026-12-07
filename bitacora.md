@@ -551,3 +551,40 @@
 - Publicado `Precios-al-Dia-Setup-2.3.4.exe`, `.blockmap` y `latest.yml` en GitHub Releases (`v2.3.4`) incluyendo `CASO-019`, `CASO-020` y el tema estacional.
 **Casos y errores:** sin caso nuevo (empaquetado de `CASO-019` y `CASO-020`).
 **Verificación:** `bun run desktop:build`, `check-no-legacy-supabase`, publicación de Release `v2.3.4` en GitHub y `bun run docs:check`.
+
+
+## 2026-12-06 — Animación de inicio navideña basada en la coreografía original de la «D»
+
+**Contexto:** el dueño pidió que la animación de Navidad al abrir la app sea parecida a la original (trazo de la «D», barras y flecha subiendo), pero vestida de Navidad.
+**Cambios:**
+- `src/remotion/LogoMark.jsx` y `src/remotion/StandaloneLogoAnimation.jsx`: soporte de `seasonalVariant` (`'navidad'` | `'ano-nuevo'`) conservando exactamente la misma coreografía a 60 FPS (silueta «D» en rojo Navidad, barra 1 verde pino, barra 2 dorado miel, flecha roja coronada por estrella dorada brillante y gorrito de Navidad posado en la esquina superior de la «D»).
+- `src/components/security/SeasonalSplashPlayer.jsx`: ahora renderiza `StandaloneLogoAnimation` con `seasonalVariant` sobre el fondo cálido con copos de nieve, ramitas discretas en las esquinas y el saludo *«¡Feliz Navidad!»* debajo de *ACTUALIZADO DONDE VAYAS*.
+**Casos y errores:** sin caso nuevo (ajuste visual acotado del splash estacional).
+**Verificación:** `eslint --quiet` (`0` errores) y `bun run build` (`0` errores). Prueba visual en navegador físico: no verificado.
+
+
+## 2026-12-07 — Victorias rápidas en «Egresos y Gastos Internos» y selector redondeado
+
+**Contexto:** tras auditar la ventana *Egresos y Gastos Internos* y todo su flujo conectado (`/auditar-pestana`), el dueño aprobó aplicar las 5 victorias rápidas prioritarias.
+**Cambios:**
+- `src/components/GastosInternos/GastosInternosModal.jsx`:
+  - Formulario más compacto (categorías compactas, nota opcional colapsable) y **pie fijo** con el botón principal siempre visible sin cortarse, adaptando su texto según el método (*«Registrar salida de gaveta»* vs *«Registrar gasto (método)»*).
+  - Corrección de precisión y **COP**: cálculos de equivalencias y envío migrados al motor `dinero.js` (`round2`, `mulR`, `divR`), enviando el monto exacto en pesos al registrar gastos en `COP`, más bloqueo contra doble toque (`Guardando...`).
+  - **Aviso temprano de caja cerrada** arriba del formulario si el método saca efectivo y no hay turno abierto, y guía clara explicando qué dato falta cuando el botón está deshabilitado.
+  - **Historial de Hoy** mejorado: separa *Salidas de dinero hoy* (caja/bancos) de *Retiros de mercancía* (solo inventario), muestra hora, responsable (`actor`), categoría propia de *Nómina* y aviso *«Se anula en Gestión › Nómina»*.
+  - Limpieza de clases rotas, mejor contraste y botones táctiles ampliados en Autoconsumo e Historial, y textos en español de mostrador (*«Disponible»*, *«mercancía»*, *«cuadre de caja»*).
+- `src/components/CustomSelect.jsx`: unificado al turquesa oficial (`brand`) y borde `rounded-2xl` (reemplazando el verde viejo `emerald`).
+- `tests/gastosInternosService.test.js`: agregada prueba unitaria para gastos internos en `COP` (`10/10` pasan).
+**Casos y errores:** sin caso nuevo (mejoras acotadas de UX y corrección puntual de envío COP).
+**Verificación:** `vitest run tests/gastosInternosService.test.js` (`10/10` pasan), `eslint --quiet` en los 3 archivos modificados (`0` errores), `bun run build` (`✓ built in 1m 4s`, `0` errores) y `bun run docs:check`. Prueba visual en navegador físico: no verificado.
+
+
+## 2026-12-07 — Release v2.3.5 (Egresos y Gastos Internos, splash navideño y mejoras de licencia/identidad)
+
+**Contexto:** el dueño pidió guardar la auditoría de *Egresos y Gastos Internos*, revisar todos los cambios pendientes del repositorio, compilar y publicar el release `v2.3.5` y hacer `commit` y `push` de todo.
+**Cambios:**
+- `desktop/package.json`, `AGENT.md`, `docs/ESTADO-ACTUAL.md`: versión actualizada a `v2.3.5`.
+- `docs/auditorias/AUDITORIA-EGRESOS-GASTOS-INTERNOS-2026-12-07.md`: auditoría completa archivada con victorias rápidas aplicadas y mejoras de fondo documentadas.
+- Empaquetado en `v2.3.5`: victorias rápidas de *Egresos y Gastos Internos* + `CustomSelect` turquesa, animación navideña de inicio (`LogoMark`, `StandaloneLogoAnimation`, `SeasonalSplashPlayer`, `SeasonalBackdrop`, `seasonalThemes`) y ajustes de identidad/licencia (`SettingsTabLicencia`, `NubeScreens`, `deviceFingerprint`, `installIdentity`, `identityMigrationOrder`).
+**Casos y errores:** sin caso nuevo (empaquetado `v2.3.5`).
+**Verificación:** `vitest` dirigido (`40/40` pruebas pasan), `eslint --quiet` en todos los archivos modificados (`0` errores), `bun run docs:check`, `check-no-legacy-supabase`, `bun run desktop:build` y publicación de Release `v2.3.5` en GitHub Releases.

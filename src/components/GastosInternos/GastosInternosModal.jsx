@@ -24,8 +24,14 @@ import {
     Minus,
     DollarSign,
     Tag,
+    Wallet,
+    Clock,
+    Lock,
 } from 'lucide-react';
 import { getLocalISODate } from '../../utils/dateHelpers';
+import { round2, mulR, divR } from '../../utils/dinero';
+import { isCashMethodId } from '../../utils/gastoInterno';
+import { findOpenCashShift } from '../../utils/cashShift';
 import { useAuthStore } from '../../hooks/store/useAuthStore';
 import { usePermissions, PERMISSIONS } from '../../hooks/usePermissions';
 
@@ -79,15 +85,33 @@ const CATEGORY_META = {
         bgIcon: 'bg-violet-100/50 dark:bg-violet-900/40',
         hoverClass: 'hover:border-violet-300 dark:hover:border-violet-800 hover:bg-violet-50/30'
     },
+    nomina: {
+        label: 'Nómina',
+        icon: Wallet,
+        activeClass: 'bg-teal-50/80 border-teal-200 dark:bg-teal-950/20 dark:border-teal-900/30 text-teal-600 dark:text-teal-400',
+        iconColor: 'text-teal-600',
+        bgIcon: 'bg-teal-100/60 dark:bg-teal-900/40',
+        hoverClass: 'hover:border-teal-300 dark:hover:border-teal-800 hover:bg-teal-50/30'
+    },
+    mercancia_personal: {
+        label: 'Mercancía Personal',
+        icon: User,
+        activeClass: 'bg-violet-50/80 border-violet-200 dark:bg-violet-950/20 dark:border-violet-900/30 text-violet-600 dark:text-violet-400',
+        iconColor: 'text-violet-500',
+        bgIcon: 'bg-violet-100/50 dark:bg-violet-900/40',
+        hoverClass: 'hover:border-violet-300 dark:hover:border-violet-800 hover:bg-violet-50/30'
+    },
     otros: {
         label: 'Otros',
         icon: FileText,
         activeClass: 'bg-slate-100 border-slate-300 dark:bg-slate-800/80 dark:border-slate-700 text-slate-700 dark:text-slate-300',
         iconColor: 'text-slate-500',
-        bgIcon: 'bg-slate-150 dark:bg-slate-800',
+        bgIcon: 'bg-slate-100 dark:bg-slate-800',
         hoverClass: 'hover:border-slate-300 dark:hover:border-slate-700 hover:bg-slate-50/50'
     }
 };
+
+const SELECTABLE_CATEGORIES = ['insumos', 'servicios', 'transporte', 'personal', 'mantenimiento', 'otros'];
 
 export default function GastosInternosModal({
     isOpen,
@@ -114,6 +138,8 @@ export default function GastosInternosModal({
     const [amount, setAmount]                 = useState('');
     const [selectedMethodId, setSelectedMethodId] = useState('');
     const [note, setNote]                     = useState('');
+    const [showNoteField, setShowNoteField]   = useState(false);
+    const [isSubmitting, setIsSubmitting]     = useState(false);
     const [paymentMethods, setPaymentMethods] = useState([]);
     const [loadingMethods, setLoadingMethods] = useState(true);
     // ── Modo autoconsumo ──
@@ -175,6 +201,8 @@ export default function GastosInternosModal({
             setCurrency('USD');
             setAmount('');
             setNote('');
+            setShowNoteField(false);
+            setIsSubmitting(false);
             setActiveTab('registrar');
             setIsAutoconsumo(false);
             setSelectedItems([]);
@@ -220,14 +248,15 @@ export default function GastosInternosModal({
 
     // ── Totals for autoconsumo ──
     const autoconsumoTotalUsd = useMemo(() => {
-        return selectedItems.reduce((sum, i) => {
+        const sum = selectedItems.reduce((acc, i) => {
             const price = valoracion === 'costo' ? (i.costUsd || 0) : (i.priceUsd || 0);
-            return sum + price * i.qty;
+            return acc + mulR(price, i.qty);
         }, 0);
+        return round2(sum);
     }, [selectedItems, valoracion]);
 
     const autoconsumoTotalBs = useMemo(() => {
-        return autoconsumoTotalUsd * bcvRate;
+        return mulR(autoconsumoTotalUsd, bcvRate);
     }, [autoconsumoTotalUsd, bcvRate]);
 
     const addProductToList = useCallback((product) => {
@@ -276,28 +305,50 @@ export default function GastosInternosModal({
         return todayExpenses.filter(s => s.status !== 'ANULADA').length;
     }, [todayExpenses]);
 
+    const { todayCashExpensesUsd, todayAutoconsumoUsd } = useMemo(() => {
+        let cash = 0;
+        let auto = 0;
+        for (const g of todayExpenses) {
+            if (g.status === 'ANULADA') continue;
+            const val = Math.abs(g.totalUsd || 0);
+            if (g.isAutoconsumo === true) auto += val;
+            else cash += val;
+        }
+        return {
+            todayCashExpensesUsd: round2(cash),
+            todayAutoconsumoUsd: round2(auto),
+        };
+    }, [todayExpenses]);
+
+    const isCashOpen = useMemo(() => Boolean(findOpenCashShift(sales)), [sales]);
+
     // ── Currency conversions (for normal gasto) ──
-    const parsedAmount = parseFloat(amount) || 0;
+    const parsedAmount = Number(amount) || 0;
     const equivalentBs = useMemo(() => {
-        if (currency === 'BS')  return parsedAmount;
-        if (currency === 'USD') return parsedAmount * bcvRate;
-        if (currency === 'COP' && tasaCop > 0) return (parsedAmount / tasaCop) * bcvRate;
+        if (currency === 'BS')  return round2(parsedAmount);
+        if (currency === 'USD') return mulR(parsedAmount, bcvRate);
+        if (currency === 'COP' && tasaCop > 0) return mulR(divR(parsedAmount, tasaCop), bcvRate);
         return 0;
     }, [parsedAmount, currency, bcvRate, tasaCop]);
 
     const equivalentUsd = useMemo(() => {
-        if (currency === 'USD') return parsedAmount;
-        if (currency === 'BS' && bcvRate > 0) return parsedAmount / bcvRate;
-        if (currency === 'COP' && tasaCop > 0) return parsedAmount / tasaCop;
+        if (currency === 'USD') return round2(parsedAmount);
+        if (currency === 'BS' && bcvRate > 0) return divR(parsedAmount, bcvRate);
+        if (currency === 'COP' && tasaCop > 0) return divR(parsedAmount, tasaCop);
         return 0;
     }, [parsedAmount, currency, bcvRate, tasaCop]);
 
     const equivalentCop = useMemo(() => {
-        if (currency === 'COP') return parsedAmount;
-        if (currency === 'USD') return parsedAmount * tasaCop;
-        if (currency === 'BS' && bcvRate > 0) return (parsedAmount / bcvRate) * tasaCop;
+        if (currency === 'COP') return round2(parsedAmount);
+        if (currency === 'USD') return mulR(parsedAmount, tasaCop);
+        if (currency === 'BS' && bcvRate > 0) return mulR(divR(parsedAmount, bcvRate), tasaCop);
         return 0;
     }, [parsedAmount, currency, bcvRate, tasaCop]);
+
+    const needsOpenCash = !isAutoconsumo && Boolean(selectedMethodId) && isCashMethodId(selectedMethodId) && !isCashOpen;
+    const selectedMethodLabel = useMemo(() => {
+        return filteredMethods.find(m => m.id === selectedMethodId)?.label || '';
+    }, [filteredMethods, selectedMethodId]);
 
     const handleAmountChange = (e) => {
         let v = e.target.value.replace(',', '.');
@@ -310,47 +361,80 @@ export default function GastosInternosModal({
     // ── Submit ──
     const handleSubmit = async (e) => {
         e.preventDefault();
+        if (isSubmitting) return;
 
         if (isAutoconsumo) {
-            // Autoconsumo path
-            if (selectedItems.length === 0) {
-                return;
+            if (selectedItems.length === 0) return;
+            setIsSubmitting(true);
+            try {
+                const success = await registrarAutoconsumo({
+                    description,
+                    items:      selectedItems,
+                    valoracion,
+                    note,
+                    totalUsd:   autoconsumoTotalUsd,
+                    totalBs:    autoconsumoTotalBs,
+                });
+                if (success) {
+                    setSelectedItems([]);
+                    setDescription('');
+                    setNote('');
+                    setShowNoteField(false);
+                }
+            } finally {
+                setIsSubmitting(false);
             }
-            await registrarAutoconsumo({
-                description,
-                items:      selectedItems,
-                valoracion,
-                note,
-                totalUsd:   autoconsumoTotalUsd,
-                totalBs:    autoconsumoTotalBs,
-            });
-            setSelectedItems([]);
-            setDescription('');
-            setNote('');
             return;
         }
 
         // Normal gasto path
-        if (!description.trim() || parsedAmount <= 0 || !selectedMethodId) return;
-        const success = await registrarGasto({
-            description,
-            category,
-            amountUsd: currency === 'USD' ? parsedAmount : parseFloat(equivalentUsd.toFixed(4)),
-            amountBs:  currency === 'BS'  ? parsedAmount : parseFloat(equivalentBs.toFixed(2)),
-            methodId: selectedMethodId,
-            currency,
-            note
-        });
-        if (success) {
-            setDescription('');
-            setAmount('');
-            setNote('');
+        if (!description.trim() || parsedAmount <= 0 || !selectedMethodId || needsOpenCash) return;
+        setIsSubmitting(true);
+        try {
+            const success = await registrarGasto({
+                description,
+                category,
+                amountUsd: currency === 'USD' ? round2(parsedAmount) : equivalentUsd,
+                // Contrato de gastoInterno.js: en COP, `amountBs` transporta el monto exacto en pesos.
+                amountBs:  currency === 'BS' || currency === 'COP' ? round2(parsedAmount) : equivalentBs,
+                methodId: selectedMethodId,
+                currency,
+                note
+            });
+            if (success) {
+                setDescription('');
+                setAmount('');
+                setNote('');
+                setShowNoteField(false);
+            }
+        } finally {
+            setIsSubmitting(false);
         }
     };
 
-    const isSubmitDisabled = isAutoconsumo
+    const isSubmitDisabled = isSubmitting || (isAutoconsumo
         ? selectedItems.length === 0
-        : (!description.trim() || parsedAmount <= 0 || !selectedMethodId);
+        : (!description.trim() || parsedAmount <= 0 || !selectedMethodId || needsOpenCash));
+
+    const disabledReason = useMemo(() => {
+        if (isSubmitting) return '';
+        if (isAutoconsumo) {
+            return selectedItems.length === 0 ? 'Agrega al menos un producto para registrar el retiro.' : '';
+        }
+        if (needsOpenCash) return 'Abre la caja para sacar efectivo, o elige un método bancario.';
+        if (!selectedMethodId) return `Configura un método de pago en ${currency} desde Ajustes.`;
+        if (!description.trim() && parsedAmount <= 0) return 'Escribe qué compraste y el monto para guardar.';
+        if (!description.trim()) return 'Escribe una descripción o concepto del gasto.';
+        if (parsedAmount <= 0) return 'Ingresa un monto mayor a cero.';
+        return '';
+    }, [isSubmitting, isAutoconsumo, selectedItems.length, needsOpenCash, selectedMethodId, currency, description, parsedAmount]);
+
+    const submitLabel = useMemo(() => {
+        if (isSubmitting) return 'Guardando...';
+        if (isAutoconsumo) return 'Registrar retiro de inventario';
+        if (isCashMethodId(selectedMethodId)) return 'Registrar salida de gaveta';
+        return selectedMethodLabel ? `Registrar gasto (${selectedMethodLabel})` : 'Registrar gasto';
+    }, [isSubmitting, isAutoconsumo, selectedMethodId, selectedMethodLabel]);
 
     return (
         <Modal
@@ -360,7 +444,7 @@ export default function GastosInternosModal({
             size="max-w-2xl"
         >
             {/* Tabs Selector */}
-            <div className="flex bg-slate-100 dark:bg-slate-800/80 p-1 rounded-2xl mb-6 border border-slate-200/30 dark:border-slate-700/30">
+            <div className="flex bg-slate-100 dark:bg-slate-800/80 p-1 rounded-2xl mb-4 border border-slate-200/40 dark:border-slate-700/30">
                 <button
                     onClick={() => { triggerHaptic && triggerHaptic(); setActiveTab('registrar'); }}
                     className={`flex-1 py-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-all ${
@@ -391,31 +475,41 @@ export default function GastosInternosModal({
             </div>
 
             {activeTab === 'registrar' ? (
-                <form onSubmit={handleSubmit} className="space-y-5">
+                <form onSubmit={handleSubmit} className="space-y-3.5">
+
+                    {/* Aviso temprano si la caja está cerrada y el método saca efectivo */}
+                    {needsOpenCash && (
+                        <div className="flex items-start gap-2.5 p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60">
+                            <Lock size={15} className="text-amber-600 dark:text-amber-400 mt-0.5 shrink-0" />
+                            <p className="text-xs font-bold text-amber-800 dark:text-amber-200 leading-snug">
+                                La caja está cerrada: abre la caja para sacar efectivo de la gaveta, o elige un método bancario (Pago Móvil / transferencia).
+                            </p>
+                        </div>
+                    )}
 
                     {/* ── Toggle Autoconsumo ── */}
                     <div
-                        className={`flex items-center justify-between p-3.5 rounded-2xl border cursor-pointer transition-all ${
+                        className={`flex items-center justify-between p-3 rounded-2xl border cursor-pointer transition-all ${
                             isAutoconsumo
                                 ? 'bg-violet-50/80 border-violet-200 dark:bg-violet-950/20 dark:border-violet-900/40'
-                                : 'bg-slate-50 dark:bg-slate-800/40 border-slate-200/30 dark:border-slate-700/30 hover:border-slate-300 dark:hover:border-slate-600'
+                                : 'bg-slate-50 dark:bg-slate-800/40 border-slate-200/50 dark:border-slate-700/30 hover:border-slate-300 dark:hover:border-slate-600'
                         }`}
                         onClick={() => { triggerHaptic && triggerHaptic(); setIsAutoconsumo(v => !v); }}
                     >
                         <div className="flex items-center gap-3">
-                            <div className={`w-9 h-9 rounded-xl flex items-center justify-center ${isAutoconsumo ? 'bg-violet-100 dark:bg-violet-900/40' : 'bg-slate-100 dark:bg-slate-800'}`}>
-                                <ShoppingBag size={17} className={isAutoconsumo ? 'text-violet-600 dark:text-violet-400' : 'text-slate-400'} />
+                            <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${isAutoconsumo ? 'bg-violet-100 dark:bg-violet-900/40' : 'bg-slate-100 dark:bg-slate-800'}`}>
+                                <ShoppingBag size={17} className={isAutoconsumo ? 'text-violet-600 dark:text-violet-400' : 'text-slate-500'} />
                             </div>
                             <div>
-                                <p className={`text-xs font-black ${isAutoconsumo ? 'text-violet-700 dark:text-violet-300' : 'text-slate-700 dark:text-slate-300'}`}>
+                                <p className={`text-xs font-black ${isAutoconsumo ? 'text-violet-700 dark:text-violet-300' : 'text-slate-700 dark:text-slate-200'}`}>
                                     Retiro de Mercancía (Autoconsumo)
                                 </p>
-                                <p className="text-[9px] font-bold text-slate-400 mt-0.5">
-                                    {isAutoconsumo ? 'Descuenta inventario · No afecta caja' : 'Activar para retirar productos del inventario'}
+                                <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-0.5">
+                                    {isAutoconsumo ? 'Descuenta inventario · No afecta el cuadre de caja' : 'Activar para retirar productos del inventario'}
                                 </p>
                             </div>
                         </div>
-                        <div className={`w-11 h-6 rounded-full flex items-center transition-all duration-300 relative ${isAutoconsumo ? 'bg-violet-500' : 'bg-slate-200 dark:bg-slate-700'}`}>
+                        <div className={`w-11 h-6 rounded-full flex items-center transition-all duration-300 relative shrink-0 ${isAutoconsumo ? 'bg-violet-500' : 'bg-slate-200 dark:bg-slate-700'}`}>
                             <div className={`w-5 h-5 rounded-full bg-white shadow-sm absolute transition-all duration-300 ${isAutoconsumo ? 'left-[22px]' : 'left-[2px]'}`} />
                         </div>
                     </div>
@@ -490,8 +584,8 @@ export default function GastosInternosModal({
                                                 >
                                                     <div>
                                                         <p className="text-xs font-black text-slate-800 dark:text-white leading-tight">{p.name}</p>
-                                                        <p className="text-[9px] font-bold text-slate-400 mt-0.5">
-                                                            Stock: {p.stock ?? 0} ·{' '}
+                                                        <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-0.5">
+                                                            Disponible: {p.stock ?? 0} ·{' '}
                                                             Costo ${(p.costUsd || 0).toFixed(2)} ·{' '}
                                                             Precio ${(p.priceUsd || 0).toFixed(2)}
                                                         </p>
@@ -545,26 +639,29 @@ export default function GastosInternosModal({
                                                             <div className="flex items-center gap-1 shrink-0">
                                                                 <button
                                                                     type="button"
+                                                                    aria-label="Restar cantidad"
                                                                     onClick={() => updateItemQty(item.id, -1)}
-                                                                    className="w-6 h-6 rounded-full bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 flex items-center justify-center hover:bg-violet-50 dark:hover:bg-violet-900/20 transition-colors"
+                                                                    className="w-9 h-9 rounded-full bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 flex items-center justify-center hover:bg-violet-50 dark:hover:bg-violet-900/20 active:scale-95 transition-all"
                                                                 >
-                                                                    <Minus size={10} />
+                                                                    <Minus size={13} />
                                                                 </button>
-                                                                <span className="w-5 text-center text-xs font-black text-slate-700 dark:text-white">{item.qty}</span>
+                                                                <span className="w-6 text-center text-xs font-black text-slate-700 dark:text-white">{item.qty}</span>
                                                                 <button
                                                                     type="button"
+                                                                    aria-label="Sumar cantidad"
                                                                     onClick={() => updateItemQty(item.id, 1)}
-                                                                    className="w-6 h-6 rounded-full bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 flex items-center justify-center hover:bg-violet-50 dark:hover:bg-violet-900/20 transition-colors"
+                                                                    className="w-9 h-9 rounded-full bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 flex items-center justify-center hover:bg-violet-50 dark:hover:bg-violet-900/20 active:scale-95 transition-all"
                                                                 >
-                                                                    <Plus size={10} />
+                                                                    <Plus size={13} />
                                                                 </button>
                                                             </div>
                                                             <button
                                                                 type="button"
+                                                                aria-label="Quitar producto"
                                                                 onClick={() => removeItem(item.id)}
-                                                                className="w-6 h-6 rounded-full flex items-center justify-center text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/20 transition-colors shrink-0"
+                                                                className="w-9 h-9 rounded-full flex items-center justify-center text-slate-500 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/20 active:scale-95 transition-all shrink-0"
                                                             >
-                                                                <X size={12} />
+                                                                <X size={15} />
                                                             </button>
                                                         </div>
                                                     );
@@ -623,8 +720,8 @@ export default function GastosInternosModal({
                             {/* Info badge */}
                             <div className="flex items-start gap-2 p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/20 border border-amber-100 dark:border-amber-900/30">
                                 <Info size={14} className="text-amber-500 mt-0.5 shrink-0" />
-                                <p className="text-[10px] font-bold text-amber-700 dark:text-amber-400 leading-relaxed">
-                                    Este retiro <strong>descuenta el inventario</strong> pero <strong>no afecta el arqueo de caja</strong>. Quedará registrado en el reporte de gastos como "Autoconsumo".
+                                <p className="text-[11px] font-bold text-amber-800 dark:text-amber-300 leading-relaxed">
+                                    Este retiro <strong>descuenta el inventario</strong> pero <strong>no afecta el cuadre de caja</strong>. Quedará registrado en el reporte de gastos como "Autoconsumo".
                                 </p>
                             </div>
                         </div>
@@ -635,7 +732,7 @@ export default function GastosInternosModal({
                         <>
                             {/* Description */}
                             <div>
-                                <label className="block text-[10px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-1.5 ml-1">
+                                <label className="block text-[11px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1 ml-1">
                                     Descripción / Concepto
                                 </label>
                                 <input
@@ -643,18 +740,19 @@ export default function GastosInternosModal({
                                     value={description}
                                     onChange={(e) => setDescription(e.target.value)}
                                     placeholder="Ej. Compra de bolsas, bombillo, refresco..."
-                                    className="w-full px-4 py-3 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/50 text-slate-800 dark:text-white text-sm transition-all focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent focus:bg-white dark:focus:bg-slate-800"
+                                    className="w-full px-4 py-2.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/50 text-slate-800 dark:text-white text-sm transition-all focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent focus:bg-white dark:focus:bg-slate-800"
                                     required
                                 />
                             </div>
 
-                            {/* Category Selector */}
+                            {/* Category Selector (compacto para no empujar el botón principal fuera de vista) */}
                             <div>
-                                <label className="block text-[10px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-1.5 ml-1">
+                                <label className="block text-[11px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1 ml-1">
                                     Categoría del Gasto
                                 </label>
-                                <div className="grid grid-cols-3 gap-2">
-                                    {Object.entries(CATEGORY_META).filter(([key]) => key !== 'autoconsumo').map(([key, meta]) => {
+                                <div className="grid grid-cols-3 gap-1.5">
+                                    {SELECTABLE_CATEGORIES.map((key) => {
+                                        const meta = CATEGORY_META[key];
                                         const IconComponent = meta.icon;
                                         const isSelected = category === key;
                                         return (
@@ -662,89 +760,92 @@ export default function GastosInternosModal({
                                                 key={key}
                                                 type="button"
                                                 onClick={() => { triggerHaptic && triggerHaptic(); setCategory(key); }}
-                                                className={`py-3.5 px-2 rounded-2xl border text-center transition-all flex flex-col items-center justify-center gap-2 hover:scale-[1.02] active:scale-95 ${
+                                                className={`py-2 px-2 rounded-2xl border text-center transition-all flex items-center justify-center gap-2 min-h-[44px] active:scale-95 ${
                                                     isSelected
                                                         ? `${meta.activeClass} shadow-inner`
-                                                        : `border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 ${meta.hoverClass}`
+                                                        : `border-slate-200/70 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 ${meta.hoverClass}`
                                                 }`}
                                             >
-                                                <div className={`w-9 h-9 rounded-xl flex items-center justify-center transition-colors ${
+                                                <div className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
                                                     isSelected ? 'bg-white/90 dark:bg-slate-950/20' : meta.bgIcon
                                                 }`}>
-                                                    <IconComponent size={18} className={isSelected ? 'text-current' : meta.iconColor} />
+                                                    <IconComponent size={15} className={isSelected ? 'text-current' : meta.iconColor} />
                                                 </div>
-                                                <span className="text-[10px] font-black tracking-tight">{meta.label}</span>
+                                                <span className="text-[11px] font-black tracking-tight truncate">{meta.label}</span>
                                             </button>
                                         );
                                     })}
                                 </div>
                             </div>
 
-                            {/* Currency Chips */}
-                            <div>
-                                <label className="block text-[10px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-1.5 ml-1">
-                                    Moneda de Pago
-                                </label>
-                                <div className="flex bg-slate-50 dark:bg-slate-800/40 p-1 rounded-2xl border border-slate-200/20 dark:border-slate-700/20">
-                                    <button type="button" onClick={() => { triggerHaptic && triggerHaptic(); setCurrency('USD'); }}
-                                        className={`flex-1 py-2.5 rounded-xl font-bold text-xs transition-all ${currency === 'USD' ? 'bg-white dark:bg-slate-700 text-brand shadow-sm font-black' : 'text-slate-500 hover:text-slate-850 dark:hover:text-slate-200'}`}>
-                                        $ USD
-                                    </button>
-                                    <button type="button" onClick={() => { triggerHaptic && triggerHaptic(); setCurrency('BS'); }}
-                                        className={`flex-1 py-2.5 rounded-xl font-bold text-xs transition-all ${currency === 'BS' ? 'bg-white dark:bg-slate-700 text-brand shadow-sm font-black' : 'text-slate-500 hover:text-slate-850 dark:hover:text-slate-200'}`}>
-                                        Bs Bolívares
-                                    </button>
-                                    {copEnabled && (
-                                        <button type="button" onClick={() => { triggerHaptic && triggerHaptic(); setCurrency('COP'); }}
-                                            className={`flex-1 py-2.5 rounded-xl font-bold text-xs transition-all ${currency === 'COP' ? 'bg-white dark:bg-slate-700 text-brand shadow-sm font-black' : 'text-slate-500 hover:text-slate-850 dark:hover:text-slate-200'}`}>
-                                            $ COP (Pesos)
+                            {/* Moneda + Monto agrupados de forma compacta */}
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                {/* Currency Chips */}
+                                <div>
+                                    <label className="block text-[11px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1 ml-1">
+                                        Moneda de Pago
+                                    </label>
+                                    <div className="flex bg-slate-100/80 dark:bg-slate-800/60 p-1 rounded-2xl border border-slate-200/40 dark:border-slate-700/30 min-h-[46px]">
+                                        <button type="button" onClick={() => { triggerHaptic && triggerHaptic(); setCurrency('USD'); }}
+                                            className={`flex-1 py-2 rounded-xl font-bold text-xs transition-all ${currency === 'USD' ? 'bg-white dark:bg-slate-700 text-brand shadow-sm font-black' : 'text-slate-600 dark:text-slate-300 hover:text-slate-800 dark:hover:text-white'}`}>
+                                            $ USD
                                         </button>
-                                    )}
-                                </div>
-                            </div>
-
-                            {/* Amount Input */}
-                            <div>
-                                <label className="block text-[10px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-1.5 ml-1">
-                                    Monto a Retirar
-                                </label>
-                                <div className="relative">
-                                    <input
-                                        type="text"
-                                        inputMode="decimal"
-                                        value={amount}
-                                        onChange={handleAmountChange}
-                                        onFocus={(e) => {
-                                            e.target.select();
-                                            if (amount === '0' || amount === '0.00') setAmount('');
-                                        }}
-                                        placeholder="0.00"
-                                        className="w-full px-4 py-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/50 text-slate-800 dark:text-white text-base font-black transition-all focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent focus:bg-white dark:focus:bg-slate-800"
-                                        required
-                                    />
-                                    <span className="absolute right-4 top-1/2 -translate-y-1/2 font-black text-slate-400 text-xs tracking-wider">
-                                        {currency}
-                                    </span>
-                                </div>
-
-                                {parsedAmount > 0 && (
-                                    <div className="mt-2.5 p-3 rounded-2xl bg-amber-500/5 dark:bg-amber-400/5 border border-amber-200/40 dark:border-amber-900/20 space-y-1.5">
-                                        <div className="flex items-center gap-1 text-[9px] font-black text-amber-600 dark:text-amber-400 uppercase tracking-wider">
-                                            <Info size={11} />
-                                            <span>Equivalencias de caja:</span>
-                                        </div>
-                                        <div className="grid grid-cols-2 gap-2 text-xs font-black text-slate-700 dark:text-slate-350 pl-4">
-                                            {currency !== 'USD' && <div>$ {equivalentUsd.toFixed(2)} USD</div>}
-                                            {currency !== 'BS'  && <div>Bs {equivalentBs.toFixed(2)}</div>}
-                                            {copEnabled && currency !== 'COP' && <div>{equivalentCop.toLocaleString('es-CO', { style: 'currency', currency: 'COP', minimumFractionDigits: 0 })} COP</div>}
-                                        </div>
+                                        <button type="button" onClick={() => { triggerHaptic && triggerHaptic(); setCurrency('BS'); }}
+                                            className={`flex-1 py-2 rounded-xl font-bold text-xs transition-all ${currency === 'BS' ? 'bg-white dark:bg-slate-700 text-brand shadow-sm font-black' : 'text-slate-600 dark:text-slate-300 hover:text-slate-800 dark:hover:text-white'}`}>
+                                            Bs Bolívares
+                                        </button>
+                                        {copEnabled && (
+                                            <button type="button" onClick={() => { triggerHaptic && triggerHaptic(); setCurrency('COP'); }}
+                                                className={`flex-1 py-2 rounded-xl font-bold text-xs transition-all ${currency === 'COP' ? 'bg-white dark:bg-slate-700 text-brand shadow-sm font-black' : 'text-slate-600 dark:text-slate-300 hover:text-slate-800 dark:hover:text-white'}`}>
+                                                $ COP
+                                            </button>
+                                        )}
                                     </div>
-                                )}
+                                </div>
+
+                                {/* Amount Input */}
+                                <div>
+                                    <label className="block text-[11px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1 ml-1">
+                                        Monto a Retirar
+                                    </label>
+                                    <div className="relative">
+                                        <input
+                                            type="text"
+                                            inputMode="decimal"
+                                            value={amount}
+                                            onChange={handleAmountChange}
+                                            onFocus={(e) => {
+                                                e.target.select();
+                                                if (amount === '0' || amount === '0.00') setAmount('');
+                                            }}
+                                            placeholder="0.00"
+                                            className="w-full px-4 py-2.5 pr-14 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/50 text-slate-800 dark:text-white text-base font-black transition-all focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent focus:bg-white dark:focus:bg-slate-800"
+                                            required
+                                        />
+                                        <span className="absolute right-4 top-1/2 -translate-y-1/2 font-black text-slate-500 dark:text-slate-400 text-xs tracking-wider">
+                                            {currency}
+                                        </span>
+                                    </div>
+                                </div>
                             </div>
+
+                            {parsedAmount > 0 && (
+                                <div className="px-3.5 py-2.5 rounded-2xl bg-amber-500/5 dark:bg-amber-400/5 border border-amber-200/50 dark:border-amber-900/30 flex flex-wrap items-center gap-x-4 gap-y-1">
+                                    <div className="flex items-center gap-1 text-[11px] font-black text-amber-700 dark:text-amber-400 uppercase tracking-wider">
+                                        <Info size={12} />
+                                        <span>Equivale a:</span>
+                                    </div>
+                                    <div className="flex flex-wrap items-center gap-3 text-xs font-black text-slate-700 dark:text-slate-300">
+                                        {currency !== 'USD' && <span>$ {equivalentUsd.toFixed(2)} USD</span>}
+                                        {currency !== 'BS'  && <span>Bs {equivalentBs.toFixed(2)}</span>}
+                                        {copEnabled && currency !== 'COP' && <span>{equivalentCop.toLocaleString('es-CO', { style: 'currency', currency: 'COP', minimumFractionDigits: 0 })} COP</span>}
+                                    </div>
+                                </div>
+                            )}
 
                             {/* Payment Method Selector */}
                             <div>
-                                <label className="block text-[10px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-1.5 ml-1">
+                                <label className="block text-[11px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1 ml-1">
                                     Método de Caja / Origen
                                 </label>
                                 {loadingMethods ? (
@@ -754,65 +855,99 @@ export default function GastosInternosModal({
                                         value={selectedMethodId}
                                         onChange={setSelectedMethodId}
                                         options={methodOptions}
+                                        openUp={true}
                                         placeholder="Seleccionar origen de caja..."
                                         className="w-full font-black text-sm"
+                                        buttonClassName="border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/50"
                                     />
                                 ) : (
-                                    <div className="p-3.5 rounded-2xl bg-red-50 dark:bg-red-950/20 border border-red-100 dark:border-red-900/30 flex items-start gap-2">
+                                    <div className="p-3 rounded-2xl bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-900/30 flex items-start gap-2">
                                         <AlertCircle size={16} className="text-red-500 mt-0.5 shrink-0" />
-                                        <span className="text-[11px] font-bold text-red-650 dark:text-red-400">
+                                        <span className="text-xs font-bold text-red-600 dark:text-red-400">
                                             No hay métodos de pago habilitados en {currency}. Por favor, configúralos en Ajustes.
                                         </span>
                                     </div>
                                 )}
                             </div>
 
-                            {/* Note */}
-                            <div>
-                                <label className="block text-[10px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-1.5 ml-1">
-                                    Nota / Observación (Opcional)
-                                </label>
-                                <input
-                                    type="text"
-                                    value={note}
-                                    onChange={(e) => setNote(e.target.value)}
-                                    placeholder="Ej. Factura #4012, para mantenimiento..."
-                                    className="w-full px-4 py-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/50 text-slate-800 dark:text-white text-sm transition-all focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent focus:bg-white dark:focus:bg-slate-800"
-                                />
-                            </div>
+                            {/* Nota opcional colapsable para mantener el botón siempre a la vista */}
+                            {!showNoteField && !note ? (
+                                <button
+                                    type="button"
+                                    onClick={() => setShowNoteField(true)}
+                                    className="inline-flex items-center gap-1.5 text-xs font-bold text-brand hover:underline px-1 py-1"
+                                >
+                                    <Plus size={14} />
+                                    Agregar nota o número de factura (opcional)
+                                </button>
+                            ) : (
+                                <div>
+                                    <label className="block text-[11px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1 ml-1">
+                                        Nota / Observación (Opcional)
+                                    </label>
+                                    <input
+                                        type="text"
+                                        value={note}
+                                        onChange={(e) => setNote(e.target.value)}
+                                        placeholder="Ej. Factura #4012, para mantenimiento..."
+                                        className="w-full px-4 py-2.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/50 text-slate-800 dark:text-white text-sm transition-all focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent focus:bg-white dark:focus:bg-slate-800"
+                                    />
+                                </div>
+                            )}
                         </>
                     )}
 
-                    {/* Submit Button */}
-                    <button
-                        type="submit"
-                        disabled={isSubmitDisabled}
-                        className={`w-full py-4 rounded-2xl font-black text-sm flex items-center justify-center gap-2 transition-all duration-300 shadow-md ${
-                            isSubmitDisabled
-                                ? 'bg-slate-200 dark:bg-slate-800 text-slate-400 cursor-not-allowed shadow-none'
-                                : isAutoconsumo
-                                    ? 'bg-gradient-to-r from-violet-500 to-purple-600 text-white shadow-violet-500/10 hover:shadow-lg hover:shadow-violet-500/20 hover:brightness-105 active:scale-95'
-                                    : 'bg-gradient-to-r from-red-500 to-rose-600 text-white shadow-red-500/10 hover:shadow-lg hover:shadow-red-500/20 hover:brightness-105 active:scale-95'
-                        }`}
-                    >
-                        {isAutoconsumo ? <ShoppingBag size={16} strokeWidth={3} /> : <TrendingDown size={16} strokeWidth={3} />}
-                        {isAutoconsumo ? 'Registrar Retiro de Inventario' : 'Registrar Gasto de Caja Chica'}
-                    </button>
+                    {/* Pie fijo: guía de qué falta + botón principal siempre visible */}
+                    <div className="sticky bottom-0 -mx-4 sm:-mx-6 px-4 sm:px-6 pt-2.5 pb-1 bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm border-t border-slate-100 dark:border-slate-800/80 z-20 space-y-1.5">
+                        {isSubmitDisabled && disabledReason && (
+                            <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 text-center">
+                                {disabledReason}
+                            </p>
+                        )}
+                        <button
+                            type="submit"
+                            disabled={isSubmitDisabled}
+                            className={`w-full py-3.5 rounded-2xl font-black text-sm flex items-center justify-center gap-2 transition-all duration-200 shadow-md ${
+                                isSubmitDisabled
+                                    ? 'bg-slate-200 dark:bg-slate-800 text-slate-500 dark:text-slate-400 cursor-not-allowed shadow-none'
+                                    : isAutoconsumo
+                                        ? 'bg-gradient-to-r from-violet-500 to-purple-600 text-white shadow-violet-500/10 hover:shadow-lg hover:shadow-violet-500/20 hover:brightness-105 active:scale-95'
+                                        : 'bg-gradient-to-r from-red-500 to-rose-600 text-white shadow-red-500/10 hover:shadow-lg hover:shadow-red-500/20 hover:brightness-105 active:scale-95'
+                            }`}
+                        >
+                            {isAutoconsumo ? <ShoppingBag size={16} strokeWidth={3} /> : <TrendingDown size={16} strokeWidth={3} />}
+                            {submitLabel}
+                        </button>
+                    </div>
                 </form>
             ) : (
                 /* ════════════════════════════════════════
                     TAB HISTORIAL
                 ════════════════════════════════════════ */
                 <div className="space-y-4">
-                    <div className="flex justify-between items-center bg-slate-50/80 dark:bg-slate-800/40 px-4 py-3.5 rounded-2xl border border-slate-200/20 dark:border-slate-750 font-display">
-                        <span className="text-xs font-bold text-slate-500">Total Gastado Hoy</span>
-                        <span className="text-base font-black text-red-500">
-                            $ {todayExpenses.filter(g => g.status !== 'ANULADA').reduce((sum, g) => sum + Math.abs(g.totalUsd || 0), 0).toFixed(2)} USD
-                        </span>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <div className="flex justify-between items-center bg-slate-50/90 dark:bg-slate-800/50 px-4 py-3 rounded-2xl border border-slate-200/60 dark:border-slate-700 font-display">
+                            <div>
+                                <span className="text-xs font-bold text-slate-600 dark:text-slate-300 block">Salidas de dinero hoy</span>
+                                <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Caja y bancos</span>
+                            </div>
+                            <span className="text-base font-black text-red-600 dark:text-red-400">
+                                $ {todayCashExpensesUsd.toFixed(2)}
+                            </span>
+                        </div>
+                        <div className="flex justify-between items-center bg-violet-50/60 dark:bg-violet-950/20 px-4 py-3 rounded-2xl border border-violet-200/60 dark:border-violet-900/40 font-display">
+                            <div>
+                                <span className="text-xs font-bold text-violet-800 dark:text-violet-200 block">Retiros de mercancía</span>
+                                <span className="text-[11px] font-medium text-violet-600 dark:text-violet-400">Solo inventario</span>
+                            </div>
+                            <span className="text-base font-black text-violet-700 dark:text-violet-300">
+                                $ {todayAutoconsumoUsd.toFixed(2)}
+                            </span>
+                        </div>
                     </div>
 
                     {todayExpenses.length === 0 ? (
-                        <div className="text-center py-16 text-slate-400/80">
+                        <div className="text-center py-16 text-slate-500 dark:text-slate-400">
                             <Calendar size={36} className="mx-auto mb-2.5 text-slate-300 dark:text-slate-700" />
                             <p className="text-xs font-bold">No se han registrado gastos hoy</p>
                         </div>
@@ -820,9 +955,17 @@ export default function GastosInternosModal({
                         <div className="space-y-2.5 max-h-[45vh] overflow-y-auto pr-1 custom-scrollbar">
                             {todayExpenses.map(g => {
                                 const isAutoconsumoRecord = g.isAutoconsumo === true;
-                                const meta = isAutoconsumoRecord ? CATEGORY_META.autoconsumo : (CATEGORY_META[g.category] || CATEGORY_META.otros);
+                                const isStaffGoods = g.isPayroll === true && isAutoconsumoRecord;
+                                const metaKey = isStaffGoods
+                                    ? 'mercancia_personal'
+                                    : (g.isPayroll === true ? 'nomina' : (isAutoconsumoRecord ? 'autoconsumo' : g.category));
+                                const meta = CATEGORY_META[metaKey] || CATEGORY_META.otros;
                                 const IconComponent = meta.icon;
                                 const isVoided = g.status === 'ANULADA';
+                                const timeLabel = g.timestamp
+                                    ? new Date(g.timestamp).toLocaleTimeString('es-VE', { hour: '2-digit', minute: '2-digit' })
+                                    : '';
+                                const actorLabel = g.actor && g.actor !== 'Sin sesión' ? g.actor : '';
                                 const formattedAmount = () => {
                                     if (g.payments && g.payments.length > 0) {
                                         const p = g.payments[0];
@@ -837,32 +980,32 @@ export default function GastosInternosModal({
                                 return (
                                     <div
                                         key={g.id}
-                                        className={`p-3.5 rounded-2xl border flex items-center justify-between transition-all ${
+                                        className={`p-3.5 rounded-2xl border flex items-center justify-between gap-2 transition-all ${
                                             isVoided
-                                                ? 'bg-slate-50/40 dark:bg-slate-900/30 border-slate-100 dark:border-slate-900 opacity-60 line-through'
+                                                ? 'bg-slate-50/40 dark:bg-slate-900/30 border-slate-200/60 dark:border-slate-900 opacity-60 line-through'
                                                 : g.cajaCerrada
-                                                    ? 'bg-slate-50 dark:bg-slate-800/50 border-slate-100 dark:border-slate-800/80'
+                                                    ? 'bg-slate-50 dark:bg-slate-800/50 border-slate-200/60 dark:border-slate-800/80'
                                                     : isAutoconsumoRecord
-                                                        ? 'bg-violet-50/50 dark:bg-violet-950/10 border-violet-100 dark:border-violet-900/30 shadow-sm'
-                                                        : 'bg-white dark:bg-slate-900 border-slate-100 dark:border-slate-800/80 shadow-sm hover:border-slate-200 dark:hover:border-slate-700'
+                                                        ? 'bg-violet-50/50 dark:bg-violet-950/10 border-violet-200/60 dark:border-violet-900/30 shadow-sm'
+                                                        : 'bg-white dark:bg-slate-900 border-slate-200/70 dark:border-slate-800/80 shadow-sm hover:border-slate-300 dark:hover:border-slate-700'
                                         }`}
                                     >
-                                        <div className="flex items-center gap-3">
+                                        <div className="flex items-center gap-3 min-w-0">
                                             <div className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
                                                 isVoided ? 'bg-slate-100 dark:bg-slate-800 text-slate-400' : meta.bgIcon
                                             }`}>
                                                 <IconComponent size={18} className={isVoided ? 'text-slate-400' : meta.iconColor} />
                                             </div>
-                                            <div className="text-left">
-                                                <div className="text-xs font-black text-slate-850 dark:text-white leading-tight">
+                                            <div className="text-left min-w-0">
+                                                <div className="text-xs font-black text-slate-800 dark:text-white leading-tight truncate">
                                                     {g.description}
                                                 </div>
-                                                <div className="text-[9px] font-bold text-slate-400 mt-1 flex items-center gap-1.5">
+                                                <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
                                                     <span>{meta.label}</span>
                                                     {isAutoconsumoRecord && (
                                                         <>
                                                             <span>·</span>
-                                                            <span className="text-violet-400">Sin impacto en caja</span>
+                                                            <span className="text-violet-600 dark:text-violet-400">Sin impacto en caja</span>
                                                         </>
                                                     )}
                                                     {!isAutoconsumoRecord && (() => {
@@ -870,13 +1013,28 @@ export default function GastosInternosModal({
                                                         return (
                                                             <>
                                                                 <span>·</span>
-                                                                <span className="flex items-center gap-0.5">
-                                                                    <PaymentIcon size={9} className="shrink-0" />
+                                                                <span className="inline-flex items-center gap-1">
+                                                                    <PaymentIcon size={11} className="shrink-0" />
                                                                     {getPaymentLabel(g.paymentMethod) || g.paymentMethod}
                                                                 </span>
                                                             </>
                                                         );
                                                     })()}
+                                                    {timeLabel && (
+                                                        <>
+                                                            <span>·</span>
+                                                            <span className="inline-flex items-center gap-0.5">
+                                                                <Clock size={10} className="shrink-0" />
+                                                                {timeLabel}
+                                                            </span>
+                                                        </>
+                                                    )}
+                                                    {actorLabel && (
+                                                        <>
+                                                            <span>·</span>
+                                                            <span>{actorLabel}</span>
+                                                        </>
+                                                    )}
                                                     {g.note && (
                                                         <>
                                                             <span>·</span>
@@ -884,25 +1042,32 @@ export default function GastosInternosModal({
                                                         </>
                                                     )}
                                                 </div>
+                                                {g.isPayroll === true && !isVoided && (
+                                                    <span className="inline-block mt-1 text-[10px] font-bold text-teal-700 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/40 px-2 py-0.5 rounded-full">
+                                                        Se anula en Gestión › Nómina
+                                                    </span>
+                                                )}
                                             </div>
                                         </div>
 
-                                        <div className="flex items-center gap-2">
-                                            <span className={`text-xs font-black font-display shrink-0 ${isVoided ? 'text-slate-400' : isAutoconsumoRecord ? 'text-violet-500' : 'text-red-500'}`}>
+                                        <div className="flex items-center gap-1.5 shrink-0">
+                                            <span className={`text-xs font-black font-display shrink-0 ${isVoided ? 'text-slate-400' : isAutoconsumoRecord ? 'text-violet-600 dark:text-violet-400' : 'text-red-600 dark:text-red-400'}`}>
                                                 -{formattedAmount()}
                                             </span>
 
                                             {!isVoided && !g.cajaCerrada && !g.isPayroll && canDeleteGasto && (
                                                 <button
+                                                    type="button"
                                                     onClick={() => setGastoToVoid(g)}
-                                                    className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/20 rounded-full transition-colors"
-                                                    title={isAutoconsumoRecord ? 'Anular y devolver stock' : 'Anular gasto'}
+                                                    className="w-10 h-10 text-slate-500 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/20 rounded-full flex items-center justify-center transition-colors active:scale-95"
+                                                    title={isAutoconsumoRecord ? 'Anular y devolver mercancía' : 'Anular gasto'}
+                                                    aria-label={isAutoconsumoRecord ? 'Anular y devolver mercancía' : 'Anular gasto'}
                                                 >
-                                                    <Trash2 size={13} />
+                                                    <Trash2 size={15} />
                                                 </button>
                                             )}
                                             {isVoided && (
-                                                <span className="text-[8px] bg-slate-200 dark:bg-slate-700 text-slate-500 dark:text-slate-400 font-black px-1.5 py-0.5 rounded">
+                                                <span className="text-[10px] bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300 font-black px-2 py-0.5 rounded-md">
                                                     ANULADA
                                                 </span>
                                             )}
@@ -925,9 +1090,9 @@ export default function GastosInternosModal({
                         <h3 className="text-base font-black text-slate-800 dark:text-white mb-1">
                             {gastoToVoid.isAutoconsumo ? '¿Anular este retiro?' : '¿Anular este gasto?'}
                         </h3>
-                        <p className="text-xs text-slate-500 dark:text-slate-400 mb-6 leading-relaxed">
+                        <p className="text-xs text-slate-600 dark:text-slate-400 mb-6 leading-relaxed">
                             {gastoToVoid.isAutoconsumo
-                                ? 'El stock retirado será devuelto automáticamente al inventario.'
+                                ? 'La mercancía retirada será devuelta automáticamente al inventario.'
                                 : 'Esta acción revertirá el egreso de la caja.'}
                         </p>
                         <div className="flex gap-3">

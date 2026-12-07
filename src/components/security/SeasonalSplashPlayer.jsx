@@ -1,14 +1,12 @@
 /**
  * Animación de entrada/recarga estacional (integrada con NubeSplash).
  *
- * Se activa automáticamente cuando la plantilla vigente define `theme.splash`.
- * Si el usuario desactiva las plantillas o no hay fecha especial, NubeSplash usa
- * el SplashScreenPlayer oficial de Remotion.
+ * Usa la misma coreografía icónica de la animación original (trazo de la «D»,
+ * barras en ascenso, flecha, título, subtítulo y pulso final a 60 FPS),
+ * vestida con colores y detalles de Navidad / Año Nuevo + nieve suave y saludo.
  */
-import { useEffect } from 'react';
-import NubeLogo from '../../nube/NubeLogo';
+import { StandaloneLogoAnimation } from '../../remotion/StandaloneLogoAnimation';
 import SeasonalSnowCanvas from './SeasonalSnowCanvas';
-import { SantaHatOverlay } from './SeasonalBackdrop';
 
 const resolvePublicAsset = (file) => {
     if (!file) return null;
@@ -17,16 +15,10 @@ const resolvePublicAsset = (file) => {
 };
 
 export default function SeasonalSplashPlayer({ theme, mode = 'express', onComplete }) {
-    useEffect(() => {
-        if (!onComplete) return undefined;
-        const durationMs = mode === 'full' ? 2500 : 1450;
-        const timer = window.setTimeout(onComplete, durationMs);
-        return () => window.clearTimeout(timer);
-    }, [mode, onComplete]);
-
     const cornerSrc = resolvePublicAsset(theme?.cornerArt?.file);
     const greeting = theme?.splash?.greeting || theme?.greeting || '¡Feliz Navidad!';
     const style = theme?.greetingStyle || {};
+    const seasonalVariant = theme?.id === 'ano-nuevo' ? 'ano-nuevo' : 'navidad';
 
     return (
         <div
@@ -40,10 +32,10 @@ export default function SeasonalSplashPlayer({ theme, mode = 'express', onComple
                 <div className="absolute -bottom-[20%] -right-[10%] w-[480px] h-[480px] rounded-full blur-[120px] bg-amber-300/20 dark:bg-amber-500/12" />
             </div>
 
-            {/* Copos de nieve cozy suaves */}
+            {/* Copos de nieve suaves */}
             {theme?.particles?.variant && <SeasonalSnowCanvas variant={theme.particles.variant} />}
 
-            {/* Ramitas sticker discretas en las esquinas */}
+            {/* Ramitas discretas en las esquinas */}
             {cornerSrc && (
                 <>
                     <img
@@ -61,19 +53,22 @@ export default function SeasonalSplashPlayer({ theme, mode = 'express', onComple
                 </>
             )}
 
-            {/* Composición central animada */}
-            <div className="relative z-10 flex flex-col items-center px-6 text-center">
-                <div className="relative inline-flex items-center justify-center seasonal-splash-pop">
-                    <NubeLogo className="h-16 sm:h-24 md:h-28 drop-shadow-md" />
-                    {theme?.avatarAccessory === 'santa-hat' && (
-                        <div className="seasonal-splash-hat absolute -top-5 -right-5 sm:-top-6 sm:-right-6">
-                            <SantaHatOverlay className="!static !rotate-0" />
-                        </div>
-                    )}
+            {/* Misma animación icónica del logo original (D + barras + flecha) vestida de Navidad */}
+            <div className="relative z-10 w-full max-w-xl flex flex-col items-center justify-center px-4">
+                <div className="w-full h-[320px] sm:h-[380px] flex items-center justify-center">
+                    <StandaloneLogoAnimation
+                        backgroundColor="transparent"
+                        title="PRECIOS AL DÍA"
+                        subtitle="ACTUALIZADO DONDE VAYAS"
+                        seasonalVariant={seasonalVariant}
+                        loop={false}
+                        mode={mode}
+                        onComplete={onComplete}
+                    />
                 </div>
 
-                {/* Separador dorado expansivo + saludo editorial */}
-                <div className="mt-5 flex items-center justify-center gap-3">
+                {/* Separador dorado expansivo + saludo navideño debajo del subtítulo */}
+                <div className="mt-1 flex items-center justify-center gap-3">
                     <span
                         className={`seasonal-splash-line origin-right h-px w-10 sm:w-16 bg-gradient-to-r ${style.lineGradientLeft || 'from-transparent via-[#d99b38]/55 to-[#a22b29]/50'}`}
                         aria-hidden="true"

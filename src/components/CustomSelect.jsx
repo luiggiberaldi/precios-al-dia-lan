@@ -63,7 +63,7 @@ export default function CustomSelect({
                 aria-haspopup="listbox"
                 aria-expanded={isOpen}
                 onClick={() => !disabled && setIsOpen(!isOpen)}
-                className={`w-full bg-slate-50 dark:bg-slate-800 p-3.5 rounded-xl font-bold text-slate-700 dark:text-white outline-none focus:ring-2 focus:ring-emerald-500/50 text-sm flex items-center justify-between gap-2 text-left border border-transparent shadow-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer ${buttonClassName}`}
+                className={`w-full bg-slate-50 dark:bg-slate-800 p-3.5 rounded-2xl font-bold text-slate-700 dark:text-white outline-none focus:ring-2 focus:ring-brand/30 text-sm flex items-center justify-between gap-2 text-left border border-transparent shadow-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer ${buttonClassName}`}
             >
                 <span className="flex items-center gap-2 truncate min-w-0">
                     {(icon || selectedOption?.icon) && (
@@ -98,7 +98,7 @@ export default function CustomSelect({
                             }}
                             className={`w-full px-3 py-2 text-xs sm:text-sm font-bold text-left rounded-xl transition-colors flex items-center justify-between cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
                                 opt.value === value
-                                    ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 font-black'
+                                    ? 'bg-brand/10 dark:bg-brand/20 text-brand dark:text-[#1ce2ee] font-black'
                                     : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
                             }`}
                         >
@@ -107,7 +107,7 @@ export default function CustomSelect({
                                 <span className="truncate">{opt.label}</span>
                             </span>
                             {opt.value === value && (
-                                <Check size={14} className="text-emerald-600 dark:text-emerald-400 shrink-0 ml-2" />
+                                <Check size={14} className="text-brand dark:text-[#1ce2ee] shrink-0 ml-2" />
                             )}
                         </button>
                     ))}

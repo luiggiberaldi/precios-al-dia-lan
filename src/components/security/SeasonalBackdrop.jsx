@@ -11,7 +11,7 @@
  */
 import { useId } from 'react';
 import { Sparkles, Calendar, Ban, Check } from 'lucide-react';
-import { SEASONAL_THEMES, useSeasonalTheme } from '../../theme/seasonalThemes';
+import { SEASONAL_THEMES, SEASONAL_THEMES_ENABLED, useSeasonalTheme } from '../../theme/seasonalThemes';
 import SeasonalSnowCanvas from './SeasonalSnowCanvas';
 
 const resolvePublicAsset = (file) => {
@@ -635,6 +635,7 @@ export function SeasonalGreetingPill({ theme }) {
 /** Selector manual para el dueño dentro de «Equipos y empleados». */
 export function SeasonalThemeSelector() {
     const { mode, autoTheme, setSeasonalMode } = useSeasonalTheme();
+    if (!SEASONAL_THEMES_ENABLED) return null;
     const enabled = mode !== 'none';
 
     const handleToggleEnabled = () => {

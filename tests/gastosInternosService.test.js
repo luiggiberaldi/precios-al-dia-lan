@@ -72,6 +72,17 @@ describe('buildGastoInternoRecord', () => {
         expect(rec.actor).toBe('Sin sesión');
     });
 
+    it('en COP guarda el monto físico exacto en pesos y su equivalente en USD y Bs', () => {
+        const rec = buildGastoInternoRecord({
+            description: 'Flete', amountUsd: 5, amountBs: 20000, methodId: 'efectivo_cop',
+            currency: 'COP', bcvRate: 400, tasaCop: 4000, copEnabled: true, usuario: ana, now, id: 'cop1',
+        });
+        expect(rec.totalCop).toBe(-20000);
+        expect(rec.totalUsd).toBe(-5);
+        expect(rec.totalBs).toBe(-2000);
+        expect(rec.payments[0]).toMatchObject({ methodId: 'efectivo_cop', amountCop: -20000, currency: 'COP' });
+    });
+
     it('rechaza datos que no sirven', () => {
         expect(() => buildGastoInternoRecord({ description: '', amountUsd: 1, methodId: 'efectivo_usd' })).toThrow(/descripción/);
         expect(() => buildGastoInternoRecord({ description: 'x', amountUsd: 0, methodId: 'efectivo_usd' })).toThrow(/mayor a cero/);

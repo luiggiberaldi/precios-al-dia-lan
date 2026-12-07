@@ -12,6 +12,8 @@ import { anoNuevoTemplate } from './templates/anoNuevo.js';
 
 export const SEASONAL_STORAGE_KEY = 'pda_seasonal_theme_mode';
 export const SEASONAL_CHANGE_EVENT = 'pda:seasonal-theme-change';
+/** Interruptor maestro: pon en `true` para reactivar las plantillas estacionales (Navidad, Año Nuevo, etc.). */
+export const SEASONAL_THEMES_ENABLED = false;
 
 /** Catálogo oficial de plantillas registradas. */
 export const SEASONAL_THEMES = [
@@ -21,8 +23,9 @@ export const SEASONAL_THEMES = [
 
 const THEME_BY_ID = Object.fromEntries(SEASONAL_THEMES.map((t) => [t.id, t]));
 
-/** Devuelve la plantilla que corresponde a la fecha indicada (o null si es fecha normal). */
+/** Devuelve la plantilla que corresponde a la fecha indicada (o null si es fecha normal o están desactivadas). */
 export function getSeasonalThemeForDate(date = new Date()) {
+    if (!SEASONAL_THEMES_ENABLED) return null;
     const d = date instanceof Date && !Number.isNaN(date.getTime()) ? date : new Date();
     const month = d.getMonth() + 1;
     const day = d.getDate();
@@ -72,6 +75,9 @@ export function saveSeasonalThemeMode(mode) {
 
 /** Resuelve el modo activo, la plantilla final a mostrar y la plantilla que tocaría por fecha. */
 export function resolveActiveSeasonalTheme(mode, date = new Date()) {
+    if (!SEASONAL_THEMES_ENABLED) {
+        return { mode: 'none', theme: null, autoTheme: null };
+    }
     const safeMode = normalizeSeasonalMode(mode);
     const autoTheme = getSeasonalThemeForDate(date);
     if (safeMode === 'none') {

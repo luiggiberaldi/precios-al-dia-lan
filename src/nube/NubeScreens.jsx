@@ -12,7 +12,7 @@ import { NUBE_BRAND } from './brand';
 import { isLanModeEnabled, getElectronUpdaterApi, triggerManualUpdateCheck } from '../lan/lanConfig';
 import LoginAvatar, { getRoleVisual } from '../components/security/LoginAvatar';
 import { SeasonalBackground, SeasonalGreetingPill, SeasonalThemeSelector, AvatarSeasonalAccessory } from '../components/security/SeasonalBackdrop';
-import { useSeasonalTheme } from '../theme/seasonalThemes';
+import { SEASONAL_THEMES_ENABLED, useSeasonalTheme } from '../theme/seasonalThemes';
 import { CardBody, CardContainer, CardItem } from '../components/ui/3d-card';
 import { toAppRole } from './accountService';
 import { describeDeviceLocation, roleLabel } from './teamRules';
@@ -50,7 +50,7 @@ export function NubeShell({ title, subtitle, children, onBack, wide = false }) {
             <Glow />
             <div className="relative z-10 my-auto w-full flex flex-col items-center">
                 <div className="mb-5 sm:mb-6"><NubeLogo className="h-11 sm:h-14" /></div>
-                <div className={`w-full ${wide ? 'max-w-2xl' : 'max-w-md'} bg-white/95 dark:bg-slate-900/95 backdrop-blur rounded-3xl shadow-xl shadow-slate-900/5 border border-slate-200/70 dark:border-slate-800 p-5 sm:p-8`}>
+                <div className={`w-full ${wide ? 'max-w-5xl' : 'max-w-md'} bg-white/95 dark:bg-slate-900/95 backdrop-blur rounded-3xl shadow-xl shadow-slate-900/5 border border-slate-200/70 dark:border-slate-800 p-5 sm:p-8`}>
                     <div className="flex items-center gap-3 mb-2">
                         {onBack && (
                             <button type="button" onClick={onBack} aria-label="Volver" className="p-2 -ml-2 min-w-[40px] min-h-[40px] flex items-center justify-center rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 hover:text-slate-800 dark:hover:text-white cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40">
@@ -386,7 +386,7 @@ export function MemberPickerScreen({ status, members, onPick, onManage, onSignOu
 
     const lanActive = isLanModeEnabled();
     const { theme: seasonalTheme, autoTheme, setSeasonalMode } = useSeasonalTheme();
-    const showQuickSeasonalToggle = Boolean(seasonalTheme || autoTheme);
+    const showQuickSeasonalToggle = SEASONAL_THEMES_ENABLED && Boolean(seasonalTheme || autoTheme);
     return (
         <div className="fixed inset-0 z-[250] bg-canvas dark:bg-slate-950 text-slate-800 font-sans overflow-y-auto overflow-x-hidden flex min-h-full flex-col" data-testid="nube-member-picker">
             <SeasonalBackground theme={seasonalTheme} />
@@ -690,7 +690,8 @@ export function ManagePanel({
             <NubeError message={error} />
             <DaySummary rows={summary} />
 
-            <section className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/55 dark:bg-slate-950/40 p-4 mb-5">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start mb-5">
+            <section className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/55 dark:bg-slate-950/40 p-4">
                 <div className="flex items-center justify-between gap-2 mb-3">
                     <div className="flex items-center gap-2">
                         <h2 className="text-xs font-black uppercase tracking-wider text-slate-600 dark:text-slate-300">Equipos</h2>
@@ -735,6 +736,15 @@ export function ManagePanel({
                                                     Este equipo
                                                 </span>
                                             )}
+                                            {isThis && isMasterDevice && (
+                                                <span
+                                                    data-testid="device-master-badge"
+                                                    className="inline-flex items-center gap-1 rounded-full bg-brand/10 border border-brand/25 px-2 py-0.5 text-[10px] font-extrabold text-brand dark:text-brand"
+                                                >
+                                                    <Server size={10} strokeWidth={2.5} aria-hidden="true" />
+                                                    Caja Principal
+                                                </span>
+                                            )}
                                         </div>
                                         <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium truncate mt-0.5 flex items-center gap-1.5" title={`ID técnico: ${d.id}`}>
                                             {d.role === 'caja' && dayRow && (
@@ -762,7 +772,7 @@ export function ManagePanel({
                 )}
             </section>
 
-            <section className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/55 dark:bg-slate-950/40 p-4 mb-5">
+            <section className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/55 dark:bg-slate-950/40 p-4">
                 <div className="flex items-center justify-between gap-2 mb-3">
                     <div className="flex items-center gap-2">
                         <h2 className="text-xs font-black uppercase tracking-wider text-slate-600 dark:text-slate-300">Empleados</h2>
@@ -783,9 +793,11 @@ export function ManagePanel({
                     </>
                 )}
             </section>
+            </div>
 
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
             {onSaveMasterKey && (
-                <div className="mb-5 rounded-2xl border border-amber-200/90 dark:border-amber-800/60 bg-gradient-to-br from-amber-50/90 to-orange-50/40 dark:from-amber-950/30 dark:to-slate-900 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5" data-testid="lan-manage-master-key">
+                <div className="rounded-2xl border border-amber-200/90 dark:border-amber-800/60 bg-gradient-to-br from-amber-50/90 to-orange-50/40 dark:from-amber-950/30 dark:to-slate-900 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5" data-testid="lan-manage-master-key">
                     <div className="flex items-start gap-3 min-w-0">
                         <div className="w-10 h-10 rounded-xl bg-amber-500/15 text-amber-700 dark:text-amber-400 flex items-center justify-center shrink-0">
                             <ShieldCheck size={18} />
@@ -814,34 +826,8 @@ export function ManagePanel({
                 </div>
             )}
 
-            {onImport && (
-                <div>
-                    {importInfo && <p className="text-sm font-bold text-brand bg-brand-light rounded-xl px-3.5 py-2.5 mb-3" role="status">{importInfo}</p>}
-                    <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
-                        <div className="flex items-start gap-3 min-w-0">
-                            <div className="w-10 h-10 rounded-xl bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center shrink-0">
-                                <Upload size={18} />
-                            </div>
-                            <div className="min-w-0">
-                                <h2 className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-200">Traer datos de Precios al Día</h2>
-                                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
-                                    Sube el archivo de «Exportar respaldo» de tu Precios al Día actual: productos (con su stock), clientes (con su deuda o saldo a favor), proveedores, métodos de pago y categorías.
-                                </p>
-                            </div>
-                        </div>
-                        <label className="shrink-0 inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[42px] rounded-xl bg-white dark:bg-slate-800 hover:bg-brand hover:text-white border border-slate-200 dark:border-slate-700 hover:border-brand text-slate-700 dark:text-slate-200 text-xs font-black shadow-xs cursor-pointer transition-colors">
-                            <Upload size={15} />Elegir archivo de respaldo
-                            <input type="file" accept=".json,application/json" className="hidden" disabled={busy}
-                                onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) onImport(f); }} />
-                        </label>
-                    </div>
-                </div>
-            )}
-
-            <SeasonalThemeSelector />
-
             {onChangeLanServer && (
-                <div className="mt-5 rounded-2xl border border-rose-200/80 dark:border-rose-900/50 bg-rose-50/40 dark:bg-rose-950/20 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5" data-testid="lan-change-role-card">
+                <div className="rounded-2xl border border-rose-200/80 dark:border-rose-900/50 bg-rose-50/40 dark:bg-rose-950/20 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5" data-testid="lan-change-role-card">
                     <div className="flex items-start gap-3 min-w-0">
                         <div className="w-10 h-10 rounded-xl bg-rose-500/10 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
                             <Server size={18} />
@@ -868,6 +854,33 @@ export function ManagePanel({
                     </button>
                 </div>
             )}
+
+            {onImport && (
+                <div className="lg:col-span-2">
+                    {importInfo && <p className="text-sm font-bold text-brand bg-brand-light rounded-xl px-3.5 py-2.5 mb-3" role="status">{importInfo}</p>}
+                    <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
+                        <div className="flex items-start gap-3 min-w-0">
+                            <div className="w-10 h-10 rounded-xl bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center shrink-0">
+                                <Upload size={18} />
+                            </div>
+                            <div className="min-w-0">
+                                <h2 className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-200">Traer datos de Precios al Día</h2>
+                                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
+                                    Sube el archivo de «Exportar respaldo» de tu Precios al Día actual: productos (con su stock), clientes (con su deuda o saldo a favor), proveedores, métodos de pago y categorías.
+                                </p>
+                            </div>
+                        </div>
+                        <label className="shrink-0 inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[42px] rounded-xl bg-white dark:bg-slate-800 hover:bg-brand hover:text-white border border-slate-200 dark:border-slate-700 hover:border-brand text-slate-700 dark:text-slate-200 text-xs font-black shadow-xs cursor-pointer transition-colors">
+                            <Upload size={15} />Elegir archivo de respaldo
+                            <input type="file" accept=".json,application/json" className="hidden" disabled={busy}
+                                onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) onImport(f); }} />
+                        </label>
+                    </div>
+                </div>
+            )}
+            </div>
+
+            <SeasonalThemeSelector />
 
             {modal?.kind === 'create' && (
                 <MemberFormModal roles={['cajero', 'inventario', 'administrador']} onClose={close} onSubmit={done(onSaveMember)} />

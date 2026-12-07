@@ -15,6 +15,7 @@ export const LogoMark = ({
     title = 'PRECIOS AL DÍA',
     subtitle = 'PUNTO DE VENTA & INVENTARIO',
     compact = false,
+    seasonalVariant = null, // 'navidad' | 'ano-nuevo' | null
     // Progreso de animación (0 a 1 para cada capa)
     progressD = 1,
     progressBar1 = 1,
@@ -34,11 +35,27 @@ export const LogoMark = ({
     // Sanitizar ID para evitar caracteres especiales en selectores SVG
     const safeId = rawId.replace(/[^a-zA-Z0-9_-]/g, '_');
     const tealGradId = `tealGrad_${safeId}`;
+    const bar1GradId = `bar1Grad_${safeId}`;
+    const bar2GradId = `bar2Grad_${safeId}`;
+    const goldGradId = `goldGrad_${safeId}`;
     const maskDId = `maskD_${safeId}`;
 
+    const isChristmas = seasonalVariant === 'navidad';
+    const isNewYear = seasonalVariant === 'ano-nuevo';
     const isDark = typeof document !== 'undefined' && document.documentElement.classList.contains('dark');
     const computedBg = backgroundColor === '#FFFFFF' && isDark ? '#1a1917' : backgroundColor;
     const computedSubColor = subtitleColor ?? (isDark ? '#94a3b8' : '#475569');
+
+    const effectivePrimary = isChristmas
+        ? (isDark ? '#e0524f' : '#a22b29')
+        : isNewYear
+            ? (isDark ? '#f2c14e' : '#b8860b')
+            : primaryColor;
+    const effectiveSecondary = isChristmas
+        ? (isDark ? '#a22b29' : '#6e1918')
+        : isNewYear
+            ? (isDark ? '#d99b38' : '#7c5a10')
+            : secondaryColor;
 
     // Curvas suavizadas de transformación
     const easeOutCubic = (t) => 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 3);
@@ -90,7 +107,7 @@ export const LogoMark = ({
                     width: compact ? '180px' : '75%',
                     height: compact ? '180px' : '75%',
                     borderRadius: '50%',
-                    background: `radial-gradient(circle, ${primaryColor} 0%, transparent 70%)`,
+                    background: `radial-gradient(circle, ${effectivePrimary} 0%, transparent 70%)`,
                     opacity: glowOpacity,
                     transform: `scale(${pulseScale})`,
                     pointerEvents: 'none',
@@ -123,8 +140,24 @@ export const LogoMark = ({
                 >
                     <defs>
                         <linearGradient id={tealGradId} x1="0%" y1="0%" x2="100%" y2="100%">
-                            <stop offset="0%" stopColor={primaryColor} />
-                            <stop offset="100%" stopColor={secondaryColor} />
+                            <stop offset="0%" stopColor={effectivePrimary} />
+                            <stop offset="100%" stopColor={effectiveSecondary} />
+                        </linearGradient>
+
+                        <linearGradient id={bar1GradId} x1="0%" y1="0%" x2="0%" y2="100%">
+                            <stop offset="0%" stopColor={isChristmas ? (isDark ? '#5a9447' : '#497a38') : effectivePrimary} />
+                            <stop offset="100%" stopColor={isChristmas ? (isDark ? '#3c632e' : '#2d4d22') : effectiveSecondary} />
+                        </linearGradient>
+
+                        <linearGradient id={bar2GradId} x1="0%" y1="0%" x2="0%" y2="100%">
+                            <stop offset="0%" stopColor={isChristmas ? '#ecc060' : effectivePrimary} />
+                            <stop offset="100%" stopColor={isChristmas ? '#c48625' : effectiveSecondary} />
+                        </linearGradient>
+
+                        <linearGradient id={goldGradId} x1="0%" y1="0%" x2="100%" y2="100%">
+                            <stop offset="0%" stopColor="#fde68a" />
+                            <stop offset="50%" stopColor="#e5a93c" />
+                            <stop offset="100%" stopColor="#b97a19" />
                         </linearGradient>
 
                         <mask id={maskDId}>
@@ -164,7 +197,7 @@ export const LogoMark = ({
                             transform: `scaleY(${bar1ScaleY})`,
                         }}
                     >
-                        <rect x="168" y="305" width="36" height="85" rx="3" fill={`url(#${tealGradId})`} />
+                        <rect x="168" y="305" width="36" height="85" rx="3" fill={`url(#${isChristmas ? bar1GradId : tealGradId})`} />
                     </g>
 
                     {/* CAPA 3: Barra 2 (Centro) */}
@@ -174,7 +207,7 @@ export const LogoMark = ({
                             transform: `scaleY(${bar2ScaleY})`,
                         }}
                     >
-                        <rect x="228" y="225" width="36" height="165" rx="3" fill={`url(#${tealGradId})`} />
+                        <rect x="228" y="225" width="36" height="165" rx="3" fill={`url(#${isChristmas ? bar2GradId : tealGradId})`} />
                     </g>
 
                     {/* CAPA 4: Flecha Principal (Derecha) */}
@@ -188,6 +221,61 @@ export const LogoMark = ({
                         <rect x="288" y="195" width="36" height="195" rx="3" fill={`url(#${tealGradId})`} />
                         <path d="M 306 128 L 352 205 H 260 Z" fill={`url(#${tealGradId})`} />
                     </g>
+
+                    {/* Detalles estacionales integrados sobre el trazo original */}
+                    {(isChristmas || isNewYear) && (
+                        <g
+                            style={{
+                                transformOrigin: '306px 116px',
+                                opacity: arrowOpacity,
+                                transform: `scale(${0.6 + arrowOpacity * 0.4 + Math.sin(progressPulse * Math.PI) * 0.14})`,
+                            }}
+                        >
+                            {/* Estrella dorada de 4 puntas coronando la punta de la flecha */}
+                            <path
+                                d="M 306 86 Q 306 116 336 116 Q 306 116 306 146 Q 306 116 276 116 Q 306 116 306 86 Z"
+                                fill={`url(#${goldGradId})`}
+                            />
+                            <circle cx="306" cy="116" r="4.5" fill="#fffbeb" />
+                        </g>
+                    )}
+
+                    {isChristmas && (
+                        <g
+                            style={{
+                                transformOrigin: '132px 72px',
+                                opacity: easedD,
+                                transform: `translateY(${(1 - easedD) * -18}px) rotate(${-14 + (1 - easedD) * -10}deg) scale(${0.82 + easedD * 0.18})`,
+                            }}
+                        >
+                            {/* Gorrito de Navidad posado en la esquina superior izquierda de la D */}
+                            <path
+                                d="M 78 72 C 92 22, 148 16, 186 58 C 166 52, 152 62, 148 76 Z"
+                                fill="#b52b27"
+                                stroke="#fffaf0"
+                                strokeWidth="5"
+                                strokeLinejoin="round"
+                            />
+                            <rect
+                                x="68"
+                                y="64"
+                                width="90"
+                                height="22"
+                                rx="11"
+                                fill="#fffaf0"
+                                stroke="#e6d6bd"
+                                strokeWidth="3"
+                            />
+                            <circle
+                                cx="190"
+                                cy="58"
+                                r="14"
+                                fill="#fffaf0"
+                                stroke="#e6d6bd"
+                                strokeWidth="3"
+                            />
+                        </g>
+                    )}
                 </svg>
             </div>
 
@@ -210,7 +298,7 @@ export const LogoMark = ({
                         fontWeight: 900,
                         whiteSpace: 'nowrap',
                         letterSpacing: `${titleTracking}em`,
-                        background: `linear-gradient(135deg, ${primaryColor} 0%, ${secondaryColor} 100%)`,
+                        background: `linear-gradient(135deg, ${effectivePrimary} 0%, ${effectiveSecondary} 100%)`,
                         WebkitBackgroundClip: 'text',
                         WebkitTextFillColor: 'transparent',
                         textTransform: 'uppercase',

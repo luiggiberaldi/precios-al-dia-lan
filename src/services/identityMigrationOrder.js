@@ -26,7 +26,7 @@
 import { supabaseCloud } from '../config/supabaseCloud';
 import { migrateDeviceIdentity } from '../security/installIdentity';
 
-const ASSIGNED_ID_RE = /^PDA-V2-[0-9A-F]{32}$/;
+const ASSIGNED_ID_RE = /^(?:PDL|PDA)-V2-[0-9A-F]{32}$/;
 
 /**
  * @param {string} currentDeviceId
