@@ -541,3 +541,13 @@
 - Reportes y respaldo local: `historySummary` memorizado + gráfico agrupado por mes (>45 días) en `ReportsMetricsTab.jsx`; paginación «Ver más» (30 en 30) en `ReportsHistoryTab.jsx`, `ReportsExpensesTab.jsx` y `ReportsPurchasesTab.jsx`; `useAutoBackup` desactivado en modo LAN/Nube para evitar duplicar IndexedDB cada 30 min.
 **Casos y errores:** `CASO-020`.
 **Verificación:** `eslint --quiet` (`0` errores en los 16 archivos), suites Vitest dirigidas, `bun run build` y `bun run docs:check`. Prueba visual en navegador físico: no verificado.
+
+
+## 2026-12-06 — Release v2.3.4 (instalador Windows con rendimiento a 1 año y actualización automática)
+
+**Contexto:** el dueño pidió compilar y publicar el instalador `v2.3.4` en GitHub Releases para que las PCs existentes reciban la actualización automática.
+**Cambios:**
+- `desktop/package.json`, `AGENT.md`, `docs/ESTADO-ACTUAL.md`: versión actualizada a `v2.3.4`.
+- Publicado `Precios-al-Dia-Setup-2.3.4.exe`, `.blockmap` y `latest.yml` en GitHub Releases (`v2.3.4`) incluyendo `CASO-019`, `CASO-020` y el tema estacional.
+**Casos y errores:** sin caso nuevo (empaquetado de `CASO-019` y `CASO-020`).
+**Verificación:** `bun run desktop:build`, `check-no-legacy-supabase`, publicación de Release `v2.3.4` en GitHub y `bun run docs:check`.

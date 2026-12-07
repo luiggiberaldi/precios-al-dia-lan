@@ -1,6 +1,6 @@
 {
   "name": "preciosaldia-lan-desktop",
-  "version": "2.3.3",
+  "version": "2.3.4",
   "description": "Aplicación de escritorio para Precios al Día (1 caja o multicaja en red local)",
   "main": "main.js",
   "type": "commonjs",
