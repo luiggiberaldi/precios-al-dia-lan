@@ -6,11 +6,57 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
-import { QrCode, RefreshCw, Download, Upload, Wifi, Loader2, CheckCircle2, KeyRound, Smartphone, Globe, Copy, ShieldCheck, AlertTriangle } from 'lucide-react';
+import { QrCode, RefreshCw, Download, Upload, Wifi, Loader2, CheckCircle2, KeyRound, Smartphone, Globe, Copy, ShieldCheck, AlertTriangle, ClipboardPaste, MessageCircle } from 'lucide-react';
 import { NubeModal, ConfirmModal, PinInput } from '../nube/NubeTeamUI';
 import { NubeError } from '../nube/NubeScreens';
 import { buildCloudSupervisorUrl, getLanCloudBridgeConfig } from './cloudSupervisorClient';
 import { getElectronLanApi } from './lanConfig';
+
+/** Extrae un token firmado `base64.base64` desde texto pegado (WhatsApp, .pdalic JSON o token directo). */
+function extractLicenseToken(rawInput) {
+    const trimmed = String(rawInput ?? '').trim();
+    if (!trimmed) return '';
+    if (trimmed.startsWith('{')) {
+        try {
+            const parsed = JSON.parse(trimmed);
+            if (typeof parsed?.token === 'string' && parsed.token.trim()) {
+                return parsed.token.trim().replace(/\s+/g, '');
+            }
+        } catch {
+            // Continuar con extracción por patrón
+        }
+    }
+    const direct = trimmed.replace(/\s+/g, '');
+    if (/^[A-Za-z0-9+/=_-]{16,}\.[A-Za-z0-9+/=_-]{16,}$/.test(direct)) {
+        return direct;
+    }
+    const match = trimmed.match(/[A-Za-z0-9+/=_-]{20,}\.[A-Za-z0-9+/=_-]{20,}/);
+    return match ? match[0].trim() : trimmed;
+}
+
+/** Decodifica solo la cabecera visible del token para mostrar vista previa antes de activar (la firma RSA se valida en el servidor). */
+function previewLicenseToken(rawInput) {
+    const token = extractLicenseToken(rawInput);
+    if (!token || !token.includes('.')) return null;
+    const parts = token.split('.');
+    if (parts.length !== 2) return null;
+    try {
+        const b64 = parts[0].replace(/-/g, '+').replace(/_/g, '/');
+        const jsonStr = decodeURIComponent(escape(atob(b64)));
+        const payload = JSON.parse(jsonStr);
+        if (!payload || typeof payload !== 'object') return null;
+        return {
+            accountId: payload.accountId ?? payload.account_id ?? null,
+            maxCajas: Number(payload.maxCajas ?? payload.max_cajas ?? 0) || null,
+            maxSedes: Number(payload.maxSedes ?? payload.max_sedes ?? 0) || null,
+            perpetual: payload.perpetual === true,
+            expiresAt: payload.expiresAt ?? payload.expires_at ?? null,
+            status: payload.status || 'active',
+        };
+    } catch {
+        return null;
+    }
+}
 
 export default function LanPairingModal({ client, accountId, initialTab = 'conectar', onRestored, onLicenseApplied, onClose }) {
     const [tab, setTab] = useState(initialTab || 'conectar'); // conectar | internet | respaldo | licencia
@@ -25,6 +71,7 @@ export default function LanPairingModal({ client, accountId, initialTab = 'conec
     const [copiedKey, setCopiedKey] = useState(null);
     const copyTimerRef = useRef(null);
     const [licenseToken, setLicenseToken] = useState('');
+    const [isDraggingLicense, setIsDraggingLicense] = useState(false);
     const [pendingRestoreFile, setPendingRestoreFile] = useState(null);
     const [autoStart, setAutoStart] = useState({ loaded: false, supported: false, enabled: false });
     const [autoStartBusy, setAutoStartBusy] = useState(false);
@@ -228,19 +275,8 @@ export default function LanPairingModal({ client, accountId, initialTab = 'conec
     };
 
     const applyLicenseValue = async (rawInput) => {
-        const trimmed = String(rawInput ?? '').trim();
-        if (!trimmed) return;
-        let tokenToApply = trimmed;
-        if (trimmed.startsWith('{')) {
-            try {
-                const parsed = JSON.parse(trimmed);
-                if (typeof parsed?.token === 'string' && parsed.token.trim()) {
-                    tokenToApply = parsed.token.trim();
-                }
-            } catch {
-                // Dejar que el servidor rechace el formato inválido
-            }
-        }
+        const tokenToApply = extractLicenseToken(rawInput);
+        if (!tokenToApply) return;
         setBusy(true);
         setError(null);
         setStatusMsg(null);
@@ -254,6 +290,22 @@ export default function LanPairingModal({ client, accountId, initialTab = 'conec
             setError(err?.message || 'No se pudo activar ese código de licencia.');
         } finally {
             setBusy(false);
+        }
+    };
+
+    const handlePasteLicense = async () => {
+        setError(null);
+        try {
+            const text = await navigator.clipboard?.readText?.();
+            if (!text || !text.trim()) {
+                setError('El portapapeles está vacío. Copia el código de licencia primero.');
+                return;
+            }
+            const extracted = extractLicenseToken(text);
+            setLicenseToken(extracted);
+            setStatusMsg('Código pegado. Revisa el resumen y pulsa Activar licencia.');
+        } catch {
+            setError('No se pudo leer el portapapeles automáticamente. Pégalo con Ctrl+V en el cuadro.');
         }
     };
 
@@ -824,39 +876,85 @@ export default function LanPairingModal({ client, accountId, initialTab = 'conec
                         ? String(accountId).trim().toUpperCase()
                         : `PDL-${String(accountId).trim().toUpperCase()}`)
                     : '';
+                const preview = previewLicenseToken(licenseToken);
+                const previewAccountNorm = preview?.accountId
+                    ? String(preview.accountId).trim().replace(/^PDL-/i, '').toLowerCase()
+                    : null;
+                const currentAccountNorm = lanBusinessCode
+                    ? lanBusinessCode.replace(/^PDL-/i, '').toLowerCase()
+                    : null;
+                const isOtherBusiness = Boolean(previewAccountNorm && currentAccountNorm && previewAccountNorm !== currentAccountNorm);
+                const openWhatsAppWithCode = () => {
+                    const bizName = typeof localStorage !== 'undefined' ? (localStorage.getItem('business_name') || '') : '';
+                    const parts = ['Hola! Quiero activar o renovar mi licencia de Precios al Día LAN.'];
+                    if (bizName) parts.push(`Negocio: ${bizName}`);
+                    if (lanBusinessCode) parts.push(`Código del negocio LAN: ${lanBusinessCode}`);
+                    window.open(`https://wa.me/584124051793?text=${encodeURIComponent(parts.join('\n'))}`, '_blank');
+                };
                 return (
-                <form onSubmit={handleActivateLicense} className="space-y-3">
-                    <p className="text-xs text-slate-500 leading-relaxed">
-                        Activa tu licencia una sola vez aquí en la Caja Principal; todas las cajas conectadas quedan cubiertas automáticamente sin necesitar internet.
+                <form
+                    onSubmit={handleActivateLicense}
+                    onDragOver={(e) => { e.preventDefault(); if (!isDraggingLicense) setIsDraggingLicense(true); }}
+                    onDragLeave={(e) => { if (e.currentTarget === e.target) setIsDraggingLicense(false); }}
+                    onDrop={(e) => {
+                        e.preventDefault();
+                        setIsDraggingLicense(false);
+                        const file = e.dataTransfer?.files?.[0];
+                        if (file) handleLicenseFile(file);
+                    }}
+                    className={`space-y-3 rounded-2xl transition-all ${isDraggingLicense ? 'ring-2 ring-brand bg-brand-light/20 p-2 -m-2' : ''}`}
+                >
+                    <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                        Activa tu licencia una sola vez aquí en la Caja Principal; todas las cajas conectadas quedan cubiertas automáticamente usando solo tu router aunque se caiga el internet.
                     </p>
                     {lanBusinessCode && (
-                        <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/60 p-2.5 space-y-1.5" data-testid="lan-license-account-id">
-                            <div className="flex items-center justify-between gap-2">
+                        <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/60 p-3 space-y-2" data-testid="lan-license-account-id">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
                                 <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
-                                    Código de tu negocio LAN (envíalo al pedir tu licencia):
+                                    Código de tu negocio LAN:
                                 </span>
-                                <button
-                                    type="button"
-                                    onClick={() => copyText('account-id', lanBusinessCode, 'Código del negocio copiado.')}
-                                    data-testid="lan-copy-account-id"
-                                    className="shrink-0 inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2 py-1 text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:border-brand cursor-pointer"
-                                >
-                                    {copiedKey === 'account-id' ? <CheckCircle2 size={12} className="text-emerald-600" /> : <Copy size={12} />}
-                                    {copiedKey === 'account-id' ? 'Copiado' : 'Copiar'}
-                                </button>
+                                <div className="flex items-center gap-1.5">
+                                    <button
+                                        type="button"
+                                        onClick={() => copyText('account-id', lanBusinessCode, 'Código del negocio copiado.')}
+                                        data-testid="lan-copy-account-id"
+                                        className="shrink-0 inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1.5 text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:border-brand cursor-pointer"
+                                    >
+                                        {copiedKey === 'account-id' ? <CheckCircle2 size={12} className="text-emerald-600" /> : <Copy size={12} />}
+                                        {copiedKey === 'account-id' ? 'Copiado' : 'Copiar'}
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={openWhatsAppWithCode}
+                                        className="shrink-0 inline-flex items-center gap-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 px-2.5 py-1.5 text-[11px] font-bold text-white cursor-pointer"
+                                    >
+                                        <MessageCircle size={12} />
+                                        Pedir por WhatsApp
+                                    </button>
+                                </div>
                             </div>
                             <button
                                 type="button"
                                 onClick={() => copyText('account-id', lanBusinessCode, 'Código del negocio copiado.')}
                                 title="Toca para copiar código del negocio"
-                                className="w-full text-left font-mono text-[11px] break-all text-slate-700 dark:text-slate-200 hover:text-brand cursor-pointer"
+                                className="w-full text-left font-mono text-[11px] font-bold break-all text-slate-800 dark:text-slate-100 hover:text-brand cursor-pointer"
                             >
                                 {lanBusinessCode}
                             </button>
                         </div>
                     )}
-                    <label className="w-full rounded-xl border-2 border-dashed border-brand/40 bg-brand-light/20 hover:bg-brand-light/40 text-brand py-2.5 text-xs font-black flex items-center justify-center gap-2 cursor-pointer">
-                        <Upload size={14} /> Cargar archivo de licencia (.pdalic)
+                    <label className={`w-full rounded-xl border-2 border-dashed py-3 px-3 text-xs font-black flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors ${
+                        isDraggingLicense
+                            ? 'border-brand bg-brand/15 text-brand'
+                            : 'border-brand/40 bg-brand-light/20 hover:bg-brand-light/40 text-brand'
+                    }`}>
+                        <span className="flex items-center gap-2">
+                            <Upload size={15} />
+                            {isDraggingLicense ? 'Suelta aquí tu archivo .pdalic' : 'Cargar o arrastrar archivo de licencia (.pdalic)'}
+                        </span>
+                        <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                            Se activa automáticamente al elegir o soltar el archivo
+                        </span>
                         <input
                             type="file"
                             accept=".pdalic,.json,.txt,application/json,text/plain"
@@ -870,14 +968,55 @@ export default function LanPairingModal({ client, accountId, initialTab = 'conec
                             }}
                         />
                     </label>
-                    <textarea
-                        rows={4}
-                        value={licenseToken}
-                        onChange={(e) => setLicenseToken(e.target.value)}
-                        placeholder="O pega aquí el código de licencia que te enviamos"
-                        data-testid="lan-license-input"
-                        className="w-full rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-3 text-xs font-mono outline-none focus:border-brand"
-                    />
+                    <div className="space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                                O pega el código enviado por WhatsApp:
+                            </span>
+                            <button
+                                type="button"
+                                onClick={handlePasteLicense}
+                                disabled={busy}
+                                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1 text-[11px] font-bold text-brand hover:border-brand cursor-pointer disabled:opacity-50"
+                            >
+                                <ClipboardPaste size={12} />
+                                Pegar código
+                            </button>
+                        </div>
+                        <textarea
+                            rows={3}
+                            spellCheck={false}
+                            autoCorrect="off"
+                            autoCapitalize="off"
+                            value={licenseToken}
+                            onChange={(e) => setLicenseToken(e.target.value)}
+                            placeholder="Pega aquí el código de licencia (se limpian espacios automáticamente)"
+                            data-testid="lan-license-input"
+                            className="w-full rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-3 text-xs font-mono outline-none focus:border-brand"
+                        />
+                    </div>
+                    {preview && (
+                        <div className={`rounded-xl border px-3 py-2 text-xs font-bold flex items-start gap-2 ${
+                            isOtherBusiness
+                                ? 'bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200'
+                                : 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200'
+                        }`}>
+                            {isOtherBusiness
+                                ? <AlertTriangle size={14} className="shrink-0 mt-0.5 text-amber-600" />
+                                : <ShieldCheck size={14} className="shrink-0 mt-0.5 text-emerald-600" />}
+                            <div>
+                                {isOtherBusiness ? (
+                                    <span>Atención: este código pertenece a otro negocio y será rechazado al activar.</span>
+                                ) : (
+                                    <span>
+                                        Licencia detectada: {preview.perpetual ? 'Permanente' : (preview.status === 'trial' ? 'Prueba' : 'Mensual')}
+                                        {preview.maxCajas ? ` · ${preview.maxCajas} ${preview.maxCajas === 1 ? 'caja' : 'cajas'}` : ''}
+                                        {!preview.perpetual && preview.expiresAt ? ` · Vence ${new Date(preview.expiresAt).toLocaleDateString('es-VE')}` : ''}
+                                    </span>
+                                )}
+                            </div>
+                        </div>
+                    )}
                     <button
                         type="submit"
                         disabled={busy || !licenseToken.trim()}

@@ -769,12 +769,17 @@ export async function createLanServer({
             if (req.method === 'POST' && pathname === '/lan/license/apply') {
                 const token = bearerToken(req, urlObj);
                 const session = await lanDb.getSessionByToken(token);
-                if (!session) {
-                    sendJson(res, 401, { error: 'Sesión del dueño requerida' });
+                if (!isAdminAuthorized(req, session)) {
+                    sendJson(res, 401, { error: 'Solo el dueño o la Caja Principal autenticada pueden activar la licencia.' });
                     return;
                 }
                 const { licenseToken } = await readJsonBody(req);
-                const license = await lanDb.applyOfflineLicenseToken(session.user, licenseToken);
+                const license = await lanDb.applyOfflineLicenseToken(
+                    session?.user || null,
+                    licenseToken,
+                    undefined,
+                    { allowLocalAdmin: hasValidLocalSecret(req) },
+                );
                 if (license?.account_id) {
                     broadcastEvents([{ table: 'account_licenses', account_id: license.account_id, new: license }]);
                 }

@@ -613,3 +613,14 @@
 - Empaquetado en `v2.3.6`: corrección real de `fixDuplicateDeviceId` en `useNubeSecurityState` (`src/hooks/useSecurity.jsx`), validación anti falso-éxito y pulido de la tarjeta *Dispositivo* (`src/components/Settings/tabs/SettingsTabSistema.jsx`) y prueba de regresión (`tests/installIdentity.test.js`).
 **Casos y errores:** sin caso nuevo (empaquetado `v2.3.6`).
 **Verificación:** `vitest run tests/installIdentity.test.js` (`14/14`), `eslint --quiet` (`0` errores), `bun run docs:check`, `check-no-legacy-supabase`, `electron-builder --win` (`Precios-al-Dia-Setup-2.3.6.exe`), `pre-commit` + `pre-push` e2e y publicación en GitHub Releases (`v2.3.6`).
+
+
+## 2026-12-07 — Release v2.3.7 (activación ágil de licencia LAN desde Caja Principal)
+
+**Contexto:** el dueño reportó que al activar una licencia offline `.pdalic` desde la Caja Principal salía *«Solo el dueño puede activar la licencia»* y pidió agilizar la activación manteniendo seguridad RSA (`/auditar-pestana`).
+**Cambios:**
+- `desktop/server/lanServer.mjs` y `desktop/server/lanDb.mjs`: `/lan/license/apply` ahora usa el mismo control `isAdminAuthorized(req, session)` que Respaldos, Conectar e Internet (acepta dueño autenticado o la Caja Principal con su secreto local `x-pdn-local-secret`, manteniendo obligatoria la firma RSA y el amarre a `accountId`).
+- `src/lan/LanPairingModal.jsx`: botón *«Pegar código»* con limpieza automática de basura/espacios de WhatsApp, arrastrar y soltar archivos `.pdalic`, vista previa instantánea del plan/cajas (con alerta si el código es de otro negocio), `spellCheck={false}` y botón *«Pedir por WhatsApp»* con el `Código del negocio LAN` precargado.
+- `desktop/package.json`, `AGENT.md`, `docs/ESTADO-ACTUAL.md`: versión actualizada a `v2.3.7`.
+**Casos y errores:** sin caso nuevo (corrección de permiso en Caja Principal + victorias rápidas UX en activación de licencia).
+**Verificación:** `vitest` (`lanRestoreAndLicense.test.js` + `lanAuditoriaFlujos.test.js`, `13/13` pasan), `eslint --quiet` (`0` errores), `bun run docs:check`, `check-no-legacy-supabase`, `electron-builder --win` (`Precios-al-Dia-Setup-2.3.7.exe`), `pre-commit` + `pre-push` e2e y publicación en GitHub Releases (`v2.3.7`).

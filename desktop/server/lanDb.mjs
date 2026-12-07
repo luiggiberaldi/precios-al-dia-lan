@@ -1098,8 +1098,9 @@ export async function createLanDb({
         });
     }
 
-    async function applyOfflineLicenseToken(user, token, publicKeyJwk = DEFAULT_PUBLIC_KEY_JWK) {
-        if (!user?.id || user.anonymous) {
+    async function applyOfflineLicenseToken(user, token, publicKeyJwk = DEFAULT_PUBLIC_KEY_JWK, { allowLocalAdmin = false } = {}) {
+        const isOwnerUser = Boolean(user?.id && !user.anonymous);
+        if (!isOwnerUser && !allowLocalAdmin) {
             throw Object.assign(new Error('Solo el dueño puede activar la licencia.'), { status: 401 });
         }
         if (typeof token !== 'string' || !token.includes('.')) {
@@ -1149,7 +1150,9 @@ export async function createLanDb({
         const status = ['trial', 'active', 'suspended'].includes(payload?.status) ? payload.status : 'active';
 
         return enqueue(async () => {
-            const accRows = (await db.query('select id from public.accounts where owner_user_id = $1 limit 1', [user.id])).rows;
+            const accRows = isOwnerUser
+                ? (await db.query('select id from public.accounts where owner_user_id = $1 limit 1', [user.id])).rows
+                : (await db.query('select id from public.accounts order by created_at asc limit 1')).rows;
             const accountId = accRows[0]?.id;
             if (!accountId) throw Object.assign(new Error('Primero crea el negocio.'), { status: 400 });
             const normalizedBoundAccount = boundAccount
