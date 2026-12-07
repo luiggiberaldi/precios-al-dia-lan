@@ -146,23 +146,8 @@ export function ProductProvider({ children }) {
         return () => { isMounted = false; };
     }, []);
 
-    // Escuchar actualizaciones remotas del almacén de datos (ej. useMonitorSync en Modo Supervisor)
-    useEffect(() => {
-        const handleStorageUpdate = async (e) => {
-            if (savingRef.current && e?.detail?.source !== 'remote') return;
-            const updatedKey = e?.detail?.key || e?.key;
-            if (!updatedKey || updatedKey === 'bodega_products_v1') {
-                await syncFromStorage();
-            }
-        };
-
-        window.addEventListener('app_storage_update', handleStorageUpdate);
-        window.addEventListener('storage', handleStorageUpdate);
-        return () => {
-            window.removeEventListener('app_storage_update', handleStorageUpdate);
-            window.removeEventListener('storage', handleStorageUpdate);
-        };
-    }, [syncFromStorage]);
+    // (Listener unificado de `app_storage_update` y `storage` abajo junto a `circuit_breaker_triggered`
+    // para evitar lecturas y comparaciones duplicadas del catálogo en cada venta.)
 
     // One-time migration: assign priceCop to existing products that don't have it
     useEffect(() => {
@@ -274,9 +259,8 @@ export function ProductProvider({ children }) {
         const handleAppStorageUpdate = async (e) => {
             if (savingRef.current && e?.detail?.source !== 'remote') return;
             const key = e.detail?.key;
-            if (!key) return;
 
-            if (key === 'bodega_products_v1') {
+            if (!key || key === 'bodega_products_v1') {
                 await syncFromStorage();
             }
             if (key === 'my_categories_v1') {

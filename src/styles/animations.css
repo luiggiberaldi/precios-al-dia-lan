@@ -121,7 +121,128 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .animate-sale-rise,
-  .animate-sale-countdown {
+  .animate-sale-countdown,
+  .seasonal-snow-flake,
+  .seasonal-twinkle,
+  .seasonal-float,
+  .seasonal-pendulum,
+  .seasonal-botanical-sway,
+  .seasonal-flame,
+  .seasonal-splash-pop,
+  .seasonal-splash-hat,
+  .seasonal-splash-line,
+  .seasonal-splash-fade {
     animation: none !important;
   }
+}
+
+/* ── Plantillas estacionales (MemberPickerScreen + NubeSplash) ── */
+@keyframes seasonalTwinkle {
+  0%, 100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+@keyframes seasonalPendulum {
+  0%, 100% {
+    transform: rotate(-2.2deg);
+  }
+  50% {
+    transform: rotate(2.2deg);
+  }
+}
+@keyframes seasonalBotanicalSway {
+  0%, 100% {
+    transform: rotate(0deg) translate3d(0, 0, 0);
+  }
+  50% {
+    transform: rotate(0.9deg) translate3d(2px, 1px, 0);
+  }
+}
+@keyframes seasonalFlame {
+  0%, 100% {
+    transform: scale(1, 1) rotate(-1.5deg);
+    opacity: 0.92;
+  }
+  50% {
+    transform: scale(1.06, 0.94) rotate(2deg);
+    opacity: 1;
+  }
+}
+@keyframes seasonalSplashPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.88) translateY(10px);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1.02) translateY(-1px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+@keyframes seasonalSplashHat {
+  0% {
+    opacity: 0;
+    transform: translateY(-22px) rotate(4deg) scale(0.7);
+  }
+  68% {
+    opacity: 1;
+    transform: translateY(2px) rotate(19deg) scale(1.06);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) rotate(16deg) scale(1);
+  }
+}
+@keyframes seasonalSplashLine {
+  0% {
+    transform: scaleX(0);
+    opacity: 0;
+  }
+  100% {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+}
+@keyframes seasonalSplashFade {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.seasonal-twinkle {
+  animation: seasonalTwinkle 3.4s ease-in-out infinite;
+}
+.seasonal-pendulum {
+  transform-origin: top center;
+  animation: seasonalPendulum 7.5s ease-in-out infinite;
+}
+.seasonal-botanical-sway {
+  transform-origin: top left;
+  animation: seasonalBotanicalSway 11s ease-in-out infinite;
+}
+.seasonal-flame {
+  transform-origin: bottom center;
+  animation: seasonalFlame 2.2s ease-in-out infinite;
+}
+.seasonal-splash-pop {
+  animation: seasonalSplashPop 0.62s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.seasonal-splash-hat {
+  animation: seasonalSplashHat 0.68s cubic-bezier(0.34, 1.56, 0.64, 1) 0.28s both;
+}
+.seasonal-splash-line {
+  animation: seasonalSplashLine 0.55s cubic-bezier(0.22, 1, 0.36, 1) 0.36s both;
+}
+.seasonal-splash-fade {
+  animation: seasonalSplashFade 0.5s ease-out 0.42s both;
 }

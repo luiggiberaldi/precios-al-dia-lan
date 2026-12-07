@@ -109,6 +109,8 @@ export default function ReportsExpensesTab({
             .sort((a, b) => b.totalUsd - a.totalUsd);
     }, [expensesList]);
 
+    const [visibleCount, setVisibleCount] = useState(30);
+
     // Filtered expenses list
     const filteredExpenses = useMemo(() => {
         return expensesList.filter(g => {
@@ -328,7 +330,7 @@ export default function ReportsExpensesTab({
                         </div>
                     ) : (
                         <div className="space-y-2.5">
-                            {filteredExpenses.map(g => {
+                            {filteredExpenses.slice(0, visibleCount).map(g => {
                                 const d = new Date(g.timestamp);
                                 const formattedDate = d.toLocaleString('es-VE', { 
                                     day: '2-digit', 
@@ -394,6 +396,17 @@ export default function ReportsExpensesTab({
                                     </div>
                                 );
                             })}
+                            {filteredExpenses.length > visibleCount && (
+                                <div className="pt-2 flex justify-center">
+                                    <button
+                                        type="button"
+                                        onClick={() => setVisibleCount(c => c + 30)}
+                                        className="px-4 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:border-brand hover:text-brand transition-colors shadow-sm"
+                                    >
+                                        Ver más gastos ({filteredExpenses.length - visibleCount} restantes)
+                                    </button>
+                                </div>
+                            )}
                         </div>
                     )}
                 </div>

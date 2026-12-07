@@ -1,5 +1,4 @@
 // PDF «Compras de mercancía»: total del período, por proveedor, por día y detalle.
-import { jsPDF } from 'jspdf';
 import { formatBs, formatUsd } from './calculatorUtils';
 import { rangeLabel } from './supplierReportRange';
 import { summarizePurchases } from './merchandisePurchases';
@@ -12,8 +11,9 @@ const fmtDate = (iso) => {
 /**
  * @param {{purchases:Array, from:string, to:string, businessName?:string, salesUsd?:number|null}} params
  */
-export function generatePurchasesReportPDF({ purchases = [], from = '', to = '', businessName = '', salesUsd = null }) {
+export async function generatePurchasesReportPDF({ purchases = [], from = '', to = '', businessName = '', salesUsd = null }) {
     const summary = summarizePurchases(purchases, from, to);
+    const { jsPDF } = await import('jspdf');
     const doc = new jsPDF('p', 'mm', 'letter');
     const WIDTH = 215.9;
     const HEIGHT = 279.4;

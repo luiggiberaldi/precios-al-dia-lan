@@ -1,4 +1,4 @@
-import { jsPDF } from 'jspdf';
+// Carga diferida de jsPDF (CASO-020).
 import { getLogoSrc, loadLogoImage, fitLogo } from './brandLogo';
 import { refSuffix } from './paymentReference.js';
 import { formatBs, formatCop, formatUsd } from './calculatorUtils';
@@ -53,6 +53,7 @@ export async function generateTicketPDF(sale, bcvRate) {
         + (walletCreditUsd > 0 ? 10 : 0) + (tipDonatedUsd > 0 ? 10 : 0)
         + (hasPhysicalChange ? 10 : 0) + (ivaRows.length * 5);
 
+    const { jsPDF } = await import('jspdf');
     const doc = new jsPDF('p', 'mm', [WIDTH, H]);
 
     let y = 8;

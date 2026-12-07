@@ -3,8 +3,18 @@ import { storageService } from '../utils/storageService';
 import { supabaseCloudUrl } from '../config/supabaseCloud';
 
 const IMG_BLOB_PREFIX = 'img_blob_';
+const MAX_MEMORY_CACHE_ENTRIES = 400;
 
 const memoryCache = new Map();
+
+function setMemoryCache(url, data) {
+    if (memoryCache.has(url)) memoryCache.delete(url);
+    memoryCache.set(url, data);
+    if (memoryCache.size > MAX_MEMORY_CACHE_ENTRIES) {
+        const oldestKey = memoryCache.keys().next().value;
+        if (oldestKey !== undefined) memoryCache.delete(oldestKey);
+    }
+}
 
 /**
  * Devuelve el host de Supabase de una URL, o null si no es una URL de Supabase.
@@ -86,13 +96,17 @@ export function getMemoryCachedImage(url) {
 export async function getCachedImage(url) {
     if (!url || typeof url !== 'string') return null;
     if (url.startsWith('data:')) return url;
-    if (memoryCache.has(url)) return memoryCache.get(url);
+    if (memoryCache.has(url)) {
+        const val = memoryCache.get(url);
+        setMemoryCache(url, val);
+        return val;
+    }
 
     try {
         const key = `img_blob_${url}`;
         const storedData = await storageService.getItem(key, null);
         if (storedData) {
-            memoryCache.set(url, storedData);
+            setMemoryCache(url, storedData);
             return storedData;
         }
     } catch {
@@ -113,7 +127,7 @@ export async function saveImageToCache(url) {
         const key = `img_blob_${url}`;
         const existing = await storageService.getItem(key, null);
         if (existing) {
-            memoryCache.set(url, existing);
+            setMemoryCache(url, existing);
             return;
         }
 

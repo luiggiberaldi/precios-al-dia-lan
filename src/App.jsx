@@ -51,7 +51,7 @@ import {
 } from './config/supervisorPolicy';
 
 const OwnerMonitorView = lazyWithRetry(() => import('./views/OwnerMonitorView'), 'OwnerMonitorView');
-import PairingScanScreen from './components/PairingScanScreen';
+const PairingScanScreen = lazyWithRetry(() => import('./components/PairingScanScreen'), 'PairingScanScreen');
 import QuickSupervisorPairingModal from './components/security/QuickSupervisorPairingModal';
 import SplashScreenPlayer from './remotion/SplashScreenPlayer';
 import { getLocalISODate } from './utils/dateHelpers';
@@ -109,7 +109,9 @@ export default function App() {
   // Nube: el respaldo remoto de Bodega (cloud_backups / relay de la Estación) no aplica;
   // los datos ya viven en el servidor de la nube. La copia local sí se sigue haciendo.
   const backupRemoteAllowed = !isNubeAccountsEnabled() && getCachedBackupEntitlement({ isPremium, isDemo }).allowed;
-  useAutoBackup(isPremium, isDemo, deviceId, backupRemoteAllowed);
+  // En modo LAN/Nube el servidor ya escribe respaldos comprimidos (.json.gz) en disco cada 30 min;
+  // desactivamos el respaldo duplicado en IndexedDB para no duplicar memoria/disco en cada caja (CASO-020).
+  useAutoBackup(isPremium, isDemo, deviceId, backupRemoteAllowed, !isNubeAccountsEnabled());
   // El monitor no debe montar listeners de la caja. La caja receptora sí debe
   // escuchar mientras exista al menos una capacidad remota activa.
   // Nube: el supervisor, el emparejamiento por QR y los avisos de cambio de ID son de
@@ -436,7 +438,9 @@ export default function App() {
       )}
 
       {showPairingScan && (
-        <PairingScanScreen onCancel={() => setShowPairingScan(false)} triggerHaptic={triggerHaptic} />
+        <Suspense fallback={null}>
+          <PairingScanScreen onCancel={() => setShowPairingScan(false)} triggerHaptic={triggerHaptic} />
+        </Suspense>
       )}
 
       {showPairingIssuer && (

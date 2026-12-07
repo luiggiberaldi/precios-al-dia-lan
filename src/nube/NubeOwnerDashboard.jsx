@@ -256,7 +256,8 @@ export default function NubeOwnerDashboard({
         if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
     }, []);
 
-    // Actualización silenciosa en vivo para Modo Supervisor por Internet (cada 6 s)
+    // Actualización silenciosa en vivo para Modo Supervisor por Internet (cada 12 s;
+    // consulta condicional por pushed_at para no re-descargar megas si no hubo cambios)
     useEffect(() => {
         if (!client?.isCloudSupervisor) return undefined;
         let disposed = false;
@@ -326,7 +327,7 @@ export default function NubeOwnerDashboard({
             }
         };
 
-        const interval = setInterval(silentPoll, 6000);
+        const interval = setInterval(silentPoll, 12000);
         return () => {
             disposed = true;
             clearInterval(interval);

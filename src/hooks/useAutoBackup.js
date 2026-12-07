@@ -94,7 +94,7 @@ function quickHash(obj) {
     return `${str.length}_${h >>> 0}`;
 }
 
-export function useAutoBackup(isPremium, isDemo, deviceId, backupAllowed = false) {
+export function useAutoBackup(isPremium, isDemo, deviceId, backupAllowed = false, enabled = true) {
     const intervalRef = useRef(null);
     const initialTimerRef = useRef(null);
     const performBackupRef = useRef(null);
@@ -213,6 +213,7 @@ export function useAutoBackup(isPremium, isDemo, deviceId, backupAllowed = false
     }, []);
 
     useEffect(() => {
+        if (!enabled) return undefined;
         // Primer backup 30s después del arranque
         initialTimerRef.current = setTimeout(() => runScheduledBackup(), 30000);
 
@@ -223,7 +224,7 @@ export function useAutoBackup(isPremium, isDemo, deviceId, backupAllowed = false
             if (initialTimerRef.current) clearTimeout(initialTimerRef.current);
             if (intervalRef.current) clearInterval(intervalRef.current);
         };
-    }, []);
+    }, [enabled]);
 
     // ── Suscripción a solicitudes de backup en tiempo real ─────────────────
     // Solo dispositivos con cuenta activa (permanent/monthly/demo) mantienen este

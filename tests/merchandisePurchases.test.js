@@ -168,14 +168,14 @@ describe('PDF de compras', () => {
         const purchases = Array.from({ length: 80 }, (_, i) => make({ id: `p${i}`, date: `2026-10-${String((i % 28) + 1).padStart(2, '0')}`, supplier: `Proveedor ${i % 9}`, amount: 10 + i }));
         pdf.texts = [];
         pdf.saved = [];
-        generatePurchasesReportPDF({ purchases, from: '2026-10-01', to: '2026-10-31', businessName: 'Bodega', salesUsd: 5000 });
+        await generatePurchasesReportPDF({ purchases, from: '2026-10-01', to: '2026-10-31', businessName: 'Bodega', salesUsd: 5000 });
         expect(pdf.saved).toEqual(['Compras_2026-10-01_2026-10-31.pdf']);
         expect(pdf.texts).toContain('COMPRAS DE MERCANCÍA');
         expect(pdf.texts).toContain('$ 3,960.00');
         expect(pdf.texts).toEqual(expect.arrayContaining(['POR PROVEEDOR', 'POR DÍA', 'DETALLE', 'TOTAL DEL PERÍODO', 'Ventas del período: $ 5,000.00']));
         expect(pdf.pages).toBeGreaterThan(1);
 
-        generatePurchasesReportPDF({ purchases: [], from: '2026-11-01', to: '2026-11-30' });
+        await generatePurchasesReportPDF({ purchases: [], from: '2026-11-01', to: '2026-11-30' });
         expect(pdf.saved).toHaveLength(2);
         expect(pdf.texts).toContain('No hay compras registradas en este período.');
     });

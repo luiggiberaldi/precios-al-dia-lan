@@ -3,7 +3,6 @@ import { showToast } from '../components/Toast';
 import SafeImg from '../components/SafeImg';
 import { useBrandLogo } from '../utils/brandLogo';
 import { RefreshCw, TrendingUp, TrendingDown, WifiOff, Clock, Maximize, Minimize, Camera, Loader2, AlertTriangle, Sun, Moon } from 'lucide-react';
-import html2canvas from 'html2canvas';
 
 export default function MonitorView({ rates: propRates, loading, isOffline, onRefresh, toggleTheme, theme, copyLogs, addLog, triggerHaptic, onClose }) {
     const { logoSrc: brandLogoSrc } = useBrandLogo();

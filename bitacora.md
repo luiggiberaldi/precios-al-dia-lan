@@ -516,3 +516,28 @@
 - Agrupa y publica: sistema de sonidos de estudio con control de silencio/volumen (`public/sounds/*.wav`, `soundEngine.js`, `SoundToggleButton.jsx`, `SoundSettingsCard.jsx`), creación rápida y rescate de stock desde Caja (`QuickCreateProductModal.jsx`, `QuickStockRescueModal.jsx`, `StockZeroConfirmModal.jsx`), mejoras de fichas de Inventario (`ProductCard.jsx`, `ProductFormQuick.jsx`, `ProductsTable.jsx`), botón protegido *Cambiar rol de esta PC* (`NubeScreens.jsx`, `NubeGate.jsx`) y protección contra mezcla de inventarios LAN (`localDataGuard.js`, `LocalDataConflictScreen.jsx`).
 **Casos y errores:** sin caso nuevo.
 **Verificación:** 7 suites dirigidas de Vitest (`58/58` pasan), ESLint `--quiet` en los 30 archivos cambiados/nuevos (`0` errores), `bun run docs:check` (`0` errores) y `bun run build` (`0` errores, versión `v2.3.3`).
+
+
+## 2026-12-06 — Victorias rápidas de rendimiento a 1 año (CASO-019)
+
+**Contexto:** tras auditar la rapidez del sistema proyectada a 1 año con muchos datos, el dueño aprobó aplicar las 5 victorias rápidas prioritarias.
+**Cambios:**
+- Nueva migración `supabase/nube/migrations/035_rendimiento_anual_lan.sql`: tabla `caja_letter_counters` para numerar ventas en `O(1)` sin escanear `public.sales`, 6 índices faltantes (`customer_movements`, `sales`, `account_records(cash)` por `tipo`, `stock_discrepancies`) y `cash_day_summary` acotado por rango de fechas sargable + última actividad `LIMIT 1`.
+- `desktop/server/lanDb.mjs`: exporta/restaura `caja_letter_counters` (con reconstrucción automática al restaurar respaldos viejos) y agrega mantenimiento automático semanal `runMaintenance()` (poda de sesiones/códigos vencidos + `VACUUM ANALYZE`).
+- `src/utils/storageService.js`, `src/utils/checkoutProcessor.js`, `src/context/ProductContext.jsx`: omite la copia de sombra duplicada del catálogo en descuentos de venta (conservando el Circuit Breaker y la copia de sombra en ediciones) y unifica los dos listeners duplicados de actualización del catálogo.
+- `desktop/server/lanServer.mjs`: respaldos en disco comprimidos en `.json.gz` (compacto + `gzip` asíncrono) y `POST /lan/backup/restore` compatible con `.json` y `.json.gz` hasta `200 MB` (antes fallaba al pasar `10 MB`).
+- `desktop/server/cloudBridge.mjs`, `supabase/lan/003_puente_supervisor_etag.sql`, `src/lan/cloudSupervisorClient.js`, `src/nube/NubeOwnerDashboard.jsx`: heartbeat de 15 min + deduplicación por hash en Caja Principal, RPC condicional `lan_supervisor_get_snapshot_if_changed` con fallback transparente y refresco silencioso ajustado a `12 s`.
+- Pruebas nuevas: `tests/lan/lanAnnualPerformanceQuickWins.test.js` (2 pruebas integrales).
+**Casos y errores:** `CASO-019`.
+**Verificación:** `tests/lan/lanAnnualPerformanceQuickWins.test.js` (`2/2`), `tests/lan/lanCashDaySummary.test.js` (`1/1`), `tests/lan/lanSupervisorPerformance.test.jsx` (`createCloudSupervisorClient` pasa), `bun run lint` (`0` errores), `bun run build` (`0` errores), `bun run docs:check` (`0` errores) y `003_puente_supervisor_etag.sql` aplicado y verificado en Supabase (`xzxwegllxzvikltwbzrf`). Prueba en red local física: no verificado.
+
+
+## 2026-12-06 — Arranque más liviano, buscador instantáneo y paginación en Reportes (CASO-020)
+
+**Contexto:** el dueño aprobó aplicar las mejoras de fondo 7 y 8 de la auditoría de rapidez a 1 año.
+**Cambios:**
+- Carga diferida real: `PairingScanScreen` (`html5-qrcode`) con `lazyWithRetry` + `Suspense` en `src/App.jsx`; `jsPDF` cargado bajo demanda en los 6 generadores (`dailyCloseGenerator`, `kardexReportGenerator`, `purchasesReportGenerator`, `supervisorReportGenerator`, `supplierReportGenerator`, `ticketGenerator`); eliminado import sin uso de `html2canvas` en `src/views/MonitorView.jsx`.
+- Buscador y memoria: caché `WeakMap` + tokenización única en `src/utils/searchMatch.js`, `activeCategories` memorizado en `O(P + C)` en `src/components/Sales/CategoryBar.jsx` y tope LRU de `400` fotos en `src/services/imageBlobCache.js`.
+- Reportes y respaldo local: `historySummary` memorizado + gráfico agrupado por mes (>45 días) en `ReportsMetricsTab.jsx`; paginación «Ver más» (30 en 30) en `ReportsHistoryTab.jsx`, `ReportsExpensesTab.jsx` y `ReportsPurchasesTab.jsx`; `useAutoBackup` desactivado en modo LAN/Nube para evitar duplicar IndexedDB cada 30 min.
+**Casos y errores:** `CASO-020`.
+**Verificación:** `eslint --quiet` (`0` errores en los 16 archivos), suites Vitest dirigidas, `bun run build` y `bun run docs:check`. Prueba visual en navegador físico: no verificado.

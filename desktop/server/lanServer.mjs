@@ -11,15 +11,21 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import { promisify } from 'node:util';
+import zlib from 'node:zlib';
 import { createLanDb } from './lanDb.mjs';
 import { createCloudBridge } from './cloudBridge.mjs';
 import { searchProductImagesMultiTier, fetchExternalImageSafe } from './imageSearchEngine.mjs';
+
+const gzipAsync = promisify(zlib.gzip);
+const gunzipAsync = promisify(zlib.gunzip);
 
 export const LAN_PROTOCOL_VERSION = 1;
 export const DEFAULT_LAN_PORT = 47800;
 export const DEFAULT_DISCOVERY_PORT = 47801;
 const DISCOVER_MAGIC = 'PDN_LAN_DISCOVER_V1';
 const MAX_JSON_BYTES = 10 * 1024 * 1024;
+const MAX_BACKUP_RESTORE_BYTES = 200 * 1024 * 1024;
 const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
 
 const VIRTUAL_IFACE_RE = /(vethernet|wsl|hyper-v|docker|podman|\bbr-|veth|virbr|vmware|vmnet|virtualbox|vbox|tailscale|wireguard|\bwg\d*|zerotier|hamachi|radmin|nordlynx|openvpn|\btap|\btun|loopback|isatap|teredo|bluetooth|pseudo)/i;
@@ -180,6 +186,39 @@ async function readJsonBody(req) {
         return JSON.parse(raw);
     } catch {
         throw Object.assign(new Error('JSON inválido'), { status: 400 });
+    }
+}
+
+async function readBackupJsonBody(req, limitBytes = MAX_BACKUP_RESTORE_BYTES) {
+    const buf = await new Promise((resolve, reject) => {
+        const chunks = [];
+        let total = 0;
+        req.on('data', (chunk) => {
+            total += chunk.length;
+            if (total > limitBytes) {
+                reject(Object.assign(new Error('El respaldo excede el límite máximo permitido (200 MB)'), { status: 413 }));
+                req.destroy();
+                return;
+            }
+            chunks.push(chunk);
+        });
+        req.on('end', () => resolve(Buffer.concat(chunks)));
+        req.on('error', reject);
+    });
+    if (!buf.length) return {};
+    const isGzip = (buf.length >= 2 && buf[0] === 0x1f && buf[1] === 0x8b)
+        || String(req.headers['content-encoding'] || '').toLowerCase().includes('gzip');
+    let raw;
+    try {
+        raw = isGzip ? (await gunzipAsync(buf)).toString('utf8') : buf.toString('utf8');
+    } catch {
+        throw Object.assign(new Error('Archivo de respaldo comprimido inválido o dañado'), { status: 400 });
+    }
+    if (!raw.trim()) return {};
+    try {
+        return JSON.parse(raw);
+    } catch {
+        throw Object.assign(new Error('JSON inválido en el respaldo'), { status: 400 });
     }
 }
 
@@ -767,7 +806,7 @@ export async function createLanServer({
                     sendJson(res, 401, { error: 'Solo el dueño o la Caja Principal autenticada pueden restaurar respaldos.' });
                     return;
                 }
-                const snapshot = await readJsonBody(req);
+                const snapshot = await readBackupJsonBody(req);
                 const restored = await lanDb.restoreJsonSnapshot(snapshot);
                 if (snapshot?.images) restoreLanImagesSnapshot(snapshot.images);
                 const { resetEvents = [], ...summary } = restored;
@@ -1038,14 +1077,15 @@ export async function createLanServer({
             const snapshot = await lanDb.exportJsonSnapshot();
             snapshot.images = collectLanImagesSnapshot();
             const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-            const filePath = path.join(resolvedBackupsDir, `respaldo-lan-${stamp}.json`);
+            const filePath = path.join(resolvedBackupsDir, `respaldo-lan-${stamp}.json.gz`);
             const tmpPath = `${filePath}.tmp`;
-            await fs.promises.writeFile(tmpPath, JSON.stringify(snapshot, null, 2), 'utf8');
+            const compressed = await gzipAsync(Buffer.from(JSON.stringify(snapshot), 'utf8'));
+            await fs.promises.writeFile(tmpPath, compressed);
             await fs.promises.rename(tmpPath, filePath);
             lanDb.markBackupSaved?.();
             const entries = await fs.promises.readdir(resolvedBackupsDir);
             const files = entries
-                .filter((f) => f.startsWith('respaldo-lan-') && f.endsWith('.json'))
+                .filter((f) => f.startsWith('respaldo-lan-') && (f.endsWith('.json') || f.endsWith('.json.gz')))
                 .sort();
             for (const old of selectDiskBackupsToDelete(files)) {
                 await fs.promises.unlink(path.join(resolvedBackupsDir, old)).catch(() => {});

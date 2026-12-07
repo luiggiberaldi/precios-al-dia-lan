@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { matchesSearch as matchesSearchFields } from '../../utils/searchMatch';
 import { Calendar, DollarSign, TrendingUp, TrendingDown, ShoppingBag, Package, ChevronDown, ChevronUp, Clock, Send, Ban, Shuffle, Search, X, Recycle, LockIcon, CornerDownLeft, Printer, Lightbulb, Car, User, Wrench, FileText } from 'lucide-react';
 import { formatBs, formatCop } from '../../utils/calculatorUtils';
@@ -321,6 +321,53 @@ export default function ReportsMetricsTab({
     onPrintTicket,
     canViewProfit = true,
 }) {
+    const chartSeries = useMemo(() => {
+        if (!Array.isArray(salesByDay) || salesByDay.length <= 45) {
+            return { mode: 'day', items: salesByDay || [], max: maxDayTotal || 1 };
+        }
+        // Rangos largos (>45 días): agrupar por mes para evitar pintar 365+ barras apretadas (CASO-020).
+        const byMonth = new Map();
+        for (const d of salesByDay) {
+            const monthKey = String(d.date || '').slice(0, 7);
+            if (!monthKey) continue;
+            byMonth.set(monthKey, (byMonth.get(monthKey) || 0) + (Number(d.total) || 0));
+        }
+        const items = [...byMonth.entries()]
+            .sort(([a], [b]) => a.localeCompare(b))
+            .map(([monthKey, total]) => ({ date: `${monthKey}-15`, total, monthKey }));
+        const max = items.reduce((m, it) => Math.max(m, it.total), 0) || 1;
+        return { mode: 'month', items, max };
+    }, [salesByDay, maxDayTotal]);
+
+    const historySummary = useMemo(() => {
+        if (hideHistory || !Array.isArray(historySales) || historySales.length === 0) {
+            return { searchedSales: [], completedInList: [], voidedInList: [], sumUsd: 0 };
+        }
+        const q = historySearch.trim();
+        const searchedSales = historySales.filter(s => {
+            const matchesFilter = historyFilter === 'all'
+                || (historyFilter === 'completed' && s.status !== 'ANULADA')
+                || (historyFilter === 'voided' && s.status === 'ANULADA');
+            if (!matchesFilter) return false;
+            if (!q) return true;
+            const itemNames = (s.items || []).map(i => i.name);
+            return matchesSearchFields([s.customerName || 'Consumidor Final', ...itemNames, s.id], q);
+        });
+        const completedInList = [];
+        const voidedInList = [];
+        let sumUsd = 0;
+        for (const s of searchedSales) {
+            if (s.status === 'ANULADA') voidedInList.push(s);
+            else {
+                completedInList.push(s);
+                sumUsd += (s.totalUsd || 0);
+            }
+        }
+        return { searchedSales, completedInList, voidedInList, sumUsd };
+    }, [hideHistory, historySales, historyFilter, historySearch]);
+
+    const { searchedSales, completedInList, voidedInList, sumUsd } = historySummary;
+
     return (
         <>
             {/* Summary Cards — ocultar si onlyHistory */}
@@ -340,18 +387,20 @@ export default function ReportsMetricsTab({
                 );
             })()}
 
-            {/* Mini bar chart per day */}
-            {!onlyHistory && salesByDay.length > 1 && (
+            {/* Mini bar chart per day (o por mes si el rango supera 45 días) */}
+            {!onlyHistory && chartSeries.items.length > 1 && (
                 <div className="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-100 dark:border-slate-800 shadow-sm mt-4">
                     <h3 className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase mb-3 flex items-center gap-1">
-                        <Calendar size={12} /> Ventas por Día
+                        <Calendar size={12} /> {chartSeries.mode === 'month' ? 'Ventas por Mes' : 'Ventas por Día'}
                     </h3>
                     <div className="flex items-end gap-1.5 h-24 md:h-32">
-                        {salesByDay.map((day, i) => {
-                            const pct = (day.total / maxDayTotal) * 100;
-                            const dayLabel = new Date(day.date + 'T12:00:00').toLocaleDateString('es-VE', { day: 'numeric', month: 'short' });
+                        {chartSeries.items.map((day) => {
+                            const pct = (day.total / chartSeries.max) * 100;
+                            const dayLabel = chartSeries.mode === 'month'
+                                ? new Date(day.date + 'T12:00:00').toLocaleDateString('es-VE', { month: 'short', year: '2-digit' })
+                                : new Date(day.date + 'T12:00:00').toLocaleDateString('es-VE', { day: 'numeric', month: 'short' });
                             return (
-                                <div key={day.date} className="flex-1 flex flex-col items-center gap-0.5">
+                                <div key={day.monthKey || day.date} className="flex-1 flex flex-col items-center gap-0.5">
                                     <span className="text-[8px] font-bold text-slate-500 dark:text-slate-400">{copEnabled && copPrimary && tasaCop > 0 ? `${Math.round(day.total * tasaCop / 1000)}k` : `$${day.total.toFixed(0)}`}</span>
                                     <div className="w-full flex justify-center">
                                         <div
@@ -420,21 +469,7 @@ export default function ReportsMetricsTab({
             )}
 
             {/* Transaction List */}
-            {!hideHistory && historySales.length > 0 && (() => {
-                const searchedSales = historySales.filter(s => {
-                    const matchesFilter = historyFilter === 'all'
-                        || (historyFilter === 'completed' && s.status !== 'ANULADA')
-                        || (historyFilter === 'voided' && s.status === 'ANULADA');
-                    if (!matchesFilter) return false;
-                    if (!historySearch.trim()) return true;
-                    const itemNames = (s.items || []).map(i => i.name);
-                    return matchesSearchFields([s.customerName || 'Consumidor Final', ...itemNames, s.id], historySearch);
-                });
-                const completedInList = searchedSales.filter(s => s.status !== 'ANULADA');
-                const voidedInList = searchedSales.filter(s => s.status === 'ANULADA');
-                const sumUsd = completedInList.reduce((a, s) => a + (s.totalUsd || 0), 0);
-
-                return (
+            {!hideHistory && historySales.length > 0 && (
                     <div className="mt-6">
                         {/* Encabezado de sección prominente */}
                         <div className="flex items-center justify-between mb-3">
@@ -530,8 +565,7 @@ export default function ReportsMetricsTab({
                             )}
                         </div>
                     </div>
-                );
-            })()}
+            )}
 
             {/* Empty state */}
             {salesForStats.length === 0 && salesForCashFlow.length === 0 && (

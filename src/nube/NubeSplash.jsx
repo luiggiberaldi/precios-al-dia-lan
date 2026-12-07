@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import SplashScreenPlayer from '../remotion/SplashScreenPlayer';
+import SeasonalSplashPlayer from '../components/security/SeasonalSplashPlayer';
+import { useSeasonalTheme } from '../theme/seasonalThemes';
 import { getLocalISODate } from '../utils/dateHelpers';
 import { NUBE_BRAND } from './brand';
 
@@ -24,6 +26,7 @@ const LAST_SPLASH_KEY = 'pda_last_splash_date';
  * se salta con un toque o con Esc.
  */
 export default function NubeSplash({ children }) {
+    const { theme: seasonalTheme } = useSeasonalTheme();
     const [splash, setSplash] = useState(() => {
         try {
             return { show: true, mode: localStorage.getItem(LAST_SPLASH_KEY) !== getLocalISODate() ? 'full' : 'express' };
@@ -47,21 +50,27 @@ export default function NubeSplash({ children }) {
         return () => { clearTimeout(timer); window.removeEventListener('keydown', onKey); };
     }, [splash.show, splash.mode]);
 
+    const hasSeasonalSplash = Boolean(seasonalTheme?.splash);
+
     return (
         <>
             {children}
             {splash.show && (
                 <div
                     onClick={hide}
-                    className="fixed inset-0 z-[9999] bg-white dark:bg-[#1a1917] flex flex-col items-center justify-center cursor-pointer animate-in fade-in"
+                    className={`fixed inset-0 z-[9999] ${hasSeasonalSplash ? (seasonalTheme.splash.bgClass || 'bg-[#fbfaf7] dark:bg-[#1a1917]') : 'bg-white dark:bg-[#1a1917]'} flex flex-col items-center justify-center cursor-pointer animate-in fade-in`}
                     role="status"
                     aria-label={`Cargando ${NUBE_BRAND.name}`}
                     title="Toca o presiona Esc para saltar"
                 >
-                    <div className="w-full h-full max-w-xl max-h-[720px] flex items-center justify-center p-4">
-                        <SplashScreenPlayer {...(isDarkTheme() ? NUBE_SPLASH_BRAND_DARK : NUBE_SPLASH_BRAND)} loop={false} mode={splash.mode} onComplete={hide} />
-                    </div>
-                    <span className="absolute bottom-6 text-[11px] font-semibold tracking-wider text-slate-400 dark:text-slate-500 uppercase select-none pointer-events-none opacity-75">
+                    {hasSeasonalSplash ? (
+                        <SeasonalSplashPlayer theme={seasonalTheme} mode={splash.mode} onComplete={hide} />
+                    ) : (
+                        <div className="w-full h-full max-w-xl max-h-[720px] flex items-center justify-center p-4">
+                            <SplashScreenPlayer {...(isDarkTheme() ? NUBE_SPLASH_BRAND_DARK : NUBE_SPLASH_BRAND)} loop={false} mode={splash.mode} onComplete={hide} />
+                        </div>
+                    )}
+                    <span className="absolute bottom-6 z-20 text-[11px] font-semibold tracking-wider text-slate-400 dark:text-slate-500 uppercase select-none pointer-events-none opacity-75">
                         Toca o presiona Esc para saltar
                     </span>
                 </div>

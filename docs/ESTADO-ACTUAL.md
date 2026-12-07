@@ -39,7 +39,8 @@
 - **Protección contra mezcla de inventarios al vincular cajas:** si una PC trae productos o datos locales guardados de antes y se conecta por primera vez o cambia de Caja Principal, el sistema detiene la sincronización y muestra una confirmación para elegir entre **Usar solo lo de la Caja Principal** (recomendado, limpia los datos viejos de esa PC) o **Fusionar ambos inventarios**; en el uso diario normal no pregunta nada.
 - **Modo Supervisor / Consulta:** el dueño ve ventas, inventario y caja desde su celular o PC, con paridad visual estilo Bodega (5 pestañas móviles, edición de productos desde Caja Principal y sincronización WiFi instantánea).
 - **Web Supervisor PWA en Cloudflare:** instalable con QR de 1 toque y recarga automática cuando sale una versión nueva.
-- **Ahorro de datos en la nube (Egress):** los avisos en vivo viajan livianos en lugar de enviar documentos completos, y las pestañas ocultas sueltan la conexión en vivo para no gastar cuota de Supabase.
+- **Ahorro de datos en la nube (Egress):** los avisos en vivo viajan livianos en lugar de enviar documentos completos, las pestañas ocultas sueltan la conexión en vivo, y el Puente Supervisor evita re-subir fotos idénticas y usa consulta condicional (`lan_supervisor_get_snapshot_if_changed`, `CASO-019`).
+- **Rendimiento a 1 año (`CASO-019`):** el correlativo de ventas en Caja Principal es `O(1)` (`caja_letter_counters`), `cash_day_summary` filtra por rango de fecha indexado y PGlite corre limpieza semanal automática (`VACUUM ANALYZE`).
 
 ## 6. Seguridad, Carnets y Paquetes de Rol (`CASO-010`, `CASO-011`, `CASO-012`)
 
@@ -50,5 +51,5 @@
 ## 7. Licencias, Respaldos y Despliegue
 
 - **Licencias:** atadas al negocio/servidor y validadas contra la Estación Maestra (Supabase).
-- **Respaldos:** copias diarias locales y respaldo en la nube sin incluir contraseñas ni hashes de PIN.
+- **Respaldos:** copias diarias locales comprimidas (`.json.gz`, restaurables hasta 200 MB) y respaldo en la nube sin incluir contraseñas ni hashes de PIN.
 - **Publicación actual:** Web / PWA en **Cloudflare** (`wrangler.jsonc` como `preciosaldia-app` y `wrangler.lan-web.jsonc`), escritorio en `desktop/` (`Precios-al-Dia-Setup`) y Android vía Capacitor. Marca oficial unificada: **Precios al Día** (*Actualizado donde vayas*, Turquesa `#01696f` + Crema `#fbfaf7`, `CASO-018`). Gestor de paquetes oficial: **`bun`**.

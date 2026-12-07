@@ -236,6 +236,8 @@ export function createCloudSupervisorClient({
 } = {}) {
     let token = sessionToken || readCloudSupervisorSession()?.token || null;
     let latestState = null;
+    let lastRawSnapshot = null;
+    let supportsIfChanged = true;
     let lastFetchedAt = 0;
     let inFlightRefresh = null;
     let pendingOptimistic = [];
@@ -256,7 +258,31 @@ export function createCloudSupervisorClient({
         if (!token) throw new Error('Sesión de supervisor remoto requerida.');
         if (inFlightRefresh) return inFlightRefresh;
         inFlightRefresh = (async () => {
-            const rows = await invoke('lan_supervisor_get_snapshot', { p_session: token });
+            let rows;
+            if (supportsIfChanged && latestState?.pushedAt && lastRawSnapshot) {
+                try {
+                    rows = await invoke('lan_supervisor_get_snapshot_if_changed', {
+                        p_session: token,
+                        p_since: latestState.pushedAt,
+                    });
+                    const probe = Array.isArray(rows) ? rows[0] : rows;
+                    if (!probe) {
+                        supportsIfChanged = false;
+                        rows = await invoke('lan_supervisor_get_snapshot', { p_session: token });
+                    }
+                } catch (err) {
+                    const msg = String(err?.message || '').toLowerCase();
+                    const missingRpc = msg.includes('could not find')
+                        || msg.includes('does not exist')
+                        || msg.includes('404')
+                        || msg.includes('lan_supervisor_get_snapshot_if_changed');
+                    if (!missingRpc) throw err;
+                    supportsIfChanged = false;
+                    rows = await invoke('lan_supervisor_get_snapshot', { p_session: token });
+                }
+            } else {
+                rows = await invoke('lan_supervisor_get_snapshot', { p_session: token });
+            }
             const row = Array.isArray(rows) ? rows[0] : rows;
             if (!row) throw new Error('No se encontró información del negocio en la nube.');
             const recentCommands = Array.isArray(row.recent_commands) ? row.recent_commands : [];
@@ -306,11 +332,16 @@ export function createCloudSupervisorClient({
             }
             pendingOptimistic = remaining;
 
+            const rawSnapshot = row.not_modified && lastRawSnapshot
+                ? lastRawSnapshot
+                : (row.snapshot || {});
+            lastRawSnapshot = rawSnapshot;
+
             latestState = {
                 accountId: row.account_id,
                 accountName: row.account_name,
                 pushedAt: row.pushed_at,
-                snapshot: applyOptimisticOverlay(row.snapshot || {}, pendingOptimistic),
+                snapshot: applyOptimisticOverlay(rawSnapshot, pendingOptimistic),
                 recentCommands,
             };
             lastFetchedAt = Date.now();

@@ -488,7 +488,7 @@ export async function processSaleTransaction({
         // Plan de stock delta: el cambio de stock ya viaja dentro de la venta
         // publicada (`stockEffects`), así que el catálogo se escribe localmente
         // SIN re-publicarse por cada cobro.
-        await storageService.setItem(PRODUCTS_KEY, updatedProducts, { skipSyncPush: true });
+        await storageService.setItem(PRODUCTS_KEY, updatedProducts, { skipSyncPush: true, skipShadowBackup: true });
         if (stockEffects.length > 0) {
             await adjustNubeStockBaseline(
                 Object.fromEntries(stockEffects.map((e) => [String(e.productId), e.delta]))

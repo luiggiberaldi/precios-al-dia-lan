@@ -1,5 +1,4 @@
 // PDF «Kardex de Inventario»: movimientos filtrados por período, producto, motivo y empleado.
-import { jsPDF } from 'jspdf';
 import { KARDEX_REASONS } from '../services/productKardexService';
 import { formatStockDisplay } from './granel';
 import { round3 } from './dinero';
@@ -31,6 +30,7 @@ export async function generateKardexReportPDF({
     filtersSummary = '',
     businessName = '',
 }) {
+    const { jsPDF } = await import('jspdf');
     const doc = new jsPDF('p', 'mm', 'letter');
     const WIDTH = 215.9;
     const HEIGHT = 279.4;

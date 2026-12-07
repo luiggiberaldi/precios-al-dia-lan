@@ -294,30 +294,59 @@ export default function SideNav({ tabs, activeTab, setActiveTab, triggerHaptic, 
             </div>
           )}
 
-          {/* Utilidades compactas: Sonido + Pantalla completa + Plegar */}
-          <div className={collapsed ? 'flex flex-col gap-1' : 'flex items-center gap-1'}>
-            <SoundToggleButton
-              showLabel={false}
-              iconSize={18}
-              triggerHaptic={triggerHaptic}
-              className={`h-10 ${ITEM_BASE} ${ITEM_IDLE} justify-center cursor-pointer ${collapsed ? 'w-full px-0' : 'w-10 shrink-0 px-0 border border-slate-200/70 dark:border-white/10'}`}
-            />
-            <FullscreenButton
-              showLabel={false}
-              iconSize={18}
-              className={`h-10 ${ITEM_BASE} ${ITEM_IDLE} justify-center ${collapsed ? 'w-full px-0' : 'w-10 shrink-0 px-0 border border-slate-200/70 dark:border-white/10'}`}
-            />
-            <button
-              type="button"
-              onClick={onToggle}
-              title={collapsed ? 'Expandir barra' : 'Plegar barra'}
-              aria-label={collapsed ? 'Expandir barra lateral' : 'Plegar barra lateral'}
-              data-testid="sidenav-toggle"
-              className={`h-10 ${ITEM_BASE} ${ITEM_IDLE} ${collapsed ? 'w-full justify-center px-0' : 'flex-1 justify-center gap-2 px-3 border border-slate-200/70 dark:border-white/10'}`}
-            >
-              {collapsed ? <ChevronsRight size={19} className="shrink-0" /> : <><ChevronsLeft size={18} className="shrink-0" /><span className="text-xs">Plegar</span></>}
-            </button>
-          </div>
+          {/* Utilidades compactas: en modo plegado Sonido + Pantalla completa van lado a lado para ahorrar altura */}
+          {collapsed ? (
+            <div className="flex flex-col gap-1">
+              <div className="grid grid-cols-2 gap-1">
+                <SoundToggleButton
+                  showLabel={false}
+                  iconSize={16}
+                  triggerHaptic={triggerHaptic}
+                  className={`h-9 ${ITEM_BASE} ${ITEM_IDLE} justify-center w-full px-0 cursor-pointer border border-slate-200/70 dark:border-white/10`}
+                />
+                <FullscreenButton
+                  showLabel={false}
+                  iconSize={16}
+                  className={`h-9 ${ITEM_BASE} ${ITEM_IDLE} justify-center w-full px-0 border border-slate-200/70 dark:border-white/10`}
+                />
+              </div>
+              <button
+                type="button"
+                onClick={onToggle}
+                title="Expandir barra"
+                aria-label="Expandir barra lateral"
+                data-testid="sidenav-toggle"
+                className={`h-9 ${ITEM_BASE} ${ITEM_IDLE} w-full justify-center px-0`}
+              >
+                <ChevronsRight size={18} className="shrink-0" />
+              </button>
+            </div>
+          ) : (
+            <div className="flex items-center gap-1">
+              <SoundToggleButton
+                showLabel={false}
+                iconSize={18}
+                triggerHaptic={triggerHaptic}
+                className={`h-10 ${ITEM_BASE} ${ITEM_IDLE} justify-center cursor-pointer w-10 shrink-0 px-0 border border-slate-200/70 dark:border-white/10`}
+              />
+              <FullscreenButton
+                showLabel={false}
+                iconSize={18}
+                className={`h-10 ${ITEM_BASE} ${ITEM_IDLE} justify-center w-10 shrink-0 px-0 border border-slate-200/70 dark:border-white/10`}
+              />
+              <button
+                type="button"
+                onClick={onToggle}
+                title="Plegar barra"
+                aria-label="Plegar barra lateral"
+                data-testid="sidenav-toggle"
+                className={`h-10 ${ITEM_BASE} ${ITEM_IDLE} flex-1 justify-center gap-2 px-3 border border-slate-200/70 dark:border-white/10`}
+              >
+                <ChevronsLeft size={18} className="shrink-0" />
+                <span className="text-xs">Plegar</span>
+              </button>
+            </div>
+          )}
         </div>
       </aside>
 

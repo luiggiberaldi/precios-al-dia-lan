@@ -1,4 +1,4 @@
-import { jsPDF } from 'jspdf';
+// Carga diferida de jsPDF (CASO-020).
 import { formatBs, formatCop, formatUsd } from './calculatorUtils';
 import { getPaymentLabel, toTitleCase } from '../config/paymentMethods';
 import { filterActivityByRange, isActiveRecord, rangeLabel } from './supplierReportRange';
@@ -15,6 +15,7 @@ export async function generateSupplierHistoryPDF({
     // Rango opcional: solo se imprimen los registros dentro de [desde, hasta].
     // Los pagos anulados no salen en el reporte (ni en filas ni en totales).
     const historyData = filterActivityByRange(allHistoryData, desde, hasta).filter(isActiveRecord);
+    const { jsPDF } = await import('jspdf');
     const doc = new jsPDF('p', 'mm', 'letter');
     const WIDTH = 215.9;
     const HEIGHT = 279.4;
@@ -279,6 +280,7 @@ export async function generateGlobalSuppliersPDF({
         hasta,
     );
     const periodPaymentsUsd = periodPayments.reduce((sum, payment) => sum + Math.abs(Number(payment.totalUsd) || 0), 0);
+    const { jsPDF } = await import('jspdf');
     const doc = new jsPDF('p', 'mm', 'letter');
     const WIDTH = 215.9;
     const HEIGHT = 279.4;

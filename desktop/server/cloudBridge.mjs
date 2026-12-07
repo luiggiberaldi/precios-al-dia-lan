@@ -59,7 +59,7 @@ export function createCloudBridge({
     cloudUrl = '',
     cloudAnonKey = '',
     pollIntervalMs = 4000,
-    heartbeatMs = 60_000,
+    heartbeatMs = 15 * 60_000,
     requestTimeoutMs = 15_000,
     fetchImpl = globalThis.fetch,
     rpcCaller = null,
@@ -83,6 +83,7 @@ export function createCloudBridge({
     let snapshotDirty = true;
     let dirtyEpoch = 1;
     let lastSnapshotPushAt = 0;
+    let lastSnapshotHash = null;
     const pendingAcks = new Map(); // cmdId -> { status, error }
     const appliedCommandIds = new Set();
 
@@ -234,16 +235,28 @@ export function createCloudBridge({
         pushDebounce.unref?.();
     }
 
-    async function pushSnapshotNow() {
+    async function pushSnapshotNow({ force = false } = {}) {
         if (!config.enabled || !config.cloudUrl || !config.accountId || !config.masterSecret) return null;
         const epochBeforeRead = dirtyEpoch;
         const snapshot = await lanDb.buildSupervisorSnapshot();
         if (!snapshot) return null;
+
+        // Deduplicación por hash (CASO-019): si el contenido operativo no cambió desde la última
+        // subida (excluyendo `generatedAt`), evitar subir 1.5–3 MB repetidos en cada heartbeat.
+        const { generatedAt: _ignoredGeneratedAt, ...stablePayload } = snapshot;
+        const nextHash = crypto.createHash('sha1').update(JSON.stringify(stablePayload)).digest('hex');
+        if (!force && lastSnapshotHash && nextHash === lastSnapshotHash) {
+            lastSnapshotPushAt = Date.now();
+            if (dirtyEpoch === epochBeforeRead) snapshotDirty = false;
+            return config.lastSyncAt;
+        }
+
         await invokeRpc('lan_bridge_push_snapshot', {
             p_account_id: config.accountId,
             p_master_secret: config.masterSecret,
             p_snapshot: snapshot,
         });
+        lastSnapshotHash = nextHash;
         lastSnapshotPushAt = Date.now();
         config.lastSyncAt = new Date().toISOString();
         config.lastError = null;
@@ -329,7 +342,7 @@ export function createCloudBridge({
 
                 const heartbeatDue = (Date.now() - lastSnapshotPushAt) >= heartbeatMs;
                 if (forceSnapshot || processed > 0 || snapshotDirty || heartbeatDue) {
-                    await pushSnapshotNow();
+                    await pushSnapshotNow({ force: forceSnapshot });
                 }
                 return { processed };
             } catch (err) {

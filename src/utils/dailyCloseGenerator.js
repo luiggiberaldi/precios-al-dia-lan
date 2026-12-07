@@ -1,4 +1,4 @@
-import { jsPDF } from 'jspdf';
+// Carga diferida de jsPDF (CASO-020): no precarga ~387 KB al abrir la app.
 import { getLogoSrc, loadLogoImage, fitLogo } from './brandLogo';
 import { formatBs, formatCop, formatUsd } from './calculatorUtils';
 import { getPaymentLabel, toTitleCase } from '../config/paymentMethods';
@@ -212,6 +212,7 @@ export async function generateDailyClosePDF({
     //  OPCIÓN A: DESCARGAR PDF (TAMAÑO CARTA DETALLADO PREMIUM)
     // =========================================================================
     if (action === 'download') {
+        const { jsPDF } = await import('jspdf');
         const doc = new jsPDF('p', 'mm', 'letter');
         const WIDTH = 215.9;
         const HEIGHT = 279.4;
@@ -963,6 +964,7 @@ export async function generateDailyClosePDF({
         + (apertura ? 24 : 0)
         + (reconData ? 32 : 0);
 
+    const { jsPDF } = await import('jspdf');
     const doc = new jsPDF('p', 'mm', [WIDTH, H]);
     let y = 6;
 

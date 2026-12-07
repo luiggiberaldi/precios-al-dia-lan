@@ -12,8 +12,40 @@ export function normalizeSearchText(value) {
         .trim();
 }
 
-export function matchesSearch(fields, query) {
+const _productHaystackCache = new WeakMap();
+let _lastQueryRaw = null;
+let _lastQueryTokens = [];
+
+export function tokenizeSearchQuery(query) {
+    if (query === _lastQueryRaw) return _lastQueryTokens;
     const tokens = normalizeSearchText(query).split(' ').filter(Boolean);
+    _lastQueryRaw = query;
+    _lastQueryTokens = tokens;
+    return tokens;
+}
+
+function getProductHaystack(product) {
+    if (!product || typeof product !== 'object') return '';
+    const cached = _productHaystackCache.get(product);
+    if (cached !== undefined) return cached;
+    const presCodes = Array.isArray(product.presentations)
+        ? product.presentations.map(lvl => lvl?.barcode)
+        : [];
+    const altCodes = Array.isArray(product.altBarcodes) ? product.altBarcodes : [];
+    const haystack = [
+        product.name,
+        product.barcode,
+        product.id != null ? String(product.id) : '',
+        product.midPack?.barcode,
+        ...altCodes,
+        ...presCodes,
+    ].map(normalizeSearchText).join(' ');
+    _productHaystackCache.set(product, haystack);
+    return haystack;
+}
+
+export function matchesSearch(fields, query) {
+    const tokens = tokenizeSearchQuery(query);
     if (tokens.length === 0) return true;
     const haystack = (Array.isArray(fields) ? fields : [fields])
         .map(normalizeSearchText)
@@ -22,24 +54,13 @@ export function matchesSearch(fields, query) {
 }
 
 // Matching de productos para la caja: UNA sola lista de campos para que el
-// desplegable del buscador y el grid siempre filtren igual. Cualquier campo
-// nuevo se agrega aquí y ambas superficies quedan sincronizadas.
+// desplegable del buscador y el grid siempre filtren igual. Usa caché WeakMap
+// por referencia de producto y tokenización única de query (CASO-020).
 export function productMatchesSearch(product, query) {
-    const presCodes = Array.isArray(product?.presentations)
-        ? product.presentations.map(lvl => lvl?.barcode)
-        : [];
-    const altCodes = Array.isArray(product?.altBarcodes) ? product.altBarcodes : [];
-    return matchesSearch(
-        [
-            product?.name,
-            product?.barcode,
-            product?.id != null ? String(product.id) : '',
-            product?.midPack?.barcode,
-            ...altCodes,
-            ...presCodes,
-        ],
-        query,
-    );
+    const tokens = tokenizeSearchQuery(query);
+    if (tokens.length === 0) return true;
+    const haystack = getProductHaystack(product);
+    return tokens.every(token => haystack.includes(token));
 }
 
 const NAME_COLLATOR = new Intl.Collator('es', { sensitivity: 'base', numeric: true });

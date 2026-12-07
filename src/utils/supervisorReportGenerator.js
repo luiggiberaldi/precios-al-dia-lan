@@ -1,4 +1,4 @@
-import { jsPDF } from 'jspdf';
+// Carga diferida de jsPDF (CASO-020).
 import { formatBs, formatCop, formatUsd } from './calculatorUtils.js';
 
 const TITLE_BY_TYPE = Object.freeze({
@@ -107,6 +107,7 @@ export async function generateSupervisorReportPDF({
     businessName = 'Mi Negocio',
     action = 'download',
 } = {}) {
+    const { jsPDF } = await import('jspdf');
     const doc = new jsPDF('p', 'mm', 'letter');
     const width = 215.9;
     const height = 279.4;

@@ -6,11 +6,13 @@
 import { useEffect, useState } from 'react';
 import {
     Loader2, UserPlus, Monitor, Smartphone, Trash2, KeyRound, ArrowLeft, Upload, Server,
-    Store, MapPin, Cloud, Wifi, ScanBarcode, ShieldCheck, RotateCw, ChevronRight, Pencil, UserX, UserCheck, Crown, CheckCircle2, Download, LogOut, QrCode,
+    Store, MapPin, Cloud, Wifi, ScanBarcode, ShieldCheck, RotateCw, ChevronRight, Pencil, UserX, UserCheck, Crown, CheckCircle2, Download, LogOut, QrCode, Sparkles,
 } from 'lucide-react';
 import { NUBE_BRAND } from './brand';
 import { isLanModeEnabled, getElectronUpdaterApi, triggerManualUpdateCheck } from '../lan/lanConfig';
 import LoginAvatar, { getRoleVisual } from '../components/security/LoginAvatar';
+import { SeasonalBackground, SeasonalGreetingPill, SeasonalThemeSelector, AvatarSeasonalAccessory } from '../components/security/SeasonalBackdrop';
+import { useSeasonalTheme } from '../theme/seasonalThemes';
 import { CardBody, CardContainer, CardItem } from '../components/ui/3d-card';
 import { toAppRole } from './accountService';
 import { describeDeviceLocation, roleLabel } from './teamRules';
@@ -274,7 +276,7 @@ export function RegisterDeviceScreen({ account, sedes, devices = [], license = n
 const titleCase = (s) => String(s || '').toLowerCase().split(' ').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
 
 /** Tarjeta 3D de empleado: paleta unificada por rol, emblema propio y 2 iniciales sin borde oscuro. */
-export function NubeMemberCard({ member, onClick }) {
+export function NubeMemberCard({ member, onClick, avatarAccessory = null }) {
     const appRole = toAppRole(member.role);
     const visual = getRoleVisual(appRole);
     return (
@@ -288,6 +290,7 @@ export function NubeMemberCard({ member, onClick }) {
                             <div className={`absolute inset-0 rounded-2xl translate-y-2 translate-x-1 ${visual.depth}`} />
                             <div className="relative z-10">
                                 <LoginAvatar user={{ nombre: member.display_name, rol: appRole }} showBadge />
+                                <AvatarSeasonalAccessory accessory={avatarAccessory} />
                             </div>
                         </div>
                     </CardItem>
@@ -382,12 +385,11 @@ export function MemberPickerScreen({ status, members, onPick, onManage, onSignOu
     ].filter(Boolean);
 
     const lanActive = isLanModeEnabled();
+    const { theme: seasonalTheme, autoTheme, setSeasonalMode } = useSeasonalTheme();
+    const showQuickSeasonalToggle = Boolean(seasonalTheme || autoTheme);
     return (
         <div className="fixed inset-0 z-[250] bg-canvas dark:bg-slate-950 text-slate-800 font-sans overflow-y-auto overflow-x-hidden flex min-h-full flex-col" data-testid="nube-member-picker">
-            <div className="absolute inset-0 pointer-events-none overflow-hidden" aria-hidden="true">
-                <div className="absolute -top-[30%] -left-[15%] w-[520px] h-[520px] bg-brand/8 rounded-full blur-[110px]" />
-                <div className="absolute -bottom-[30%] -right-[15%] w-[520px] h-[520px] bg-brand/8 rounded-full blur-[110px]" />
-            </div>
+            <SeasonalBackground theme={seasonalTheme} />
 
             <header className="w-full px-4 sm:px-6 pt-[max(0.875rem,env(safe-area-inset-top))] pb-2 flex items-center justify-between gap-2 z-30 shrink-0">
                 <div className="flex items-center gap-2 px-2.5 py-1 bg-white/80 dark:bg-slate-100/10 border border-slate-200/80 dark:border-slate-100/10 rounded-xl backdrop-blur-md shadow-2xs">
@@ -430,6 +432,7 @@ export function MemberPickerScreen({ status, members, onPick, onManage, onSignOu
                     <div className="flex justify-center mb-4 sm:mb-6">
                         <NubeLogo className="h-16 sm:h-28 md:h-32 max-w-[270px] sm:max-w-none drop-shadow-md" />
                     </div>
+                    <SeasonalGreetingPill theme={seasonalTheme} />
                     <h1 className="text-xl sm:text-3xl font-light tracking-[0.15em] text-slate-600 dark:text-slate-300">
                         ¿Quién está{' '}
                         <strong className="text-slate-900 dark:text-white font-bold">operando</strong>?
@@ -451,7 +454,9 @@ export function MemberPickerScreen({ status, members, onPick, onManage, onSignOu
 
                 {members.length ? (
                     <div className="w-full grid grid-cols-2 md:flex md:flex-row md:flex-wrap md:justify-center gap-8 sm:gap-14 max-w-[320px] md:max-w-5xl mx-auto">
-                        {members.map((m) => <NubeMemberCard key={m.id} member={m} onClick={() => onPick(m)} />)}
+                        {members.map((m) => (
+                            <NubeMemberCard key={m.id} member={m} avatarAccessory={seasonalTheme?.avatarAccessory || null} onClick={() => onPick(m)} />
+                        ))}
                     </div>
                 ) : (
                     <div className="text-center space-y-3 max-w-xs">
@@ -500,6 +505,21 @@ export function MemberPickerScreen({ status, members, onPick, onManage, onSignOu
                     <button type="button" onClick={() => window.location.reload()} className="hover:text-slate-600 dark:hover:text-slate-300 transition-colors inline-flex items-center gap-1 font-semibold cursor-pointer">
                         <RotateCw size={10} strokeWidth={2.5} />Recargar
                     </button>
+                    {showQuickSeasonalToggle && (
+                        <>
+                            <span className="opacity-40">•</span>
+                            <button
+                                type="button"
+                                data-testid="seasonal-quick-toggle"
+                                onClick={() => setSeasonalMode(seasonalTheme ? 'none' : 'auto')}
+                                className="hover:text-slate-600 dark:hover:text-slate-300 transition-colors inline-flex items-center gap-1 font-semibold cursor-pointer"
+                                title={seasonalTheme ? 'Ocultar adornos temporales en este equipo' : 'Activar plantilla temporal en este equipo'}
+                            >
+                                <Sparkles size={10} strokeWidth={2.5} className={seasonalTheme ? 'text-amber-500' : ''} />
+                                {seasonalTheme ? 'Quitar plantilla' : 'Activar plantilla'}
+                            </button>
+                        </>
+                    )}
                     {getElectronUpdaterApi() && (
                         <>
                             <span className="opacity-40">•</span>
@@ -817,6 +837,8 @@ export function ManagePanel({
                     </div>
                 </div>
             )}
+
+            <SeasonalThemeSelector />
 
             {onChangeLanServer && (
                 <div className="mt-5 rounded-2xl border border-rose-200/80 dark:border-rose-900/50 bg-rose-50/40 dark:bg-rose-950/20 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5" data-testid="lan-change-role-card">

@@ -116,8 +116,8 @@ export const storageService = {
                             }
                             throw new Error(`[CircuitBreaker] Sobrescritura anómala bloqueada: el nuevo catálogo (${incomingCount}) es menor al 10% del catálogo actual (${currentCatalog.length}).`);
                         }
-                    } else {
-                        // Guardar copia de sombra previa a la modificación válida
+                    } else if (!options?.skipShadowBackup) {
+                        // Guardar copia de sombra previa a la modificación válida (se omite en descuentos de venta para no duplicar escrituras por cobro)
                         await shadowBackupService.saveShadow(key, currentCatalog);
                     }
                 }

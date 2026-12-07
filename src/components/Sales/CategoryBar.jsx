@@ -185,10 +185,19 @@ export default function CategoryBar({
     // Fallback to static config if no categories passed from context
     const categoryList = categories && categories.length > 0 ? categories : BODEGA_CATEGORIES;
 
-    // Filter categories that have at least one product
-    const activeCategories = categoryList.filter(cat => cat.id === 'todos' || products.some(p => p.category === cat.id));
+    // Filter categories that have at least one product (O(P + C) memoizado — CASO-020)
+    const activeCategories = useMemo(() => {
+        const used = new Set();
+        for (const p of products) {
+            if (p?.category) used.add(p.category);
+        }
+        return categoryList.filter(cat => cat.id === 'todos' || used.has(cat.id));
+    }, [categoryList, products]);
     // Con una sola categoría real, «Todos» y esa categoría muestran lo mismo: se ocultan los chips.
-    const showCategoryChips = activeCategories.filter(c => c.id !== 'todos').length > 1;
+    const showCategoryChips = useMemo(
+        () => activeCategories.filter(c => c.id !== 'todos').length > 1,
+        [activeCategories],
+    );
 
     return (
         <div className={`relative ${showGrid ? 'lg:flex-1 lg:overflow-hidden lg:flex lg:flex-col lg:min-h-0' : ''}`}>

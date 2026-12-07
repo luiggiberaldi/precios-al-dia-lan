@@ -1203,6 +1203,7 @@ export async function createLanDb({
                 'stock_movements',
                 'stock_levels',
                 'device_counters',
+                'caja_letter_counters',
                 'sales',
                 'stock_discrepancies',
                 'customer_movements',
@@ -1293,6 +1294,7 @@ export async function createLanDb({
                     'account_records',
                     'account_record_history',
                     'sales',
+                    'caja_letter_counters',
                     'stock_movements',
                     'stock_discrepancies',
                     'customer_movements',
@@ -1322,6 +1324,30 @@ export async function createLanDb({
                         `select setval(pg_get_serial_sequence('public.supplier_movements', 'seq'),
                                 (select max(seq) from public.supplier_movements), true)`,
                     );
+                }
+
+                if (!Array.isArray(t.caja_letter_counters) || !t.caja_letter_counters.length) {
+                    await tx.exec(`
+                        insert into public.caja_letter_counters (account_id, caja_letter, last_number)
+                        select s.account_id,
+                               split_part(substr(s.number, 2), '-', 1) as caja_letter,
+                               max(substring(s.number from position('-' in s.number) + 1)::integer) as last_number
+                          from public.sales s
+                         where s.number like '#%-%'
+                           and substring(s.number from position('-' in s.number) + 1) ~ '^[0-9]+$'
+                         group by s.account_id, split_part(substr(s.number, 2), '-', 1)
+                        on conflict (account_id, caja_letter) do update
+                           set last_number = greatest(public.caja_letter_counters.last_number, excluded.last_number);
+                        insert into public.caja_letter_counters (account_id, caja_letter, last_number)
+                        select d.account_id,
+                               coalesce(d.caja_letter, 'Z') as caja_letter,
+                               max(dc.last_number) as last_number
+                          from public.device_counters dc
+                          join public.account_devices d on d.id = dc.device_id
+                         group by d.account_id, coalesce(d.caja_letter, 'Z')
+                        on conflict (account_id, caja_letter) do update
+                           set last_number = greatest(public.caja_letter_counters.last_number, excluded.last_number);
+                    `);
                 }
 
                 for (const v of snapshot.offlineVerifiers || []) {
@@ -2017,9 +2043,50 @@ export async function createLanDb({
         });
     }
 
+    // Mantenimiento periódico PGlite (CASO-019): poda sesiones/códigos vencidos y compacta estadísticas (VACUUM ANALYZE)
+    // cada 7 días para que el rendimiento se mantenga constante tras 1+ año de uso.
+    const MAINTENANCE_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000;
+    let maintenanceTimer = null;
+
+    async function runMaintenance({ force = false } = {}) {
+        return enqueue(async () => {
+            if (!force) {
+                const lastRow = (await db.query("select value from lan_auth.meta where key = 'last_maintenance_at' limit 1")).rows[0];
+                const lastAt = Date.parse(lastRow?.value?.at || '');
+                if (Number.isFinite(lastAt) && (Date.now() - lastAt) < MAINTENANCE_INTERVAL_MS) {
+                    return { ran: false, skipped: true };
+                }
+            }
+            await db.exec("delete from lan_auth.sessions where expires_at < now(); delete from lan_auth.pairing_codes where expires_at < now();");
+            try {
+                await db.exec('VACUUM ANALYZE;');
+            } catch {
+                try { await db.exec('ANALYZE;'); } catch { /* mejor esfuerzo */ }
+            }
+            const ranAt = new Date().toISOString();
+            await db.query(
+                `insert into lan_auth.meta (key, value, updated_at)
+                 values ('last_maintenance_at', $1::jsonb, now())
+                 on conflict (key) do update set value = excluded.value, updated_at = now()`,
+                [JSON.stringify({ at: ranAt })],
+            );
+            return { ran: true, at: ranAt };
+        });
+    }
+
+    if (dataDir) {
+        maintenanceTimer = setTimeout(() => {
+            maintenanceTimer = null;
+            runMaintenance().catch(() => {});
+        }, 5 * 60_000);
+        maintenanceTimer.unref?.();
+    }
+
     async function close() {
         clearTimeout(checkpointTimer);
         checkpointTimer = null;
+        clearTimeout(maintenanceTimer);
+        maintenanceTimer = null;
         await enqueue(async () => {
             try { await db.exec('CHECKPOINT;'); } catch { /* ignorar */ }
             await db.close();
@@ -2031,6 +2098,7 @@ export async function createLanDb({
         lanId,
         hasPendingBackupChanges: () => hasBackupChanges,
         markBackupSaved: () => { hasBackupChanges = false; },
+        runMaintenance,
         createDeviceSession,
         signUpOwner,
         signInOwner,

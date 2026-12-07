@@ -96,6 +96,8 @@ export default function ReportsPurchasesTab({
         supplierRef.current?.focus();
     };
 
+    const [visibleDaysCount, setVisibleDaysCount] = useState(30);
+
     const toggleDay = (day) => setClosedDays((prev) => {
         const next = new Set(prev);
         if (next.has(day)) next.delete(day); else next.add(day);
@@ -284,7 +286,7 @@ export default function ReportsPurchasesTab({
                     <section className="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-sm">
                         <h3 className="text-sm font-black text-slate-800 dark:text-white mb-3">Por día</h3>
                         <ul className="divide-y divide-slate-100 dark:divide-slate-800" data-testid="purchases-by-day">
-                            {summary.days.map((day) => {
+                            {summary.days.slice(0, visibleDaysCount).map((day) => {
                                 const open = !closedDays.has(day.date);
                                 return (
                                     <li key={day.date} className="py-1">
@@ -331,6 +333,17 @@ export default function ReportsPurchasesTab({
                                 );
                             })}
                         </ul>
+                        {summary.days.length > visibleDaysCount && (
+                            <div className="py-2 flex justify-center">
+                                <button
+                                    type="button"
+                                    onClick={() => setVisibleDaysCount((c) => c + 30)}
+                                    className="px-4 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:border-brand hover:text-brand transition-colors"
+                                >
+                                    Ver más días ({summary.days.length - visibleDaysCount} restantes)
+                                </button>
+                            </div>
+                        )}
                         <div className="flex items-center justify-between border-t border-slate-200 dark:border-slate-700 pt-3 mt-1">
                             <span className="text-xs font-black uppercase text-slate-500">Total del período</span>
                             <span className="text-base font-black text-rose-600 dark:text-rose-400">${formatUsd(summary.totalUsd)}</span>
