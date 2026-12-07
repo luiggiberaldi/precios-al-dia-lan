@@ -717,3 +717,15 @@
 - Nuevo `tests/nube/allCajasDedupShared.test.jsx`: 3 pruebas unitarias cubriendo cero duplicación en `mergeAllCajasRecords`, `salesOfDayAllCajas`, `mergeCajasSales` y `DashboardPorCaja` compartido (`3/3` pasan).
 **Casos y errores:** sin caso nuevo (corrección de deduplicación y presentación en modo Caja Compartida).
 **Verificación:** `vitest run` en 4 suites `allCajas` (`22/22` pruebas pasan), `eslint --quiet` en los 6 archivos tocados (`0` errores), `bun run build` y `bun run docs:check`. Prueba en vivo con 2 PCs físicas: pendiente de confirmar tras compilar nueva versión.
+
+
+
+## 2026-12-07 — Lista de 1 columna en Reportes → Ventas y consolidación de cajas desconectadas repetidas
+
+**Contexto:** el dueño notó en `v2.3.9` dos detalles visuales: (1) al desplegar una venta en **Reportes → Ventas** en pantalla ancha quedaba un hueco blanco del lado contrario por la grilla de 2 columnas, y (2) en **Por caja · hoy** aparecían dos filas separadas llamadas `Caja 2 (desconectada)` cuando un mismo nombre de caja se había revocado y vuelto a registrar el mismo día.
+**Cambios:**
+- `src/components/Reports/ReportsMetricsTab.jsx`: cambiada la lista de transacciones de grilla de 2 columnas (`xl:grid-cols-2`) a lista limpia de 1 columna (`space-y-2.5`), eliminando huecos al expandir cualquier recibo.
+- `src/nube/allCajasToday.js`: agregado `consolidateRevokedCajasByName` en `buildAllCajasSummary` para agrupar equipos desconectados (`revoked`) con el mismo nombre en una sola fila sumando sus ventas y montos.
+- `tests/nube/allCajasDedupShared.test.jsx`: agregada prueba unitaria de consolidación de cajas desconectadas con mismo nombre (`4/4` pasan).
+**Casos y errores:** sin caso nuevo (ajuste visual y de agrupación en Reportes e Inicio).
+**Verificación:** `vitest run tests/nube/allCajasDedupShared.test.jsx tests/nube/allCajasToday.test.js` (`17/17` pasan), `eslint --quiet` (`0` errores) y `bun run docs:check`. Prueba visual en ejecutable: pendiente de publicar nueva versión.

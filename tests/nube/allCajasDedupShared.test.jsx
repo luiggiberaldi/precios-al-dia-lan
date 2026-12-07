@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it } from 'vitest';
 import { mergeCajasSales } from '../../src/nube/allCajasSales';
-import { mergeAllCajasRecords, salesOfDayAllCajas } from '../../src/nube/allCajasToday';
+import { buildAllCajasSummary, mergeAllCajasRecords, salesOfDayAllCajas } from '../../src/nube/allCajasToday';
 import DashboardPorCaja from '../../src/components/Dashboard/DashboardPorCaja';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -90,5 +90,27 @@ describe('Cero duplicación en Reportes y Por Caja · Hoy (modo caja compartida)
         for (const r of rows) {
             expect(r.textContent).not.toContain('efectivo esperado');
         }
+    });
+
+    it('buildAllCajasSummary consolida equipos desconectados (revoked) con el mismo nombre en una sola fila', () => {
+        const today = '2026-12-07';
+        const labels = { 'dev-c1': 'Caja 1', 'dev-c2-a': 'Caja 2', 'dev-c2-b': 'Caja 2' };
+        const remoteSales = [
+            { id: 's1', tipo: 'VENTA', totalUsd: 2, totalBs: 1872.7, timestamp: `${today}T12:00:00.000Z`, _deviceId: 'dev-c2-a', _deviceRevoked: true },
+            { id: 's2', tipo: 'VENTA', totalUsd: 26.1, totalBs: 24416.08, timestamp: `${today}T14:00:00.000Z`, _deviceId: 'dev-c2-b', _deviceRevoked: true },
+        ];
+        const summary = buildAllCajasSummary({
+            remoteSales,
+            localSales: [],
+            localDeviceId: 'dev-c1',
+            labels,
+            revokedDeviceIds: ['dev-c2-a', 'dev-c2-b'],
+            today,
+            sharedDrawerMode: true,
+        });
+        const caja2Rows = summary.cajas.filter((c) => c.name === 'Caja 2');
+        expect(caja2Rows).toHaveLength(1);
+        expect(caja2Rows[0].salesCount).toBe(2);
+        expect(caja2Rows[0].totalUsd).toBe(28.1);
     });
 });

@@ -93,6 +93,47 @@ export function summarizeCajaRecords(records = [], { today = getLocalISODate(), 
  * @param {string|null} [p.localDeviceId] id de esta caja; si falta se deduce.
  * @param {Object} [p.labels]    { deviceId: nombre } (account_devices.label).
  */
+/**
+ * Consolida equipos desconectados (revoked) que comparten el mismo nombre
+ * (p. ej. "Caja 2" revocada y vuelta a crear el mismo día) para no mostrar
+ * filas repetidas con el mismo nombre en «Por caja · hoy».
+ */
+function consolidateRevokedCajasByName(cajas, { sharedDrawer = false } = {}) {
+    const out = [];
+    const revokedByName = new Map();
+    for (const c of cajas) {
+        if (!c.revoked || c.isLocal) {
+            out.push(c);
+            continue;
+        }
+        const normName = String(c.name || '').trim().toLowerCase();
+        const existing = revokedByName.get(normName);
+        if (!existing) {
+            const copy = { ...c };
+            revokedByName.set(normName, copy);
+            out.push(copy);
+            continue;
+        }
+        existing.todaySales = [...(existing.todaySales || []), ...(c.todaySales || [])];
+        existing.cashFlow = [...(existing.cashFlow || []), ...(c.cashFlow || [])];
+        existing.expenses = [...(existing.expenses || []), ...(c.expenses || [])];
+        existing.salesCount = (existing.salesCount || 0) + (c.salesCount || 0);
+        existing.totalUsd = sumR([existing.totalUsd || 0, c.totalUsd || 0]);
+        existing.totalBs = sumR([existing.totalBs || 0, c.totalBs || 0]);
+        existing.totalCop = sumR([existing.totalCop || 0, c.totalCop || 0]);
+        existing.itemsSold = (existing.itemsSold || 0) + (c.itemsSold || 0);
+        existing.expensesUsd = sumR([existing.expensesUsd || 0, c.expensesUsd || 0]);
+        existing.gastosUsd = sumR([existing.gastosUsd || 0, c.gastosUsd || 0]);
+        existing.profit = sumR([existing.profit || 0, c.profit || 0]);
+        if (!sharedDrawer) {
+            existing.expectedUsd = sumR([existing.expectedUsd || 0, c.expectedUsd || 0]);
+            existing.expectedBs = sumR([existing.expectedBs || 0, c.expectedBs || 0]);
+            existing.expectedCop = sumR([existing.expectedCop || 0, c.expectedCop || 0]);
+        }
+    }
+    return out;
+}
+
 export function buildAllCajasSummary({
     remoteSales = [], localSales = [], localDeviceId = null, labels = {},
     revokedDeviceIds = [],
@@ -172,13 +213,14 @@ export function buildAllCajasSummary({
                 expectedCop: m.expectedCop,
             };
         }).filter((c) => c.isLocal || c.cashFlow.length > 0 || c.todaySales.length > 0);
+        const consolidatedCajas = consolidateRevokedCajasByName(cajas, { sharedDrawer: true });
 
         const fondoBreakdown = FinancialEngine.calculatePaymentBreakdown(
             m.cashFlow.filter((s) => s.tipo === 'APERTURA_CAJA' || s.tipo === 'APORTE_CAJA'),
         );
 
         return {
-            cajas,
+            cajas: consolidatedCajas,
             localDeviceId: localId,
             isSharedDrawer: true,
             totals: {
@@ -242,29 +284,30 @@ export function buildAllCajasSummary({
             return c.cashFlow.length > 0 || c.todaySales.length > 0;
         })
         .sort((a, b) => (a.isLocal === b.isLocal ? b.totalUsd - a.totalUsd : a.isLocal ? -1 : 1));
+    const consolidatedCajas = consolidateRevokedCajasByName(cajas, { sharedDrawer: false });
 
-    const todaySales = cajas.flatMap((c) => c.todaySales.map((s) => ({ ...s, _cajaName: c.name })));
-    const cashFlow = cajas.flatMap((c) => c.cashFlow);
-    const expenses = cajas.flatMap((c) => c.expenses);
+    const todaySales = consolidatedCajas.flatMap((c) => c.todaySales.map((s) => ({ ...s, _cajaName: c.name })));
+    const cashFlow = consolidatedCajas.flatMap((c) => c.cashFlow);
+    const expenses = consolidatedCajas.flatMap((c) => c.expenses);
     const paymentBreakdown = FinancialEngine.calculatePaymentBreakdown(cashFlow);
     const fondoBreakdown = FinancialEngine.calculatePaymentBreakdown(
         cashFlow.filter((s) => s.tipo === 'APERTURA_CAJA' || s.tipo === 'APORTE_CAJA'),
     );
 
     return {
-        cajas,
+        cajas: consolidatedCajas,
         localDeviceId: localId,
         totals: {
             todaySales,
             todayCashFlow: cashFlow,
             todayExpenses: expenses,
-            todayTotalUsd: sumR(cajas.map((c) => c.totalUsd)),
-            todayTotalBs: sumR(cajas.map((c) => c.totalBs)),
-            todayTotalCop: sumR(cajas.map((c) => c.totalCop)),
-            todayItemsSold: cajas.reduce((n, c) => n + c.itemsSold, 0),
-            todayExpensesUsd: sumR(cajas.map((c) => c.expensesUsd)),
-            todayGastosUsd: sumR(cajas.map((c) => c.gastosUsd)),
-            todayProfit: sumR(cajas.map((c) => c.profit)),
+            todayTotalUsd: sumR(consolidatedCajas.map((c) => c.totalUsd)),
+            todayTotalBs: sumR(consolidatedCajas.map((c) => c.totalBs)),
+            todayTotalCop: sumR(consolidatedCajas.map((c) => c.totalCop)),
+            todayItemsSold: consolidatedCajas.reduce((n, c) => n + c.itemsSold, 0),
+            todayExpensesUsd: sumR(consolidatedCajas.map((c) => c.expensesUsd)),
+            todayGastosUsd: sumR(consolidatedCajas.map((c) => c.gastosUsd)),
+            todayProfit: sumR(consolidatedCajas.map((c) => c.profit)),
             paymentBreakdown,
             fondoBreakdown,
             todayReceivables: computeReceivablesMovements(cashFlow),

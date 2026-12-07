@@ -544,7 +544,7 @@ export default function ReportsMetricsTab({
                             )}
 
                             {/* Transaction Rows */}
-                            <div className="grid grid-cols-1 xl:grid-cols-2 gap-2.5 items-start">
+                            <div className="space-y-2.5">
                             {searchedSales.slice(0, visibleCount).map(s => (
                                 <TransactionRow
                                     key={s.id}
