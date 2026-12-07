@@ -669,7 +669,13 @@ export function ManagePanel({
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
                         <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-black uppercase tracking-wider ${isTrial ? 'bg-sky-500/10 text-sky-700 dark:text-sky-300' : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'}`}>
-                            {isTrial ? 'Prueba' : license.status}
+                            {isTrial
+                                ? 'Prueba'
+                                : license.status === 'active'
+                                    ? (!license.expires_at ? 'Permanente' : 'Activa')
+                                    : license.status === 'suspended'
+                                        ? 'Suspendida'
+                                        : license.status}
                         </span>
                         {onOpenLanPairing && (
                             <button

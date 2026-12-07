@@ -1,6 +1,6 @@
 # Memoria Viva — Cómo funciona Precios al Día hoy
 
-**Última actualización:** 2026-12-07 · **Versión actual:** `v2.3.8` · **Ficha técnica completa:** [FICHA-TECNICA.md](sistema/FICHA-TECNICA.md) · **Diagramas de flujo:** [FLUJOS-DEL-SISTEMA.md](sistema/FLUJOS-DEL-SISTEMA.md) · **Manual por pantallas:** [INICIO.md](sistema/INICIO.md)
+**Última actualización:** 2026-12-07 · **Versión actual:** `v2.3.9` · **Ficha técnica completa:** [FICHA-TECNICA.md](sistema/FICHA-TECNICA.md) · **Diagramas de flujo:** [FLUJOS-DEL-SISTEMA.md](sistema/FLUJOS-DEL-SISTEMA.md) · **Manual por pantallas:** [INICIO.md](sistema/INICIO.md)
 
 ## En resumen
 

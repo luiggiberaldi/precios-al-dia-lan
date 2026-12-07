@@ -703,3 +703,17 @@
 - Release `v2.3.8`: actualizados `desktop/package.json`, `AGENT.md` y `docs/ESTADO-ACTUAL.md`.
 **Casos y errores:** sin caso nuevo (blindaje de continuidad operativa y release acumulativo `v2.3.8`).
 **Verificación:** `eslint --quiet` en todos los archivos nuevos/modificados (`0` errores), `vitest run` en suites multicaja/Clientes/Reportes (`26/26` pruebas pasan), `bun run build` y `bun run docs:check`. Empaquetado de instalador Windows `.exe` (`bun run desktop:release`) y prueba con 2 PCs físicas: no verificado en esta sesión.
+
+
+
+## 2026-12-07 — Corrección de duplicación en Reportes y «Por caja · hoy» en modo Caja Compartida + texto de licencia en español
+
+**Contexto:** el dueño detectó con capturas que en modo Caja Compartida (1) **Reportes → Ventas (Todas las cajas)** mostraba cada venta duplicada (una vez con etiqueta `CAJA 1` y otra con su caja real, doblando el total), (2) **Por caja · hoy** repetía el mismo efectivo esperado de la gaveta compartida en todas las filas, y (3) el badge de licencia activa en *Equipos y empleados* imprimía `active` en inglés.
+**Cambios:**
+- `src/nube/allCajasToday.js` (`mergeAllCajasRecords` y `salesOfDayAllCajas`): deduplicación real por `nube.saleId` (UUID global) y por `id` en modo Caja Compartida, conservando siempre la etiqueta `_cajaName` de la caja original que emitió la venta y manteniendo `_deviceId` indefinido solo para las ventas propias de esta caja.
+- `src/nube/allCajasSales.js` (`mergeCajasSales`): deduplicación por `nube.saleId` si una misma venta existía sincronizada tanto en modo separado como en caja compartida.
+- `src/components/Dashboard/DashboardPorCaja.jsx` y `src/views/DashboardView.jsx`: en modo Caja Compartida (`isSharedDrawer`), el efectivo esperado total de la gaveta se muestra **una sola vez** en el encabezado del bloque en lugar de repetirse en cada fila de caja.
+- `src/nube/NubeScreens.jsx`: traducido el badge de licencia en *Equipos y empleados* (`Permanente` / `Activa` / `Suspendida` en lugar de `active`).
+- Nuevo `tests/nube/allCajasDedupShared.test.jsx`: 3 pruebas unitarias cubriendo cero duplicación en `mergeAllCajasRecords`, `salesOfDayAllCajas`, `mergeCajasSales` y `DashboardPorCaja` compartido (`3/3` pasan).
+**Casos y errores:** sin caso nuevo (corrección de deduplicación y presentación en modo Caja Compartida).
+**Verificación:** `vitest run` en 4 suites `allCajas` (`22/22` pruebas pasan), `eslint --quiet` en los 6 archivos tocados (`0` errores), `bun run build` y `bun run docs:check`. Prueba en vivo con 2 PCs físicas: pendiente de confirmar tras compilar nueva versión.

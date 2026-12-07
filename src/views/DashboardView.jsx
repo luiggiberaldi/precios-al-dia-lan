@@ -897,6 +897,7 @@ export default function DashboardView({ rates, triggerHaptic, onNavigate, theme,
                                 {isNubeManager && allCajas.summary && (
                                     <DashboardPorCaja
                                         cajas={allCajas.summary.cajas}
+                                        isSharedDrawer={Boolean(allCajas.summary.isSharedDrawer)}
                                         loading={allCajas.loading}
                                         loadedAt={allCajas.loadedAt}
                                         error={allCajas.error}

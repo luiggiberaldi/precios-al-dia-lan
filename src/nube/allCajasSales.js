@@ -85,8 +85,27 @@ export function mergeCajasSales(rows, cajaByDevice = {}, memberNames = {}) {
 
     for (const sale of parsed) {
         if (!sale._deviceId && deviceKeysBySaleId.has(String(sale.id))) continue;
-        const key = sale._deviceId ? `${sale._deviceId}:${sale.id}` : `sin-caja:${sale.id}`;
-        if (!byKey.has(key)) byKey.set(key, sale);
+        // Si la venta trae UUID oficial de servidor (`nube.saleId`), es único en todo el negocio:
+        // evita duplicar la misma venta si se sincronizó tanto en modo separado como en caja compartida.
+        const nubeSaleId = sale?.nube?.saleId ? String(sale.nube.saleId) : null;
+        const key = nubeSaleId
+            ? `nube:${nubeSaleId}`
+            : (sale._deviceId ? `${sale._deviceId}:${sale.id}` : `sin-caja:${sale.id}`);
+        const prev = byKey.get(key);
+        if (!prev) {
+            byKey.set(key, sale);
+        } else {
+            // Conservar datos de cierre/anulación y priorizar la copia con equipo identificado
+            byKey.set(key, {
+                ...prev,
+                ...sale,
+                _deviceId: prev._deviceId || sale._deviceId,
+                _caja: prev._caja || sale._caja,
+                _vendedor: sale._vendedor || prev._vendedor,
+                cajaCerrada: Boolean(prev.cajaCerrada || sale.cajaCerrada),
+                status: (prev.status === 'ANULADA' || sale.status === 'ANULADA') ? 'ANULADA' : (sale.status || prev.status),
+            });
+        }
     }
     return [...byKey.values()].sort((a, b) => (Date.parse(b.timestamp) || 0) - (Date.parse(a.timestamp) || 0));
 }

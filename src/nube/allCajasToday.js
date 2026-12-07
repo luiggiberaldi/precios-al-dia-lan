@@ -276,27 +276,82 @@ export function buildAllCajasSummary({
  * T23 (ALT-17): unión deduplicada de todos los registros de esta caja (copia local fresca)
  * más los registros de las demás cajas de la nube/LAN. Sirve tanto para los Reportes
  * consolidados («Todas las cajas») como para `weekData` y `topProducts` del Inicio.
+ *
+ * En modo Caja Compartida (o tras reasignar equipo), `localSales` ya contiene copias
+ * bajadas de otras cajas: deduplicamos por `nube.saleId` (UUID global) y por `id` en modo
+ * compartido, conservando siempre la etiqueta de la caja original que emitió la venta.
  */
-export function mergeAllCajasRecords({ remoteSales = [], localSales = [], localDeviceId = null, labels = {} } = {}) {
+export function mergeAllCajasRecords({
+    remoteSales = [],
+    localSales = [],
+    localDeviceId = null,
+    labels = {},
+    sharedDrawerMode = isSharedCashDrawerMode(),
+} = {}) {
     const localId = localDeviceId || inferLocalDeviceId(remoteSales, localSales);
-    const localIds = new Set(localSales.filter(Boolean).map((s) => String(s.id)));
     const localName = (localId && labels[localId]) || 'Esta caja';
-    const localTagged = localSales.filter(Boolean).map((s) => ({
-        ...s,
-        _cajaName: s._cajaName || localName,
-    }));
-    const remoteTagged = remoteSales
-        .filter((s) => {
-            if (!s) return false;
-            if (localId && s._deviceId === localId) return false;
-            if (!s._deviceId && localIds.has(String(s.id))) return false;
-            return true;
-        })
-        .map((s) => ({
-            ...s,
-            _cajaName: (s._deviceId && labels[s._deviceId]) || s._cajaLabel || (s._caja ? `Caja ${s._caja}` : 'Otra caja'),
-        }));
-    return [...localTagged, ...remoteTagged].sort((a, b) => (Date.parse(b.timestamp) || 0) - (Date.parse(a.timestamp) || 0));
+    const nameForRemote = (s) => (s?._deviceId && labels[s._deviceId]) || s?._cajaLabel || (s?._caja ? `Caja ${s._caja}` : 'Otra caja');
+    const nameForLocal = (s) => (s?._deviceId && labels[s._deviceId]) || s?._cajaLabel || s?._cajaName || localName;
+
+    const keyFor = (rec, fallbackDeviceId = null) => {
+        if (rec?.nube?.saleId) return `nube:${String(rec.nube.saleId)}`;
+        if (sharedDrawerMode) return `id:${String(rec.id)}`;
+        const dev = rec?._deviceId || fallbackDeviceId;
+        return dev ? `dev:${dev}:${String(rec.id)}` : `id:${String(rec.id)}`;
+    };
+
+    const byKey = new Map();
+    const remoteById = new Map();
+
+    // 1. Sembrar remotos primero (traen `_deviceId`, `_cajaLabel` y `_vendedor` oficiales).
+    for (const s of remoteSales) {
+        if (!s || s.id == null) continue;
+        const tagged = { ...s, _cajaName: nameForRemote(s) };
+        const k = keyFor(tagged);
+        if (!byKey.has(k)) byKey.set(k, tagged);
+        if (!remoteById.has(String(s.id))) remoteById.set(String(s.id), k);
+    }
+
+    // 2. Superponer copia local (más fresca para esta caja) sin duplicar ventas ya recibidas de otras cajas.
+    for (const s of localSales) {
+        if (!s || s.id == null) continue;
+        const explicitKey = keyFor(s, localId);
+        const fallbackRemoteKey = (!s._deviceId && remoteById.has(String(s.id))) ? remoteById.get(String(s.id)) : null;
+        const matchKey = byKey.has(explicitKey) ? explicitKey : (fallbackRemoteKey && byKey.has(fallbackRemoteKey) ? fallbackRemoteKey : explicitKey);
+        const prev = byKey.get(matchKey);
+
+        if (prev) {
+            const ownerDeviceId = prev._deviceId || s._deviceId || localId;
+            const isOwnSale = Boolean(localId && ownerDeviceId === localId);
+            const ownerCajaName = (ownerDeviceId && labels[ownerDeviceId]) || prev._cajaName || nameForLocal(s);
+            const mergedRec = {
+                ...prev,
+                ...s,
+                _cajaName: ownerCajaName,
+                ...(!s.vendedor && prev._vendedor ? { _vendedor: prev._vendedor } : {}),
+                cajaCerrada: Boolean(s.cajaCerrada || prev.cajaCerrada),
+                status: (s.status === 'ANULADA' || prev.status === 'ANULADA') ? 'ANULADA' : (s.status || prev.status),
+            };
+            if (isOwnSale) {
+                delete mergedRec._deviceId;
+            } else if (ownerDeviceId) {
+                mergedRec._deviceId = ownerDeviceId;
+            }
+            byKey.set(matchKey, mergedRec);
+        } else {
+            const isRemoteOwned = Boolean(s._deviceId && (!localId || s._deviceId !== localId));
+            const nextRec = {
+                ...s,
+                _cajaName: nameForLocal(s),
+            };
+            if (!isRemoteOwned) {
+                delete nextRec._deviceId;
+            }
+            byKey.set(matchKey, nextRec);
+        }
+    }
+
+    return [...byKey.values()].sort((a, b) => (Date.parse(b.timestamp) || 0) - (Date.parse(a.timestamp) || 0));
 }
 
 /**
@@ -348,25 +403,25 @@ export function computeConsolidatedDashboardCharts(records = [], { today = getLo
 
 /**
  * «Ventas del día» del historial: lo de HOY (fecha de calendario) de todas las cajas,
- * con lo de esta caja tomado de la copia local. Más reciente primero.
+ * con lo de esta caja tomado de la copia local y deduplicado también en modo Caja Compartida.
  */
-export function salesOfDayAllCajas({ remoteSales = [], localSales = [], localDeviceId = null, labels = {}, today = getLocalISODate() } = {}) {
-    const localId = localDeviceId || inferLocalDeviceId(remoteSales, localSales);
-    const localIds = new Set(localSales.filter(Boolean).map((s) => String(s.id)));
+export function salesOfDayAllCajas({
+    remoteSales = [],
+    localSales = [],
+    localDeviceId = null,
+    labels = {},
+    today = getLocalISODate(),
+    sharedDrawerMode = isSharedCashDrawerMode(),
+} = {}) {
     const isToday = (s) => s?.timestamp && getLocalISODate(new Date(s.timestamp)) === today;
-    const localName = (localId && labels[localId]) || 'Esta caja';
-    // La copia local de una venta vieja no dice quién cobró; la subida a la nube sí.
-    const remoteSeller = new Map(remoteSales.filter((s) => s?._vendedor).map((s) => [String(s.id), s._vendedor]));
-    const local = localSales.filter(isToday).map((s) => ({
-        ...s,
-        _cajaName: localName,
-        ...(!s.vendedor && remoteSeller.has(String(s.id)) ? { _vendedor: remoteSeller.get(String(s.id)) } : {}),
-    }));
-    const remote = remoteSales.filter((s) => isToday(s)
-        && !(localId && s._deviceId === localId)
-        && !(!s._deviceId && localIds.has(String(s.id))))
-        .map((s) => ({ ...s, _cajaName: (s._deviceId && labels[s._deviceId]) || s._cajaLabel || null }));
-    return onlySalesHistory([...local, ...remote]).sort((a, b) => (Date.parse(b.timestamp) || 0) - (Date.parse(a.timestamp) || 0));
+    const merged = mergeAllCajasRecords({
+        remoteSales: remoteSales.filter(isToday),
+        localSales: localSales.filter(isToday),
+        localDeviceId,
+        labels,
+        sharedDrawerMode,
+    });
+    return onlySalesHistory(merged);
 }
 
 /** Nombres de las cajas (account_devices.label), revocación e id oficial de esta caja. */
