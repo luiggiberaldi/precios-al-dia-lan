@@ -7,7 +7,7 @@
  * `GROQ_KEYS` en el servidor (saltando además el geo-bloqueo desde Venezuela).
  */
 
-export const INVOICE_VISION_MODEL = 'meta-llama/llama-4-scout-17b-16e-instruct';
+export const INVOICE_VISION_MODEL = 'qwen/qwen3.8-27b';
 export const MAX_IMAGE_DATA_URI_CHARS = 5_500_000; // ~4 MB base64
 
 const INVOICE_SYSTEM_PROMPT = `Eres un extractor experto de facturas y notas de entrega de distribuidores y mayoristas en Venezuela.

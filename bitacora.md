@@ -954,3 +954,14 @@
 - `tests/invoiceImport.test.js` (nuevo) y actualización en `docs/ESTADO-ACTUAL.md`.
 **Casos y errores:** sin errores nuevos. Pendiente subir `GROQ_KEYS` a Cloudflare Workers y desplegar con autorización del dueño.
 **Verificación:** `tests/invoiceImport.test.js`, ESLint (`0` errores), `bun run docs:check` y `bun run build`. No verificado aún en producción Cloudflare (pendiente subir secreto `GROQ_KEYS` y deploy).
+
+
+## 2026-12-08 — Release v2.3.18: fix arranque DashboardView (TDZ) y modelo Groq Vision qwen3.8-27b
+
+**Contexto:** al abrir el instalador `v2.3.17` en escritorio apareció `ReferenceError: Cannot access 'Oe' before initialization` en Inicio porque `suppliersList` y `supplierInvoices` se referenciaban en un `useMemo` antes de declararse. Además, Groq retiró `llama-4-scout`, reemplazándolo por `qwen/qwen3.8-27b`.
+**Cambios:**
+- `src/views/DashboardView.jsx`: se movió la declaración de `suppliersList` y `supplierInvoices` arriba del `useEffect`/`useMemo` de alertas de proveedores.
+- `desktop/server/invoiceParserCore.mjs`: actualizado `INVOICE_VISION_MODEL` a `qwen/qwen3.8-27b` y formato multimodal compatible (mensaje `user` unificado).
+- Versión elevada a `v2.3.18` en `desktop/package.json`, `AGENT.md` y `docs/ESTADO-ACTUAL.md`.
+**Casos y errores:** corrección inmediata del hotfix de `v2.3.17`.
+**Verificación:** prueba en vivo de `/api/parse-invoice` con factura venezolana de 16 artículos (`16/16` leídos en `5.3 s`), `tests/invoiceImport.test.js` (`4/4`), `tests/supplierDueAlerts.test.js` (`2/2`), `tests/reportsFilters.test.js` (`3/3`), ESLint (`0` errores), `bun run docs:check` y `bun run desktop:release` (`v2.3.18`).

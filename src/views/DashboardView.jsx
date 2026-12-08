@@ -118,6 +118,8 @@ export default function DashboardView({ rates, triggerHaptic, onNavigate, theme,
     // Data loading
     const { sales, setSales, customers, setCustomers, isLoadingLocal, refreshData } = useDashboardData(isActive, requestPermission);
     const isLoading = isLoadingProducts || isLoadingLocal;
+    const [suppliersList, setSuppliersList] = useState([]);
+    const [supplierInvoices, setSupplierInvoices] = useState([]);
 
     // Alertas de facturas de proveedores vencidas o por vencer en 5 días (solo roles con acceso a Proveedores)
     useEffect(() => {
@@ -178,8 +180,6 @@ export default function DashboardView({ rates, triggerHaptic, onNavigate, theme,
     const [isRefreshing, setIsRefreshing] = useState(false);
     const [selectedChartDate, setSelectedChartDate] = useState(null);
     const [showTopDeudas, setShowTopDeudas] = useState(false);
-    const [suppliersList, setSuppliersList] = useState([]);
-    const [supplierInvoices, setSupplierInvoices] = useState([]);
     const [isScrolled, setIsScrolled] = useState(false);
 
     const [showCierreSummary, setShowCierreSummary] = useState(false);
