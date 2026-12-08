@@ -1,5 +1,7 @@
+import { buildSalesCsv } from '../utils/reportsFilters';
+
 /**
- * Hook that encapsulates PDF / WhatsApp export logic for the Reports view.
+ * Hook that encapsulates PDF / CSV (Excel) export logic for the Reports view.
  * Extracted from ReportsView to keep the view lean.
  */
 export function useReportExport({ triggerHaptic }) {
@@ -48,5 +50,25 @@ export function useReportExport({ triggerHaptic }) {
         }
     };
 
-    return { handleExportPDF };
+    const handleExportCSV = ({ sales = [], from = '', to = '', bcvRate = 0 }) => {
+        triggerHaptic && triggerHaptic();
+        try {
+            const csv = buildSalesCsv(sales, { bcvRate });
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            const safeFrom = from || 'inicio';
+            const safeTo = to || safeFrom;
+            link.href = url;
+            link.download = `reporte_ventas_${safeFrom}_a_${safeTo}.csv`;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+        } catch (e) {
+            console.error('Error exportando CSV:', e);
+        }
+    };
+
+    return { handleExportPDF, handleExportCSV };
 }

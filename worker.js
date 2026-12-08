@@ -12,6 +12,7 @@ import {
   searchProductImagesCore,
   fetchExternalImageSafe,
 } from "./desktop/server/imageSearchCore.mjs";
+import { parseInvoiceWithGroq } from "./desktop/server/invoiceParserCore.mjs";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 // INFRA-004: 10 chars alfanuméricos (36^10 ≈ 3.6×10^15 combinaciones) en vez de
@@ -784,6 +785,29 @@ export default {
 
     if (url.pathname === '/api/image-proxy') {
       return handleImageProxy(request, env);
+    }
+
+    if (url.pathname === '/api/parse-invoice') {
+      const corsHeaders = buildCorsHeaders(request, env);
+      if (request.method === 'OPTIONS') {
+        return withSecurityHeaders(new Response(null, { status: 204, headers: corsHeaders }));
+      }
+      if (request.method !== 'POST') {
+        return withSecurityHeaders(jsonResponse({ error: 'Method not allowed' }, { status: 405, headers: corsHeaders }));
+      }
+      try {
+        const body = await request.json();
+        const result = await parseInvoiceWithGroq({
+          imageDataUri: body?.imageDataUri,
+          groqKeys: env.GROQ_KEYS || env.GROQ_API_KEY || '',
+        });
+        if (!result.ok) {
+          return withSecurityHeaders(jsonResponse({ error: result.error }, { status: result.status, headers: corsHeaders }));
+        }
+        return withSecurityHeaders(jsonResponse({ success: true, invoice: result.invoice, model: result.model }, { status: 200, headers: corsHeaders }));
+      } catch {
+        return withSecurityHeaders(jsonResponse({ error: 'No se pudo procesar la solicitud de factura.' }, { status: 400, headers: corsHeaders }));
+      }
     }
 
     // Archivos que NUNCA deben cachearse en el CDN:

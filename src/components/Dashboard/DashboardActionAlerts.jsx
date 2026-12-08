@@ -1,7 +1,8 @@
-import React from 'react';
-import { AlertTriangle, CheckCircle2, ChevronDown, ChevronRight, ChevronUp, Users } from 'lucide-react';
-import { formatBs, formatCop } from '../../utils/calculatorUtils';
+import React, { useState } from 'react';
+import { AlertTriangle, CheckCircle2, ChevronDown, ChevronRight, ChevronUp, Truck, Users } from 'lucide-react';
+import { formatBs, formatCop, formatUsd } from '../../utils/calculatorUtils';
 import { dispatchSmartStockNavigation } from '../../utils/smartStockAlerts';
+import { mulR } from '../../utils/dinero';
 import CasheaIcon from '../CasheaIcon';
 
 /**
@@ -14,6 +15,7 @@ export default function DashboardActionAlerts({
     outOfStockProducts = [],
     lowStockProducts = [],
     totalDeudas = { count: 0, totalUsd: 0, top5: [] },
+    supplierDueAlerts = { totalCount: 0, overdueCount: 0, dueSoonCount: 0, totalRemainingUsd: 0, items: [] },
     showTopDeudas = false,
     setShowTopDeudas,
     bcvRate = 1,
@@ -21,12 +23,15 @@ export default function DashboardActionAlerts({
     copPrimary = false,
     tasaCop = 0,
     onNavigate,
+    onOpenSuppliers,
     triggerHaptic,
 }) {
+    const [showSupplierAlerts, setShowSupplierAlerts] = useState(false);
     const outCount = outOfStockProducts.length;
     const lowCount = lowStockProducts.length;
     const debtCount = totalDeudas?.count || 0;
-    const hasAlerts = outCount > 0 || lowCount > 0 || debtCount > 0;
+    const supplierDueCount = supplierDueAlerts?.totalCount || 0;
+    const hasAlerts = outCount > 0 || lowCount > 0 || debtCount > 0 || supplierDueCount > 0;
 
     const goOutOfStock = () => {
         triggerHaptic?.();
@@ -73,7 +78,7 @@ export default function DashboardActionAlerts({
                 </h3>
                 {hasAlerts ? (
                     <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400">
-                        {(outCount > 0 ? 1 : 0) + (lowCount > 0 ? 1 : 0) + (debtCount > 0 ? 1 : 0)} avisos
+                        {(outCount > 0 ? 1 : 0) + (lowCount > 0 ? 1 : 0) + (debtCount > 0 ? 1 : 0) + (supplierDueCount > 0 ? 1 : 0)} avisos
                     </span>
                 ) : (
                     <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400">
@@ -88,7 +93,7 @@ export default function DashboardActionAlerts({
                     <div className="min-w-0">
                         <p className="text-xs font-bold text-emerald-800 dark:text-emerald-300">Todo en orden</p>
                         <p className="text-[11px] text-emerald-700/80 dark:text-emerald-400/80">
-                            Sin productos agotados ni deudas pendientes.
+                            Sin productos agotados, deudas ni facturas por vencer.
                         </p>
                     </div>
                 </div>
@@ -196,6 +201,111 @@ export default function DashboardActionAlerts({
                                             </div>
                                         );
                                     })}
+                                </div>
+                            )}
+                        </div>
+                    )}
+
+                    {/* Facturas de proveedores vencidas o por vencer en los próximos 5 días */}
+                    {supplierDueCount > 0 && (
+                        <div
+                            data-testid="dashboard-supplier-due-alerts"
+                            className={`p-3 rounded-xl border ${
+                                supplierDueAlerts.overdueCount > 0
+                                    ? 'bg-rose-50/70 dark:bg-rose-950/20 border-rose-200/80 dark:border-rose-900/40'
+                                    : 'bg-amber-50/70 dark:bg-amber-950/20 border-amber-200/80 dark:border-amber-900/40'
+                            }`}
+                        >
+                            <div className="flex items-center justify-between gap-2">
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setShowSupplierAlerts((prev) => !prev);
+                                        triggerHaptic?.();
+                                    }}
+                                    className="flex items-center gap-2 min-w-0 text-left flex-1"
+                                >
+                                    <div
+                                        className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
+                                            supplierDueAlerts.overdueCount > 0
+                                                ? 'bg-rose-100 dark:bg-rose-900/40 text-rose-600 dark:text-rose-400'
+                                                : 'bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-400'
+                                        }`}
+                                    >
+                                        <Truck size={14} />
+                                    </div>
+                                    <div className="min-w-0">
+                                        <p className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
+                                            Proveedores por pagar:{' '}
+                                            <span
+                                                className={`font-black tabular-nums ${
+                                                    supplierDueAlerts.overdueCount > 0
+                                                        ? 'text-rose-600 dark:text-rose-400'
+                                                        : 'text-amber-700 dark:text-amber-400'
+                                                }`}
+                                            >
+                                                {copEnabled && copPrimary && tasaCop > 0
+                                                    ? `${formatCop(mulR(supplierDueAlerts.totalRemainingUsd, tasaCop))} COP`
+                                                    : `$${formatUsd(supplierDueAlerts.totalRemainingUsd)}`}
+                                            </span>
+                                        </p>
+                                        <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                                            {supplierDueAlerts.overdueCount > 0
+                                                ? `${supplierDueAlerts.overdueCount} ${supplierDueAlerts.overdueCount === 1 ? 'vencida' : 'vencidas'}`
+                                                : null}
+                                            {supplierDueAlerts.overdueCount > 0 && supplierDueAlerts.dueSoonCount > 0 ? ' · ' : null}
+                                            {supplierDueAlerts.dueSoonCount > 0
+                                                ? `${supplierDueAlerts.dueSoonCount} ${supplierDueAlerts.dueSoonCount === 1 ? 'vence en 5 días o menos' : 'vencen en 5 días o menos'}`
+                                                : null}
+                                            {bcvRate > 0 ? ` · ${formatBs(mulR(supplierDueAlerts.totalRemainingUsd, bcvRate))} Bs` : ''}
+                                        </p>
+                                    </div>
+                                    {showSupplierAlerts
+                                        ? <ChevronUp size={15} className="text-slate-400 shrink-0" />
+                                        : <ChevronDown size={15} className="text-slate-400 shrink-0" />}
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        triggerHaptic?.();
+                                        if (onOpenSuppliers) onOpenSuppliers();
+                                        else onNavigate?.('clientes');
+                                    }}
+                                    className="text-[11px] font-bold text-brand hover:underline flex items-center gap-0.5 shrink-0 pl-1"
+                                >
+                                    Ver <ChevronRight size={13} />
+                                </button>
+                            </div>
+
+                            {showSupplierAlerts && Array.isArray(supplierDueAlerts.items) && supplierDueAlerts.items.length > 0 && (
+                                <div className="mt-2.5 pt-2.5 border-t border-slate-200/70 dark:border-slate-700/70 space-y-1.5">
+                                    {supplierDueAlerts.items.slice(0, 5).map((inv) => {
+                                        const dueLabel = inv.daysUntilDue < 0
+                                            ? `Vencida hace ${Math.abs(inv.daysUntilDue)}d`
+                                            : inv.daysUntilDue === 0
+                                                ? 'Vence hoy'
+                                                : `Vence en ${inv.daysUntilDue}d`;
+                                        return (
+                                            <div key={inv.id} className="flex items-center justify-between text-xs gap-2">
+                                                <div className="min-w-0">
+                                                    <span className="font-semibold text-slate-700 dark:text-slate-200 truncate block">
+                                                        {inv.supplierName}{inv.invoiceNumber ? ` · #${inv.invoiceNumber}` : ''}
+                                                    </span>
+                                                    <span className={`text-[10px] font-bold ${inv.isOverdue ? 'text-rose-600 dark:text-rose-400' : 'text-amber-700 dark:text-amber-400'}`}>
+                                                        {dueLabel}
+                                                    </span>
+                                                </div>
+                                                <span className="font-black text-slate-800 dark:text-slate-100 tabular-nums shrink-0">
+                                                    ${formatUsd(inv.remainingUsd)}
+                                                </span>
+                                            </div>
+                                        );
+                                    })}
+                                    {supplierDueAlerts.items.length > 5 && (
+                                        <p className="text-[10px] font-bold text-slate-400 pt-0.5">
+                                            +{supplierDueAlerts.items.length - 5} facturas más en Proveedores
+                                        </p>
+                                    )}
                                 </div>
                             )}
                         </div>

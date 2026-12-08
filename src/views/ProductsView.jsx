@@ -25,6 +25,10 @@ import ConfirmModal from '../components/ConfirmModal';
 import CategoryManagerModal from '../components/Products/CategoryManagerModal';
 import BulkPriceAdjustModal from '../components/Products/BulkPriceAdjustModal';
 import StockBatchModal from '../components/Products/StockBatchModal';
+import InvoiceImportModal from '../components/Products/InvoiceImportModal';
+import { safeUuid } from '../utils/safeUuid';
+import { round2, mulR, sumR } from '../utils/dinero';
+import { useOfflineQueue } from '../hooks/useOfflineQueue';
 import ProductKardexModal from '../components/Products/ProductKardexModal';
 import InventoryMovementsModal from '../components/Products/InventoryMovementsModal';
 import { useProductContext } from '../context/ProductContext';
@@ -241,6 +245,99 @@ export const ProductsView = ({ rates, triggerHaptic, onNavigate }) => {
     const [isShareOpen, setIsShareOpen] = useState(false);
     const [isBulkPriceOpen, setIsBulkPriceOpen] = useState(false);
     const [isStockBatchOpen, setIsStockBatchOpen] = useState(false);
+    const [isInvoiceImportOpen, setIsInvoiceImportOpen] = useState(false);
+    const [importSuppliers, setImportSuppliers] = useState([]);
+    const { isOnline } = useOfflineQueue();
+
+    useEffect(() => {
+        if (!isInvoiceImportOpen) return undefined;
+        let alive = true;
+        storageService.getItem('bodega_suppliers_v1', []).then((list) => {
+            if (alive) setImportSuppliers(Array.isArray(list) ? list : []);
+        }).catch(() => {});
+        return () => { alive = false; };
+    }, [isInvoiceImportOpen]);
+
+    const handleConfirmInvoiceImport = async ({ rows = [], supplierMeta = null } = {}) => {
+        if (!Array.isArray(rows) || rows.length === 0) return;
+        const nowIso = new Date().toISOString();
+        const byId = new Map(products.map((p) => [String(p.id), p]));
+        const updatedMap = new Map(products.map((p) => [String(p.id), p]));
+        const createdProducts = [];
+        let restockCount = 0;
+
+        for (const row of rows) {
+            const addUnits = round2(mulR(Math.max(0, Number(row.qty) || 0), Math.max(1, Math.trunc(Number(row.unitsPerPackage) || 1))));
+            const unitCost = round2(Math.max(0, Number(row.unitCostUsd) || 0));
+            const salePrice = round2(Math.max(0, Number(row.salePriceUsd) || 0));
+
+            if (row.action === 'restock' && row.matchedProductId && byId.has(String(row.matchedProductId))) {
+                const prev = updatedMap.get(String(row.matchedProductId));
+                const nextStock = sumR([Number(prev.stock) || 0, addUnits]);
+                updatedMap.set(String(prev.id), {
+                    ...prev,
+                    stock: nextStock,
+                    costUsd: unitCost > 0 ? unitCost : prev.costUsd,
+                    priceUsd: salePrice > 0 ? salePrice : prev.priceUsd,
+                    updatedAt: nowIso,
+                });
+                restockCount += 1;
+            } else {
+                const newProd = {
+                    id: safeUuid(),
+                    name: String(row.name || '').trim(),
+                    barcode: String(row.barcode || '').trim(),
+                    category: String(row.category || 'Viveres').trim(),
+                    stock: addUnits,
+                    costUsd: unitCost,
+                    priceUsd: salePrice > 0 ? salePrice : unitCost,
+                    unit: 'unidad',
+                    image: row.autoImage || '',
+                    createdAt: nowIso,
+                    updatedAt: nowIso,
+                };
+                createdProducts.push(newProd);
+            }
+        }
+
+        const nextProducts = [...createdProducts, ...Array.from(updatedMap.values())];
+        const persistedProducts = await persistCatalogLocked({
+            local: nextProducts,
+            base: products,
+            storage: storageService,
+        });
+        setProducts(persistedProducts);
+
+        if (supplierMeta && supplierMeta.supplierId && supplierMeta.totalUsd > 0) {
+            await withLock('bodega_supplier_invoices_v1', async () => {
+                const currentInvoices = await storageService.getItem('bodega_supplier_invoices_v1', []);
+                const list = Array.isArray(currentInvoices) ? currentInvoices : [];
+                const todayDate = new Date();
+                let dueDate = '';
+                if (!supplierMeta.isPaid && supplierMeta.creditDays > 0) {
+                    const dueObj = new Date(todayDate.getTime() + supplierMeta.creditDays * 24 * 60 * 60 * 1000);
+                    dueDate = `${dueObj.getFullYear()}-${String(dueObj.getMonth() + 1).padStart(2, '0')}-${String(dueObj.getDate()).padStart(2, '0')}`;
+                }
+                const newInvoice = {
+                    id: safeUuid(),
+                    supplierId: supplierMeta.supplierId,
+                    invoiceNumber: supplierMeta.invoiceNumber || '',
+                    amountUsd: round2(supplierMeta.totalUsd),
+                    date: nowIso,
+                    timestamp: nowIso,
+                    dueDate,
+                    status: supplierMeta.isPaid ? 'PAGADA' : 'PENDIENTE',
+                    notes: `Importada desde Inventario (${rows.length} artículos)`,
+                };
+                await storageService.setItem('bodega_supplier_invoices_v1', [newInvoice, ...list]);
+            });
+        }
+
+        const parts = [];
+        if (restockCount > 0) parts.push(`${restockCount} reposiciones`);
+        if (createdProducts.length > 0) parts.push(`${createdProducts.length} nuevos`);
+        showToast(`Mercancía ingresada: ${parts.join(' · ')}`, 'success');
+    };
     const [deleteCategoryConfirmId, setDeleteCategoryConfirmId] = useState(null);
 
     // Share State
@@ -1147,6 +1244,7 @@ export const ProductsView = ({ rates, triggerHaptic, onNavigate }) => {
                 setIsDeleteAllModalOpen={setIsDeleteAllModalOpen}
                 setIsCategoryManagerOpen={setIsCategoryManagerOpen}
                 setIsStockBatchOpen={setIsStockBatchOpen}
+                onOpenInvoiceImport={() => setIsInvoiceImportOpen(true)}
                 onOpenMovements={() => setIsMovementsOpen(true)}
                 duplicateGroupCount={dupSummary.groups.length}
                 onOpenDuplicateMerge={() => { dismissPostImportDups(); setIsDuplicateMergeOpen(true); }}
@@ -1566,6 +1664,18 @@ export const ProductsView = ({ rates, triggerHaptic, onNavigate }) => {
                 copEnabled={copEnabled}
                 tasaCop={tasaCop}
                 copPrimary={copPrimary}
+            />
+
+            {/* Función Estrella: Cargar por Foto (IA) o Excel */}
+            <InvoiceImportModal
+                isOpen={isInvoiceImportOpen}
+                onClose={() => setIsInvoiceImportOpen(false)}
+                products={products}
+                suppliers={importSuppliers}
+                effectiveRate={effectiveRate}
+                isOnline={isOnline}
+                onConfirmImport={handleConfirmInvoiceImport}
+                triggerHaptic={triggerHaptic}
             />
 
             {/* Aviso: nombre parecido a otro artículo */}

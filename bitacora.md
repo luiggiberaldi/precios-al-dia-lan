@@ -923,3 +923,34 @@
 - `tests/lan/lanProductImageSearch.test.js`: nueva prueba de regresión para `Sal Del Mar 1 Kg`.
 **Casos y errores:** continuidad de `CASO-021`. Sin errores nuevos.
 **Verificación:** `tests/lan/lanProductImageSearch.test.js` (13/13), ESLint (0 errores) y `bun run docs:check`.
+
+
+## 2026-12-08 — Pulidos rápidos tras auditoría competitiva contra Fina (#3, #6 y #8)
+
+**Contexto:** tras auditar el canal de YouTube de Fina (`@FinaPartner`) y contrastar sus funciones con el código real de Precios al Día, el dueño aprobó aplicar el paquete de 3 pulidos rápidos sobre datos que el sistema ya guardaba.
+**Cambios:**
+- **Inicio — Alertas de facturas de proveedores (#3):**
+  - Nuevo `src/utils/supplierDueAlerts.js`: calcula facturas de proveedores con saldo pendiente vencidas o por vencer en 5 días o menos reutilizando la asignación FIFO canónica (`allocatePaymentsToInvoices`).
+  - `src/components/Dashboard/DashboardActionAlerts.jsx` y `src/views/DashboardView.jsx`: nueva tarjeta desplegable *«Proveedores por pagar»* dentro de *Atención del día* con acceso directo `Ver` a *Gestión › Proveedores*.
+- **Cashea más visible en Clientes y Caja (#6):**
+  - `src/views/CustomersView.jsx`: nuevo chip de filtro **`Por cobrar a Cashea`** con total pendiente en USD y soporte de salto directo a la sub-pestaña *Proveedores* desde Inicio.
+  - `src/components/Sales/CheckoutModal.jsx`: aviso destacado **`Cobrar inicial en caja`** (en USD y Bs) cuando Cashea está activo.
+- **Reportes por turno horario, cajero y Excel/CSV (#8):**
+  - Nuevo `src/utils/reportsFilters.js`: extracción de cajeros, filtro por turno horario exacto (`HH:MM` a `HH:MM`) y generador CSV UTF-8 con BOM seguro contra fórmulas de Excel.
+  - `src/hooks/useReportExport.js` y `src/views/ReportsView.jsx`: selector redondeado de **Cajero** (`CustomSelect`), campos opcionales **`Hora desde` / `Hora hasta`** en rango *Personalizado*, y botón **`Excel (CSV)`** junto al PDF.
+- Pruebas nuevas: `tests/supplierDueAlerts.test.js` y `tests/reportsFilters.test.js`.
+**Casos y errores:** mejora incremental sobre módulos existentes; sin errores nuevos.
+**Verificación:** `tests/supplierDueAlerts.test.js` (2/2), `tests/reportsFilters.test.js` (3/3), ESLint (0 errores en archivos tocados), `bun run build` y `bun run docs:check`. No verificado aún con clics manuales en pantalla.
+
+
+## 2026-12-08 — Función Estrella: Carga rápida de inventario por Foto de factura (IA Groq) y Excel/CSV
+
+**Contexto:** tras auditar la competencia (Fina) y diseñar el plan con criterios UX de revisión humana (NN/g + Baymard), el dueño aprobó construir la carga masiva por foto de factura con IA (reutilizando `GROQ_KEYS` en Cloudflare) y por archivo Excel/CSV sin internet.
+**Cambios:**
+- `desktop/server/invoiceParserCore.mjs` (nuevo), `worker.js` y `worker.lan-web.js`: nueva ruta segura `POST /api/parse-invoice` usando Groq Vision (`meta-llama/llama-4-scout-17b-16e-instruct`) con rotación automática de llaves desde `GROQ_KEYS` en Cloudflare.
+- `src/utils/invoiceImportEngine.js` (nuevo): parser local de CSV/Excel (soporta `,`, `;` y tabulación sin internet), plantilla descargable con ejemplos venezolanos, cruce inteligente contra el inventario actual (*Reponer* vs *Nuevo*), conversión Bs→USD y alertas de revisión (lectura dudosa, descuadre de línea o salto de costo ≥20%).
+- `src/services/invoiceImportService.js` (nuevo): compresor automático de fotos en el navegador (máx. 1400 px JPEG), cliente `/api/parse-invoice` y enriquecimiento automático con fotos del catálogo venezolano local en 0 s.
+- `src/components/Products/InvoiceImportModal.jsx` (nuevo), `ProductsToolbar.jsx` y `ProductsView.jsx`: modal de 2 pestañas (*Foto de factura IA* + *Archivo Excel sin internet*) con foto original ampliable, tabla editable, guardado atómico (`persistCatalogLocked`) y registro opcional de la factura en *Proveedores* (`bodega_supplier_invoices_v1`).
+- `tests/invoiceImport.test.js` (nuevo) y actualización en `docs/ESTADO-ACTUAL.md`.
+**Casos y errores:** sin errores nuevos. Pendiente subir `GROQ_KEYS` a Cloudflare Workers y desplegar con autorización del dueño.
+**Verificación:** `tests/invoiceImport.test.js`, ESLint (`0` errores), `bun run docs:check` y `bun run build`. No verificado aún en producción Cloudflare (pendiente subir secreto `GROQ_KEYS` y deploy).

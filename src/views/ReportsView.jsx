@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 // v1.2.0: useReveal hook para animaciones reveal-on-scroll (design system "Precios al Día")
 import { useReveal } from '../hooks/useReveal';
-import { AlertTriangle, BarChart3, Download, LockIcon, Receipt, Recycle, RefreshCw, ShoppingBag, TrendingDown } from 'lucide-react';
+import { AlertTriangle, BarChart3, Clock, Download, FileSpreadsheet, LockIcon, Receipt, Recycle, RefreshCw, ShoppingBag, TrendingDown, User, X } from 'lucide-react';
 import { storageService } from '../utils/storageService';
 import { formatBs } from '../utils/calculatorUtils';
 import { useProductContext } from '../context/ProductContext';
@@ -10,6 +10,8 @@ import ConfirmModal from '../components/ConfirmModal';
 import PermissionPinPrompt from '../components/security/PermissionPinPrompt';
 import { getLocalISODate, getDateRange } from '../utils/dateHelpers';
 import { calculateReportsData, groupSalesByCierreId } from '../utils/reportsProcessor';
+import { extractCashierOptions, filterSalesByTimeAndCashier } from '../utils/reportsFilters';
+import CustomSelect from '../components/CustomSelect';
 import { processVoidSale } from '../utils/voidSaleProcessor';
 import { useVoidImpact } from '../hooks/useVoidImpact';
 import { CUSTOMER_LEDGER_KEY } from '../utils/customerLedger';
@@ -62,6 +64,9 @@ export default function ReportsView({ rates, triggerHaptic, onNavigate, isActive
     const [selectedRange, setSelectedRange] = useState('week');
     const [customFrom, setCustomFrom] = useState('');
     const [customTo, setCustomTo] = useState('');
+    const [customTimeFrom, setCustomTimeFrom] = useState('');
+    const [customTimeTo, setCustomTimeTo] = useState('');
+    const [selectedCashier, setSelectedCashier] = useState('all');
     const [isLoading, setIsLoading] = useState(true);
     const [showHistory, setShowHistory] = useState(false);
     const [expandedSaleId, setExpandedSaleId] = useState(null);
@@ -84,7 +89,7 @@ export default function ReportsView({ rates, triggerHaptic, onNavigate, isActive
     // CASO-011: sin conexión, la anulación se firma con carnet o PIN de un encargado.
     const [voidNeedsAuthSale, setVoidNeedsAuthSale] = useState(null);
 
-    const { handleExportPDF } = useReportExport({ triggerHaptic });
+    const { handleExportPDF, handleExportCSV } = useReportExport({ triggerHaptic });
     const { purchases, savePurchase, deletePurchase } = useMerchandisePurchases({ enabled: isActive !== false });
 
     // ── Void Sale Handler ──
@@ -225,6 +230,17 @@ export default function ReportsView({ rates, triggerHaptic, onNavigate, isActive
         });
     }, [isNubeManager, reportsScope, remoteCajasState, allSales]);
 
+    const cashierOptions = useMemo(() => extractCashierOptions(effectiveSales), [effectiveSales]);
+
+    const filteredEffectiveSales = useMemo(
+        () => filterSalesByTimeAndCashier(effectiveSales, {
+            timeFrom: selectedRange === 'custom' ? customTimeFrom : '',
+            timeTo: selectedRange === 'custom' ? customTimeTo : '',
+            cashier: selectedCashier,
+        }),
+        [effectiveSales, selectedRange, customTimeFrom, customTimeTo, selectedCashier]
+    );
+
     const {
         salesForStats,
         salesForCashFlow,
@@ -244,16 +260,16 @@ export default function ReportsView({ rates, triggerHaptic, onNavigate, isActive
         expensesUsd,
         expensesBs
     } = useMemo(
-        () => calculateReportsData(effectiveSales, from, to, bcvRate, products, customers),
-        [effectiveSales, from, to, bcvRate, products, customers]
+        () => calculateReportsData(filteredEffectiveSales, from, to, bcvRate, products, customers),
+        [filteredEffectiveSales, from, to, bcvRate, products, customers]
     );
 
     const groupedClosings = useMemo(() => {
         if (activeTab === 'history') {
-            return groupSalesByCierreId(effectiveSales, from, to);
+            return groupSalesByCierreId(filteredEffectiveSales, from, to);
         }
         return [];
-    }, [effectiveSales, from, to, activeTab]);
+    }, [filteredEffectiveSales, from, to, activeTab]);
 
     const maxDayTotal = Math.max(...salesByDay.map(d => d.total), 1);
 
@@ -365,14 +381,26 @@ export default function ReportsView({ rates, triggerHaptic, onNavigate, isActive
                         </div>
                     )}
                     {activeTab !== 'expenses' && activeTab !== 'purchases' && activeTab !== 'history' && (
-                        <button
-                            onClick={onExportPDF}
-                            disabled={salesForStats.length === 0 && salesForCashFlow.length === 0}
-                            title={salesForStats.length === 0 && salesForCashFlow.length === 0 ? 'No hay ventas en este período para exportar' : 'Descargar resumen de ventas y caja en PDF'}
-                            className="flex items-center gap-2 px-4 py-2.5 min-h-[48px] bg-brand hover:bg-brand-dark disabled:bg-slate-300 dark:disabled:bg-surface-700 disabled:cursor-not-allowed text-white font-bold rounded-xl text-sm shadow-primary-tone active:scale-95 transition-colors duration-150"
-                        >
-                            <Download size={16} aria-hidden="true" /> PDF de ventas y caja
-                        </button>
+                        <>
+                            <button
+                                type="button"
+                                data-testid="reports-export-csv"
+                                onClick={() => handleExportCSV({ sales: historySales, from, to, bcvRate })}
+                                disabled={historySales.length === 0}
+                                title={historySales.length === 0 ? 'No hay ventas en este período para exportar' : 'Descargar listado de ventas para Excel (CSV)'}
+                                className="flex items-center gap-2 px-3.5 py-2.5 min-h-[48px] bg-white dark:bg-surface-900 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 border border-slate-300 dark:border-surface-700 disabled:opacity-45 disabled:cursor-not-allowed text-slate-700 dark:text-slate-200 font-bold rounded-xl text-sm shadow-2xs active:scale-95 transition-colors duration-150"
+                            >
+                                <FileSpreadsheet size={16} className="text-emerald-600 dark:text-emerald-400" aria-hidden="true" /> Excel (CSV)
+                            </button>
+                            <button
+                                onClick={onExportPDF}
+                                disabled={salesForStats.length === 0 && salesForCashFlow.length === 0}
+                                title={salesForStats.length === 0 && salesForCashFlow.length === 0 ? 'No hay ventas en este período para exportar' : 'Descargar resumen de ventas y caja en PDF'}
+                                className="flex items-center gap-2 px-4 py-2.5 min-h-[48px] bg-brand hover:bg-brand-dark disabled:bg-slate-300 dark:disabled:bg-surface-700 disabled:cursor-not-allowed text-white font-bold rounded-xl text-sm shadow-primary-tone active:scale-95 transition-colors duration-150"
+                            >
+                                <Download size={16} aria-hidden="true" /> PDF de ventas y caja
+                            </button>
+                        </>
                     )}
                 </div>
             </div>
@@ -411,45 +439,102 @@ export default function ReportsView({ rates, triggerHaptic, onNavigate, isActive
                 </button>
             </div>
 
-            {/* Range Selector */}
-            <div className="flex items-center gap-2 overflow-x-auto scrollbar-hide pb-1">
-                {RANGE_OPTIONS.map(opt => (
-                    <button
-                        key={opt.id}
-                        onClick={() => { triggerHaptic && triggerHaptic(); setSelectedRange(opt.id); }}
-                        className={`px-4 py-2 min-h-[40px] rounded-full text-sm font-bold whitespace-nowrap transition-colors active:scale-95 ${
-                            selectedRange === opt.id
-                                ? 'bg-brand text-white shadow-primary-tone'
-                                : 'bg-white dark:bg-surface-900 text-slate-700 dark:text-surface-400 border border-slate-300 dark:border-surface-800'
-                        }`}
-                    >
-                        {opt.label}
-                    </button>
-                ))}
+            {/* Range Selector + Filtro por Cajero */}
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
+                <div className="flex items-center gap-2 overflow-x-auto scrollbar-hide">
+                    {RANGE_OPTIONS.map(opt => (
+                        <button
+                            key={opt.id}
+                            onClick={() => { triggerHaptic && triggerHaptic(); setSelectedRange(opt.id); }}
+                            className={`px-4 py-2 min-h-[40px] rounded-full text-sm font-bold whitespace-nowrap transition-colors active:scale-95 ${
+                                selectedRange === opt.id
+                                    ? 'bg-brand text-white shadow-primary-tone'
+                                    : 'bg-white dark:bg-surface-900 text-slate-700 dark:text-surface-400 border border-slate-300 dark:border-surface-800'
+                            }`}
+                        >
+                            {opt.label}
+                        </button>
+                    ))}
+                </div>
+
+                {cashierOptions.length > 0 && (
+                    <div className="w-full sm:w-52 shrink-0" data-testid="reports-cashier-filter">
+                        <CustomSelect
+                            value={selectedCashier}
+                            onChange={(val) => { triggerHaptic && triggerHaptic(); setSelectedCashier(val); }}
+                            options={[
+                                { value: 'all', label: 'Todos los cajeros', icon: <User size={14} className="text-slate-400" /> },
+                                ...cashierOptions.map((name) => ({
+                                    value: name,
+                                    label: name,
+                                    icon: <User size={14} className="text-brand" />,
+                                })),
+                            ]}
+                        />
+                    </div>
+                )}
             </div>
 
-            {/* Custom Date Range */}
+            {/* Custom Date & Time Range */}
             {/* v1.2.0: surface tokens + border-surface-300 (warm border). */}
             {selectedRange === 'custom' && (
-                <div className="flex flex-col sm:flex-row gap-3 bg-white dark:bg-surface-900 rounded-2xl p-4 border border-slate-200 dark:border-surface-800">
-                    <div className="flex-1">
-                        <label className="text-[10px] font-bold text-surface-500 dark:text-surface-400 uppercase mb-1 block">Desde</label>
-                        <input
-                            type="date"
-                            value={customFrom}
-                            onChange={e => setCustomFrom(e.target.value)}
-                            className="input w-full bg-surface-100 dark:bg-surface-800 border border-surface-200 dark:border-surface-700 rounded-xl text-sm font-bold text-surface-700 dark:text-white focus:ring-2 focus:ring-brand/30"
-                        />
+                <div className="bg-white dark:bg-surface-900 rounded-2xl p-4 border border-slate-200 dark:border-surface-800 space-y-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                        <div>
+                            <label className="text-[10px] font-bold text-surface-500 dark:text-surface-400 uppercase mb-1 block">Desde (fecha)</label>
+                            <input
+                                type="date"
+                                value={customFrom}
+                                onChange={e => setCustomFrom(e.target.value)}
+                                className="input w-full bg-surface-100 dark:bg-surface-800 border border-surface-200 dark:border-surface-700 rounded-xl text-sm font-bold text-surface-700 dark:text-white focus:ring-2 focus:ring-brand/30"
+                            />
+                        </div>
+                        <div>
+                            <label className="text-[10px] font-bold text-surface-500 dark:text-surface-400 uppercase mb-1 block">Hasta (fecha)</label>
+                            <input
+                                type="date"
+                                value={customTo}
+                                onChange={e => setCustomTo(e.target.value)}
+                                className="input w-full bg-surface-100 dark:bg-surface-800 border border-surface-200 dark:border-surface-700 rounded-xl text-sm font-bold text-surface-700 dark:text-white focus:ring-2 focus:ring-brand/30"
+                            />
+                        </div>
+                        <div>
+                            <label className="text-[10px] font-bold text-surface-500 dark:text-surface-400 uppercase mb-1 flex items-center gap-1">
+                                <Clock size={11} aria-hidden="true" /> Hora desde (opcional)
+                            </label>
+                            <input
+                                type="time"
+                                data-testid="reports-time-from"
+                                value={customTimeFrom}
+                                onChange={e => setCustomTimeFrom(e.target.value)}
+                                className="input w-full bg-surface-100 dark:bg-surface-800 border border-surface-200 dark:border-surface-700 rounded-xl text-sm font-bold text-surface-700 dark:text-white focus:ring-2 focus:ring-brand/30"
+                            />
+                        </div>
+                        <div>
+                            <label className="text-[10px] font-bold text-surface-500 dark:text-surface-400 uppercase mb-1 flex items-center gap-1">
+                                <Clock size={11} aria-hidden="true" /> Hora hasta (opcional)
+                            </label>
+                            <input
+                                type="time"
+                                data-testid="reports-time-to"
+                                value={customTimeTo}
+                                onChange={e => setCustomTimeTo(e.target.value)}
+                                className="input w-full bg-surface-100 dark:bg-surface-800 border border-surface-200 dark:border-surface-700 rounded-xl text-sm font-bold text-surface-700 dark:text-white focus:ring-2 focus:ring-brand/30"
+                            />
+                        </div>
                     </div>
-                    <div className="flex-1">
-                        <label className="text-[10px] font-bold text-surface-500 dark:text-surface-400 uppercase mb-1 block">Hasta</label>
-                        <input
-                            type="date"
-                            value={customTo}
-                            onChange={e => setCustomTo(e.target.value)}
-                            className="input w-full bg-surface-100 dark:bg-surface-800 border border-surface-200 dark:border-surface-700 rounded-xl text-sm font-bold text-surface-700 dark:text-white focus:ring-2 focus:ring-brand/30"
-                        />
-                    </div>
+                    {(customTimeFrom || customTimeTo) && (
+                        <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 pt-1">
+                            <span>Filtrando por turno horario: <strong>{customTimeFrom || '00:00'}</strong> a <strong>{customTimeTo || '23:59'}</strong></span>
+                            <button
+                                type="button"
+                                onClick={() => { setCustomTimeFrom(''); setCustomTimeTo(''); }}
+                                className="inline-flex items-center gap-1 font-bold text-brand hover:underline"
+                            >
+                                <X size={12} aria-hidden="true" /> Quitar horario
+                            </button>
+                        </div>
+                    )}
                 </div>
             )}
 

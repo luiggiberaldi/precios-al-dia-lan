@@ -48,7 +48,7 @@ export default function CustomersView({ triggerHaptic, isActive }) {
     const revealRef = useReveal();
     const [customers, setCustomers] = useState([]);
     const [searchTerm, setSearchTerm] = useState('');
-    const [filterType, setFilterType] = useState('all'); // 'all' | 'deuda' | 'favor' | 'fiadoMes'
+    const [filterType, setFilterType] = useState('all'); // 'all' | 'deuda' | 'favor' | 'fiadoMes' | 'cashea'
     const [ledger, setLedger] = useState([]);
     const [isAddModalOpen, setIsAddModalOpen] = useState(false);
 
@@ -121,6 +121,28 @@ export default function CustomersView({ triggerHaptic, isActive }) {
             selectGestionTab(defaultGestionTab);
         }
     }, [usuarioActivo, requireLogin, activeTab, defaultGestionTab]);
+
+    // Permitir abrir una sub-pestaña directa (ej. Inicio › Proveedores por vencer → Gestión › Proveedores)
+    useEffect(() => {
+        const applyTargetTab = (target) => {
+            if (!target) return;
+            if (canOpenGestionTab(target, usuarioActivo, { requireLogin })) {
+                selectGestionTab(target);
+            }
+        };
+        if (isActive !== false) {
+            try {
+                const pending = window.sessionStorage.getItem('gestion_target_tab');
+                if (pending) {
+                    window.sessionStorage.removeItem('gestion_target_tab');
+                    applyTargetTab(pending);
+                }
+            } catch { /* noop */ }
+        }
+        const onOpenTab = (e) => applyTargetTab(e?.detail);
+        window.addEventListener('gestion:open-tab', onOpenTab);
+        return () => window.removeEventListener('gestion:open-tab', onOpenTab);
+    }, [isActive, usuarioActivo, requireLogin]);
 
     const {
         suppliers, invoices, selectedSupplier,
@@ -232,8 +254,10 @@ export default function CustomersView({ triggerHaptic, isActive }) {
     const portfolioSummary = useMemo(() => {
         const totalDeudaUsd = sumR(customers.map(c => c.deuda || 0));
         const totalFavorUsd = sumR(customers.map(c => c.favor || 0));
+        const totalCasheaUsd = sumR(customers.map(c => c.casheaDeuda || 0));
         const conDeudaCount = customers.filter(c => (c.deuda || 0) > 0.005).length;
-        return { totalDeudaUsd, totalFavorUsd, conDeudaCount };
+        const conCasheaCount = customers.filter(c => (c.casheaDeuda || 0) > 0.005).length;
+        return { totalDeudaUsd, totalFavorUsd, totalCasheaUsd, conDeudaCount, conCasheaCount };
     }, [customers]);
 
     const filteredCustomers = customers.filter(c => {
@@ -242,6 +266,7 @@ export default function CustomersView({ triggerHaptic, isActive }) {
         if (filterType === 'deuda') return c.deuda > 0.01;
         if (filterType === 'favor') return c.favor > 0.01;
         if (filterType === 'fiadoMes') return fiadoIdsMes.includes(c.id);
+        if (filterType === 'cashea') return (c.casheaDeuda || 0) > 0.005;
         return true;
     });
 
@@ -620,6 +645,20 @@ export default function CustomersView({ triggerHaptic, isActive }) {
                         <div className={`w-2 h-2 rounded-full ${filterType === 'fiadoMes' ? 'bg-white' : 'bg-amber-500'}`}></div>
                         Fiados del mes
                     </button>
+                    <button
+                        type="button"
+                        data-testid="customers-filter-cashea"
+                        onClick={() => { setFilterType(filterType === 'cashea' ? 'all' : 'cashea'); triggerHaptic && triggerHaptic(); }}
+                        className={`px-4 py-2 min-h-[40px] rounded-full text-sm font-bold whitespace-nowrap transition-colors flex items-center gap-1.5 ${filterType === 'cashea' ? 'bg-purple-600 text-white shadow-tone-sm' : 'bg-surface dark:bg-surface-900 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800/70'}`}
+                    >
+                        <CasheaIcon size={13} />
+                        <span>Por cobrar a Cashea</span>
+                        {portfolioSummary.conCasheaCount > 0 && (
+                            <span className={`text-[11px] font-black px-1.5 py-0.5 rounded-full tabular-nums ${filterType === 'cashea' ? 'bg-white/20 text-white' : 'bg-purple-100 dark:bg-purple-900/40 text-purple-700 dark:text-purple-300'}`}>
+                                ${formatUsd(portfolioSummary.totalCasheaUsd)}
+                            </span>
+                        )}
+                    </button>
                 </div>
             </div>
 
@@ -637,7 +676,11 @@ export default function CustomersView({ triggerHaptic, isActive }) {
                     <EmptyState
                         icon={Search}
                         title="Sin resultados"
-                        description={`No encontramos ningún cliente con el término "${searchTerm}".`}
+                        description={
+                            filterType === 'cashea'
+                                ? 'No hay remesas pendientes por cobrar a Cashea en este momento.'
+                                : `No encontramos ningún cliente con el término "${searchTerm}".`
+                        }
                         secondaryActionLabel="Limpiar Búsqueda"
                         onSecondaryAction={() => { setSearchTerm(''); triggerHaptic && triggerHaptic(); }}
                     />

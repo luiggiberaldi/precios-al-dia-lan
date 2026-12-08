@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { DUPLICATE_CODE_FILTER, findDuplicateCodeIndex } from '../../utils/barcodeAssign';
 import { INVENTORY_STOCK_FILTERS } from '../../utils/inventoryStockStatus';
-import { Store, Plus, Trash2, Pencil, Search, Percent, CheckSquare, Boxes, TrendingUp, DollarSign, PieChart, ChevronDown, ChevronUp, AlertTriangle, X, Wrench, GitMerge, ArrowUpDown, LayoutGrid, List, History } from 'lucide-react';
+import { Store, Plus, Trash2, Pencil, Search, Percent, CheckSquare, Boxes, TrendingUp, DollarSign, PieChart, ChevronDown, ChevronUp, AlertTriangle, X, Wrench, GitMerge, ArrowUpDown, LayoutGrid, List, History, Sparkles } from 'lucide-react';
 import { CATEGORY_COLORS } from '../../config/categories';
 import { useProductContext } from '../../context/ProductContext';
 import { formatBs, formatCop } from '../../utils/calculatorUtils';
@@ -34,6 +34,7 @@ const ProductsToolbar = ({
     setIsDeleteAllModalOpen,
     setIsCategoryManagerOpen,
     setIsStockBatchOpen,
+    onOpenInvoiceImport,
     onOpenMovements,
     duplicateGroupCount = 0,
     onOpenDuplicateMerge,
@@ -294,7 +295,7 @@ const ProductsToolbar = ({
                             <span className="hidden sm:inline">Movimientos</span>
                         </button>
                     )}
-                    {products.length > 0 && !isCajero && (
+                    {!isCajero && (
                         <div className="relative" ref={toolsMenuRef}>
                             <button
                                 type="button"
@@ -324,6 +325,31 @@ const ProductsToolbar = ({
                                     <div className="px-2.5 py-1.5 text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
                                         Acciones de Inventario
                                     </div>
+
+                                    {/* Cargar por Foto (IA) o Excel */}
+                                    {onOpenInvoiceImport && (
+                                        <button
+                                            type="button"
+                                            data-testid="toolbar-open-invoice-import"
+                                            onClick={() => {
+                                                setShowToolsMenu(false);
+                                                triggerHaptic && triggerHaptic();
+                                                onOpenInvoiceImport();
+                                            }}
+                                            className="w-full flex items-start gap-2.5 p-2 rounded-xl text-left hover:bg-brand/5 dark:hover:bg-brand/15 transition-colors cursor-pointer group"
+                                        >
+                                            <div className="w-8 h-8 rounded-lg bg-brand/10 text-brand flex items-center justify-center shrink-0 mt-0.5 group-hover:scale-105 transition-transform">
+                                                <Sparkles size={16} strokeWidth={2.2} />
+                                            </div>
+                                            <div className="min-w-0 flex-1">
+                                                <div className="flex items-center justify-between gap-1">
+                                                    <p className="text-xs font-black text-slate-800 dark:text-white">Foto de factura o Excel</p>
+                                                    <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded-full bg-brand text-white">Nuevo</span>
+                                                </div>
+                                                <p className="text-[10px] text-slate-500 dark:text-slate-400 leading-tight">Carga rápida con IA o lista Excel</p>
+                                            </div>
+                                        </button>
+                                    )}
 
                                     {/* Stock Batch */}
                                     <button

@@ -498,9 +498,21 @@ export default function CheckoutModal({
                                             </span>
                                         </div>
                                         <div className="flex justify-between items-center text-xs">
-                                            <span className="font-bold text-slate-500 dark:text-slate-400">Financiado (a cobrar por app):</span>
+                                            <span className="font-bold text-slate-500 dark:text-slate-400">Financiado (te remesa Cashea):</span>
                                             <span className="font-black text-purple-700 dark:text-purple-400">
                                                 ${casheaAmountUsd.toFixed(2)}
+                                            </span>
+                                        </div>
+                                        <div
+                                            data-testid="cashea-initial-banner"
+                                            className="mt-1.5 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 px-2.5 py-2 flex items-center justify-between gap-2"
+                                        >
+                                            <span className="text-[11px] font-black text-amber-800 dark:text-amber-300">
+                                                Cobrar inicial en caja:
+                                            </span>
+                                            <span className="text-xs font-black text-amber-900 dark:text-amber-200 tabular-nums">
+                                                ${round2(mulR(cartTotalUsd, casheaPercent / 100)).toFixed(2)}
+                                                {effectiveRate > 0 ? ` · ${formatBs(mulR(round2(mulR(cartTotalUsd, casheaPercent / 100)), effectiveRate))} Bs` : ''}
                                             </span>
                                         </div>
                                     </div>

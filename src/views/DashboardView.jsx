@@ -53,6 +53,7 @@ import AporteCajaModal from '../components/Sales/AporteCajaModal';
 import DashboardPorCaja from '../components/Dashboard/DashboardPorCaja';
 import { isNubeSyncActive, useNubeSyncActive } from '../nube/localWriteHook';
 import { appendCustomerLocked } from '../utils/customerHistory';
+import { computeSupplierDueAlerts } from '../utils/supplierDueAlerts';
 import { onlySalesHistory } from '../nube/allCajasSales';
 import { formatSaleCode } from '../utils/saleHistoryInfo';
 import { useAllCajasDashboard } from '../nube/useAllCajasDashboard';
@@ -108,6 +109,7 @@ export default function DashboardView({ rates, triggerHaptic, onNavigate, theme,
     const canEditRate = can(PERMISSIONS.RATES_ADJUST);
     const canViewProfit = can(PERMISSIONS.REPORTS_PROFIT);
     const canViewAllCajas = can(PERMISSIONS.SALES_VIEW_ALL_CAJAS);
+    const canViewSuppliers = can(PERMISSIONS.TAB_SUPPLIERS);
     const { log: auditLog } = useAudit();
     const { products, setProducts, isLoadingProducts, effectiveRate: bcvRate, copEnabled, copPrimary, tasaCop } = useProductContext();
     const { rateMode } = useRateContext();
@@ -116,6 +118,42 @@ export default function DashboardView({ rates, triggerHaptic, onNavigate, theme,
     // Data loading
     const { sales, setSales, customers, setCustomers, isLoadingLocal, refreshData } = useDashboardData(isActive, requestPermission);
     const isLoading = isLoadingProducts || isLoadingLocal;
+
+    // Alertas de facturas de proveedores vencidas o por vencer en 5 días (solo roles con acceso a Proveedores)
+    useEffect(() => {
+        if (isActive === false || !canViewSuppliers) return undefined;
+        let alive = true;
+        const loadSuppliersDue = async () => {
+            try {
+                const [savedSuppliers, savedInvoices] = await Promise.all([
+                    storageService.getItem('bodega_suppliers_v1', []),
+                    storageService.getItem('bodega_supplier_invoices_v1', []),
+                ]);
+                if (!alive) return;
+                setSuppliersList(Array.isArray(savedSuppliers) ? savedSuppliers : []);
+                setSupplierInvoices(Array.isArray(savedInvoices) ? savedInvoices : []);
+            } catch {
+                // Silencioso: no debe bloquear el Dashboard
+            }
+        };
+        loadSuppliersDue();
+        const onStorage = (e) => {
+            const key = e?.detail?.key;
+            if (key === 'bodega_suppliers_v1' || key === 'bodega_supplier_invoices_v1') {
+                loadSuppliersDue();
+            }
+        };
+        window.addEventListener('app_storage_update', onStorage);
+        return () => {
+            alive = false;
+            window.removeEventListener('app_storage_update', onStorage);
+        };
+    }, [isActive, canViewSuppliers]);
+
+    const supplierDueAlerts = useMemo(
+        () => (canViewSuppliers ? computeSupplierDueAlerts(suppliersList, supplierInvoices, sales) : { totalCount: 0, overdueCount: 0, dueSoonCount: 0, totalRemainingUsd: 0, items: [] }),
+        [canViewSuppliers, suppliersList, supplierInvoices, sales]
+    );
 
     // UI state
     const [isRateModalOpen, setIsRateModalOpen] = useState(false);
@@ -140,6 +178,8 @@ export default function DashboardView({ rates, triggerHaptic, onNavigate, theme,
     const [isRefreshing, setIsRefreshing] = useState(false);
     const [selectedChartDate, setSelectedChartDate] = useState(null);
     const [showTopDeudas, setShowTopDeudas] = useState(false);
+    const [suppliersList, setSuppliersList] = useState([]);
+    const [supplierInvoices, setSupplierInvoices] = useState([]);
     const [isScrolled, setIsScrolled] = useState(false);
 
     const [showCierreSummary, setShowCierreSummary] = useState(false);
@@ -918,6 +958,7 @@ export default function DashboardView({ rates, triggerHaptic, onNavigate, theme,
                                     outOfStockProducts={outOfStockProducts}
                                     lowStockProducts={lowStockProducts}
                                     totalDeudas={totalDeudas}
+                                    supplierDueAlerts={supplierDueAlerts}
                                     showTopDeudas={showTopDeudas}
                                     setShowTopDeudas={setShowTopDeudas}
                                     bcvRate={bcvRate}
@@ -925,6 +966,11 @@ export default function DashboardView({ rates, triggerHaptic, onNavigate, theme,
                                     copPrimary={copPrimary}
                                     tasaCop={tasaCop}
                                     onNavigate={onNavigate}
+                                    onOpenSuppliers={() => {
+                                        try { window.sessionStorage.setItem('gestion_target_tab', 'proveedores'); } catch { /* noop */ }
+                                        onNavigate?.('clientes');
+                                        window.dispatchEvent(new CustomEvent('gestion:open-tab', { detail: 'proveedores' }));
+                                    }}
                                     triggerHaptic={triggerHaptic}
                                 />
 

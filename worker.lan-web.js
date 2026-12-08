@@ -8,6 +8,7 @@ import {
   searchProductImagesCore,
   fetchExternalImageSafe,
 } from './desktop/server/imageSearchCore.mjs';
+import { parseInvoiceWithGroq } from './desktop/server/invoiceParserCore.mjs';
 
 let catalogCache = null;
 
@@ -82,6 +83,28 @@ export default {
         });
       } catch (err) {
         return jsonResp({ error: err?.message || 'No se pudo descargar la imagen.' }, err?.status || 502);
+      }
+    }
+
+    if (url.pathname === '/api/parse-invoice') {
+      if (request.method === 'OPTIONS') {
+        return new Response(null, { status: 204 });
+      }
+      if (request.method !== 'POST') {
+        return jsonResp({ error: 'Method not allowed' }, 405);
+      }
+      try {
+        const body = await request.json();
+        const result = await parseInvoiceWithGroq({
+          imageDataUri: body?.imageDataUri,
+          groqKeys: env.GROQ_KEYS || env.GROQ_API_KEY || '',
+        });
+        if (!result.ok) {
+          return jsonResp({ error: result.error }, result.status);
+        }
+        return jsonResp({ success: true, invoice: result.invoice, model: result.model }, 200);
+      } catch {
+        return jsonResp({ error: 'No se pudo procesar la solicitud de factura.' }, 400);
       }
     }
 
