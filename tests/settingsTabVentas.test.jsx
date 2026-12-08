@@ -78,7 +78,7 @@ describe('SettingsTabVentas - Sub-Pestañas Segmentadas', () => {
 
         const tabTexts = Array.from(tabs).map(t => t.textContent);
         expect(tabTexts.some(t => t.includes('Terminal & Cobro'))).toBe(true);
-        expect(tabTexts.some(t => t.includes('Caja & Vuelto'))).toBe(true);
+        expect(tabTexts.some(t => t.includes('Caja & Pagos'))).toBe(true);
         expect(tabTexts.some(t => t.includes('Políticas & Crédito'))).toBe(true);
         expect(tabTexts.some(t => t.includes('Ticketera & Hardware'))).toBe(true);
     });
@@ -129,10 +129,10 @@ describe('SettingsTabVentas - Sub-Pestañas Segmentadas', () => {
         expect(mockProps.showToast).toHaveBeenCalled();
     });
 
-    it('permite cambiar a la sub-pestaña Caja & Vuelto y persiste en localStorage', async () => {
+    it('permite cambiar a la sub-pestaña Caja & Pagos y persiste en localStorage', async () => {
         await renderComponent();
         const tabs = container.querySelectorAll('[role="tab"]');
-        const tabCaja = Array.from(tabs).find(t => t.textContent.includes('Caja & Vuelto'));
+        const tabCaja = Array.from(tabs).find(t => t.textContent.includes('Caja & Pagos'));
         expect(tabCaja).toBeDefined();
 
         await act(async () => {
@@ -140,7 +140,7 @@ describe('SettingsTabVentas - Sub-Pestañas Segmentadas', () => {
         });
 
         expect(localStorage.getItem('settings_ventas_active_subtab')).toBe('caja');
-        expect(container.textContent).toContain('Cómo entrega la caja el cambio');
+        expect(container.textContent).toContain('Avance de Efectivo');
         expect(container.querySelector('[data-testid="mock-payment-methods"]')).not.toBeNull();
     });
 

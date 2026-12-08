@@ -135,6 +135,7 @@ export default function SettingsTabNegocio({
                             const newVal = !copEnabled;
                             setCopEnabled(newVal);
                             localStorage.setItem('cop_enabled', newVal.toString());
+                            notifyBusinessConfigChanged();
                             forceHeartbeat();
                             showToast(newVal ? 'COP Habilitado' : 'COP Deshabilitado', 'success');
                             triggerHaptic?.();
@@ -155,6 +156,7 @@ export default function SettingsTabNegocio({
                                     const newVal = !copPrimary;
                                     setCopPrimary(newVal);
                                     localStorage.setItem('cop_primary', newVal.toString());
+                                    notifyBusinessConfigChanged();
                                     triggerHaptic?.();
                                     showToast(newVal ? 'COP es moneda principal' : 'USD es moneda principal', 'success');
                                 }}

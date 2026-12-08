@@ -864,3 +864,25 @@
 - **Ajustes:** mejoras UX táctiles (≥44px), sub-barra móvil de Ventas en 1 fila y limpieza del calibrador PDF antiguo.
 - **Historial de Ventas / Clientes / Multinivel:** mejoras en presentaciones (`unidad`/`unidades`, con `tests/saleItemQuantityLabel.test.js` alineado), filtros de historial de ventas y estado de cuenta.
 **Verificación:** `eslint --quiet src/ tests/` (`0` errores), `vitest run` en las 9 suites de los módulos modificados (`74/74` en verde), `bun run build` y `bun run docs:check` (`0` errores). En la corrida global completa (`383` archivos) hubo 15 archivos ajenos/preexistentes con fallos o timeouts bajo carga paralela que no corresponden a los módulos modificados.
+
+
+## 2026-12-07 — Limpieza en Ajustes › Ventas: retirada la tarjeta «Cómo entrega la caja el cambio»
+
+**Contexto:** el dueño pidió retirar la tarjeta de billete mínimo y redondeo en Bs por ser innecesaria en el flujo real del mostrador.
+**Cambios:**
+- `src/components/Settings/tabs/SettingsTabVentas.jsx`: eliminada la tarjeta *Cómo entrega la caja el cambio* y sus 3 estados/handlers locales (`smallestUsdBill`, `bsRoundStep`, `bsRoundMode`). La sub-pestaña pasa a llamarse **Caja & Pagos**. El cobro conserva sus valores sanos por defecto (`$1` y `Bs 0` exacto).
+- `tests/settingsTabVentas.test.jsx`: actualizado para verificar **Caja & Pagos** y *Avance de Efectivo*.
+**Casos y errores:** sin caso nuevo (limpieza UX puntual en Ajustes).
+**Verificación:** `vitest run tests/settingsTabVentas.test.jsx` (`8/8` en verde), `eslint --quiet` (`0` errores) y `bun run docs:check`. `bun run build` y prueba visual en navegador: no verificado tras este ajuste.
+
+
+## 2026-12-07 — Limpieza y reordenamiento de Ajustes (Ventas y Negocio)
+
+**Contexto:** el dueño aprobó aplicar el reordenamiento y limpieza de interruptores técnicos en **Ajustes**.
+**Cambios:**
+- `src/components/Settings/tabs/SettingsTabVentas.jsx`:
+  - **Caja & Pagos:** subida *Formas & Cuentas de Pago* al inicio de la sub-pestaña (antes de *Multi-caja* y *Avance de Efectivo*).
+  - **Políticas & Crédito:** retirados los 3 interruptores técnicos que venían con su valor sano por defecto bajo el capó (*Cesta viva*, *Fiados y cobranzas en el reporte* y *Recalcular deudas desde el historial*).
+- `src/components/Settings/tabs/SettingsTabNegocio.jsx`: al cambiar *Habilitar COP* o *COP como Moneda Principal*, ahora dispara `notifyBusinessConfigChanged()` para avisar al instante a las demás cajas LAN.
+**Casos y errores:** sin caso nuevo (limpieza UX y orden de Ajustes).
+**Verificación:** `eslint --quiet`, `vitest run tests/settingsTabVentas.test.jsx` (`8/8` en verde), `bun run build` y `bun run docs:check`. Prueba visual en navegador/equipo físico: no verificado.

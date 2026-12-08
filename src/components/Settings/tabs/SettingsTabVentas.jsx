@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import {
     Package, CreditCard, FileText, DollarSign, LayoutGrid,
     ShieldCheck, Zap, Smartphone, Monitor, Check, HandCoins, Printer, Scale,
-    FileSpreadsheet, Lightbulb
+    Lightbulb
 } from 'lucide-react';
 import { SectionCard, Toggle } from '../../SettingsShared';
 import PaymentMethodsManager from '../PaymentMethodsManager';
@@ -34,15 +34,15 @@ const SUB_TABS = [
     },
     {
         id: 'caja',
-        label: 'Caja & Vuelto',
+        label: 'Caja & Pagos',
         icon: HandCoins,
-        desc: 'Cambio, avances y formas de pago',
+        desc: 'Formas de pago, multi-caja y avances',
     },
     {
         id: 'politicas',
         label: 'Políticas & Crédito',
         icon: ShieldCheck,
-        desc: 'Inventario, Cashea y fiados',
+        desc: 'Inventario y Cashea',
     },
     {
         id: 'ticketera',
@@ -79,28 +79,11 @@ export default function SettingsTabVentas({
         return isNaN(stored) || stored < 0 ? '0' : stored.toString();
     });
     const [receiptCurrency, setReceiptCurrency] = useState(() => localStorage.getItem('receipt_currency_mode') || 'bs');
-    // SYNC-CESTA-001: flag de escape de la re-sincronización viva cesta↔inventario.
-    const [liveCartResync, setLiveCartResync] = useState(() => localStorage.getItem('cart_live_resync') !== 'false');
-    // FIA-REPORT-001: flag de escape de la sección de cuentas por cobrar del reporte.
-    const [fiadoSplit, setFiadoSplit] = useState(() => localStorage.getItem('reportes_fiado_split') !== 'false');
-    // FIA-REPORT-001 (H5): reconstruir la cartera desde el ledger es una escritura
-    // sobre datos de clientes ⇒ apagado por defecto y solo para no-cajeros.
-    const [ledgerRepair, setLedgerRepair] = useState(() => localStorage.getItem('reportes_reparacion_ledger') === 'true');
     const [cashAdvanceEnabled, setCashAdvanceEnabled] = useState(() => localStorage.getItem('allow_cash_advance') === 'true');
     const [cashAdvancePct, setCashAdvancePct] = useState(() => {
         const stored = parseFloat(localStorage.getItem('cash_advance_default_pct') || '10');
         return isNaN(stored) || stored < 0 ? '10' : stored.toString();
     });
-    // VUELTO-REALISTA Fase 3: desglose del cambio ajustable por tienda.
-    const [smallestUsdBill, setSmallestUsdBill] = useState(() => {
-        const stored = parseFloat(localStorage.getItem('checkout_smallest_usd_bill') || '1');
-        return isNaN(stored) || stored <= 0 ? '1' : stored.toString();
-    });
-    const [bsRoundStep, setBsRoundStep] = useState(() => {
-        const stored = parseFloat(localStorage.getItem('checkout_bs_round_step') || '0');
-        return isNaN(stored) || stored < 0 ? '0' : stored.toString();
-    });
-    const [bsRoundMode, setBsRoundMode] = useState(() => localStorage.getItem('checkout_bs_round_mode') || 'ceil');
     const [cashDrawerMode, setCashDrawerMode] = useState(() => readCashDrawerMode());
     const [hasOpenShift, setHasOpenShift] = useState(false);
 
@@ -155,15 +138,6 @@ export default function SettingsTabVentas({
                 const n = parseFloat(localStorage.getItem('cash_advance_default_pct') || '10');
                 setCashAdvancePct(isNaN(n) || n < 0 ? '10' : n.toString());
             }
-            if (!key || key === 'checkout_smallest_usd_bill') {
-                const n = parseFloat(localStorage.getItem('checkout_smallest_usd_bill') || '1');
-                setSmallestUsdBill(isNaN(n) || n <= 0 ? '1' : n.toString());
-            }
-            if (!key || key === 'checkout_bs_round_step') {
-                const n = parseFloat(localStorage.getItem('checkout_bs_round_step') || '0');
-                setBsRoundStep(isNaN(n) || n < 0 ? '0' : n.toString());
-            }
-            if (!key || key === 'checkout_bs_round_mode') setBsRoundMode(localStorage.getItem('checkout_bs_round_mode') || 'ceil');
         };
         window.addEventListener('app_storage_update', onStorageUpdate);
         return () => window.removeEventListener('app_storage_update', onStorageUpdate);
@@ -273,32 +247,6 @@ export default function SettingsTabVentas({
             setCashAdvancePct(parsed.toString());
             localStorage.setItem('cash_advance_default_pct', parsed.toString()); pushLocalSync('cash_advance_default_pct', parsed.toString());
         }
-    };
-
-    // ── VUELTO-REALISTA Fase 3: handlers de desglose del cambio ──
-    const persistBill = (val) => {
-        const parsed = parseFloat(val);
-        const safe = isNaN(parsed) || parsed <= 0 ? 1 : parsed;
-        setSmallestUsdBill(safe.toString());
-        localStorage.setItem('checkout_smallest_usd_bill', safe.toString());
-        notifyBusinessConfigChanged();
-        forceHeartbeat();
-    };
-    const persistRoundStep = (val) => {
-        const parsed = parseFloat(val);
-        const safe = isNaN(parsed) || parsed < 0 ? 0 : parsed;
-        setBsRoundStep(safe.toString());
-        localStorage.setItem('checkout_bs_round_step', safe.toString());
-        notifyBusinessConfigChanged();
-        forceHeartbeat();
-    };
-    const persistRoundMode = (mode) => {
-        setBsRoundMode(mode);
-        localStorage.setItem('checkout_bs_round_mode', mode);
-        notifyBusinessConfigChanged();
-        forceHeartbeat();
-        showToast(mode === 'ceil' ? 'Redondeo a favor del cliente' : 'Redondeo a favor de la tienda', 'success');
-        triggerHaptic?.();
     };
 
     return (
@@ -631,6 +579,11 @@ export default function SettingsTabVentas({
                     aria-labelledby="tab-ventas-caja"
                     className="space-y-4 animate-in fade-in duration-200"
                 >
+                    {/* Métodos de Pago (lo primero que configura cada negocio) */}
+                    <SectionCard icon={CreditCard} title="Formas & Cuentas de Pago" subtitle="Configura las formas de pago y cuentas bancarias receptoras aceptadas en caja" iconColor="text-teal-600">
+                        <PaymentMethodsManager triggerHaptic={triggerHaptic} />
+                    </SectionCard>
+
                     <SectionCard
                         icon={Monitor}
                         title="Modo de operación multi-caja"
@@ -716,97 +669,8 @@ export default function SettingsTabVentas({
                         </div>
                     </SectionCard>
 
-                    <div className="cq-grid items-stretch">
-                        {/* Desglose del Cambio */}
-                        <SectionCard
-                            icon={HandCoins}
-                            title="Cómo entrega la caja el cambio"
-                            subtitle="Lo usa el vuelto «Sugerido» del cobro, en PC y en celular"
-                            iconColor="text-emerald-600"
-                        >
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                {/* Billete más pequeño */}
-                                <div className="space-y-2">
-                                    <div className="flex items-center justify-between gap-3">
-                                        <div>
-                                            <p className="text-xs font-extrabold text-slate-700 dark:text-slate-200">Billete más pequeño ($)</p>
-                                            <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">El menor que manejas en caja</p>
-                                        </div>
-                                        <div className="relative flex items-center shrink-0">
-                                            <span className="absolute left-2.5 text-xs font-black text-emerald-600 dark:text-emerald-400 pointer-events-none">$</span>
-                                            <input
-                                                type="number"
-                                                min="0.01"
-                                                step="0.5"
-                                                inputMode="decimal"
-                                                value={smallestUsdBill}
-                                                onChange={(e) => { setSmallestUsdBill(e.target.value); }}
-                                                onBlur={(e) => persistBill(e.target.value)}
-                                                aria-label="Valor del billete de dólar más pequeño disponible en caja"
-                                                className="w-24 min-h-[40px] text-right font-black text-sm bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-xl pl-6 pr-3 py-2 text-slate-800 dark:text-white outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 transition-all shadow-inner"
-                                            />
-                                        </div>
-                                    </div>
-                                    <p className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 px-2.5 py-1.5 rounded-lg border border-emerald-100 dark:border-emerald-900/30 flex items-start gap-1.5">
-                                        <Lightbulb size={13} className="text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" aria-hidden="true" />
-                                        <span>Sin billetes de $1: pon <strong>5</strong> — la propuesta dará más cambio en bolívares.</span>
-                                    </p>
-                                </div>
-
-                                {/* Redondeo en Bs */}
-                                <div className="space-y-2">
-                                    <div className="flex items-center justify-between gap-3">
-                                        <div>
-                                            <p className="text-xs font-extrabold text-slate-700 dark:text-slate-200">Redondeo en Bs</p>
-                                            <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">0 = monto exacto; 1, 5, 10…</p>
-                                        </div>
-                                        <div className="relative flex items-center shrink-0">
-                                            <span className="absolute left-2.5 text-xs font-black text-blue-600 dark:text-blue-400 pointer-events-none">Bs</span>
-                                            <input
-                                                type="number"
-                                                min="0"
-                                                step="1"
-                                                inputMode="numeric"
-                                                value={bsRoundStep}
-                                                onChange={(e) => { setBsRoundStep(e.target.value); }}
-                                                onBlur={(e) => persistRoundStep(e.target.value)}
-                                                aria-label="Paso de redondeo en bolívares para el cambio"
-                                                className="w-24 min-h-[40px] text-right font-black text-sm bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-xl pl-8 pr-3 py-2 text-slate-800 dark:text-white outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 transition-all shadow-inner"
-                                            />
-                                        </div>
-                                    </div>
-                                    {parseFloat(bsRoundStep || '0') > 0 && (
-                                        <div className="flex items-center justify-between gap-2 pt-1">
-                                            <button
-                                                type="button"
-                                                onClick={() => persistRoundMode('ceil')}
-                                                aria-pressed={bsRoundMode === 'ceil'}
-                                                className={`flex-1 min-h-[44px] px-2.5 py-2 rounded-xl text-[11px] font-black transition-all active:scale-[0.98] border ${bsRoundMode === 'ceil' ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm' : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'}`}
-                                            >
-                                                A favor del cliente
-                                            </button>
-                                            <button
-                                                type="button"
-                                                onClick={() => persistRoundMode('floor')}
-                                                aria-pressed={bsRoundMode === 'floor'}
-                                                className={`flex-1 min-h-[44px] px-2.5 py-2 rounded-xl text-[11px] font-black transition-all active:scale-[0.98] border ${bsRoundMode === 'floor' ? 'bg-slate-700 text-white border-slate-700 shadow-sm' : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'}`}
-                                            >
-                                                A favor de la tienda
-                                            </button>
-                                        </div>
-                                    )}
-                                </div>
-                            </div>
-                            <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-2 leading-relaxed">
-                                Ejemplo: cambio de $6.20 · billete $1 · redondeo Bs 1 a favor del cliente → la caja entrega <strong>$6 + Bs 16</strong>.
-                            </p>
-                            <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-1 leading-relaxed">
-                                En el cobro de PC el «Sugerido» da los Bs exactos con «a favor del cliente» (dar de más no se puede anotar en la venta); con «a favor de la tienda» redondea hacia abajo y la diferencia queda en caja.
-                            </p>
-                        </SectionCard>
-
-                        {/* Avance de Efectivo */}
-                        <SectionCard icon={DollarSign} title="Avance de Efectivo" subtitle="Servicio de retiro en caja con recargo" iconColor="text-amber-500">
+                    {/* Avance de Efectivo */}
+                    <SectionCard icon={DollarSign} title="Avance de Efectivo" subtitle="Servicio de retiro en caja con recargo" iconColor="text-amber-500">
                             <div className="space-y-3 flex flex-col justify-between h-full">
                                 <div className="flex items-center justify-between">
                                     <div>
@@ -856,12 +720,6 @@ export default function SettingsTabVentas({
                                 )}
                             </div>
                         </SectionCard>
-                    </div>
-
-                    {/* Métodos de Pago */}
-                    <SectionCard icon={CreditCard} title="Formas & Cuentas de Pago" subtitle="Configura las formas de pago y cuentas bancarias receptoras aceptadas en caja" iconColor="text-teal-600">
-                        <PaymentMethodsManager triggerHaptic={triggerHaptic} />
-                    </SectionCard>
                 </div>
             )}
 
@@ -876,43 +734,25 @@ export default function SettingsTabVentas({
                     className="space-y-4 animate-in fade-in duration-200"
                 >
                     <div className="cq-grid items-stretch">
-                        {/* Inventario & Carrito */}
-                        <SectionCard icon={Package} title="Inventario en Caja" subtitle="Reglas de cobro y sincronización de existencias" iconColor="text-emerald-500">
-                            <div className="divide-y divide-slate-100 dark:divide-slate-800">
-                                <div className="flex items-center justify-between py-2.5">
-                                    <div className="pr-2">
-                                        <p className="text-sm font-bold text-slate-700 dark:text-slate-200">Vender sin existencia</p>
-                                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Permitir concretar ventas aunque la mercancía esté en 0 o negativo</p>
-                                    </div>
-                                    <Toggle
-                                        enabled={allowNegativeStock}
-                                        onChange={() => {
-                                            const newVal = !allowNegativeStock;
-                                            setAllowNegativeStock(newVal);
-                                            localStorage.setItem('allow_negative_stock', newVal.toString()); pushLocalSync('allow_negative_stock', newVal.toString());
-                                            notifyBusinessConfigChanged();
-                                            forceHeartbeat();
-                                            showToast(newVal ? 'Se permite vender sin stock' : 'No se permite vender sin stock', 'success');
-                                            triggerHaptic?.();
-                                        }}
-                                    />
+                        {/* Inventario en Caja */}
+                        <SectionCard icon={Package} title="Inventario en Caja" subtitle="Reglas de cobro y existencias" iconColor="text-emerald-500">
+                            <div className="flex items-center justify-between py-1">
+                                <div className="pr-2">
+                                    <p className="text-sm font-bold text-slate-700 dark:text-slate-200">Vender sin existencia</p>
+                                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Permitir concretar ventas aunque la mercancía esté en 0 o negativo</p>
                                 </div>
-                                <div className="flex items-center justify-between py-2.5">
-                                    <div className="pr-2">
-                                        <p className="text-sm font-bold text-slate-700 dark:text-slate-200">Cesta viva</p>
-                                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Reflejar cambios de catálogo (precio vigente) en los ítems ya agregados a la cesta</p>
-                                    </div>
-                                    <Toggle
-                                        enabled={liveCartResync}
-                                        onChange={() => {
-                                            const newVal = !liveCartResync;
-                                            setLiveCartResync(newVal);
-                                            localStorage.setItem('cart_live_resync', newVal.toString());
-                                            showToast(newVal ? 'La cesta reflejará el inventario vigente' : 'La cesta conservará el precio con el que se agregó cada ítem', 'success');
-                                            triggerHaptic?.();
-                                        }}
-                                    />
-                                </div>
+                                <Toggle
+                                    enabled={allowNegativeStock}
+                                    onChange={() => {
+                                        const newVal = !allowNegativeStock;
+                                        setAllowNegativeStock(newVal);
+                                        localStorage.setItem('allow_negative_stock', newVal.toString()); pushLocalSync('allow_negative_stock', newVal.toString());
+                                        notifyBusinessConfigChanged();
+                                        forceHeartbeat();
+                                        showToast(newVal ? 'Se permite vender sin stock' : 'No se permite vender sin stock', 'success');
+                                        triggerHaptic?.();
+                                    }}
+                                />
                             </div>
                         </SectionCard>
 
@@ -972,48 +812,6 @@ export default function SettingsTabVentas({
                             </div>
                         </SectionCard>
                     </div>
-
-                    {/* Cuentas por Cobrar & Fiados */}
-                    <SectionCard icon={FileSpreadsheet} title="Fiados y deudas de clientes" subtitle="Cómo se muestran los fiados en el cierre y cómo se corrigen los saldos" iconColor="text-indigo-500">
-                        <div className="divide-y divide-slate-100 dark:divide-slate-800">
-                            <div className="flex items-center justify-between py-2.5">
-                                <div className="pr-2">
-                                    <p className="text-sm font-bold text-slate-700 dark:text-slate-200">Fiados y cobranzas en el reporte</p>
-                                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Presentar fiado otorgado, cobranzas cobradas y cartera deudora por separado en el cierre</p>
-                                </div>
-                                <Toggle
-                                    enabled={fiadoSplit}
-                                    onChange={() => {
-                                        const newVal = !fiadoSplit;
-                                        setFiadoSplit(newVal);
-                                        localStorage.setItem('reportes_fiado_split', newVal.toString());
-                                        showToast(newVal ? 'El reporte separará fiados y cobranzas' : 'El reporte volverá al desglose anterior', 'success');
-                                        triggerHaptic?.();
-                                    }}
-                                />
-                            </div>
-
-                            <div className="flex items-center justify-between py-2.5">
-                                <div className="pr-2">
-                                    <div className="flex items-center gap-1.5">
-                                        <p className="text-sm font-bold text-slate-700 dark:text-slate-200">Recalcular deudas desde el historial</p>
-                                        <span className="text-[10px] font-extrabold uppercase px-1.5 py-0.5 bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 rounded border border-amber-300 dark:border-amber-800">Técnico</span>
-                                    </div>
-                                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Si el saldo de un cliente no cuadra, el reporte lo vuelve a calcular sumando sus fiados y abonos. Úsalo solo si soporte te lo indica.</p>
-                                </div>
-                                <Toggle
-                                    enabled={ledgerRepair}
-                                    onChange={() => {
-                                        const newVal = !ledgerRepair;
-                                        setLedgerRepair(newVal);
-                                        localStorage.setItem('reportes_reparacion_ledger', newVal.toString());
-                                        showToast(newVal ? 'El reporte podrá recalcular las deudas desde el historial' : 'El recálculo de deudas queda apagado', 'success');
-                                        triggerHaptic?.();
-                                    }}
-                                />
-                            </div>
-                        </div>
-                    </SectionCard>
                 </div>
             )}
 
