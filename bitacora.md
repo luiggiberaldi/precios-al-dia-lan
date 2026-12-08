@@ -729,3 +729,15 @@
 - `tests/nube/allCajasDedupShared.test.jsx`: agregada prueba unitaria de consolidación de cajas desconectadas con mismo nombre (`4/4` pasan).
 **Casos y errores:** sin caso nuevo (ajuste visual y de agrupación en Reportes e Inicio).
 **Verificación:** `vitest run tests/nube/allCajasDedupShared.test.jsx tests/nube/allCajasToday.test.js` (`17/17` pasan), `eslint --quiet` (`0` errores) y `bun run docs:check`. Prueba visual en ejecutable: pendiente de publicar nueva versión.
+
+
+
+## 2026-12-07 — Ticket de estado de cuenta 100 % en dólares ($) y scroll redondeado limpio en ficha de cliente
+
+**Contexto:** el dueño eligió la Opción B para el ticket térmico de **Estado de Cuenta** (siempre 100 % en dólares `$` sin montos en Bs para evitar reclamos si sube la tasa, con aviso explícito de pago en Bs a la tasa vigente del día) y reportó que la barra de scroll de la ficha de cliente sobresalía por las esquinas redondeadas del modal.
+**Cambios:**
+- `src/utils/customerStatementTicket.js`: estado de cuenta e historial impresos siempre en `$` (sin `Tasa ref.` ni montos en Bs) con la nota *«Los pagos en Bs se calculan a la tasa vigente del día del pago.»* debajo del saldo.
+- `src/views/CustomersView.jsx`: separado el contenedor redondeado exterior (`overflow-hidden flex flex-col`) del cuerpo desplazable interior (`flex-1 min-h-0 overflow-y-auto custom-scrollbar p-5`) para que la barra de scroll quede recortada limpiamente dentro de las esquinas redondeadas.
+- `tests/customerStatementTicket.test.js`: actualizadas aserciones verificando 100 % `$`, ausencia de montos en Bs y presencia del aviso de tasa del día (`3/3` pasan).
+**Casos y errores:** sin caso nuevo (ajuste de plantilla térmica y diseño de modal).
+**Verificación:** `vitest run tests/customerStatementTicket.test.js` (`3/3` pasan), `eslint --quiet` (`0` errores) y `bun run docs:check`. Prueba en impresora térmica física: no verificado.

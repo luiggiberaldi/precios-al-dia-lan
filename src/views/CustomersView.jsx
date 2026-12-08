@@ -1054,9 +1054,10 @@ function CustomerDetailSheet({ customer, isOpen, isAdmin, onClose, onAjustar, on
     return (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200 flex items-end sm:items-center justify-center p-0 sm:p-4" onClick={onClose}>
             <div
-                className="relative w-full max-w-md bg-[#FBF9F5] dark:bg-slate-950 rounded-t-[2.5rem] sm:rounded-[2.5rem] max-h-[90vh] overflow-y-auto custom-scrollbar animate-in slide-in-from-bottom-10 sm:zoom-in-95 duration-250 shadow-2xl p-5 border border-stone-200/60 dark:border-slate-800/80"
+                className="relative w-full max-w-md bg-[#FBF9F5] dark:bg-slate-950 rounded-t-[2.5rem] sm:rounded-[2.5rem] max-h-[90vh] overflow-hidden flex flex-col animate-in slide-in-from-bottom-10 sm:zoom-in-95 duration-250 shadow-2xl border border-stone-200/60 dark:border-slate-800/80"
                 onClick={e => e.stopPropagation()}
             >
+                <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden custom-scrollbar p-5">
                 {/* Encabezado compacto */}
                 <div className="flex items-center justify-between mb-3">
                     <div className="w-8 sm:hidden" />
@@ -1363,6 +1364,7 @@ function CustomerDetailSheet({ customer, isOpen, isAdmin, onClose, onAjustar, on
                             </button>
                         )}
                     </div>
+                </div>
                 </div>
             </div>
         </div>

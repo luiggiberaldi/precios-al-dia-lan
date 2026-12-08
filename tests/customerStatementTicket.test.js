@@ -42,6 +42,9 @@ describe('customerStatementTicket', () => {
         expect(html).toContain('Bodega El Sol');
         expect(html).toContain('DEUDA PENDIENTE');
         expect(html).toContain('-$20.00');
+        expect(html).toContain('Los pagos en Bs se calculan a la tasa vigente del día del pago.');
+        expect(html).not.toContain('Tasa ref.');
+        expect(html).not.toContain('Bs 18.');
         expect(html).toContain('Venta fiada');
         expect(html).toContain('Abono de deuda');
         expect(html).toContain('Saldo inicial');

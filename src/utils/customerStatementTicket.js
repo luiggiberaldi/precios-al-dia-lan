@@ -9,11 +9,10 @@
  *
  * @module utils/customerStatementTicket
  */
-import { formatBs, formatCop, formatUsd } from './calculatorUtils.js';
+import { formatUsd } from './calculatorUtils.js';
 import { getPaperConfig } from './ticketConstants.js';
 import { printHtmlSmart, escapeHtml } from './printerUtils.js';
 import { getLogoSrc } from './brandLogo.js';
-import { mulR } from './dinero.js';
 
 const DEFAULT_MAX_MOVEMENTS = 15;
 
@@ -35,10 +34,6 @@ export function buildCustomerStatementHtml(customer, sales = [], {
         fDisclaimer, fTiny, fSmall, fBase, fTitle, fTotalU, fTotalB,
     } = paperConfig;
 
-    const currencyMode = receiptCurrencyMode
-        || (typeof localStorage !== 'undefined' ? localStorage.getItem('receipt_currency_mode') : null)
-        || 'bs';
-    const rate = Number(bcvRate) || 0;
     const isCop = Boolean(copEnabled && Number(tasaCop) > 0);
     const fmtUsd = (v) => (isCop ? `USD ${formatUsd(v)}` : `$${formatUsd(v)}`);
 
@@ -49,40 +44,23 @@ export function buildCustomerStatementHtml(customer, sales = [], {
     const favor = Math.max(0, Number(customer?.favor) || 0);
     const casheaDeuda = Math.max(0, Number(customer?.casheaDeuda) || 0);
 
+    // Estado de cuenta siempre en dólares ($), sin montos en Bs que queden desactualizados al cambiar la tasa.
     let statusTitle = 'ESTADO DE CUENTA';
     let statusMainHtml = `<div class="total-usd">AL DÍA</div>`;
     if (deuda > 0) {
         statusTitle = 'DEUDA PENDIENTE';
-        const bsVal = rate > 0 ? mulR(deuda, rate) : 0;
-        const copVal = isCop ? mulR(deuda, tasaCop) : 0;
-        if (currencyMode === 'usd') {
-            statusMainHtml = `<div class="total-usd">-${fmtUsd(deuda)}</div>`;
-        } else if (currencyMode === 'bs' && rate > 0) {
-            statusMainHtml = `
-                <div class="total-usd">-Bs ${formatBs(bsVal)}</div>
-                <div class="total-bs">-${fmtUsd(deuda)}</div>`;
-        } else {
-            statusMainHtml = `
-                <div class="total-usd">-${fmtUsd(deuda)}</div>
-                ${isCop ? `<div class="total-bs">-COP ${formatCop(copVal)}</div>` : ''}
-                ${rate > 0 ? `<div class="total-bs">-Bs ${formatBs(bsVal)}</div>` : ''}`;
-        }
+        statusMainHtml = `
+            <div class="total-usd">-${fmtUsd(deuda)}</div>
+            <div class="center" style="font-size:${fTiny};line-height:1.35;margin-top:3px;">
+                Los pagos en Bs se calculan a la tasa vigente del día del pago.
+            </div>`;
     } else if (favor > 0) {
         statusTitle = 'SALDO A FAVOR';
-        const bsVal = rate > 0 ? mulR(favor, rate) : 0;
-        const copVal = isCop ? mulR(favor, tasaCop) : 0;
-        if (currencyMode === 'usd') {
-            statusMainHtml = `<div class="total-usd">+${fmtUsd(favor)}</div>`;
-        } else if (currencyMode === 'bs' && rate > 0) {
-            statusMainHtml = `
-                <div class="total-usd">+Bs ${formatBs(bsVal)}</div>
-                <div class="total-bs">+${fmtUsd(favor)}</div>`;
-        } else {
-            statusMainHtml = `
-                <div class="total-usd">+${fmtUsd(favor)}</div>
-                ${isCop ? `<div class="total-bs">+COP ${formatCop(copVal)}</div>` : ''}
-                ${rate > 0 ? `<div class="total-bs">+Bs ${formatBs(bsVal)}</div>` : ''}`;
-        }
+        statusMainHtml = `
+            <div class="total-usd">+${fmtUsd(favor)}</div>
+            <div class="center" style="font-size:${fTiny};line-height:1.35;margin-top:3px;">
+                Los pagos en Bs se calculan a la tasa vigente del día del pago.
+            </div>`;
     }
 
     const totalMovements = Array.isArray(sales) ? sales.length : 0;
@@ -115,14 +93,8 @@ export function buildCustomerStatementHtml(customer, sales = [], {
                             : 'Venta';
             const signPrefix = isCobro ? '+' : (isFiada || isSaldoInicial) ? '-' : '';
             const amountUsd = Math.abs(Number(sale.totalUsd) || 0);
-            const amountBs = rate > 0 ? mulR(amountUsd, rate) : 0;
             const strikeStyle = isAnulada ? 'text-decoration:line-through;' : '';
-            const primaryAmt = currencyMode === 'bs' && rate > 0
-                ? `${signPrefix}Bs ${formatBs(amountBs)}`
-                : `${signPrefix}${fmtUsd(amountUsd)}`;
-            const secondaryAmt = !isAnulada && rate > 0
-                ? (currencyMode === 'bs' ? `${signPrefix}${fmtUsd(amountUsd)}` : `${signPrefix}Bs ${formatBs(amountBs)}`)
-                : '';
+            const primaryAmt = `${signPrefix}${fmtUsd(amountUsd)}`;
             const detailTrimmed = cleanItemsText.length > 64
                 ? `${cleanItemsText.slice(0, 61)}...`
                 : cleanItemsText;
@@ -137,12 +109,9 @@ export function buildCustomerStatementHtml(customer, sales = [], {
                     </td>
                 </tr>
                 <tr>
-                    <td style="text-align:left;font-size:${fTiny};padding:0 4px 5px 0;border-bottom:1px dotted #000;line-height:1.25;">
+                    <td colspan="2" style="text-align:left;font-size:${fTiny};padding:0 0 5px 0;border-bottom:1px dotted #000;line-height:1.25;">
                         ${detailTrimmed ? `<div>${escapeHtml(detailTrimmed)}</div>` : ''}
                         <div>${escapeHtml(dateStr)} · ${escapeHtml(timeStr)}</div>
-                    </td>
-                    <td style="text-align:right;font-size:${fTiny};padding:0 0 5px 0;border-bottom:1px dotted #000;white-space:nowrap;vertical-align:bottom;">
-                        ${secondaryAmt ? escapeHtml(secondaryAmt) : ''}
                     </td>
                 </tr>`;
         }).join('');
@@ -241,7 +210,6 @@ export function buildCustomerStatementHtml(customer, sales = [], {
 
     <div class="center bold" style="font-size:${fBase};letter-spacing:0.5px;margin-bottom:3px;">ESTADO DE CUENTA</div>
     <div style="font-size:${fTiny};margin-bottom:2px;">Fecha: ${escapeHtml(fecha)} ${escapeHtml(hora)}</div>
-    ${rate > 0 ? `<div style="font-size:${fTiny};margin-bottom:3px;">Tasa ref.: Bs ${escapeHtml(formatBs(rate))}</div>` : ''}
     <div style="font-size:${fSmall};margin:3px 0 2px;">Cliente: ${customerName}</div>
     ${customer?.documentId ? `<div style="font-size:${fTiny};">C.I/RIF: ${escapeHtml(customer.documentId)}</div>` : ''}
     ${customer?.phone ? `<div style="font-size:${fTiny};">Tel: ${escapeHtml(customer.phone)}</div>` : ''}
