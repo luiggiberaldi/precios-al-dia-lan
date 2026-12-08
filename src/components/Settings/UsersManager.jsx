@@ -139,7 +139,7 @@ function UserRow({ user, currentUserId, onChangePin, onDelete, onEditName, onTog
             <div className="flex items-center justify-end gap-1.5 shrink-0 w-full sm:w-auto">
                 {showPinToggle && <button
                     onClick={() => { triggerHaptic?.(); onTogglePin(user); }}
-                    className={`px-2.5 py-1.5 min-h-[40px] rounded-xl text-[11px] font-extrabold flex items-center gap-1.5 transition-all border active:scale-95 ${requirePin
+                    className={`px-2.5 py-2 min-h-[44px] rounded-xl text-[11px] font-extrabold flex items-center gap-1.5 transition-all border active:scale-95 ${requirePin
                         ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20 hover:bg-rose-500/20'
                         : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20 hover:bg-emerald-500/20'
                     }`}
@@ -151,7 +151,7 @@ function UserRow({ user, currentUserId, onChangePin, onDelete, onEditName, onTog
 
                 <button
                     onClick={() => { triggerHaptic?.(); onOpenBadge(user); }}
-                    className={`p-2.5 min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg transition-all active:scale-90 ${user.badgeHash
+                    className={`p-2.5 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl transition-all active:scale-90 ${user.badgeHash
                         ? 'text-teal-600 dark:text-teal-400 bg-teal-50 dark:bg-teal-900/20 hover:bg-teal-100 dark:hover:bg-teal-900/40'
                         : 'text-slate-400 hover:text-brand hover:bg-brand-light dark:hover:bg-surface-800/20'
                     }`}
@@ -162,7 +162,7 @@ function UserRow({ user, currentUserId, onChangePin, onDelete, onEditName, onTog
                 {!isAdmin && (
                     <button
                         onClick={() => { triggerHaptic?.(); onOpenPermissions(user); }}
-                        className={`p-2.5 min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg transition-all active:scale-90 ${user.permisos
+                        className={`p-2.5 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl transition-all active:scale-90 ${user.permisos
                             ? 'text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-900/20 hover:bg-indigo-100'
                             : 'text-slate-400 hover:text-brand hover:bg-brand-light dark:hover:bg-surface-800/20'
                         }`}
@@ -173,14 +173,14 @@ function UserRow({ user, currentUserId, onChangePin, onDelete, onEditName, onTog
                 )}
                 <button
                     onClick={() => { triggerHaptic?.(); onChangePin(user); }}
-                    className="p-2.5 min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-slate-400 hover:text-brand hover:bg-brand-light dark:hover:bg-surface-800/20 transition-all active:scale-90"
+                    className="p-2.5 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-slate-400 hover:text-brand hover:bg-brand-light dark:hover:bg-surface-800/20 transition-all active:scale-90"
                     title="Cambiar PIN"
                 >
                     <KeyRound size={16} />
                 </button>
                 <button
                     onClick={() => { triggerHaptic?.(); onEditName(user); }}
-                    className="p-2.5 min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-slate-400 hover:text-brand hover:bg-brand-light dark:hover:bg-surface-800/20 transition-all active:scale-90"
+                    className="p-2.5 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-slate-400 hover:text-brand hover:bg-brand-light dark:hover:bg-surface-800/20 transition-all active:scale-90"
                     title="Editar Nombre"
                 >
                     <Edit2 size={16} />
@@ -188,7 +188,7 @@ function UserRow({ user, currentUserId, onChangePin, onDelete, onEditName, onTog
                 {!isCurrentUser && (
                     <button
                         onClick={() => { triggerHaptic?.(); onDelete(user); }}
-                        className="p-2.5 min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 transition-all active:scale-90"
+                        className="p-2.5 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 transition-all active:scale-90"
                         title="Eliminar"
                     >
                         <Trash2 size={16} />

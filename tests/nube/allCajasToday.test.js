@@ -105,15 +105,15 @@ describe('Inicio de todas las cajas', () => {
 });
 
 describe('«Ventas del día» de todas las cajas', () => {
-    it('junta lo de hoy de todas las cajas, con el nombre de cada una', () => {
+    it('junta lo de hoy de todas las cajas, con el nombre de cada una (sin gastos internos)', () => {
         const list = salesOfDayAllCajas({ remoteSales, localSales: local, labels, today });
-        expect(list.map((s) => s.id).sort()).toEqual(['a1', 'a2', 'b1', 'b2', 'g1']);
+        expect(list.map((s) => s.id).sort()).toEqual(['a1', 'a2', 'b1', 'b2']);
         expect(list.find((s) => s.id === 'a1')._cajaName).toBe('Caja 1');
         expect(list.find((s) => s.id === 'a1')._deviceId).toBeUndefined(); // local: se puede anular aquí
         expect(list.find((s) => s.id === 'b1')._cajaName).toBe('Caja 2 teléfono');
     });
 
-    it('no mete ajustes de stock ni aperturas/cierres como si fueran ventas en $0', () => {
+    it('no mete ajustes de stock, gastos internos ni aperturas/cierres como si fueran ventas', () => {
         const ajuste = { id: 'adj_1', tipo: 'AJUSTE_ENTRADA', status: 'COMPLETADA', totalUsd: 0, totalBs: 0, timestamp: at(11), items: [{ id: 'p1', name: 'Café', qty: 1 }] };
         const list = salesOfDayAllCajas({
             remoteSales: [
@@ -126,7 +126,7 @@ describe('«Ventas del día» de todas las cajas', () => {
             localSales: [...local, { ...ajuste, id: 'adj_local' }],
             labels, today,
         });
-        expect(list.map((s) => s.id).sort()).toEqual(['a1', 'a2', 'b1', 'b2', 'g1']);
+        expect(list.map((s) => s.id).sort()).toEqual(['a1', 'a2', 'b1', 'b2']);
     });
 });
 

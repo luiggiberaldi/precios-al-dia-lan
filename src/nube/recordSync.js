@@ -46,6 +46,7 @@ export const CASH_MAX_AGE_DAYS = 120;
 const SLIM_ITEM_FIELDS = [
     'id', '_originalId', 'name', 'qty', 'priceUsd', 'costUsd', 'costBs',
     'isWeight', 'unit', 'granelUnit', 'packagingType', '_mode', '_unitsPerPackage',
+    '_presentationId', '_presentationName', '_factorToBase',
     'isCashAdvance', 'montoEfectivo', 'montoComision', 'comisionPct', 'currency',
 ];
 

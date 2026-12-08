@@ -33,7 +33,7 @@ export function SectionCard({ icon: Icon, title, subtitle, iconColor = 'text-sla
                 </div>
                 <div>
                     <h3 className="text-base font-black text-slate-800 dark:text-white">{title}</h3>
-                    {subtitle && <p className="text-xs text-slate-500 dark:text-slate-450 mt-0.5">{subtitle}</p>}
+                    {subtitle && <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{subtitle}</p>}
                 </div>
             </div>
             <div className="p-5 space-y-4">{children}</div>

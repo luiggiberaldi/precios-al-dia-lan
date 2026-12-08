@@ -48,13 +48,19 @@ describe('Historial · Ventas del día de todas las cajas', () => {
         expect(tab()).toBeNull();
     });
 
-    it('el administrador ve las ventas de hoy de todas las cajas con su nombre', async () => {
-        await render({ isAdmin: true, daySales, daySalesStatus: { loading: false, error: null, refresh: () => {} } });
-        expect(tab().textContent).toMatch(/Ventas del día\s*2/);
+    it('el administrador ve las ventas de hoy de todas las cajas con su nombre (sin gastos internos ni pestaña duplicada)', async () => {
+        const daySalesWithExpense = [
+            ...daySales,
+            { id: 'g1', tipo: 'GASTO_INTERNO', status: 'ANULADA', totalUsd: -10, timestamp: '2026-11-17T09:00:00Z', _cajaName: 'Caja 1' },
+        ];
+        await render({ isAdmin: true, daySales: daySalesWithExpense, daySalesStatus: { loading: false, error: null, refresh: () => {} } });
+        expect(tab().textContent).toMatch(/Hoy\s*2/);
+        expect(container.querySelector('[data-testid="history-tab-cajas"]')).toBeNull();
         await act(async () => { tab().click(); });
         const names = [...container.querySelectorAll('[data-testid="caja-name-badge"]')].map((b) => b.textContent);
         expect(names).toEqual(['Caja 2 teléfono', 'Caja 1']);
         expect(container.querySelector('[data-testid="history-dia-status"]').textContent).toMatch(/todas las cajas/);
+        expect(container.textContent).not.toContain('-10.00');
     });
 
     it('solo se anula lo de esta caja', async () => {
@@ -68,5 +74,24 @@ describe('Historial · Ventas del día de todas las cajas', () => {
         };
         expect(await anularAfterExpand(0)).toBe(false); // otra caja
         expect(await anularAfterExpand(1)).toBe(true);  // esta caja
+    });
+
+    it('filtra por chips rápidos (Fiadas/Anuladas) y muestra subtotal filtrado en $ y Bs', async () => {
+        const mixed = [
+            { id: 'v1', tipo: 'VENTA', status: 'COMPLETADA', totalUsd: 10, totalBs: 400, timestamp: '2026-11-17T10:00:00Z', vendedor: 'luigi', _cajaName: 'Caja 1', items: [] },
+            { id: 'f1', tipo: 'VENTA_FIADA', status: 'COMPLETADA', totalUsd: 15, totalBs: 600, timestamp: '2026-11-17T11:00:00Z', vendedor: 'ana', _cajaName: 'Caja 2', items: [] },
+            { id: 'x1', tipo: 'VENTA', status: 'ANULADA', totalUsd: 5, totalBs: 200, timestamp: '2026-11-17T12:00:00Z', vendedor: 'luigi', _cajaName: 'Caja 1', items: [] },
+        ];
+        await render({ isAdmin: true, daySales: mixed });
+        const fiadasChip = container.querySelector('[data-testid="history-chip-fiadas"]');
+        expect(fiadasChip).not.toBeNull();
+        expect(container.querySelector('[data-testid="history-chip-anuladas"]')).not.toBeNull();
+        expect(container.querySelector('[data-testid="history-caja-select"]')).not.toBeNull();
+
+        await act(async () => { fiadasChip.click(); });
+        const summary = container.querySelector('[data-testid="sales-history-filtered-summary"]');
+        expect(summary).not.toBeNull();
+        expect(summary.textContent).toContain('1 resultado');
+        expect(summary.textContent).toContain('$15.00');
     });
 });

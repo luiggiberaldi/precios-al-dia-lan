@@ -118,7 +118,7 @@ export default function NubeTeamSettings({ autoLockMinutes, setAutoLockMinutes, 
         const editable = canEditMember(me, m);
         return (
             <li key={m.id} data-testid={`nube-team-${m.display_name}`}
-                className={`flex items-center gap-3 rounded-2xl border px-3 py-2.5 ${m.active ? 'border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900' : 'border-dashed border-slate-200 dark:border-slate-700 opacity-70'}`}>
+                className={`flex flex-wrap sm:flex-nowrap items-center gap-x-3 gap-y-2 rounded-2xl border px-3 py-2.5 ${m.active ? 'border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900' : 'border-dashed border-slate-200 dark:border-slate-700 opacity-70'}`}>
                 <LoginAvatar user={{ nombre: m.display_name, rol: svc.toAppRole(m.role) }} size="sm" />
                 <div className="flex-1 min-w-0">
                     <p className="text-sm font-black text-slate-800 dark:text-white truncate">
@@ -137,7 +137,7 @@ export default function NubeTeamSettings({ autoLockMinutes, setAutoLockMinutes, 
                         })()}
                     </div>
                 </div>
-                <div className="flex items-center gap-1 shrink-0">
+                <div className="flex items-center justify-end gap-1.5 shrink-0 w-full sm:w-auto">
                     {m.active && (isMe || editable) && (
                         <button
                             type="button"
@@ -147,7 +147,7 @@ export default function NubeTeamSettings({ autoLockMinutes, setAutoLockMinutes, 
                             aria-label={`Carnet de ${m.display_name}`}
                             data-testid={`nube-badge-${m.display_name}`}
                             onClick={() => { triggerHaptic?.(); setBadgeCode(''); setModal({ kind: 'badge', member: m }); }}
-                            className={`p-2 min-h-[40px] rounded-xl transition-colors ${badgeStatus(m.id)
+                            className={`p-2.5 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl transition-colors ${badgeStatus(m.id)
                                 ? 'text-teal-600 dark:text-teal-400 bg-teal-50 dark:bg-teal-950/40 hover:bg-teal-100'
                                 : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'
                             }`}
@@ -162,7 +162,7 @@ export default function NubeTeamSettings({ autoLockMinutes, setAutoLockMinutes, 
                             aria-label={`Permisos de ${m.display_name}`}
                             data-testid={`nube-perms-${m.display_name}`}
                             onClick={() => { triggerHaptic?.(); setModal({ kind: 'perms', member: m }); }}
-                            className={`p-2 min-h-[40px] rounded-xl transition-colors ${getMemberOverrides(m.id)
+                            className={`p-2.5 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl transition-colors ${getMemberOverrides(m.id)
                                 ? 'text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/40 hover:bg-indigo-100'
                                 : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'
                             }`}
@@ -172,22 +172,22 @@ export default function NubeTeamSettings({ autoLockMinutes, setAutoLockMinutes, 
                     )}
                     {isMe && (
                         <button type="button" onClick={() => { triggerHaptic?.(); setModal({ kind: 'mypin' }); }} data-testid="nube-my-pin"
-                            className="px-3 py-2 min-h-[40px] rounded-xl text-xs font-bold text-brand bg-brand-light hover:opacity-90 flex items-center gap-1.5">
+                            className="px-3 py-2 min-h-[44px] rounded-xl text-xs font-bold text-brand bg-brand-light hover:opacity-90 flex items-center gap-1.5">
                             <KeyRound size={14} />Cambiar mi PIN
                         </button>
                     )}
                     {editable && m.active && (
                         <>
                             <button type="button" title="Cambiar PIN" aria-label={`Cambiar PIN de ${m.display_name}`} onClick={() => setModal({ kind: 'pin', member: m })}
-                                className="p-2 min-h-[40px] rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"><KeyRound size={16} /></button>
+                                className="p-2.5 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"><KeyRound size={16} /></button>
                             <button type="button" title="Editar" aria-label={`Editar a ${m.display_name}`} onClick={() => setModal({ kind: 'edit', member: m })}
-                                className="p-2 min-h-[40px] rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"><Pencil size={16} /></button>
+                                className="p-2.5 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"><Pencil size={16} /></button>
                         </>
                     )}
                     {editable && (
                         <button type="button" title={m.active ? 'Desactivar' : 'Reactivar'} aria-label={`${m.active ? 'Desactivar' : 'Reactivar'} a ${m.display_name}`}
                             onClick={() => setModal({ kind: 'toggle', member: m })}
-                            className={`p-2 min-h-[40px] rounded-xl ${m.active ? 'text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40' : 'text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/40'}`}>
+                            className={`p-2.5 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl ${m.active ? 'text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40' : 'text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/40'}`}>
                             {m.active ? <UserX size={16} /> : <UserCheck size={16} />}
                         </button>
                     )}

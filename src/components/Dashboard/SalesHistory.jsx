@@ -1,8 +1,9 @@
-import React, { useState, useMemo } from 'react';
-import { Clock, Send, Ban, ChevronDown, ChevronUp, Shuffle, Recycle, Receipt, Printer, LockIcon, CornerDownLeft, Smartphone, DollarSign, HandCoins, Wallet, Search, X, Layers, ShoppingBag, Store, RefreshCw } from 'lucide-react';
+import React, { useState, useMemo, useDeferredValue } from 'react';
+import { Clock, Send, Ban, ChevronDown, ChevronUp, Shuffle, RotateCcw, Receipt, Printer, LockIcon, CornerDownLeft, Smartphone, DollarSign, HandCoins, Wallet, Search, X, Layers, ShoppingBag, Store, RefreshCw, Banknote, FileText } from 'lucide-react';
 import { formatBs, formatCop } from '../../utils/calculatorUtils';
 import { getPaymentLabel, getPaymentMethod, PAYMENT_ICONS, toTitleCase, getPaymentIcon } from '../../config/paymentMethods';
 import EmptyState from '../EmptyState';
+import CustomSelect from '../CustomSelect';
 import { printerSerial } from '../../services/PrinterSerial';
 import { showToast } from '../Toast';
 import CasheaIcon from '../CasheaIcon';
@@ -11,10 +12,30 @@ import { formatSaleItemQuantity } from '../../utils/granel';
 import { usePagination } from '../../hooks/usePagination';
 import PaginationBar from '../PaginationBar';
 import { normalizeSearchText } from '../../utils/searchMatch';
+import { searchSalesHistory } from '../../utils/salesHistorySearch';
+import { sumR, round2, mulR } from '../../utils/dinero';
 import { isNubeSyncActive, useNubeSyncActive } from '../../nube/localWriteHook';
 import { useAllCajasSales } from '../../nube/useAllCajasSales';
 import { onlySalesHistory } from '../../nube/allCajasSales';
 import { saleSellerName, saleNubeNumber, formatSaleDateTime } from '../../utils/saleHistoryInfo';
+
+function isCasheaSale(sale) {
+    if (!sale) return false;
+    return sale.tipo === 'VENTA_CASHEA'
+        || (sale.casheaUsd > 0)
+        || (Array.isArray(sale.payments) && sale.payments.some((p) => (
+            p.isCashea
+            || (p.methodId && p.methodId.toLowerCase().includes('cashea'))
+            || (p.methodLabel && p.methodLabel.toLowerCase().includes('cashea'))
+        )));
+}
+
+function getSaleCajaLabel(sale) {
+    if (!sale) return '';
+    if (sale._cajaName) return String(sale._cajaName);
+    if (sale._caja) return `Caja ${sale._caja}`;
+    return '';
+}
 
 export default function SalesHistory({
     sales = [],
@@ -42,36 +63,41 @@ export default function SalesHistory({
     const [expandedSaleId, setExpandedSaleId] = useState(null);
     const [printingId, setPrintingId] = useState(null);
     const [historyTabState, setHistoryTabState] = useState(null); // null (auto: 'dia' en multi-caja, si no 'turno') | 'turno' | 'dia' | 'general' | 'cajas'
-    // Nube: el dueño y el administrador ven además las ventas de TODAS las cajas (solo lectura).
-    // El cajero solo ve las de su caja.
+    // Nube: cuando el Inicio ya entrega daySales + recentSales consolidados de todas las cajas,
+    // la 4ta pestaña «Todas las cajas» es redundante y se oculta para dejar 3 pestañas limpias.
     const nubeSyncActive = useNubeSyncActive();
-    const showAllCajas = Boolean(isAdmin) && nubeSyncActive;
     // Solo admin puede ver ventas generales; si el rol cambia, cae a 'turno' sin depender del estado.
     const showDaySales = Boolean(isAdmin) && Array.isArray(daySales);
+    const showAllCajas = Boolean(isAdmin) && nubeSyncActive && !showDaySales;
     const resolvedTab = historyTabState ?? (showDaySales ? 'dia' : 'turno');
     const historyTab = !isAdmin ? 'turno'
         : (resolvedTab === 'cajas' && !showAllCajas ? 'general'
             : resolvedTab === 'dia' && !showDaySales ? 'turno' : resolvedTab);
     const isAllCajas = historyTab === 'cajas';
     const isDaySales = historyTab === 'dia';
-    const daySalesCount = useMemo(() => (showDaySales ? filterHistoryByKind(daySales, 'ventas').length : 0), [showDaySales, daySales]);
+    const cleanDaySales = useMemo(() => (showDaySales ? onlySalesHistory(daySales) : []), [showDaySales, daySales]);
+    const daySalesCount = useMemo(() => (showDaySales ? filterHistoryByKind(cleanDaySales, 'ventas').length : 0), [showDaySales, cleanDaySales]);
     const cajas = useAllCajasSales(isAllCajas);
-    // Sin ajustes de inventario ni aperturas/cierres: no son ventas (se veían como $0).
+    // Sin ajustes de inventario, aperturas/cierres ni gastos internos: no son ventas.
     const cajasSales = useMemo(() => onlySalesHistory(cajas.sales), [cajas.sales]);
-    const setHistoryTab = setHistoryTabState;
+    const setHistoryTab = (nextTab) => {
+        setHistoryTabState(nextTab);
+        setCajaFilter('todas');
+    };
     const [searchTerm, setSearchTerm] = useState('');
+    const deferredSearchTerm = useDeferredValue(searchTerm);
+    const [statusFilter, setStatusFilter] = useState('todas'); // 'todas' | 'fiadas' | 'cashea' | 'anuladas'
+    const [cajaFilter, setCajaFilter] = useState('todas');
 
-    // Ventas del turno (caja abierta actual)
+    // Ventas del turno (caja abierta actual, sin gastos internos ni ajustes)
     const shiftSales = useMemo(() => {
-        if (todaySales && todaySales.length > 0) {
-            return todaySales.filter(s => !s.cajaCerrada);
-        }
-        return (recentSales || []).filter(s => !s.cajaCerrada);
+        const base = (todaySales && todaySales.length > 0) ? todaySales : (recentSales || []);
+        return onlySalesHistory(base).filter(s => !s.cajaCerrada);
     }, [todaySales, recentSales]);
 
-    // Ventas generales (historial acumulado)
+    // Ventas generales (historial acumulado, sin gastos internos ni ajustes)
     const allSales = useMemo(() => {
-        return recentSales || [];
+        return onlySalesHistory(recentSales || []);
     }, [recentSales]);
 
     // FIA-REPORT-001 (H3): las cobranzas (COBRO_DEUDA / COBRO_CASHEA) no son ventas.
@@ -79,7 +105,7 @@ export default function SalesHistory({
     // separan por tipo y el default las excluye.
     const [kindFilter, setKindFilter] = useState('ventas'); // 'ventas' | 'cobranzas' | 'todo'
 
-    const tabSales = historyTab === 'turno' ? shiftSales : isAllCajas ? cajasSales : isDaySales ? daySales : allSales;
+    const tabSales = historyTab === 'turno' ? shiftSales : isAllCajas ? cajasSales : isDaySales ? cleanDaySales : allSales;
 
     const collectionCount = useMemo(() => filterHistoryByKind(tabSales, 'cobranzas').length, [tabSales]);
 
@@ -101,155 +127,81 @@ export default function SalesHistory({
         });
     }, [tabSales, kindFilter, paymentMethodFilter]);
 
-    // Motor de búsqueda inteligente con normalización y puntuación de relevancia
-    const filteredSales = useMemo(() => {
-        if (!searchTerm.trim()) return currentBaseSales;
-
-        const norm = normalizeSearchText;
-
-        const rawTerm = searchTerm.trim();
-        const term = norm(rawTerm);
-        // Limpiar prefijo # y ceros a la izquierda para comparar números de ticket
-        const termNoHash = term.replace(/^#+/, '').trim();
-        const termOnlyDigits = termNoHash.replace(/^0+/, ''); // '0000757' -> '757'
-        const isNumeric = /^\d+(\.\d+)?$/.test(termNoHash);
-
-        const scoredResults = [];
-
-        for (const sale of currentBaseSales) {
-            let score = 0;
-
-            // 1. Número de Ticket / Correlativo oficial (Máxima prioridad)
-            const saleNum = sale.saleNumber != null ? String(sale.saleNumber) : '';
-            const paddedNum = saleNum ? saleNum.padStart(7, '0') : ''; // '0000757'
-            const officialCode = saleNubeNumber(sale);
-            const rawOfficial = sale?.nube?.number ? String(sale.nube.number).replace(/^#/, '') : '';
-            const officialNorm = officialCode ? norm(officialCode) : '';
-            const rawOfficialNorm = rawOfficial ? norm(rawOfficial) : '';
-            const officialDigits = officialNorm.includes('-') ? officialNorm.split('-').pop().replace(/^0+/, '') : '';
-
-            if (officialNorm) {
-                if (termNoHash && (officialNorm === termNoHash || rawOfficialNorm === termNoHash)) {
-                    score += 1000;
-                } else if (termOnlyDigits && officialDigits && officialDigits === termOnlyDigits) {
-                    score += 950;
-                } else if (termNoHash && (officialNorm.includes(termNoHash) || rawOfficialNorm.includes(termNoHash))) {
-                    score += 750;
-                }
-            }
-
-            if (saleNum) {
-                // Coincidencia exacta con el número de ticket (ej. "757" con ticket #757)
-                if (termOnlyDigits && saleNum === termOnlyDigits) {
-                    score += 1000;
-                } else if (termNoHash && paddedNum === termNoHash) {
-                    score += 900;
-                } else if (termNoHash && paddedNum.endsWith(termNoHash)) {
-                    score += 700;
-                } else if (termNoHash && paddedNum.includes(termNoHash)) {
-                    score += 500;
-                }
-            }
-
-            // Factura externa o número de comprobante
-            if (sale.invoiceNumber) {
-                const inv = norm(sale.invoiceNumber);
-                if (inv === termNoHash) score += 800;
-                else if (inv.includes(termNoHash)) score += 400;
-            }
-
-            // 2. Cliente (Nombre, Cédula/RIF, Teléfono)
-            const customer = norm(sale.customerName || sale.clientName);
-            if (customer) {
-                if (customer === term) {
-                    score += 600;
-                } else if (customer.startsWith(term)) {
-                    score += 450;
-                } else if (customer.includes(term)) {
-                    score += 350;
-                }
-            }
-
-            if (sale.clientDocument && norm(sale.clientDocument).includes(termNoHash)) {
-                score += 400;
-            }
-            if (sale.clientPhone && norm(sale.clientPhone).includes(termNoHash)) {
-                score += 400;
-            }
-
-            // 3. Productos dentro del ticket (Nombre y Código de barra)
-            if (sale.items && Array.isArray(sale.items)) {
-                for (const item of sale.items) {
-                    const itemName = norm(item.name);
-                    const barcode = item.barcode ? String(item.barcode).trim() : '';
-                    if (itemName && itemName.includes(term)) {
-                        score += 300;
-                        break;
-                    }
-                    if (barcode && (barcode === rawTerm || barcode.includes(termNoHash))) {
-                        score += 350;
-                        break;
-                    }
-                }
-            }
-
-            // 4. Métodos de Pago y Modalidades
-            const isCashea = (sale.tipo === 'VENTA_CASHEA') || (sale.casheaUsd > 0) || (sale.payments && sale.payments.some(p => p.isCashea || norm(p.methodId).includes('cashea') || norm(p.methodLabel).includes('cashea')));
-            if (term === 'cashea' && isCashea) {
-                score += 300;
-            }
-            if ((term === 'fiado' || term === 'deuda' || term === 'por cobrar') && sale.tipo === 'VENTA_FIADA') {
-                score += 300;
-            }
-            if ((term === 'anulada' || term === 'cancelada') && sale.status === 'ANULADA') {
-                score += 300;
-            }
-            if (term === 'mixto' && sale.payments && sale.payments.length > 1) {
-                score += 300;
-            }
-            if (sale.payments && Array.isArray(sale.payments)) {
-                for (const p of sale.payments) {
-                    if (norm(p.methodLabel).includes(term) || norm(p.methodId).includes(term)) {
-                        score += 200;
-                        break;
-                    }
-                }
-            }
-            if (sale.paymentMethod && norm(sale.paymentMethod).includes(term)) {
-                score += 200;
-            }
-
-            // 5. Monto Exacto en USD o Bs
-            if (isNumeric) {
-                const searchNum = parseFloat(termNoHash);
-                const usdTotal = sale.totalUsd != null ? Math.round(sale.totalUsd * 100) / 100 : null;
-                const bsTotal = sale.totalBs != null ? Math.round(sale.totalBs * 100) / 100 : null;
-
-                if (usdTotal != null && usdTotal === searchNum) {
-                    score += 250;
-                } else if (bsTotal != null && bsTotal === searchNum) {
-                    score += 250;
-                }
-            }
-
-            // 6. Cajero
-            if (sale.cashier?.nombre && norm(sale.cashier.nombre).includes(term)) {
-                score += 200;
-            }
-
-            if (score > 0) {
-                scoredResults.push({ sale, score });
-            }
+    const quickFilterCounts = useMemo(() => {
+        let fiadas = 0;
+        let cashea = 0;
+        let anuladas = 0;
+        const cajasSet = new Set();
+        for (const s of currentBaseSales) {
+            if (s.tipo === 'VENTA_FIADA') fiadas += 1;
+            if (isCasheaSale(s)) cashea += 1;
+            if (s.status === 'ANULADA') anuladas += 1;
+            const label = getSaleCajaLabel(s);
+            if (label) cajasSet.add(label);
         }
+        return {
+            fiadas,
+            cashea,
+            anuladas,
+            cajas: [...cajasSet].sort((a, b) => a.localeCompare(b, 'es')),
+        };
+    }, [currentBaseSales]);
 
-        // Ordenar: primero por mayor relevancia, a igual relevancia por fecha más reciente
-        scoredResults.sort((a, b) => {
-            if (b.score !== a.score) return b.score - a.score;
-            return new Date(b.sale.timestamp || 0) - new Date(a.sale.timestamp || 0);
+    const effectiveCajaFilter = quickFilterCounts.cajas.includes(cajaFilter) ? cajaFilter : 'todas';
+
+    const statusAndCajaSales = useMemo(() => {
+        return currentBaseSales.filter((s) => {
+            if (statusFilter === 'fiadas' && s.tipo !== 'VENTA_FIADA') return false;
+            if (statusFilter === 'cashea' && !isCasheaSale(s)) return false;
+            if (statusFilter === 'anuladas' && s.status !== 'ANULADA') return false;
+            if (effectiveCajaFilter !== 'todas' && getSaleCajaLabel(s) !== effectiveCajaFilter) return false;
+            return true;
         });
+    }, [currentBaseSales, statusFilter, effectiveCajaFilter]);
 
-        return scoredResults.map(r => r.sale);
-    }, [currentBaseSales, searchTerm]);
+    // Motor de búsqueda inteligente unificado (correlativo, cliente, producto, pago, monto, vendedor y caja)
+    const filteredSales = useMemo(() => {
+        return searchSalesHistory(statusAndCajaSales, deferredSearchTerm);
+    }, [statusAndCajaSales, deferredSearchTerm]);
+
+    const hasActiveFilters = Boolean(searchTerm.trim())
+        || statusFilter !== 'todas'
+        || effectiveCajaFilter !== 'todas'
+        || Boolean(paymentMethodFilter?.id);
+
+    const filteredTotals = useMemo(() => {
+        if (!hasActiveFilters || filteredSales.length === 0) {
+            return { usd: 0, bs: 0, validCount: 0, voidedCount: 0 };
+        }
+        const includeVoided = statusFilter === 'anuladas';
+        let validCount = 0;
+        let voidedCount = 0;
+        const usdList = [];
+        const bsList = [];
+        for (const s of filteredSales) {
+            const isVoid = s.status === 'ANULADA';
+            if (isVoid) voidedCount += 1;
+            else validCount += 1;
+            if (!includeVoided && isVoid) continue;
+            const u = Number(s.totalUsd) || 0;
+            const b = Number(s.totalBs) || mulR(u, Number(s.rate) || Number(bcvRate) || 0);
+            usdList.push(u);
+            bsList.push(b);
+        }
+        return {
+            usd: round2(sumR(usdList)),
+            bs: round2(sumR(bsList)),
+            validCount,
+            voidedCount,
+        };
+    }, [hasActiveFilters, filteredSales, statusFilter, bcvRate]);
+
+    const clearAllFilters = () => {
+        setSearchTerm('');
+        setStatusFilter('todas');
+        setCajaFilter('todas');
+        if (onClearPaymentMethodFilter) onClearPaymentMethodFilter();
+    };
 
     const {
         currentPage,
@@ -287,21 +239,14 @@ export default function SalesHistory({
 
     return (
         <div className="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-100 dark:border-slate-800 shadow-sm mb-20 lg:mb-4">
-            {/* Encabezado con Título y Acciones */}
+            {/* Encabezado con Título */}
             <div className="flex items-center justify-between mb-3">
                 <h3 className="text-xs font-bold text-slate-400 uppercase flex items-center gap-1.5 tracking-wider">
                     <Clock size={14} className="text-slate-400" /> Historial de Ventas
                 </h3>
-                <div className="flex items-center gap-2">
-                    {isAdmin && (
-                    <span className="text-[10px] font-bold text-slate-400 bg-slate-100 dark:bg-slate-800 px-2.5 py-1 rounded-full">
-                        {totalSalesCount || allSales.length} histórico
-                    </span>
-                    )}
-                </div>
             </div>
 
-            {/* Pestañas: Ventas del Turno vs Ventas en General */}
+            {/* Pestañas limpias: Mi turno · Hoy · Histórico */}
             <div className="flex items-center gap-1.5 p-1 bg-slate-100 dark:bg-slate-800/80 rounded-xl mb-3 overflow-x-auto scrollbar-hide">
                 <button
                     onClick={() => { setHistoryTab('turno'); }}
@@ -312,7 +257,7 @@ export default function SalesHistory({
                     }`}
                 >
                     <ShoppingBag size={14} />
-                    <span>Ventas del Turno</span>
+                    <span>Mi turno</span>
                     <span className={`text-[10px] px-1.5 py-0.2 rounded-full ${
                         historyTab === 'turno'
                             ? 'bg-white/20 text-white dark:bg-slate-950/20 dark:text-slate-950'
@@ -333,7 +278,7 @@ export default function SalesHistory({
                     }`}
                 >
                     <Store size={14} />
-                    <span>Ventas del día</span>
+                    <span>Hoy</span>
                     <span className={`text-[10px] px-1.5 py-0.2 rounded-full ${
                         historyTab === 'dia'
                             ? 'bg-white/20 text-white dark:bg-slate-950/20 dark:text-slate-950'
@@ -354,7 +299,7 @@ export default function SalesHistory({
                     }`}
                 >
                     <Layers size={14} />
-                    <span>Ventas en General</span>
+                    <span>Histórico</span>
                     <span className={`text-[10px] px-1.5 py-0.2 rounded-full ${
                         historyTab === 'general'
                             ? 'bg-white/20 text-white dark:bg-slate-950/20 dark:text-slate-950'
@@ -415,7 +360,7 @@ export default function SalesHistory({
                         <button
                             onClick={daySalesStatus.refresh}
                             disabled={daySalesStatus.loading}
-                            className="flex items-center gap-1 text-brand font-bold hover:underline disabled:opacity-50"
+                            className="inline-flex items-center gap-1 min-h-[44px] px-2.5 rounded-lg text-brand font-bold hover:bg-brand/10 transition-colors disabled:opacity-50 shrink-0"
                         >
                             <RefreshCw size={12} className={daySalesStatus.loading ? 'animate-spin' : ''} /> Actualizar
                         </button>
@@ -472,7 +417,7 @@ export default function SalesHistory({
                     type="text"
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
-                    placeholder="Buscar ticket, cliente, producto, pago o monto..."
+                    placeholder="Buscar ticket, cliente, producto, vendedor, caja o monto..."
                     className="w-full pl-9 pr-11 py-2.5 min-h-[44px] bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 rounded-xl text-xs text-slate-800 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-brand/30 dark:focus:ring-brand/20 transition-all"
                 />
                 {searchTerm && (
@@ -488,17 +433,94 @@ export default function SalesHistory({
                 )}
             </div>
 
-            {/* Contador de resultados cuando se busca */}
-            {searchTerm && (
-                <div className="flex items-center justify-between mb-2.5 px-1">
-                    <span className="text-[11px] font-medium text-slate-400">
-                        {filteredSales.length === 1 ? '1 resultado encontrado' : `${filteredSales.length} resultados encontrados`}
-                    </span>
+            {/* Chips rápidos de 1 toque + filtro por caja */}
+            {(quickFilterCounts.fiadas > 0 || quickFilterCounts.cashea > 0 || quickFilterCounts.anuladas > 0 || statusFilter !== 'todas' || quickFilterCounts.cajas.length > 1) && (
+                <div data-testid="sales-history-quick-filters" className="flex items-center gap-1.5 mb-3 flex-wrap">
+                    {(quickFilterCounts.fiadas > 0 || quickFilterCounts.cashea > 0 || quickFilterCounts.anuladas > 0 || statusFilter !== 'todas') && (
+                        <>
+                            {[
+                                { id: 'todas', label: 'Todas', count: null, activeCls: 'bg-brand text-white dark:bg-[#1ce2ee] dark:text-slate-950' },
+                                ...(quickFilterCounts.fiadas > 0 || statusFilter === 'fiadas'
+                                    ? [{ id: 'fiadas', label: 'Fiadas', count: quickFilterCounts.fiadas, activeCls: 'bg-amber-500 text-white' }]
+                                    : []),
+                                ...(quickFilterCounts.cashea > 0 || statusFilter === 'cashea'
+                                    ? [{ id: 'cashea', label: 'Cashea', count: quickFilterCounts.cashea, activeCls: 'bg-purple-600 text-white' }]
+                                    : []),
+                                ...(quickFilterCounts.anuladas > 0 || statusFilter === 'anuladas'
+                                    ? [{ id: 'anuladas', label: 'Anuladas', count: quickFilterCounts.anuladas, activeCls: 'bg-rose-600 text-white' }]
+                                    : []),
+                            ].map((chip) => (
+                                <button
+                                    key={chip.id}
+                                    type="button"
+                                    data-testid={`history-chip-${chip.id}`}
+                                    onClick={() => setStatusFilter(chip.id)}
+                                    className={`inline-flex items-center gap-1.5 px-3 py-2 min-h-[44px] rounded-xl text-xs font-bold transition-all ${
+                                        statusFilter === chip.id
+                                            ? `${chip.activeCls} shadow-sm`
+                                            : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-700/70'
+                                    }`}
+                                >
+                                    <span>{chip.label}</span>
+                                    {chip.count != null && (
+                                        <span className={`text-[10px] px-1.5 py-0.5 rounded-full ${
+                                            statusFilter === chip.id
+                                                ? 'bg-white/20 text-current'
+                                                : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
+                                        }`}>
+                                            {chip.count}
+                                        </span>
+                                    )}
+                                </button>
+                            ))}
+                        </>
+                    )}
+
+                    {quickFilterCounts.cajas.length > 1 && (
+                        <CustomSelect
+                            testId="history-caja-select"
+                            ariaLabel="Filtrar por caja"
+                            value={effectiveCajaFilter}
+                            onChange={setCajaFilter}
+                            icon={<Store size={13} className="text-slate-400" />}
+                            className="min-w-[155px] ml-auto"
+                            buttonClassName="!py-2 !px-3 !min-h-[44px] !rounded-xl !text-xs !bg-slate-100 dark:!bg-slate-800 border !border-slate-200/70 dark:!border-slate-700/70"
+                            options={[
+                                { value: 'todas', label: 'Todas las cajas' },
+                                ...quickFilterCounts.cajas.map((c) => ({ value: c, label: c })),
+                            ]}
+                        />
+                    )}
+                </div>
+            )}
+
+            {/* Resumen con total de resultados cuando hay búsqueda o filtro activo */}
+            {hasActiveFilters && (
+                <div data-testid="sales-history-filtered-summary" className="flex flex-wrap items-center justify-between gap-2 mb-3 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700/70">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
+                        <span className="font-bold text-slate-700 dark:text-slate-200">
+                            {filteredSales.length === 1 ? '1 resultado' : `${filteredSales.length} resultados`}
+                        </span>
+                        {filteredSales.length > 0 && (
+                            <>
+                                <span className="text-slate-300 dark:text-slate-600">·</span>
+                                <span className="font-black text-brand dark:text-[#1ce2ee] tabular-nums">
+                                    {copEnabled && copPrimary && tasaCop > 0
+                                        ? `${formatCop(mulR(filteredTotals.usd, tasaCop))} COP`
+                                        : `$${filteredTotals.usd.toFixed(2)}`}
+                                </span>
+                                <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 tabular-nums">
+                                    ({formatBs(filteredTotals.bs)} Bs{statusFilter === 'anuladas' ? ' · anuladas' : ''})
+                                </span>
+                            </>
+                        )}
+                    </div>
                     <button
-                        onClick={() => setSearchTerm('')}
-                        className="text-[11px] text-brand hover:underline font-bold"
+                        type="button"
+                        onClick={clearAllFilters}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 min-h-[36px] rounded-lg text-[11px] text-brand hover:bg-brand/10 font-bold transition-colors"
                     >
-                        Ver todas
+                        <X size={12} /> Limpiar filtros
                     </button>
                 </div>
             )}
@@ -507,29 +529,32 @@ export default function SalesHistory({
             {filteredSales.length === 0 ? (
                 <div className="py-10 text-center flex flex-col items-center justify-center space-y-2">
                     <div className="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-slate-800/80 flex items-center justify-center text-slate-400">
-                        {searchTerm ? <Search size={22} /> : <Receipt size={22} />}
+                        {hasActiveFilters ? <Search size={22} /> : <Receipt size={22} />}
                     </div>
                     <p className="text-xs font-bold text-slate-700 dark:text-slate-300">
                         {searchTerm
                             ? `No hay coincidencias para "${searchTerm}"`
-                            : historyTab === 'turno'
-                                ? 'No hay ventas registradas en el turno activo'
-                                : isDaySales ? 'Hoy no hay ventas en ninguna caja'
-                                : 'Aún no hay ventas en el historial general'}
+                            : hasActiveFilters
+                                ? 'No hay ventas con estos filtros'
+                                : historyTab === 'turno'
+                                    ? 'No hay ventas registradas en el turno activo'
+                                    : isDaySales ? 'Hoy no hay ventas en ninguna caja'
+                                    : 'Aún no hay ventas en el historial general'}
                     </p>
                     <p className="text-[11px] text-slate-400 max-w-xs leading-relaxed">
-                        {searchTerm
-                            ? 'Prueba buscando por número de ticket, producto, cliente, método de pago o monto.'
+                        {hasActiveFilters
+                            ? 'Prueba buscando por ticket, producto, cliente, vendedor, caja o limpia los filtros activos.'
                             : historyTab === 'turno'
                                 ? 'Las ventas que realices durante este turno aparecerán aquí.'
                                 : 'Las ventas facturadas se acumularán en esta sección.'}
                     </p>
-                    {searchTerm && (
+                    {hasActiveFilters && (
                         <button
-                            onClick={() => setSearchTerm('')}
-                            className="mt-2 text-xs text-brand font-bold bg-brand/10 hover:bg-brand/20 px-3 py-1.5 rounded-lg transition-colors"
+                            type="button"
+                            onClick={clearAllFilters}
+                            className="mt-2 min-h-[44px] text-xs text-brand font-bold bg-brand/10 hover:bg-brand/20 px-4 py-2 rounded-xl transition-colors"
                         >
-                            Limpiar búsqueda
+                            Limpiar filtros
                         </button>
                     )}
                 </div>
@@ -592,7 +617,7 @@ export default function SalesHistory({
                                     ) : PayMethodIcon ? (
                                         <PayMethodIcon size={20} className="text-slate-500 dark:text-slate-400" />
                                     ) : (
-                                        <span className="text-xl">💵</span>
+                                        <Banknote size={20} className="text-slate-500 dark:text-slate-400" />
                                     )}
                                 </div>
                                 <div className="flex-1 min-w-0">
@@ -623,7 +648,9 @@ export default function SalesHistory({
                                     <p className={`text-sm font-black ${isCanceled ? 'text-slate-400' : copEnabled && copPrimary ? 'text-amber-600 dark:text-amber-400' : 'text-slate-800 dark:text-white'}`}>
                                         {copEnabled && copPrimary
                                             ? `${formatCop((s.totalUsd || 0) * tasaCop)} COP`
-                                            : `$${(s.totalUsd || 0).toFixed(2)}`}
+                                            : (s.totalUsd || 0) < 0
+                                                ? `-$${Math.abs(s.totalUsd || 0).toFixed(2)}`
+                                                : `$${(s.totalUsd || 0).toFixed(2)}`}
                                     </p>
                                     {copEnabled && tasaCop > 0 && (
                                         <p className="text-[10px] font-medium">
@@ -838,20 +865,21 @@ export default function SalesHistory({
                                                     onShareWhatsApp(s);
                                                 }
                                             }}
-                                            className="flex-1 min-w-[120px] whitespace-nowrap py-2 font-bold rounded-lg transition-colors flex justify-center items-center gap-1.5 text-xs shadow-sm bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-200 hover:dark:bg-emerald-900/50 active:scale-95">
+                                            className="flex-1 min-w-[120px] min-h-[44px] whitespace-nowrap py-2.5 px-3 font-bold rounded-xl transition-colors flex justify-center items-center gap-1.5 text-xs shadow-sm bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-200 hover:dark:bg-emerald-900/50 active:scale-95">
                                             <Send size={14} /> Enviar Ticket
                                         </button>
                                         {onDownloadPDF && (
                                             <button
                                                 onClick={(e) => { e.stopPropagation(); onDownloadPDF(s); }}
-                                                className="py-2 px-3 bg-brand-light dark:bg-surface-800/30 text-brand-dark dark:text-brand hover:bg-brand-light hover:dark:bg-surface-800/50 font-bold rounded-lg transition-colors flex justify-center items-center gap-1.5 text-xs shadow-sm">
-                                                PDF
+                                                className="min-h-[44px] py-2.5 px-3 bg-brand-light dark:bg-surface-800/30 text-brand-dark dark:text-brand hover:bg-brand-light hover:dark:bg-surface-800/50 font-bold rounded-xl transition-colors flex justify-center items-center gap-1.5 text-xs shadow-sm active:scale-95">
+                                                <FileText size={14} />
+                                                <span>PDF</span>
                                             </button>
                                         )}
                                         {onPrintTicket && (
                                             <button
                                                 onClick={(e) => { e.stopPropagation(); onPrintTicket(s); }}
-                                                className="py-2 px-3 bg-slate-800 dark:bg-slate-700 text-white hover:bg-slate-700 dark:hover:bg-slate-600 font-bold rounded-lg transition-colors flex justify-center items-center gap-1.5 text-xs shadow-sm active:scale-95"
+                                                className="min-h-[44px] py-2.5 px-3 bg-slate-800 dark:bg-slate-700 text-white hover:bg-slate-700 dark:hover:bg-slate-600 font-bold rounded-xl transition-colors flex justify-center items-center gap-1.5 text-xs shadow-sm active:scale-95"
                                                 title="Imprimir ticket"
                                             >
                                                 <Printer size={14} />
@@ -863,19 +891,21 @@ export default function SalesHistory({
                                             <button
                                                 onClick={(e) => { e.stopPropagation(); onVoidSale(s); }}
                                                 title={isAdmin ? 'Anular venta' : 'Anular venta (requiere PIN o carnet de encargado)'}
-                                                className="py-2 px-3 bg-slate-100 dark:bg-slate-900 text-red-600 dark:text-red-400 hover:bg-red-50 hover:dark:bg-red-900/30 font-bold rounded-lg transition-colors flex justify-center items-center gap-1.5 text-xs border border-slate-200 dark:border-slate-800 shadow-sm active:scale-95">
+                                                className="min-h-[44px] py-2.5 px-3 bg-slate-100 dark:bg-slate-900 text-red-600 dark:text-red-400 hover:bg-red-50 hover:dark:bg-red-900/30 font-bold rounded-xl transition-colors flex justify-center items-center gap-1.5 text-xs border border-slate-200 dark:border-slate-800 shadow-sm active:scale-95">
                                                 {isAdmin ? <Ban size={14} /> : <LockIcon size={13} />} Anular
                                             </button>
                                         )}
                                         {!isCanceled && s.cajaCerrada && (
-                                            <div title="Venta protegida por Cierre de Caja" className="py-2 px-3 bg-slate-50 dark:bg-slate-900 text-slate-400 font-bold rounded-lg flex justify-center items-center gap-1.5 text-[10px] uppercase border border-slate-100 dark:border-slate-800 tracking-wider cursor-not-allowed">
+                                            <div title="Venta protegida por Cierre de Caja" className="min-h-[44px] py-2.5 px-3 bg-slate-50 dark:bg-slate-900 text-slate-400 font-bold rounded-xl flex justify-center items-center gap-1.5 text-[10px] uppercase border border-slate-100 dark:border-slate-800 tracking-wider cursor-not-allowed">
                                                 <LockIcon size={12} /> Cerrada
                                             </div>
                                         )}
                                         {!isAllCajas && !s._deviceId && <button
                                             onClick={(e) => { e.stopPropagation(); onRecycleSale(s); }}
-                                            className="py-2 px-3 bg-brand-light dark:bg-surface-800/30 text-brand-dark dark:text-brand hover:bg-brand-light hover:dark:bg-surface-800/50 font-bold rounded-lg transition-colors flex justify-center items-center gap-1.5 text-xs shadow-sm active:scale-95">
-                                            <Recycle size={14} />
+                                            title="Cargar estos productos de nuevo en la caja"
+                                            className="min-h-[44px] py-2.5 px-3 bg-brand-light dark:bg-surface-800/30 text-brand-dark dark:text-brand hover:bg-brand-light hover:dark:bg-surface-800/50 font-bold rounded-xl transition-colors flex justify-center items-center gap-1.5 text-xs shadow-sm active:scale-95">
+                                            <RotateCcw size={14} />
+                                            <span>Repetir</span>
                                         </button>}
                                     </div>
                                 </div>

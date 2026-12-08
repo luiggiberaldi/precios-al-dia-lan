@@ -13,6 +13,7 @@ import { formatUsd } from './calculatorUtils.js';
 import { getPaperConfig } from './ticketConstants.js';
 import { printHtmlSmart, escapeHtml } from './printerUtils.js';
 import { getLogoSrc } from './brandLogo.js';
+import { formatSaleItemQuantity } from './granel.js';
 
 const DEFAULT_MAX_MOVEMENTS = 15;
 
@@ -77,11 +78,22 @@ export function buildCustomerStatementHtml(customer, sales = [], {
             const isFiada = sale.tipo === 'VENTA_FIADA';
             const isCashea = sale.tipo === 'VENTA_CASHEA';
             const isAnulada = sale.status === 'ANULADA';
-            const rawItemsText = Array.isArray(sale.items) && sale.items.length > 0
+            const rawItemsNames = Array.isArray(sale.items) && sale.items.length > 0
                 ? sale.items.map((i) => i.name).filter(Boolean).join(', ')
                 : '';
-            const isSaldoInicial = /saldo inicial migrado/i.test(rawItemsText);
-            const cleanItemsText = isSaldoInicial ? 'Saldo anterior del cliente' : rawItemsText;
+            const isSaldoInicial = /saldo inicial migrado/i.test(rawItemsNames);
+            const cleanItemsText = isSaldoInicial
+                ? 'Saldo anterior del cliente'
+                : isCobro
+                    ? rawItemsNames
+                    : (Array.isArray(sale.items) && sale.items.length > 0
+                        ? sale.items
+                            .filter((i) => i?.name)
+                            .map((i) => (Number(i.qty) > 0
+                                ? `${formatSaleItemQuantity(i, sale.granelUnitMode, { short: true })} ${i.name}`
+                                : i.name))
+                            .join(', ')
+                        : '');
             const typeLabel = isSaldoInicial
                 ? 'Saldo inicial'
                 : isCobro

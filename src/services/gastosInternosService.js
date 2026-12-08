@@ -19,6 +19,7 @@ import { withLock } from '../utils/withLock';
 import { findOpenCashShift } from '../utils/cashShift';
 import { isGranelProduct, adjustStockValue } from '../utils/granel';
 import { requiresOpenCash, canVoidGastoFromList, CAJA_CERRADA_MSG } from '../utils/gastoInterno';
+import { isNubeSyncActive, submitNubeStockMovement, flushNubeStockNow } from '../nube/localWriteHook';
 
 export const SALES_KEY = 'bodega_sales_v1';
 export const PRODUCTS_KEY = 'bodega_products_v1';
@@ -71,10 +72,11 @@ export async function saveGastoInterno(record, { storage = storageService, lock 
 }
 
 /**
- * Guarda un autoconsumo: baja el inventario y agrega el gasto en la misma vuelta.
+ * Guarda un autoconsumo: baja el inventario, registra el movimiento en el Kardex
+ * (si la sincronización LAN/Nube está activa) y agrega el gasto en la misma vuelta.
  */
 export async function saveAutoconsumo(record, items, { storage = storageService, lock = withLock, allowNegative = false } = {}) {
-    return lock(POS_LOCK, async () => {
+    const updatedSales = await lock(POS_LOCK, async () => {
         const freshProducts = await storage.getItem(PRODUCTS_KEY, []);
         const updatedProducts = freshProducts.map(p => {
             const cartItem = items.find(i => i.id === p.id);
@@ -85,6 +87,25 @@ export async function saveAutoconsumo(record, items, { storage = storageService,
         await storage.setItem(PRODUCTS_KEY, updatedProducts);
         return appendSalesRecordsUnlocked(storage, [record]);
     });
+
+    if (isNubeSyncActive() && Array.isArray(items) && items.length > 0) {
+        const note = record?.description
+            ? `Autoconsumo: ${record.description}`
+            : 'Retiro por Autoconsumo';
+        try {
+            for (const item of items) {
+                const qty = Math.abs(Number(item?.qty) || 0);
+                if (item?.id && qty > 0) {
+                    await submitNubeStockMovement(item.id, -qty, 'AJUSTE', note);
+                }
+            }
+            await flushNubeStockNow();
+        } catch {
+            // Nunca bloquear el guardado local si la sincronización falla
+        }
+    }
+
+    return updatedSales;
 }
 
 /**
@@ -94,7 +115,7 @@ export async function saveAutoconsumo(record, items, { storage = storageService,
  * @returns {Promise<{ updatedSales: Array, gasto: object }>}
  */
 export async function voidGastoInterno(gastoId, { storage = storageService, lock = withLock, usuario = null, now = new Date() } = {}) {
-    return lock(POS_LOCK, async () => {
+    const result = await lock(POS_LOCK, async () => {
         const freshSales = await storage.getItem(SALES_KEY, []);
         const target = freshSales.find(s => s?.id === gastoId && s?.tipo === 'GASTO_INTERNO');
         const check = canVoidGastoFromList(target);
@@ -122,4 +143,23 @@ export async function voidGastoInterno(gastoId, { storage = storageService, lock
         await confirmSalesRecords(storage, [voided]);
         return { updatedSales, gasto: voided };
     });
+
+    if (isNubeSyncActive() && result.gasto?.isAutoconsumo && Array.isArray(result.gasto.items)) {
+        const note = result.gasto.description
+            ? `Anulación autoconsumo: ${result.gasto.description}`
+            : 'Anulación de autoconsumo';
+        try {
+            for (const item of result.gasto.items) {
+                const qty = Math.abs(Number(item?.qty) || 0);
+                if (item?.id && qty > 0) {
+                    await submitNubeStockMovement(item.id, qty, 'ANULACION', note);
+                }
+            }
+            await flushNubeStockNow();
+        } catch {
+            // Nunca bloquear la anulación local si la sincronización falla
+        }
+    }
+
+    return result;
 }

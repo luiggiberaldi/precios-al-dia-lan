@@ -22,6 +22,7 @@ const MAX_PAGES = 20; // tope de 20 000 registros (el sincronizador solo sube 12
 const NOT_HISTORY_TYPES = new Set([
     'AJUSTE_ENTRADA', 'AJUSTE_SALIDA', 'INVENTORY_MOVEMENT',
     'APERTURA_CAJA', 'APORTE_CAJA', 'REGISTRO_CIERRE',
+    'GASTO_INTERNO', 'GASTO_CAJA', 'AUTOCONSUMO', 'PAGO_PROVEEDOR', 'NOMINA',
 ]);
 
 /** ¿Este registro de `cash` va en el historial de ventas? */

@@ -54,7 +54,7 @@ export default function PayrollSettingsCard({ triggerHaptic }) {
                                 aria-checked={selected}
                                 data-testid={`payroll-valuation-${v}`}
                                 onClick={() => choose(v)}
-                                className={`p-3.5 text-left rounded transition-all border flex flex-col justify-between gap-1 cursor-pointer active:scale-[0.98] ${selected
+                                className={`p-3.5 text-left rounded-xl transition-all border flex flex-col justify-between gap-1 cursor-pointer active:scale-[0.98] ${selected
                                     ? 'bg-brand-light dark:bg-brand/15 border-brand text-brand-dark dark:text-brand shadow-xs ring-1 ring-brand/25'
                                     : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
                                 }`}

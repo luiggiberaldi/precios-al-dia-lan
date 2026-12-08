@@ -29,9 +29,9 @@ describe('formatSaleItemQuantity — bulto vs unidad', () => {
         expect(formatSaleItemQuantity({ ...bultoItem, qty: 2 })).toBe('2 bultos · 24 uds');
     });
 
-    it('d4: unidad suelta de un producto de bulto → "ud", nunca "bulto"', () => {
-        expect(formatSaleItemQuantity({ ...bultoItem, _mode: 'unit', qty: 1 })).toBe('1 ud');
-        expect(formatSaleItemQuantity({ ...bultoItem, _mode: 'unit', qty: 3 })).toBe('3 uds');
+    it('d4: unidad suelta de un producto de bulto → "unidad", nunca "bulto"', () => {
+        expect(formatSaleItemQuantity({ ...bultoItem, _mode: 'unit', qty: 1 })).toBe('1 unidad');
+        expect(formatSaleItemQuantity({ ...bultoItem, _mode: 'unit', qty: 3 })).toBe('3 unidades');
     });
 
     it('d5: producto suelto con uPP conservado NO se etiqueta como bulto', () => {
@@ -45,7 +45,7 @@ describe('formatSaleItemQuantity — bulto vs unidad', () => {
             _mode: 'package',
             qty: 2,
         };
-        expect(formatSaleItemQuantity(suelto)).toBe('2 uds');
+        expect(formatSaleItemQuantity(suelto)).toBe('2 unidades');
     });
 
     it('d6: item histórico sin _mode pero de bulto → bulto con equivalencia', () => {
@@ -53,8 +53,8 @@ describe('formatSaleItemQuantity — bulto vs unidad', () => {
         expect(formatSaleItemQuantity(legacy)).toBe('1 bulto · 6 uds');
     });
 
-    it('d7: venta libre / item sin datos de producto → "uds"', () => {
-        expect(formatSaleItemQuantity({ id: 'custom_1', name: 'Venta libre', qty: 3 })).toBe('3 uds');
+    it('d7: venta libre / item sin datos de producto → "unidades"', () => {
+        expect(formatSaleItemQuantity({ id: 'custom_1', name: 'Venta libre', qty: 3 })).toBe('3 unidades');
     });
 
     it('d8: granel conserva su formato kg/g (sin cambios)', () => {
@@ -69,7 +69,7 @@ describe('formatSaleItemQuantity — bulto vs unidad', () => {
 
     it('d10: item histórico sin _mode con id sufijado "_unit" → unidad suelta', () => {
         const legacyUnit = { id: 'p1_unit', name: 'Mayonesa (Ud.)', unit: 'paquete', packagingType: 'lote', qty: 1 };
-        expect(formatSaleItemQuantity(legacyUnit)).toBe('1 ud');
+        expect(formatSaleItemQuantity(legacyUnit)).toBe('1 unidad');
     });
 
     it('d11: bulto histórico sin factor conocido → "1 bulto" (sin equivalencia, nunca "ud")', () => {

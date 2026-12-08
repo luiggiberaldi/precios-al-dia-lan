@@ -54,6 +54,7 @@ import DashboardPorCaja from '../components/Dashboard/DashboardPorCaja';
 import { isNubeSyncActive, useNubeSyncActive } from '../nube/localWriteHook';
 import { appendCustomerLocked } from '../utils/customerHistory';
 import { onlySalesHistory } from '../nube/allCajasSales';
+import { formatSaleCode } from '../utils/saleHistoryInfo';
 import { useAllCajasDashboard } from '../nube/useAllCajasDashboard';
 
 const SALES_KEY = 'bodega_sales_v1';
@@ -386,6 +387,39 @@ export default function DashboardView({ rates, triggerHaptic, onNavigate, theme,
     const handlePrintTicket = (sale) => {
         triggerHaptic();
         printThermalTicket(sale, bcvRate);
+    };
+
+    // ── Envío rápido de ticket por WhatsApp (sin crear cliente) o eligiendo cliente guardado ──
+    const handleQuickWhatsAppTicket = (phone) => {
+        if (!ticketPendingSale) return;
+        const sale = ticketPendingSale;
+        setTicketPendingSale(null);
+        setTicketClientName('');
+        setTicketClientPhone('');
+        setTicketClientDocument('');
+        shareSaleWhatsApp(sale, phone ? { phone } : null, bcvRate);
+    };
+
+    const handleSelectExistingCustomerForTicket = async (customer) => {
+        if (!customer || !ticketPendingSale) return;
+        const updatedSale = {
+            ...ticketPendingSale,
+            customerId: customer.id,
+            customerName: customer.name,
+            customerPhone: customer.phone || '',
+        };
+        const updatedSales = await withLock('pos_write_lock', async () => {
+            const freshSales = await storageService.getItem(SALES_KEY, []);
+            const next = (Array.isArray(freshSales) ? freshSales : []).map(s => s.id === updatedSale.id ? updatedSale : s);
+            await storageService.setItem(SALES_KEY, next);
+            return next;
+        });
+        setSales(updatedSales);
+        setTicketPendingSale(null);
+        setTicketClientName('');
+        setTicketClientPhone('');
+        setTicketClientDocument('');
+        shareSaleWhatsApp(updatedSale, customer, bcvRate);
     };
 
     // ── Registrar cliente para ticket ──
@@ -940,6 +974,7 @@ export default function DashboardView({ rates, triggerHaptic, onNavigate, theme,
             {/* Modals */}
             <TicketClientModal
                 ticketPendingSale={ticketPendingSale}
+                customers={customers}
                 ticketClientName={ticketClientName}
                 ticketClientPhone={ticketClientPhone}
                 ticketClientDocument={ticketClientDocument}
@@ -948,6 +983,8 @@ export default function DashboardView({ rates, triggerHaptic, onNavigate, theme,
                 setTicketClientDocument={setTicketClientDocument}
                 onClose={() => { setTicketPendingSale(null); setTicketClientName(''); setTicketClientPhone(''); setTicketClientDocument(''); }}
                 onRegister={handleRegisterClientForTicket}
+                onQuickWhatsApp={handleQuickWhatsAppTicket}
+                onSelectExistingCustomer={handleSelectExistingCustomerForTicket}
             />
 
             <DeleteHistoryModal
@@ -1003,8 +1040,8 @@ export default function DashboardView({ rates, triggerHaptic, onNavigate, theme,
                 onConfirm={confirmVoidSale}
                 confirmDisabled={Boolean(voidAuth?.credential) && !voidReason.trim()}
                 details={voidImpactLines}
-                title={`Anular venta #${voidSaleTarget?.id?.substring(0, 6).toUpperCase() || ''}`}
-                message={`Esta acción:\n• Marcará la venta como ANULADA\n• Devolverá el stock a la bodega\n• Revertirá deudas o saldos a favor\n\nEsta acción no se puede deshacer.`}
+                title={`Anular venta ${formatSaleCode(voidSaleTarget)}`}
+                message={`Esta acción:\n• Marcará la venta como ANULADA\n• Devolverá la mercancía al inventario\n• Revertirá deudas o saldos a favor\n\nEsta acción no se puede deshacer.`}
                 confirmText="Sí, anular"
                 variant="danger"
             >

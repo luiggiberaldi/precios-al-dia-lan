@@ -374,7 +374,7 @@ export async function generateDailyClosePDF({
             opsRows.push(['Consumo Personal (*)', `$${formatUsd(totalConsumoPersonalUsd)}`]);
         }
         if (totalAutoconsumoBodegaUsd > 0) {
-            opsRows.push(['Autoconsumo Bodega (*)', `$${formatUsd(totalAutoconsumoBodegaUsd)}`]);
+            opsRows.push(['Autoconsumo del negocio (*)', `$${formatUsd(totalAutoconsumoBodegaUsd)}`]);
         }
         opsRows.push(['Ganancia Estimada USD', fmtUsd(bcvRate > 0 ? divR(todayProfit, bcvRate) : 0)]);
         opsRows.push(['Ganancia Estimada Bs', `Bs ${formatBs(todayProfit)}`]);
@@ -1145,7 +1145,7 @@ export async function generateDailyClosePDF({
             doc.setFont('helvetica', 'normal');
             doc.setFontSize(fBody);
             doc.setTextColor(...BODY);
-            doc.text('Autoconsumo de bodega', M, y);
+            doc.text('Autoconsumo del negocio', M, y);
             doc.setFont('helvetica', 'bold');
             doc.setTextColor(...MUTED);
             doc.text(`$${formatUsd(totalAutoconsumoBodegaUsd)}`, VALUE_RIGHT, y, { align: 'right' });

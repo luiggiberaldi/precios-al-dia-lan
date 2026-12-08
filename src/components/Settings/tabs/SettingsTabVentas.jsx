@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import {
     Package, CreditCard, FileText, DollarSign, LayoutGrid,
     ShieldCheck, Zap, Smartphone, Monitor, Check, HandCoins, Printer, Scale,
-    FileSpreadsheet
+    FileSpreadsheet, Lightbulb
 } from 'lucide-react';
 import { SectionCard, Toggle } from '../../SettingsShared';
 import PaymentMethodsManager from '../PaymentMethodsManager';
@@ -303,11 +303,11 @@ export default function SettingsTabVentas({
 
     return (
         <div className="space-y-4">
-            {/* ═══ SUB-BARRA DE NAVEGACIÓN SEGMENTADA (SMART PILLS) ═══ */}
+            {/* ═══ SUB-BARRA DE NAVEGACIÓN SEGMENTADA (1 fila deslizable en celular) ═══ */}
             <div
                 role="tablist"
                 aria-label="Subsecciones de Ventas"
-                className="grid grid-cols-2 sm:flex sm:items-center gap-1.5 p-1.5 bg-slate-100 dark:bg-slate-900/90 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs"
+                className="flex items-center gap-1.5 p-1.5 bg-slate-100 dark:bg-slate-900/90 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-x-auto no-scrollbar"
             >
                 {SUB_TABS.map(tab => {
                     const isActive = activeSubTab === tab.id;
@@ -321,7 +321,7 @@ export default function SettingsTabVentas({
                             aria-controls={`panel-ventas-${tab.id}`}
                             type="button"
                             onClick={() => handleSubTabChange(tab.id)}
-                            className={`flex-1 min-w-0 min-h-[44px] flex items-center justify-center gap-2 py-2 px-2 sm:px-3 rounded-xl text-xs font-black transition-all cursor-pointer select-none active:scale-[0.98] ${
+                            className={`shrink-0 sm:flex-1 sm:min-w-0 min-h-[44px] flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-xs font-black transition-all cursor-pointer select-none whitespace-nowrap active:scale-[0.98] ${
                                 isActive
                                     ? 'bg-teal-700 text-white dark:bg-teal-800 shadow-sm ring-2 ring-teal-500/20'
                                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-white/80 dark:hover:bg-slate-800/80'
@@ -592,8 +592,9 @@ export default function SettingsTabVentas({
                                     );
                                 })}
                             </div>
-                            <p className="text-[10px] text-slate-400 dark:text-slate-500 bg-slate-50 dark:bg-slate-800/40 p-2.5 rounded-xl border border-slate-100 dark:border-slate-800">
-                                💡 En <strong>Gramos / ml</strong>, el inventario canónico se conserva intacto en kilogramos sin alterar los reportes.
+                            <p className="text-[10px] text-slate-400 dark:text-slate-500 bg-slate-50 dark:bg-slate-800/40 p-2.5 rounded-xl border border-slate-100 dark:border-slate-800 flex items-start gap-1.5">
+                                <Lightbulb size={13} className="text-amber-500 shrink-0 mt-0.5" aria-hidden="true" />
+                                <span>En <strong>Gramos / ml</strong>, el inventario real se conserva intacto en kilogramos sin alterar los reportes.</span>
                             </p>
                         </div>
                     </SectionCard>
@@ -609,7 +610,7 @@ export default function SettingsTabVentas({
                                     <button
                                         key={id} type="button" aria-pressed={cartCompactMode === id}
                                         onClick={() => { setCartCompactMode(id); triggerHaptic?.(); }}
-                                        className={`rounded-xl px-3 py-1.5 text-xs font-black transition-colors ${cartCompactMode === id
+                                        className={`min-h-[44px] rounded-xl px-3.5 py-2 text-xs font-black transition-colors cursor-pointer ${cartCompactMode === id
                                             ? 'bg-brand text-white'
                                             : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'}`}
                                     >{label}</button>
@@ -746,8 +747,9 @@ export default function SettingsTabVentas({
                                             />
                                         </div>
                                     </div>
-                                    <p className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 px-2.5 py-1 rounded-lg border border-emerald-100 dark:border-emerald-900/30">
-                                        💡 Sin billetes de $1: pon <strong>5</strong> — la propuesta dará más cambio en bolívares.
+                                    <p className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 px-2.5 py-1.5 rounded-lg border border-emerald-100 dark:border-emerald-900/30 flex items-start gap-1.5">
+                                        <Lightbulb size={13} className="text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" aria-hidden="true" />
+                                        <span>Sin billetes de $1: pon <strong>5</strong> — la propuesta dará más cambio en bolívares.</span>
                                     </p>
                                 </div>
 
@@ -779,7 +781,7 @@ export default function SettingsTabVentas({
                                                 type="button"
                                                 onClick={() => persistRoundMode('ceil')}
                                                 aria-pressed={bsRoundMode === 'ceil'}
-                                                className={`flex-1 min-h-[34px] px-2 rounded-lg text-[10px] font-black transition-all active:scale-[0.98] border ${bsRoundMode === 'ceil' ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm' : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'}`}
+                                                className={`flex-1 min-h-[44px] px-2.5 py-2 rounded-xl text-[11px] font-black transition-all active:scale-[0.98] border ${bsRoundMode === 'ceil' ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm' : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'}`}
                                             >
                                                 A favor del cliente
                                             </button>
@@ -787,7 +789,7 @@ export default function SettingsTabVentas({
                                                 type="button"
                                                 onClick={() => persistRoundMode('floor')}
                                                 aria-pressed={bsRoundMode === 'floor'}
-                                                className={`flex-1 min-h-[34px] px-2 rounded-lg text-[10px] font-black transition-all active:scale-[0.98] border ${bsRoundMode === 'floor' ? 'bg-slate-700 text-white border-slate-700 shadow-sm' : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'}`}
+                                                className={`flex-1 min-h-[44px] px-2.5 py-2 rounded-xl text-[11px] font-black transition-all active:scale-[0.98] border ${bsRoundMode === 'floor' ? 'bg-slate-700 text-white border-slate-700 shadow-sm' : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'}`}
                                             >
                                                 A favor de la tienda
                                             </button>
@@ -879,8 +881,8 @@ export default function SettingsTabVentas({
                             <div className="divide-y divide-slate-100 dark:divide-slate-800">
                                 <div className="flex items-center justify-between py-2.5">
                                     <div className="pr-2">
-                                        <p className="text-sm font-bold text-slate-700 dark:text-slate-200">Vender sin Stock</p>
-                                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Permitir concretar ventas aunque el inventario esté en 0 o negativo</p>
+                                        <p className="text-sm font-bold text-slate-700 dark:text-slate-200">Vender sin existencia</p>
+                                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Permitir concretar ventas aunque la mercancía esté en 0 o negativo</p>
                                     </div>
                                     <Toggle
                                         enabled={allowNegativeStock}
@@ -960,8 +962,9 @@ export default function SettingsTabVentas({
                                             </div>
                                         </div>
                                         {parseFloat(casheaMinAmount || '0') > 0 && (
-                                            <p className="text-[10px] font-bold text-purple-600 dark:text-purple-400 bg-purple-50 dark:bg-purple-950/40 px-2.5 py-1 rounded-lg border border-purple-100 dark:border-purple-900/30 flex items-center gap-1">
-                                                <span>💡</span> Solo compras de <strong>${parseFloat(casheaMinAmount).toFixed(2)} USD</strong> o más mostrarán Cashea.
+                                            <p className="text-[10px] font-bold text-purple-600 dark:text-purple-400 bg-purple-50 dark:bg-purple-950/40 px-2.5 py-1.5 rounded-lg border border-purple-100 dark:border-purple-900/30 flex items-start gap-1.5">
+                                                <Lightbulb size={13} className="text-purple-600 dark:text-purple-400 shrink-0 mt-0.5" aria-hidden="true" />
+                                                <span>Solo compras de <strong>${parseFloat(casheaMinAmount).toFixed(2)} USD</strong> o más mostrarán Cashea.</span>
                                             </p>
                                         )}
                                     </div>
@@ -1026,8 +1029,8 @@ export default function SettingsTabVentas({
                 >
                     <SectionCard
                         icon={Printer}
-                        title="Configuración de Ticketera"
-                        subtitle="Drivers USB/ESC-POS, formato de papel (58 mm / 80 mm) y calibración de impresión"
+                        title="Configuración de Impresora de Recibos"
+                        subtitle="Instalador USB, ancho de papel (58 mm / 80 mm) y prueba de impresión"
                         iconColor="text-teal-600"
                     >
                         <PrinterHardwareManager

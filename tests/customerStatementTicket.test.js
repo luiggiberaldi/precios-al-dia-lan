@@ -14,6 +14,8 @@ vi.mock('../src/utils/printerUtils.js', async () => {
 
 import { buildCustomerStatementHtml, printCustomerStatementThermal } from '../src/utils/customerStatementTicket.js';
 import { getPaperConfig } from '../src/utils/ticketConstants.js';
+import { formatSaleItemQuantity } from '../src/utils/granel.js';
+import { slimCashRecord } from '../src/nube/recordSync.js';
 
 describe('customerStatementTicket', () => {
     beforeEach(() => {
@@ -89,5 +91,34 @@ describe('customerStatementTicket', () => {
         expect(opts).toEqual({ paperWidth: '80' });
         expect(html).toContain('Abasto Central');
         expect(html).toContain('-$20.00');
+    });
+
+    it('muestra presentación exacta (Caja, Bulto, Paquete, unidad) en tickets, estado de cuenta y slimCashRecord', () => {
+        expect(formatSaleItemQuantity({ qty: 1, _presentationName: 'Caja', _factorToBase: 24 })).toBe('1 Caja · 24 uds');
+        expect(formatSaleItemQuantity({ qty: 2, _presentationName: 'Caja', _factorToBase: 24 }, undefined, { short: true })).toBe('2 Cajas');
+        expect(formatSaleItemQuantity({ qty: 1, packagingType: 'lote', _unitsPerPackage: 12 })).toBe('1 bulto · 12 uds');
+        expect(formatSaleItemQuantity({ qty: 3 })).toBe('3 unidades');
+
+        const slim = slimCashRecord({
+            id: 'v-1',
+            items: [{ id: 'p1', name: 'Harina Pan', qty: 1, _presentationId: 'pres-caja', _presentationName: 'Caja', _factorToBase: 20 }],
+        });
+        expect(slim.items[0]._presentationName).toBe('Caja');
+        expect(slim.items[0]._factorToBase).toBe(20);
+
+        const html = buildCustomerStatementHtml(
+            { name: 'Jose', deuda: 20, favor: 0 },
+            [
+                {
+                    id: '1',
+                    tipo: 'VENTA_FIADA',
+                    totalUsd: 20,
+                    timestamp: '2026-12-03T20:02:00.000Z',
+                    items: [{ name: 'Harina Pan 1 Kg', qty: 1, _presentationName: 'Bulto', _factorToBase: 20 }],
+                },
+            ],
+            { paperConfig: getPaperConfig('58') },
+        );
+        expect(html).toContain('1 Bulto Harina Pan 1 Kg');
     });
 });

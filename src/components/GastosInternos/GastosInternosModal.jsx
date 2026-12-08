@@ -5,6 +5,7 @@ import { getActivePaymentMethods, getPaymentIcon, getPaymentLabel } from '../../
 import {
     Trash2,
     AlertCircle,
+    AlertTriangle,
     Calendar,
     CreditCard,
     PlusCircle,
@@ -32,6 +33,7 @@ import { getLocalISODate } from '../../utils/dateHelpers';
 import { round2, mulR, divR } from '../../utils/dinero';
 import { isCashMethodId } from '../../utils/gastoInterno';
 import { findOpenCashShift } from '../../utils/cashShift';
+import { calcularFondoEnGaveta } from '../../utils/fondoGaveta';
 import { useAuthStore } from '../../hooks/store/useAuthStore';
 import { usePermissions, PERMISSIONS } from '../../hooks/usePermissions';
 
@@ -113,6 +115,14 @@ const CATEGORY_META = {
 
 const SELECTABLE_CATEGORIES = ['insumos', 'servicios', 'transporte', 'personal', 'mantenimiento', 'otros'];
 
+const QUICK_EXPENSE_CHIPS = [
+    { label: 'Bolsas', description: 'Compra de bolsas', category: 'insumos' },
+    { label: 'Hielo', description: 'Compra de hielo', category: 'insumos' },
+    { label: 'Delivery', description: 'Pago de delivery', category: 'transporte' },
+    { label: 'Pasaje', description: 'Pasaje / transporte', category: 'transporte' },
+    { label: 'Agua', description: 'Agua / botellón', category: 'servicios' },
+];
+
 export default function GastosInternosModal({
     isOpen,
     onClose,
@@ -133,12 +143,13 @@ export default function GastosInternosModal({
     const [activeTab, setActiveTab]           = useState('registrar');
     // ── Campos de gasto normal ──
     const [description, setDescription]       = useState('');
-    const [category, setCategory]             = useState('otros');
+    const [category, setCategory]             = useState('');
     const [currency, setCurrency]             = useState('USD');
     const [amount, setAmount]                 = useState('');
     const [selectedMethodId, setSelectedMethodId] = useState('');
     const [note, setNote]                     = useState('');
     const [showNoteField, setShowNoteField]   = useState(false);
+    const [keepOpen, setKeepOpen]             = useState(false);
     const [isSubmitting, setIsSubmitting]     = useState(false);
     const [paymentMethods, setPaymentMethods] = useState([]);
     const [loadingMethods, setLoadingMethods] = useState(true);
@@ -197,11 +208,12 @@ export default function GastosInternosModal({
     useEffect(() => {
         if (isOpen) {
             setDescription('');
-            setCategory('otros');
+            setCategory('');
             setCurrency('USD');
             setAmount('');
             setNote('');
             setShowNoteField(false);
+            setKeepOpen(false);
             setIsSubmitting(false);
             setActiveTab('registrar');
             setIsAutoconsumo(false);
@@ -222,7 +234,7 @@ export default function GastosInternosModal({
     // When toggle activates, auto-switch category to autoconsumo
     useEffect(() => {
         if (isAutoconsumo) setCategory('autoconsumo');
-        else if (category === 'autoconsumo') setCategory('otros');
+        else if (category === 'autoconsumo') setCategory('');
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [isAutoconsumo]);
 
@@ -321,6 +333,7 @@ export default function GastosInternosModal({
     }, [todayExpenses]);
 
     const isCashOpen = useMemo(() => Boolean(findOpenCashShift(sales)), [sales]);
+    const drawerBalance = useMemo(() => calcularFondoEnGaveta(sales), [sales]);
 
     // ── Currency conversions (for normal gasto) ──
     const parsedAmount = Number(amount) || 0;
@@ -345,10 +358,40 @@ export default function GastosInternosModal({
         return 0;
     }, [parsedAmount, currency, bcvRate, tasaCop]);
 
-    const needsOpenCash = !isAutoconsumo && Boolean(selectedMethodId) && isCashMethodId(selectedMethodId) && !isCashOpen;
+    const isCashSelected = !isAutoconsumo && Boolean(selectedMethodId) && isCashMethodId(selectedMethodId);
+    const needsOpenCash = isCashSelected && !isCashOpen;
     const selectedMethodLabel = useMemo(() => {
         return filteredMethods.find(m => m.id === selectedMethodId)?.label || '';
     }, [filteredMethods, selectedMethodId]);
+
+    const availableCashInfo = useMemo(() => {
+        if (!isCashSelected || !isCashOpen) return null;
+        if (currency === 'USD') {
+            const avail = round2(drawerBalance.usd || 0);
+            return {
+                amount: avail,
+                label: `$${avail.toFixed(2)} USD`,
+                exceeds: parsedAmount > 0 && parsedAmount > Math.max(0, avail) + 0.05,
+            };
+        }
+        if (currency === 'BS') {
+            const avail = round2(drawerBalance.bs || 0);
+            return {
+                amount: avail,
+                label: `Bs ${avail.toFixed(2)}`,
+                exceeds: parsedAmount > 0 && parsedAmount > Math.max(0, avail) + 1,
+            };
+        }
+        if (currency === 'COP') {
+            const avail = round2(drawerBalance.cop || 0);
+            return {
+                amount: avail,
+                label: `${avail.toLocaleString('es-CO', { maximumFractionDigits: 0 })} COP`,
+                exceeds: parsedAmount > 0 && parsedAmount > Math.max(0, avail) + 100,
+            };
+        }
+        return null;
+    }, [isCashSelected, isCashOpen, currency, drawerBalance, parsedAmount]);
 
     const handleAmountChange = (e) => {
         let v = e.target.value.replace(',', '.');
@@ -374,6 +417,7 @@ export default function GastosInternosModal({
                     note,
                     totalUsd:   autoconsumoTotalUsd,
                     totalBs:    autoconsumoTotalBs,
+                    keepOpen,
                 });
                 if (success) {
                     setSelectedItems([]);
@@ -388,7 +432,7 @@ export default function GastosInternosModal({
         }
 
         // Normal gasto path
-        if (!description.trim() || parsedAmount <= 0 || !selectedMethodId || needsOpenCash) return;
+        if (!description.trim() || !category || parsedAmount <= 0 || !selectedMethodId || needsOpenCash) return;
         setIsSubmitting(true);
         try {
             const success = await registrarGasto({
@@ -399,10 +443,12 @@ export default function GastosInternosModal({
                 amountBs:  currency === 'BS' || currency === 'COP' ? round2(parsedAmount) : equivalentBs,
                 methodId: selectedMethodId,
                 currency,
-                note
+                note,
+                keepOpen,
             });
             if (success) {
                 setDescription('');
+                setCategory('');
                 setAmount('');
                 setNote('');
                 setShowNoteField(false);
@@ -414,7 +460,7 @@ export default function GastosInternosModal({
 
     const isSubmitDisabled = isSubmitting || (isAutoconsumo
         ? selectedItems.length === 0
-        : (!description.trim() || parsedAmount <= 0 || !selectedMethodId || needsOpenCash));
+        : (!description.trim() || !category || parsedAmount <= 0 || !selectedMethodId || needsOpenCash));
 
     const disabledReason = useMemo(() => {
         if (isSubmitting) return '';
@@ -425,9 +471,10 @@ export default function GastosInternosModal({
         if (!selectedMethodId) return `Configura un método de pago en ${currency} desde Ajustes.`;
         if (!description.trim() && parsedAmount <= 0) return 'Escribe qué compraste y el monto para guardar.';
         if (!description.trim()) return 'Escribe una descripción o concepto del gasto.';
+        if (!category) return 'Elige una categoría para guardar el gasto.';
         if (parsedAmount <= 0) return 'Ingresa un monto mayor a cero.';
         return '';
-    }, [isSubmitting, isAutoconsumo, selectedItems.length, needsOpenCash, selectedMethodId, currency, description, parsedAmount]);
+    }, [isSubmitting, isAutoconsumo, selectedItems.length, needsOpenCash, selectedMethodId, currency, description, category, parsedAmount]);
 
     const submitLabel = useMemo(() => {
         if (isSubmitting) return 'Guardando...';
@@ -546,7 +593,7 @@ export default function GastosInternosModal({
                                     ))}
                                 </div>
                                 {valoracion === 'costo' && (
-                                    <p className="text-[9px] text-slate-400 font-medium mt-1 ml-1">
+                                    <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium mt-1 ml-1">
                                         Recomendado · Refleja el costo real del inventario retirado
                                     </p>
                                 )}
@@ -604,7 +651,7 @@ export default function GastosInternosModal({
 
                                     {/* Hint cuando no hay búsqueda */}
                                     {!productSearch && (
-                                        <p className="text-[9px] font-bold text-slate-400 mt-2 ml-1">
+                                        <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-2 ml-1">
                                             Escribe mínimo 2 caracteres para buscar
                                         </p>
                                     )}
@@ -617,51 +664,58 @@ export default function GastosInternosModal({
                                     </label>
 
                                     {selectedItems.length === 0 ? (
-                                        <div className="flex flex-col items-center justify-center h-24 rounded-2xl border-2 border-dashed border-slate-200 dark:border-slate-700 text-slate-400">
+                                        <div className="flex flex-col items-center justify-center h-24 rounded-2xl border-2 border-dashed border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400">
                                             <ShoppingBag size={20} className="mb-1.5 opacity-40" />
-                                            <p className="text-[10px] font-bold">Sin productos aún</p>
+                                            <p className="text-[11px] font-bold">Sin productos aún</p>
                                         </div>
                                     ) : (
                                         <>
                                             <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
                                                 {selectedItems.map(item => {
                                                     const unitPrice = valoracion === 'costo' ? (item.costUsd || 0) : (item.priceUsd || 0);
-                                                    const subtotal = unitPrice * item.qty;
+                                                    const subtotal = mulR(unitPrice, item.qty);
+                                                    const exceedsStock = item.qty > (item.stock ?? 0);
                                                     return (
                                                         <div key={item.id} className="flex items-center gap-2 p-2.5 rounded-2xl bg-violet-50/60 dark:bg-violet-950/20 border border-violet-100 dark:border-violet-900/30">
                                                             <div className="flex-1 min-w-0">
                                                                 <p className="text-xs font-black text-slate-800 dark:text-white truncate">{item.name}</p>
-                                                                <p className="text-[9px] font-bold text-violet-500 mt-0.5">
+                                                                <p className="text-[11px] font-bold text-violet-600 dark:text-violet-400 mt-0.5">
                                                                     ${unitPrice.toFixed(2)} c/u = ${subtotal.toFixed(2)}
                                                                 </p>
+                                                                {exceedsStock && (
+                                                                    <p className="text-[11px] font-bold text-amber-700 dark:text-amber-300 mt-0.5 flex items-center gap-1">
+                                                                        <AlertTriangle size={11} className="shrink-0" />
+                                                                        Supera disponible ({item.stock ?? 0})
+                                                                    </p>
+                                                                )}
                                                             </div>
-                                                            {/* Qty controls */}
+                                                            {/* Qty controls (mínimo táctil 44x44px) */}
                                                             <div className="flex items-center gap-1 shrink-0">
                                                                 <button
                                                                     type="button"
                                                                     aria-label="Restar cantidad"
                                                                     onClick={() => updateItemQty(item.id, -1)}
-                                                                    className="w-9 h-9 rounded-full bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 flex items-center justify-center hover:bg-violet-50 dark:hover:bg-violet-900/20 active:scale-95 transition-all"
+                                                                    className="w-11 h-11 rounded-full bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 flex items-center justify-center hover:bg-violet-50 dark:hover:bg-violet-900/20 active:scale-95 transition-all"
                                                                 >
-                                                                    <Minus size={13} />
+                                                                    <Minus size={14} />
                                                                 </button>
                                                                 <span className="w-6 text-center text-xs font-black text-slate-700 dark:text-white">{item.qty}</span>
                                                                 <button
                                                                     type="button"
                                                                     aria-label="Sumar cantidad"
                                                                     onClick={() => updateItemQty(item.id, 1)}
-                                                                    className="w-9 h-9 rounded-full bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 flex items-center justify-center hover:bg-violet-50 dark:hover:bg-violet-900/20 active:scale-95 transition-all"
+                                                                    className="w-11 h-11 rounded-full bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 flex items-center justify-center hover:bg-violet-50 dark:hover:bg-violet-900/20 active:scale-95 transition-all"
                                                                 >
-                                                                    <Plus size={13} />
+                                                                    <Plus size={14} />
                                                                 </button>
                                                             </div>
                                                             <button
                                                                 type="button"
                                                                 aria-label="Quitar producto"
                                                                 onClick={() => removeItem(item.id)}
-                                                                className="w-9 h-9 rounded-full flex items-center justify-center text-slate-500 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/20 active:scale-95 transition-all shrink-0"
+                                                                className="w-11 h-11 rounded-full flex items-center justify-center text-slate-500 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/20 active:scale-95 transition-all shrink-0"
                                                             >
-                                                                <X size={15} />
+                                                                <X size={16} />
                                                             </button>
                                                         </div>
                                                     );
@@ -676,7 +730,7 @@ export default function GastosInternosModal({
                                                         ${autoconsumoTotalUsd.toFixed(2)} USD
                                                     </span>
                                                     {bcvRate > 0 && (
-                                                        <p className="text-[9px] font-bold text-violet-400 mt-0.5">
+                                                        <p className="text-[11px] font-bold text-violet-600 dark:text-violet-400 mt-0.5">
                                                             Bs {autoconsumoTotalBs.toFixed(2)}
                                                         </p>
                                                     )}
@@ -730,11 +784,36 @@ export default function GastosInternosModal({
                             MODO GASTO NORMAL
                         ════════════════════════════════════════ */
                         <>
-                            {/* Description */}
+                            {/* Description + Atajos rápidos de 1 toque */}
                             <div>
-                                <label className="block text-[11px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1 ml-1">
-                                    Descripción / Concepto
-                                </label>
+                                <div className="flex flex-wrap items-center justify-between gap-2 mb-1 ml-1">
+                                    <label className="block text-[11px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                                        Descripción / Concepto
+                                    </label>
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                        {QUICK_EXPENSE_CHIPS.map((chip) => {
+                                            const isChipActive = description === chip.description && category === chip.category;
+                                            return (
+                                                <button
+                                                    key={chip.label}
+                                                    type="button"
+                                                    onClick={() => {
+                                                        triggerHaptic && triggerHaptic();
+                                                        setDescription(chip.description);
+                                                        setCategory(chip.category);
+                                                    }}
+                                                    className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition-all active:scale-95 ${
+                                                        isChipActive
+                                                            ? 'bg-brand text-white border-brand shadow-xs'
+                                                            : 'bg-slate-50 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-brand/50 hover:text-brand'
+                                                    }`}
+                                                >
+                                                    {chip.label}
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
                                 <input
                                     type="text"
                                     value={description}
@@ -806,7 +885,7 @@ export default function GastosInternosModal({
                                 {/* Amount Input */}
                                 <div>
                                     <label className="block text-[11px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1 ml-1">
-                                        Monto a Retirar
+                                        Monto del Gasto
                                     </label>
                                     <div className="relative">
                                         <input
@@ -868,6 +947,20 @@ export default function GastosInternosModal({
                                         </span>
                                     </div>
                                 )}
+                                {availableCashInfo && (
+                                    availableCashInfo.exceeds ? (
+                                        <div className="mt-2 flex items-start gap-2 p-2.5 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60">
+                                            <AlertTriangle size={14} className="text-amber-600 dark:text-amber-400 mt-0.5 shrink-0" />
+                                            <p className="text-[11px] font-bold text-amber-800 dark:text-amber-200 leading-snug">
+                                                Este gasto supera el efectivo en gaveta ({availableCashInfo.label}). Revisa si salió de otro método o guarda si igual deseas anotarlo.
+                                            </p>
+                                        </div>
+                                    ) : (
+                                        <p className="mt-1.5 ml-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                                            Disponible en gaveta: <span className="font-black text-slate-700 dark:text-slate-200">{availableCashInfo.label}</span>
+                                        </p>
+                                    )
+                                )}
                             </div>
 
                             {/* Nota opcional colapsable para mantener el botón siempre a la vista */}
@@ -897,13 +990,26 @@ export default function GastosInternosModal({
                         </>
                     )}
 
-                    {/* Pie fijo: guía de qué falta + botón principal siempre visible */}
-                    <div className="sticky bottom-0 -mx-4 sm:-mx-6 px-4 sm:px-6 pt-2.5 pb-1 bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm border-t border-slate-100 dark:border-slate-800/80 z-20 space-y-1.5">
-                        {isSubmitDisabled && disabledReason && (
-                            <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 text-center">
-                                {disabledReason}
-                            </p>
-                        )}
+                    {/* Pie fijo: guía de qué falta + opción seguir anotando + botón principal */}
+                    <div className="sticky bottom-0 -mx-4 sm:-mx-6 px-4 sm:px-6 pt-2.5 pb-1 bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm border-t border-slate-100 dark:border-slate-800/80 z-20 space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <label className="inline-flex items-center gap-2 cursor-pointer select-none min-h-[36px]">
+                                <input
+                                    type="checkbox"
+                                    checked={keepOpen}
+                                    onChange={(e) => setKeepOpen(e.target.checked)}
+                                    className="w-4 h-4 rounded border-slate-300 text-brand focus:ring-brand"
+                                />
+                                <span className="text-xs font-bold text-slate-600 dark:text-slate-300">
+                                    Seguir anotando otro al guardar
+                                </span>
+                            </label>
+                            {isSubmitDisabled && disabledReason && (
+                                <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                                    {disabledReason}
+                                </p>
+                            )}
+                        </div>
                         <button
                             type="submit"
                             disabled={isSubmitDisabled}
@@ -1059,11 +1165,11 @@ export default function GastosInternosModal({
                                                 <button
                                                     type="button"
                                                     onClick={() => setGastoToVoid(g)}
-                                                    className="w-10 h-10 text-slate-500 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/20 rounded-full flex items-center justify-center transition-colors active:scale-95"
+                                                    className="w-11 h-11 text-slate-500 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/20 rounded-full flex items-center justify-center transition-colors active:scale-95"
                                                     title={isAutoconsumoRecord ? 'Anular y devolver mercancía' : 'Anular gasto'}
                                                     aria-label={isAutoconsumoRecord ? 'Anular y devolver mercancía' : 'Anular gasto'}
                                                 >
-                                                    <Trash2 size={15} />
+                                                    <Trash2 size={16} />
                                                 </button>
                                             )}
                                             {isVoided && (

@@ -7,13 +7,13 @@ import { buildGastoInternoRecord } from '../utils/gastoInterno';
 import { saveGastoInterno, saveAutoconsumo, voidGastoInterno } from '../services/gastosInternosService';
 
 export const GASTO_CATEGORIES = [
-    { id: 'insumos',      label: 'Insumos',          icon: '📦' },
-    { id: 'servicios',    label: 'Servicios',         icon: '💡' },
-    { id: 'transporte',   label: 'Transporte',        icon: '🚗' },
-    { id: 'personal',     label: 'Personal',          icon: '👤' },
-    { id: 'mantenimiento',label: 'Mantenimiento',     icon: '🔧' },
-    { id: 'autoconsumo',  label: 'Autoconsumo',       icon: '🏠' },
-    { id: 'otros',        label: 'Otros',             icon: '📝' },
+    { id: 'insumos',      label: 'Insumos',          icon: 'Package' },
+    { id: 'servicios',    label: 'Servicios',         icon: 'Lightbulb' },
+    { id: 'transporte',   label: 'Transporte',        icon: 'Car' },
+    { id: 'personal',     label: 'Personal',          icon: 'User' },
+    { id: 'mantenimiento',label: 'Mantenimiento',     icon: 'Wrench' },
+    { id: 'autoconsumo',  label: 'Autoconsumo',       icon: 'ShoppingBag' },
+    { id: 'otros',        label: 'Otros',             icon: 'FileText' },
 ];
 
 const currentUser = () => useAuthStore.getState()?.usuarioActivo || null;
@@ -25,7 +25,7 @@ export function useGastosInternos({ bcvRate, tasaCop, copEnabled, triggerHaptic,
     const [isAddGastoOpen, setIsAddGastoOpen] = useState(false);
 
     // ─── Gasto de caja normal (sin movimiento de inventario) ────────────────
-    const registrarGasto = useCallback(async ({ description, category, amountUsd, amountBs, methodId, currency, note }) => {
+    const registrarGasto = useCallback(async ({ description, category, amountUsd, amountBs, methodId, currency, note, keepOpen = false }) => {
         triggerHaptic && triggerHaptic();
         const authState = useAuthStore.getState();
         if (!canPerm(authState?.usuarioActivo, PERMISSIONS.CASH_EXPENSES, { requireLogin: authState?.requireLogin })) {
@@ -54,7 +54,7 @@ export function useGastosInternos({ bcvRate, tasaCop, copEnabled, triggerHaptic,
 
         showToast('Gasto registrado con éxito', 'success');
         auditLog('CAJA', 'REGISTRO_GASTO', `Gasto registrado: "${record.description}" - $${Math.abs(record.totalUsd).toFixed(2)}`);
-        setIsAddGastoOpen(false);
+        if (!keepOpen) setIsAddGastoOpen(false);
         return true;
     }, [setSales, bcvRate, tasaCop, copEnabled, triggerHaptic, auditLog]);
 
@@ -68,7 +68,7 @@ export function useGastosInternos({ bcvRate, tasaCop, copEnabled, triggerHaptic,
      * @param {number}  params.totalUsd      - Total ya calculado externamente
      * @param {number}  params.totalBs       - Total ya calculado externamente
      */
-    const registrarAutoconsumo = useCallback(async ({ description, items, valoracion = 'costo', note, totalUsd, totalBs }) => {
+    const registrarAutoconsumo = useCallback(async ({ description, items, valoracion = 'costo', note, totalUsd, totalBs, keepOpen = false }) => {
         triggerHaptic && triggerHaptic();
         const authState = useAuthStore.getState();
         if (!canPerm(authState?.usuarioActivo, PERMISSIONS.CASH_EXPENSES, { requireLogin: authState?.requireLogin })) {
@@ -129,7 +129,7 @@ export function useGastosInternos({ bcvRate, tasaCop, copEnabled, triggerHaptic,
 
         showToast('Retiro de inventario registrado', 'success');
         auditLog('CAJA', 'AUTOCONSUMO', `Retiro de ${items.length} producto(s) - $${usd.toFixed(2)}`);
-        setIsAddGastoOpen(false);
+        if (!keepOpen) setIsAddGastoOpen(false);
         return true;
     }, [setSales, tasaCop, copEnabled, triggerHaptic, auditLog]);
 

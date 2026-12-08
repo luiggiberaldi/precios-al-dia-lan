@@ -77,7 +77,7 @@ export default function RbacConfigPanel({ showToast, triggerHaptic }) {
         <div className="col-span-full">
             <SectionCard
                 icon={ShieldCheck}
-                title="Control de Permisos (RBAC) y Carnets"
+                title="Permisos por puesto y Carnets"
                 subtitle="Configura exactamente qué puede ver y hacer cada puesto. El Dueño siempre tiene acceso total."
                 iconColor="text-indigo-600 dark:text-indigo-400"
             >

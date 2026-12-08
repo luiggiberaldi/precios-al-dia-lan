@@ -514,6 +514,18 @@ export const formatGranelDisplay = (canonicalQty, productOrUnit, mode = getGrane
  * @param {'kg_lt'|'gr_ml'} [mode]
  * @param {{short?: boolean}} [opts]
  */
+function pluralizePresentation(rawName, qty) {
+    const clean = String(rawName || '').trim();
+    if (!clean) return qty === 1 ? 'ud' : 'uds';
+    if (qty === 1) return clean;
+    const lower = clean.toLowerCase();
+    if (lower.endsWith('s')) return clean;
+    if (/[aeiouáéíóú]$/.test(lower)) return `${clean}s`;
+    if (lower.endsWith('z')) return `${clean.slice(0, -1)}ces`;
+    if (lower.endsWith('y')) return `${clean}s`;
+    return `${clean}es`;
+}
+
 export const formatSaleItemQuantity = (item, mode = getGranelUnitMode(), { short = false } = {}) => {
     if (!item) return '0 uds';
     const knownUnit = item.granelUnit || item.unit;
@@ -527,6 +539,17 @@ export const formatSaleItemQuantity = (item, mode = getGranelUnitMode(), { short
     const rawUpp = item._unitsPerPackage ?? item.unitsPerPackage;
     const uPP = Number(rawUpp);
     const hasFactor = Number.isFinite(uPP) && uPP > 1;
+    // Presentación multinivel explícita (Caja, Bulto, Paquete, Display, Unidad...)
+    const presName = String(item._presentationName || '').trim();
+    if (presName) {
+        const factor = Number(item._factorToBase ?? rawUpp ?? 1);
+        const presLabel = `${qty} ${pluralizePresentation(presName, qty)}`;
+        const isUnitPres = item._presentationId === 'unit' || /^unidad(es)?$/i.test(presName);
+        if (!isUnitPres && !short && Number.isFinite(factor) && factor > 1) {
+            return `${presLabel} · ${qty * factor} uds`;
+        }
+        return presLabel;
+    }
     // Items históricos no persistían _mode: el sufijo '_unit' del id era la
     // marca de unidad suelta (convención que usa FinancialEngine).
     const saleMode = item._mode ?? (String(item.id ?? '').endsWith('_unit') ? 'unit' : 'package');
@@ -539,7 +562,7 @@ export const formatSaleItemQuantity = (item, mode = getGranelUnitMode(), { short
         // equivalencia, en vez de mentir "1 ud".
         return (short || !hasFactor) ? bultos : `${bultos} · ${qty * uPP} uds`;
     }
-    return `${qty} ${qty === 1 ? 'ud' : 'uds'}`;
+    return `${qty} ${qty === 1 ? 'unidad' : 'unidades'}`;
 };
 
 /**

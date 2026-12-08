@@ -66,7 +66,7 @@ export default function SystemHealthPanel({ triggerHaptic, measureImpl = measure
     const syncText = syncInfo.lastSyncAt
         ? new Date(syncInfo.lastSyncAt).toLocaleString()
         : (syncInfo.confirmedPushKeys
-            ? `Sin fecha registrada (${syncInfo.confirmedPushKeys} colecciones con push confirmado)`
+            ? `Sin fecha registrada (${syncInfo.confirmedPushKeys} grupos de datos guardados)`
             : 'Sin datos');
 
     return (
@@ -88,7 +88,7 @@ export default function SystemHealthPanel({ triggerHaptic, measureImpl = measure
                         type="button"
                         onClick={() => { triggerHaptic?.(); check(); }}
                         disabled={isChecking}
-                        className="inline-flex shrink-0 items-center gap-1.5 rounded border border-slate-200 bg-white px-3 py-2 min-h-[38px] text-[11px] font-black text-slate-600 transition hover:bg-slate-100 hover:text-slate-800 active:scale-95 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 whitespace-nowrap"
+                        className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 min-h-[44px] text-[11px] font-black text-slate-600 transition hover:bg-slate-100 hover:text-slate-800 active:scale-95 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 whitespace-nowrap"
                     >
                         {isChecking ? <Loader2 size={13} className="animate-spin shrink-0" /> : <RefreshCw size={13} className="shrink-0" />}
                         Revisar ahora

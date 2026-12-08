@@ -242,10 +242,10 @@ export default function PrinterHardwareManager({ paperWidth, setPaperWidth, show
                             <Wifi size={16} className="text-blue-500 shrink-0 mt-0.5" />
                             <div>
                                 <div className="text-xs font-black text-slate-800 dark:text-white">
-                                    Imprimir en ticketera de Caja Principal (LAN)
+                                    Imprimir en la impresora de la Caja Principal (por el router)
                                 </div>
                                 <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                                    Útil en cajas secundarias o navegadores en red sin ticketera propia.
+                                    Útil en cajas secundarias o celulares en red sin impresora propia.
                                 </div>
                             </div>
                         </div>
@@ -306,7 +306,7 @@ export default function PrinterHardwareManager({ paperWidth, setPaperWidth, show
                     download="Instalador_Impresora_POS.exe"
                     className="flex-1 py-2.5 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-black text-xs flex items-center justify-center gap-2 shadow-sm transition-all active:scale-[0.98]"
                 >
-                    <Download size={14} /> Descargar Driver (.exe)
+                    <Download size={14} /> Descargar instalador de impresora (.exe)
                 </a>
 
                 <button
@@ -322,7 +322,7 @@ export default function PrinterHardwareManager({ paperWidth, setPaperWidth, show
             <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400 flex items-start gap-2">
                 <HelpCircle size={15} className="text-blue-500 shrink-0 mt-0.5" />
                 <span>
-                    <strong>¿Primera vez instalando?</strong> Conecta la ticketera por USB, descarga e instala el driver seleccionando <em>POS-{paperWidth}</em> · puerto USB001. Luego pulsa <em>Imprimir Ticket de Prueba</em> para verificar márgenes.
+                    <strong>¿Primera vez instalando?</strong> Conecta la impresora de recibos por USB, descarga y ejecuta el instalador seleccionando <em>POS-{paperWidth}</em> · puerto USB001. Luego pulsa <em>Imprimir Ticket de Prueba</em> para verificar márgenes.
                 </span>
             </div>
         </div>

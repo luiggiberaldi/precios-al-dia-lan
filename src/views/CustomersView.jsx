@@ -997,7 +997,12 @@ function buildCustomerStatementWhatsAppUrl(customer, sales, bcvRate) {
             }
 
             if (sale.items && sale.items.length > 0) {
-                const itemsStr = sale.items.map(i => i.name).join(', ');
+                const itemsStr = sale.items
+                    .filter((i) => i?.name)
+                    .map((i) => (!isCobro && Number(i.qty) > 0
+                        ? `${formatSaleItemQuantity(i, sale.granelUnitMode, { short: true })} ${i.name}`
+                        : i.name))
+                    .join(', ');
                 msg += `   _${itemsStr.substring(0, 60)}${itemsStr.length > 60 ? '...' : ''}_\n`;
             }
         });
@@ -1272,9 +1277,20 @@ function CustomerDetailSheet({ customer, isOpen, isAdmin, onClose, onAjustar, on
                                     const isFiada = sale.tipo === 'VENTA_FIADA';
                                     const isCashea = sale.tipo === 'VENTA_CASHEA';
                                     const isAnulada = sale.status === 'ANULADA';
-                                    const rawItemsText = sale.items && sale.items.length > 0 ? sale.items.map(i => i.name).join(', ') : '';
-                                    const isSaldoInicial = /saldo inicial migrado/i.test(rawItemsText);
-                                    const cleanItemsText = isSaldoInicial ? 'Saldo anterior del cliente' : rawItemsText;
+                                    const rawItemsNames = sale.items && sale.items.length > 0 ? sale.items.map(i => i.name).join(', ') : '';
+                                    const isSaldoInicial = /saldo inicial migrado/i.test(rawItemsNames);
+                                    const cleanItemsText = isSaldoInicial
+                                        ? 'Saldo anterior del cliente'
+                                        : isCobro
+                                            ? rawItemsNames
+                                            : (sale.items && sale.items.length > 0
+                                                ? sale.items
+                                                    .filter((i) => i?.name)
+                                                    .map((i) => (Number(i.qty) > 0
+                                                        ? `${formatSaleItemQuantity(i, sale.granelUnitMode, { short: true })} ${i.name}`
+                                                        : i.name))
+                                                    .join(', ')
+                                                : '');
                                     const signPrefix = isCobro ? '+' : (isFiada || isSaldoInicial) ? '-' : '';
                                     return (
                                         <div 

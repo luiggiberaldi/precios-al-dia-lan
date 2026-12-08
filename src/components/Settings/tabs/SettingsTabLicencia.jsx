@@ -95,8 +95,8 @@ function AccountLicenseTab({ deviceId, triggerHaptic }) {
             <div>
                 <SectionCard
                     icon={KeyRound}
-                    title={lanMode ? 'Licencia del Negocio (LAN)' : 'Licencia del Negocio (Nube)'}
-                    subtitle={lanMode ? 'Licencia offline multi-caja por negocio' : 'Licencia activa de tu cuenta'}
+                    title="Licencia del Negocio"
+                    subtitle={lanMode ? 'Funciona en varias cajas aunque se caiga el internet' : 'Licencia activa de tu negocio'}
                     iconColor="text-brand"
                 >
                     <div className="space-y-4">
@@ -224,7 +224,7 @@ function AccountLicenseTab({ deviceId, triggerHaptic }) {
                     <div className="flex items-start justify-between gap-2 bg-slate-50 dark:bg-slate-800/20 border border-slate-100 dark:border-slate-800 p-3 rounded-xl">
                         <div className="min-w-0 flex-1">
                             <p className="text-[11px] uppercase tracking-wider font-extrabold text-slate-500 dark:text-slate-400 mb-1">
-                                {accountId ? 'Código del Negocio (accountId)' : 'ID de Instalación'}
+                                {accountId ? 'Código del Negocio' : 'ID de Instalación'}
                             </p>
                             <p className="font-mono text-xs font-black text-slate-700 dark:text-slate-200 select-all break-all leading-relaxed">
                                 {(accountId
@@ -341,7 +341,7 @@ function LegacyDeviceLicenseTab({ deviceId, triggerHaptic }) {
                         <div>
                             <h4 className="text-sm font-black text-rose-800 dark:text-rose-400">Sin Licencia Activa</h4>
                             <p className="text-xs text-rose-700 dark:text-rose-500 leading-normal mt-1">
-                                Este dispositivo no cuenta con una licencia activa de PreciosAlDía Bodega. Algunas herramientas premium como el control de inventario y estadísticas avanzadas pueden no estar disponibles.
+                                Este dispositivo no cuenta con una licencia activa de Precios al Día. Algunas herramientas avanzadas como el control de inventario y reportes completos pueden no estar disponibles.
                             </p>
                         </div>
                     </div>
@@ -365,7 +365,7 @@ function LegacyDeviceLicenseTab({ deviceId, triggerHaptic }) {
                         <div>
                             <h4 className="text-sm font-black text-emerald-800 dark:text-emerald-400">Licencia de por Vida</h4>
                             <p className="text-xs text-emerald-700 dark:text-emerald-500 leading-normal mt-1">
-                                Disfrutas de acceso ilimitado a todas las herramientas premium del sistema PreciosAlDía Bodega sin fecha de vencimiento.
+                                Disfrutas de acceso ilimitado a todas las herramientas de Precios al Día sin fecha de vencimiento.
                             </p>
                         </div>
                     </div>
@@ -389,12 +389,12 @@ function LegacyDeviceLicenseTab({ deviceId, triggerHaptic }) {
 
                     <div className="grid grid-cols-2 gap-3 max-w-sm">
                         <div className="bg-slate-50 dark:bg-slate-800/30 border border-slate-100 dark:border-slate-800 p-3.5 rounded-2xl">
-                            <span className="text-[10px] uppercase tracking-wider font-bold text-slate-550 dark:text-slate-450 block mb-1">Días Disponibles</span>
+                            <span className="text-[10px] uppercase tracking-wider font-bold text-slate-500 dark:text-slate-400 block mb-1">Días Disponibles</span>
                             <span className="text-lg font-black text-slate-700 dark:text-white tabular-nums">{daysRemaining} {daysRemaining === 1 ? 'día' : 'días'}</span>
                         </div>
                         <div className="bg-slate-50 dark:bg-slate-800/30 border border-slate-100 dark:border-slate-800 p-3.5 rounded-2xl">
-                            <span className="text-[10px] uppercase tracking-wider font-bold text-slate-550 dark:text-slate-450 block mb-1">Vence el</span>
-                            <span className="text-xs font-bold text-slate-650 dark:text-slate-200">{formatDate(expiresAt)}</span>
+                            <span className="text-[10px] uppercase tracking-wider font-bold text-slate-500 dark:text-slate-400 block mb-1">Vence el</span>
+                            <span className="text-xs font-bold text-slate-700 dark:text-slate-200">{formatDate(expiresAt)}</span>
                         </div>
                     </div>
                 </div>
@@ -413,14 +413,14 @@ function LegacyDeviceLicenseTab({ deviceId, triggerHaptic }) {
                         <div>
                             <h4 className="text-sm font-black text-brand-dark dark:text-brand">Suscripción Mensual Activa</h4>
                             <p className="text-xs text-slate-600 dark:text-slate-400 leading-normal mt-1">
-                                Tu suscripción mensual está al día. Gracias por confiar en PreciosAlDía Bodega.
+                                Tu suscripción mensual está al día. Gracias por confiar en Precios al Día.
                             </p>
                         </div>
                     </div>
 
                     <div className="bg-slate-50 dark:bg-slate-800/30 border border-slate-100 dark:border-slate-800 p-3.5 rounded-2xl flex items-center justify-between">
                         <div>
-                            <span className="text-[10px] uppercase tracking-wider font-bold text-slate-550 dark:text-slate-450 block mb-0.5">Días Restantes</span>
+                            <span className="text-[10px] uppercase tracking-wider font-bold text-slate-500 dark:text-slate-400 block mb-0.5">Días Restantes</span>
                             <span className="text-lg font-black text-slate-700 dark:text-white tabular-nums">{daysRemaining} {daysRemaining === 1 ? 'día' : 'días'}</span>
                         </div>
                         <div className="bg-brand-light dark:bg-surface-800/30 text-brand font-black text-xs px-3 py-1.5 rounded-xl">
@@ -430,15 +430,15 @@ function LegacyDeviceLicenseTab({ deviceId, triggerHaptic }) {
 
                     <div className="bg-slate-50 dark:bg-slate-800/30 border border-slate-100 dark:border-slate-800 p-4 rounded-2xl space-y-3">
                         <div className="flex justify-between items-center text-xs">
-                            <span className="font-bold text-slate-550 dark:text-slate-450 flex items-center gap-1.5"><Calendar size={12} /> Fecha de Pago</span>
+                            <span className="font-bold text-slate-500 dark:text-slate-400 flex items-center gap-1.5"><Calendar size={12} /> Fecha de Pago</span>
                             <span className="font-bold text-slate-700 dark:text-slate-200">{formatDate(estimatedLastPayment)}</span>
                         </div>
                         <div className="flex justify-between items-center text-xs border-t border-slate-100 dark:border-slate-800 pt-3">
-                            <span className="font-bold text-slate-550 dark:text-slate-450 flex items-center gap-1.5"><ShieldAlert size={12} /> Fecha de Corte</span>
+                            <span className="font-bold text-slate-500 dark:text-slate-400 flex items-center gap-1.5"><ShieldAlert size={12} /> Fecha de Corte</span>
                             <span className="font-bold text-slate-700 dark:text-slate-200">{formatDate(expiresAt)}</span>
                         </div>
                         <div className="flex justify-between items-center text-xs border-t border-slate-100 dark:border-slate-800 pt-3">
-                            <span className="font-bold text-slate-550 dark:text-slate-450 flex items-center gap-1.5"><KeyRound size={12} /> Próximo Pago</span>
+                            <span className="font-bold text-slate-500 dark:text-slate-400 flex items-center gap-1.5"><KeyRound size={12} /> Próximo Pago</span>
                             <span className="font-bold text-brand-dark dark:text-brand">{formatDate(expiresAt)}</span>
                         </div>
                     </div>

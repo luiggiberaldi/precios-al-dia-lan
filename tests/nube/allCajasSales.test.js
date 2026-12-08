@@ -67,7 +67,7 @@ describe('F4 · ventas de todas las cajas', () => {
 });
 
 describe('historial de todas las cajas: solo ventas', () => {
-    it('quita ajustes de inventario y aperturas/cierres; deja ventas, anuladas, cobros y gastos', () => {
+    it('quita ajustes de inventario, aperturas/cierres y gastos internos; deja ventas, anuladas y cobros', () => {
         const list = onlySalesHistory([
             { id: 'v', tipo: 'VENTA' },
             { id: 'x', tipo: 'VENTA', status: 'ANULADA' },
@@ -80,6 +80,6 @@ describe('historial de todas las cajas: solo ventas', () => {
             { id: 'rc', tipo: 'REGISTRO_CIERRE' },
             null,
         ]);
-        expect(list.map((s) => s.id)).toEqual(['v', 'x', 'f', 'c', 'g']);
+        expect(list.map((s) => s.id)).toEqual(['v', 'x', 'f', 'c']);
     });
 });

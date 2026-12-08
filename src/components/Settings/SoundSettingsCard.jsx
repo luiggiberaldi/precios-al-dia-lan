@@ -17,10 +17,11 @@ const PREVIEW_SOUNDS = [
 export default function SoundSettingsCard({ triggerHaptic, showToast }) {
     const { muted, volume, setMuted, setVolume } = useSounds();
 
-    const handleToggleSound = (enabled) => {
+    const handleToggleSound = () => {
+        const nextEnabled = muted;
         triggerHaptic?.();
-        setMuted(!enabled);
-        if (enabled) {
+        setMuted(!nextEnabled);
+        if (nextEnabled) {
             playSound('success', { force: true });
             showToast?.('Sonidos de la caja activados', 'success');
         } else {
@@ -54,9 +55,9 @@ export default function SoundSettingsCard({ triggerHaptic, showToast }) {
                         </p>
                     </div>
                     <Toggle
-                        checked={!muted}
+                        enabled={!muted}
                         onChange={handleToggleSound}
-                        ariaLabel="Activar sonidos del sistema"
+                        aria-label="Activar sonidos del sistema"
                     />
                 </div>
 
@@ -75,7 +76,7 @@ export default function SoundSettingsCard({ triggerHaptic, showToast }) {
                                             type="button"
                                             aria-pressed={isActive}
                                             onClick={() => handleSelectProfile(profile)}
-                                            className={`min-h-[36px] rounded-xl px-3 py-1.5 text-xs font-black transition-colors cursor-pointer ${
+                                            className={`min-h-[44px] rounded-xl px-3.5 py-2 text-xs font-black transition-colors cursor-pointer ${
                                                 isActive
                                                     ? 'bg-brand text-white shadow-xs'
                                                     : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'
@@ -101,7 +102,7 @@ export default function SoundSettingsCard({ triggerHaptic, showToast }) {
                                             triggerHaptic?.();
                                             playSound(item.id, { force: true });
                                         }}
-                                        className="inline-flex items-center gap-1.5 min-h-[34px] rounded-xl px-2.5 py-1 text-[11px] font-bold bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 dark:bg-slate-800/80 dark:hover:bg-slate-800 dark:text-slate-200 dark:border-slate-700 transition-colors cursor-pointer active:scale-95"
+                                        className="inline-flex items-center gap-1.5 min-h-[44px] rounded-xl px-3 py-2 text-xs font-bold bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 dark:bg-slate-800/80 dark:hover:bg-slate-800 dark:text-slate-200 dark:border-slate-700 transition-colors cursor-pointer active:scale-95"
                                     >
                                         <Play size={11} className="text-brand fill-brand" aria-hidden="true" />
                                         {item.label}

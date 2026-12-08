@@ -12,7 +12,7 @@ import { normalizeBarcode, isLikelyBarcode } from '../utils/barcodeNormalizer';
 import { findProductAndPresentationByCode } from '../utils/barcodeAssign';
 import { getSellablePresentations, resolveProductPresentations } from '../utils/presentations';
 import { showToast } from '../components/Toast';
-import { ShoppingCart, X, DollarSign, CheckCircle2, Trash2, ShoppingBag, MoreHorizontal, Wallet, PackagePlus } from 'lucide-react';
+import { ShoppingCart, X, DollarSign, CheckCircle2, Trash2, ShoppingBag, MoreHorizontal, Wallet, PackagePlus, TrendingDown } from 'lucide-react';
 import { useCart } from '../context/CartContext';
 import { useProductContext } from '../context/ProductContext';
 import { isGranelProduct, parseCartQuantity, adjustStockValue, parseEan13ScaleBarcode, calculateItemStockDeduction } from '../utils/granel'; // GRANEL-001
@@ -41,6 +41,8 @@ import CajaCerradaOverlay from '../components/Sales/CajaCerradaOverlay';
 import { calcularFondoEnGaveta } from '../utils/fondoGaveta';
 import AperturaCajaModal from '../components/Dashboard/AperturaCajaModal';
 import AporteCajaModal from '../components/Sales/AporteCajaModal';
+import GastosInternosModal from '../components/GastosInternos/GastosInternosModal';
+import { useGastosInternos } from '../hooks/useGastosInternos';
 import PayrollGoodsModal from '../components/Payroll/PayrollGoodsModal';
 import { registerGoods } from '../services/payrollService';
 import { verifyNubeAdminPin } from '../nube/nubeAdminPin';
@@ -208,7 +210,23 @@ export default function SalesView({ triggerHaptic, isActive }) {
     }, [salesData, todayAperturaData]);
     const { can } = usePermissions();
     const canRegistrarAporte = !!todayAperturaData && can(PERMISSIONS.CASH_MANAGE);
+    const canRegisterExpenses = can(PERMISSIONS.CASH_EXPENSES);
     const canEditRate = can(PERMISSIONS.RATES_ADJUST);
+
+    const {
+        isAddGastoOpen,
+        setIsAddGastoOpen,
+        registrarGasto,
+        registrarAutoconsumo,
+        anularGasto,
+    } = useGastosInternos({
+        bcvRate: effectiveRate,
+        tasaCop,
+        copEnabled,
+        triggerHaptic,
+        auditLog,
+        setSales: setSalesData,
+    });
     const canStaffGoods = can(PERMISSIONS.SALES_STAFF_GOODS);
     const canFreeAmount = can(PERMISSIONS.SALES_FREE_AMOUNT);
     const canCashAdvance = allowCashAdvance && can(PERMISSIONS.SALES_CASH_ADVANCE);
@@ -977,6 +995,7 @@ export default function SalesView({ triggerHaptic, isActive }) {
             <SalesHeader
                 canRegistrarAporte={canRegistrarAporte}
                 onOpenAporte={() => setIsAporteOpen(true)}
+                onOpenGasto={canRegisterExpenses ? () => setIsAddGastoOpen(true) : null}
                 onOpenEmployeeConsumption={todayAperturaData && canStaffGoods ? () => setShowEmployeeGoodsModal(true) : null}
                 effectiveRate={effectiveRate}
                 rateMode={rateMode} setRateMode={setRateMode}
@@ -1053,8 +1072,8 @@ export default function SalesView({ triggerHaptic, isActive }) {
                                     />
                                 </div>
 
-                                {/* Menú compacto de acciones secundarias de caja (Producto rápido, Personal, Avance, Aporte) */}
-                                {(canEditProducts || canStaffGoods || canCashAdvance || canRegistrarAporte) && (
+                                {/* Menú compacto de acciones secundarias de caja (Producto rápido, Gasto, Personal, Avance, Aporte) */}
+                                {(canEditProducts || canRegisterExpenses || canStaffGoods || canCashAdvance || canRegistrarAporte) && (
                                     <div ref={actionsMenuRef} className="hidden lg:flex relative shrink-0">
                                         <button
                                             type="button"
@@ -1063,7 +1082,7 @@ export default function SalesView({ triggerHaptic, isActive }) {
                                                 triggerHaptic?.();
                                                 setActionsMenuOpen((v) => !v);
                                             }}
-                                            title="Acciones de caja (Personal, Avance, Aporte)"
+                                            title="Acciones de caja (Gasto, Personal, Avance, Aporte)"
                                             className={`flex flex-col items-center justify-center rounded-2xl sm:rounded-3xl px-3.5 border shadow-xs transition-all min-w-[82px] gap-0.5 cursor-pointer active:scale-95 ${
                                                 actionsMenuOpen
                                                     ? 'border-brand bg-brand/5 text-brand-dark dark:text-brand'
@@ -1094,6 +1113,24 @@ export default function SalesView({ triggerHaptic, isActive }) {
                                                         <div>
                                                             <div>Nuevo producto rápido</div>
                                                             <div className="text-[10px] font-medium text-slate-400">Crear y agregar al carrito</div>
+                                                        </div>
+                                                    </button>
+                                                )}
+                                                {canRegisterExpenses && (
+                                                    <button
+                                                        type="button"
+                                                        data-testid="pos-action-gasto"
+                                                        onClick={() => {
+                                                            triggerHaptic?.();
+                                                            setActionsMenuOpen(false);
+                                                            setIsAddGastoOpen(true);
+                                                        }}
+                                                        className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-rose-50 dark:hover:bg-rose-950/30 hover:text-rose-700 dark:hover:text-rose-300 transition-colors cursor-pointer"
+                                                    >
+                                                        <TrendingDown size={15} className="text-rose-600 shrink-0" />
+                                                        <div>
+                                                            <div>Registrar Gasto</div>
+                                                            <div className="text-[10px] font-medium text-slate-400">Salida de gaveta o autoconsumo</div>
                                                         </div>
                                                     </button>
                                                 )}
@@ -1517,6 +1554,21 @@ export default function SalesView({ triggerHaptic, isActive }) {
                 copPrimary={copPrimary}
                 effectiveRate={effectiveRate}
                 lastOpening={lastClosedShift}
+            />
+
+            {/* Gastos Internos y Autoconsumo Modal */}
+            <GastosInternosModal
+                isOpen={isAddGastoOpen}
+                onClose={() => setIsAddGastoOpen(false)}
+                sales={salesData}
+                products={products}
+                bcvRate={effectiveRate}
+                tasaCop={tasaCop}
+                copEnabled={copEnabled}
+                registrarGasto={registrarGasto}
+                registrarAutoconsumo={registrarAutoconsumo}
+                anularGasto={anularGasto}
+                triggerHaptic={triggerHaptic}
             />
 
             {/* Aporte de Efectivo Modal */}

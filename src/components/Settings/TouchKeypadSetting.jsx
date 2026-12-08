@@ -30,7 +30,7 @@ export default function TouchKeypadSetting({ triggerHaptic, showToast }) {
                                 triggerHaptic?.();
                                 showToast?.(`Teclado numérico: ${label}`, 'success');
                             }}
-                            className={`min-h-[36px] rounded-xl px-3 py-1.5 text-xs font-black transition-colors ${touchMode === id
+                            className={`min-h-[44px] rounded-xl px-3.5 py-2 text-xs font-black transition-colors cursor-pointer ${touchMode === id
                                 ? 'bg-brand text-white'
                                 : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'}`}
                         >{label}</button>

@@ -741,3 +741,126 @@
 - `tests/customerStatementTicket.test.js`: actualizadas aserciones verificando 100 % `$`, ausencia de montos en Bs y presencia del aviso de tasa del día (`3/3` pasan).
 **Casos y errores:** sin caso nuevo (ajuste de plantilla térmica y diseño de modal).
 **Verificación:** `vitest run tests/customerStatementTicket.test.js` (`3/3` pasan), `eslint --quiet` (`0` errores) y `bun run docs:check`. Prueba en impresora térmica física: no verificado.
+
+
+
+## 2026-12-07 — Presentación exacta (caja, bulto, paquete, unidad) en tickets, reportes, clientes y sincronización
+
+**Contexto:** el dueño pidió que en tickets (venta y estado de cuenta), reportes y ficha/WhatsApp de clientes siempre se muestre si el producto se vendió por **caja, bulto, paquete, unidad** o el nombre exacto de su presentación multinivel.
+**Cambios:**
+- `src/utils/granel.js` (`formatSaleItemQuantity`): ahora respeta `item._presentationName` y `item._factorToBase` con pluralización en español (`1 Caja · 24 uds`, `2 Cajas`, `1 Bulto · 12 uds`, `1 unidad / 3 unidades`), impactando automáticamente ticket térmico de venta, Inicio, Reportes y PDF de cierre diario.
+- `src/nube/recordSync.js` (`SLIM_ITEM_FIELDS`): agregados `_presentationId`, `_presentationName` y `_factorToBase` para que las presentaciones multinivel no se pierdan al sincronizar ventas entre cajas.
+- `src/utils/customerStatementTicket.js` y `src/views/CustomersView.jsx`: agregado `formatSaleItemQuantity(..., { short: true })` a cada producto en el ticket térmico de estado de cuenta, el resumen por WhatsApp y el historial dentro de la ficha del cliente.
+- `tests/customerStatementTicket.test.js`: agregada prueba unitaria cubriendo `formatSaleItemQuantity`, `slimCashRecord` y el ticket de estado de cuenta (`4/4` pasan).
+**Casos y errores:** sin caso nuevo (mejora transversal de presentación en comprobantes y reportes).
+**Verificación:** `vitest run` en `customerStatementTicket`, `granel` y `recordSync`, `eslint --quiet` (`0` errores) y `bun run docs:check`. Prueba en impresora térmica física: no verificado.
+
+
+
+## 2026-12-07 — Victorias rápidas de auditoría UX en Historial de Ventas del Inicio
+
+**Contexto:** tras auditar el bloque **Historial de Ventas** en Inicio (`/auditar-pestana`), el dueño aprobó aplicar las 4 victorias rápidas: sacar gastos internos colados, simplificar las 4 pestañas redundantes a 3 claras, mejorar claridad y tamaño táctil de acciones, y limpiar colados de marca/código interno al anular.
+**Cambios:**
+- `src/nube/allCajasSales.js`: agregados `GASTO_INTERNO`, `GASTO_CAJA`, `AUTOCONSUMO`, `PAGO_PROVEEDOR` y `NOMINA` a `NOT_HISTORY_TYPES` para que `onlySalesHistory` excluya egresos y gastos internos de la lista de ventas.
+- `src/components/Dashboard/SalesHistory.jsx`:
+  - Filtrado con `onlySalesHistory` en turno, hoy e histórico, y formato correcto de montos negativos (`-$10.00` en lugar de `$-10.00`).
+  - Pestañas simplificadas a **3 pestañas limpias** (`Mi turno`, `Hoy`, `Histórico`), ocultando la 4ta pestaña redundante `Todas las cajas` cuando ya existe vista consolidada de todas las cajas, y retirando el contador `histórico` duplicado de la esquina superior derecha.
+  - Botón de repetir venta renombrado de solo ícono a `Repetir` con ícono `RotateCcw`, ícono `FileText` agregado a `PDF`, botones de acción y `Actualizar` subidos a mínimo táctil `44px`, y emoji suelto `💵` reemplazado por ícono vectorial `Banknote`.
+- `src/views/DashboardView.jsx`: confirmación de anulación muestra ahora el correlativo real (`formatSaleCode`, ej. `C2-00015`) y texto de mostrador *«Devolverá la mercancía al inventario»* en lugar de *«stock a la bodega»*.
+- `tests/nube/allCajasSales.test.js`, `tests/nube/allCajasToday.test.js`, `tests/nube/salesHistoryDia.test.jsx`: pruebas actualizadas verificando exclusión de `GASTO_INTERNO`, etiquetas nuevas y ausencia de la 4ta pestaña redundante.
+**Casos y errores:** sin caso nuevo (mejora UX y corrección puntual del historial en Inicio).
+**Verificación:** `vitest run` en los 4 archivos de pruebas del historial, `bun run lint`, `bun run build` y `bun run docs:check`. Prueba visual en pantalla real: no verificado.
+
+
+
+## 2026-12-07 — Mejoras de fondo en Historial de Ventas: buscador unificado, chips rápidos, totales y envío rápido por WhatsApp
+
+**Contexto:** el dueño aprobó aplicar las mejoras de fondo (5 y 6) de la auditoría UX del **Historial de Ventas** en Inicio.
+**Cambios:**
+- `src/components/Dashboard/SalesHistory.jsx`:
+  - Reemplazado el buscador duplicado por `searchSalesHistory` (`src/utils/salesHistorySearch.js`) con `useDeferredValue`, habilitando búsqueda fluida por vendedor (`vendedor` / `_vendedor`), caja, correlativo, cliente, producto, pago y monto.
+  - Agregados chips rápidos de 1 toque (`Todas`, `Fiadas`, `Cashea`, `Anuladas`) cuando aplican, selector redondeado `CustomSelect` por caja cuando hay más de una, y barra resumen con cantidad de resultados y subtotal exacto en `$` y `Bs` (`dinero.js`) cuando hay búsqueda o filtro activo.
+- `src/components/Dashboard/DashboardModals.jsx`, `src/views/DashboardView.jsx` y `src/utils/dashboardActions.js`:
+  - `TicketClientModal` ahora abre en modo **Envío rápido** (teléfono directo opcional sin crear cliente + buscador de clientes ya guardados en 1 toque) junto a la pestaña **Guardar cliente** para quienes sí quieran registrarlo.
+  - El comprobante de WhatsApp (`shareSaleWhatsApp`) usa ahora `formatSaleCode(sale)` (correlativo real) y acepta teléfono directo.
+- `tests/nube/salesHistoryDia.test.jsx`: agregada prueba verificando chips rápidos (`Fiadas` / `Anuladas`), selector de caja y subtotal filtrado en `$` y `Bs`.
+**Casos y errores:** sin caso nuevo (mejora UX del flujo de Historial de Ventas en Inicio).
+**Verificación:** `vitest run` en pruebas de historial y buscador, `eslint --quiet` (`0` errores), `bun run build` y `bun run docs:check`. Prueba visual/WhatsApp en dispositivo real: no verificado.
+
+
+
+## 2026-12-07 — Victorias rápidas de auditoría UX en todas las pestañas de Ajustes
+
+**Contexto:** tras auditar las 5 pestañas de **Ajustes** (*Negocio*, *Ventas*, *Usuarios*, *Licencia* y *Sistema*) con `/auditar-pestana`, el dueño aprobó aplicar las 5 victorias rápidas: corregir el interruptor roto de sonidos, añadir confirmación explícita antes de importar respaldo, dar protagonismo al botón Guardar en Mi Negocio, limpiar jerga técnica/marcas viejas/emojis sueltos, y reparar clases de color inválidas + agregar selector de modo claro/oscuro.
+**Cambios:**
+- `src/components/Settings/SoundSettingsCard.jsx`: corregido el interruptor de sonidos (`enabled={!muted}`, `aria-label` y alternancia booleana real en `handleToggleSound`) para que activar/silenciar funcione desde Ajustes.
+- `src/hooks/useDataImportExport.js`, `src/views/SettingsView.jsx` y `src/components/Settings/tabs/SettingsTabSistema.jsx`:
+  - Importar respaldo valida el archivo `.json` y ahora pide confirmación explícita (`ConfirmModal` peligroso con el nombre del archivo) antes de sobrescribir los datos del equipo.
+  - Corregido el cartel de progreso (`importStatus === 'loading'`) que antes se pintaba en rojo con alerta; ahora usa color de marca y spinner `Loader2`.
+  - Agregado selector de **Modo de pantalla (Claro / Oscuro)** en *Sistema > Apariencia* usando `theme` y `toggleTheme`.
+- `src/components/Settings/tabs/SettingsTabNegocio.jsx`, `src/components/Payroll/PayrollSettingsCard.jsx` y `src/views/SettingsView.jsx`:
+  - Botón principal **Guardar datos del negocio** en turquesa sólido con aviso *"Tienes cambios sin guardar"* al editar nombre, RIF o teléfono.
+  - Esquinas unificadas a `rounded-xl` en *Etiquetas de Productos*, *Nómina* y botones de *Respaldo local*.
+  - Encabezado unificado como **Ajustes** (igual que la barra lateral).
+- `src/components/Settings/tabs/SettingsTabVentas.jsx`, `src/components/Settings/PrinterHardwareManager.jsx`, `src/components/Settings/tabs/SettingsTabLicencia.jsx`, `src/components/Settings/RbacConfigPanel.jsx`, `src/components/Settings/SystemHealthPanel.jsx` y `src/components/Settings/SettingsUI.jsx`:
+  - Limpiada jerga técnica y marcas heredadas (`PreciosAlDía Bodega` → *Precios al Día*, `Vender sin Stock` → *Vender sin existencia*, `RBAC` → *Permisos por puesto*, `Driver` → *instalador de impresora*, `accountId`, `backup`, `push`).
+  - Reemplazados 3 emojis sueltos `💡` en *Ventas* por el ícono vectorial `Lightbulb`.
+  - Corregidas clases de color inválidas (`slate-450`, `slate-550`, `slate-650`, `amber-650`).
+- `tests/settingsTabVentas.test.jsx`: actualizada la aserción de etiqueta a `Vender sin existencia`.
+**Casos y errores:** sin caso nuevo (victorias rápidas UX y corrección puntual en Ajustes).
+**Verificación:** `vitest run` en 8 suites de Ajustes (`40/40` pruebas en verde), `bun run lint` (`0` errores), `bun run build` y `bun run docs:check`. Prueba visual y de clic en navegador/equipo físico: no verificado.
+
+
+
+## 2026-12-07 — Mejoras de fondo en Ajustes: botones táctiles ≥44px, sub-barra móvil de Ventas y limpieza de calibrador oculto
+
+**Contexto:** el dueño aprobó aplicar las mejoras de fondo (6 y 7) de la auditoría UX de **Ajustes**.
+**Cambios:**
+- **Botones táctiles ≥44px para 1 mano en celular y pantallas táctiles:**
+  - `src/components/Settings/tabs/SettingsTabVentas.jsx`, `src/components/Settings/TouchKeypadSetting.jsx`, `src/components/Settings/SoundSettingsCard.jsx` y `src/components/Settings/PaymentMethodsManager.jsx`: elevados a mínimo `44px` de alto los botones de *Cesta*, *Teclado numérico*, *Sonidos* (volumen y prueba), *Redondeo a favor del cliente/tienda*, *Referencia (No / Opcional / Obligatoria)* y acciones de *Formas de pago*.
+  - `src/nube/NubeTeamSettings.jsx` y `src/components/Settings/UsersManager.jsx`: botones de acción por empleado subidos a `44×44px` con mejor separación (`gap-1.5`) y salto limpio de fila en móvil.
+  - `src/components/Settings/tabs/SettingsTabSistema.jsx` y `src/components/Settings/SystemHealthPanel.jsx`: elevados a `44px` los botones *Copiar*, *Ver detalles*, *Buscar actualizaciones*, *Más tarde*, *Instalar ahorita* y *Revisar ahora*.
+- **Sub-barra de *Ventas* en 1 sola fila en celular:** en `src/components/Settings/tabs/SettingsTabVentas.jsx` la barra de 4 subpestañas pasó de cuadrícula 2×2 en móvil a una sola fila deslizable horizontal (`overflow-x-auto no-scrollbar`), recuperando espacio vertical sin ocultar opciones.
+- **Limpieza de código muerto del viejo calibrador PDF (-284 líneas):** retirados `CalibratorSlider`, `PdfPreview`, `showCalibrator` y los 12 estados `labelOffset*` sin uso de `src/components/Settings/tabs/SettingsTabNegocio.jsx` y `src/views/SettingsView.jsx`.
+**Casos y errores:** sin caso nuevo (mejora UX táctil y limpieza interna de Ajustes).
+**Verificación:** `vitest run` en 8 suites de Ajustes (`40/40` pruebas en verde), `eslint --quiet` (`0` errores), `bun run build` y `bun run docs:check`. Prueba táctil en celular físico: no verificado.
+
+
+## 2026-12-07 — Victorias rápidas en Egresos y Gastos Internos: disponible en gaveta, chips rápidos, botones ≥44px y consistencia en Reportes/Cierre
+
+**Contexto:** el dueño aprobó aplicar las 4 victorias rápidas de la auditoría UX de **Egresos y Gastos Internos**.
+**Cambios:**
+- `src/components/GastosInternos/GastosInternosModal.jsx`:
+  - **Disponible en gaveta:** al elegir efectivo (`USD`, `Bs` o `COP`) con caja abierta, muestra el saldo real de la gaveta (`calcularFondoEnGaveta`) y avisa en amarillo (sin trancar) si el gasto supera lo disponible.
+  - **Chips rápidos y categoría obligatoria:** ya no pre-marca *Otros* al abrir; agrega 5 atajos de 1 toque (`Bolsas`, `Hielo`, `Delivery`, `Pasaje`, `Agua`) que rellenan concepto y categoría.
+  - **Legibilidad y tacto móvil:** etiqueta cambiada de *Monto a Retirar* a *Monto del Gasto*; botones `-`, `+`, `✕` en *Autoconsumo* y anular en *Historial de Hoy* subidos a `44×44px`; textos de `9px` subidos a `11px`; aviso visual en *Autoconsumo* si la cantidad supera lo disponible; cálculo de subtotal con `mulR`.
+- `src/components/Reports/ReportsExpensesTab.jsx`: agrega categoría `Autoconsumo`, saca los autoconsumos de la tarjeta *Caja Chica* (*Gastos de dinero*), corrige la clasificación de *Mercancía Personal* y *Autoconsumo* en la lista detallada, y cambia el ícono de *Proveedor* a camión (`Truck`).
+- `src/utils/dailyCloseGenerator.js`: reemplazados los colados `Autoconsumo Bodega (*)` y `Autoconsumo de bodega` por `Autoconsumo del negocio`.
+- `src/hooks/useGastosInternos.js`: eliminados los emojis crudos de `GASTO_CATEGORIES`.
+**Casos y errores:** sin caso nuevo (victorias rápidas UX y consistencia visual/reportes en Gastos Internos).
+**Verificación:** `bun run lint` (`0` errores), `vitest run tests/gastosInternosService.test.js tests/fondoGaveta.test.js` (`19/19` en verde), `bun run build` y `bun run docs:check`. Prueba visual y de clic en navegador/celular físico: no verificado.
+
+
+## 2026-12-07 — Mejoras de fondo en Egresos y Gastos Internos: acceso desde Vender, guardar varios seguidos y rastro de Autoconsumo en Movimientos de Inventario
+
+**Contexto:** el dueño aprobó aplicar las mejoras de fondo (5 y 6) de la auditoría UX de **Egresos y Gastos Internos**.
+**Cambios:**
+- **Acceso rápido desde Vender (Caja):**
+  - `src/views/SalesView.jsx` y `src/components/Sales/SalesHeader.jsx`: añadido botón *Registrar Gasto* en el menú *Acciones* de escritorio y botón compacto *Gasto* en el encabezado móvil (respetando permiso `CASH_EXPENSES`), abriendo `GastosInternosModal` sin salir de la pantalla de cobro.
+- **Seguir anotando otro al guardar:**
+  - `src/components/GastosInternos/GastosInternosModal.jsx` y `src/hooks/useGastosInternos.js`: agregada la casilla *Seguir anotando otro al guardar* (`keepOpen`) en el pie fijo para cargar varios gastos o retiros seguidos sin reabrir la ventana.
+- **Autoconsumo conectado al historial de Movimientos de Inventario (Kardex):**
+  - `src/services/gastosInternosService.js`: `saveAutoconsumo` y `voidGastoInterno` envían ahora los movimientos de salida (`AJUSTE`, nota `Autoconsumo: ...`) y reversión (`ANULACION`) al libro `stock_movements` cuando la sincronización LAN/Nube está activa (sin frenar el guardado local).
+  - `src/services/productKardexService.js`: el respaldo local/offline (`buildLocalProductKardex` y `buildLocalGlobalKardex`) ahora reconoce `GASTO_INTERNO` con `isAutoconsumo` como retiro de inventario (`AJUSTE`) y su anulación (`ANULACION`), e ignora gastos de solo dinero.
+**Casos y errores:** sin caso nuevo (mejoras de fondo de la auditoría UX de Gastos Internos).
+**Verificación:** `eslint --quiet` en los 6 archivos tocados (`0` errores), `vitest run` en `fondoGaveta.test.js`, `gastosInternosService.test.js` y `productKardexService.test.js`, `bun run build` y `bun run docs:check`. Prueba visual y de clic en navegador/equipo físico: no verificado.
+
+
+## 2026-12-07 — Release v2.3.12 (Egresos y Gastos Internos, Ajustes táctiles, Historial de Ventas y Clientes)
+
+**Contexto:** cierre y publicación del release `v2.3.12` consolidando todos los cambios pendientes verificados del repositorio.
+**Cambios incluidos:**
+- **Egresos y Gastos Internos:** saldo disponible en gaveta + aviso de exceso, chips rápidos de 1 toque sin «Otros» pre-marcado, botones ≥44px, acceso rápido desde **Vender**, casilla *Seguir anotando otro al guardar*, separación de *Autoconsumo* en Reportes/Cierre y rastro automático en **Movimientos de Inventario (Kardex)**.
+- **Ajustes:** mejoras UX táctiles (≥44px), sub-barra móvil de Ventas en 1 fila y limpieza del calibrador PDF antiguo.
+- **Historial de Ventas / Clientes / Multinivel:** mejoras en presentaciones (`unidad`/`unidades`, con `tests/saleItemQuantityLabel.test.js` alineado), filtros de historial de ventas y estado de cuenta.
+**Verificación:** `eslint --quiet src/ tests/` (`0` errores), `vitest run` en las 9 suites de los módulos modificados (`74/74` en verde), `bun run build` y `bun run docs:check` (`0` errores). En la corrida global completa (`383` archivos) hubo 15 archivos ajenos/preexistentes con fallos o timeouts bajo carga paralela que no corresponden a los módulos modificados.

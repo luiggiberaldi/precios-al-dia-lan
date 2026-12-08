@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { RefreshCw, ShoppingCart, Keyboard, LogOut, Wallet, ShoppingBag } from 'lucide-react';
+import { RefreshCw, ShoppingCart, Keyboard, LogOut, Wallet, ShoppingBag, TrendingDown } from 'lucide-react';
 import Tooltip from '../Tooltip';
 import SoundToggleButton from '../SoundToggleButton';
 import { pushLocalSync } from '../../hooks/useCloudSync';
@@ -30,6 +30,7 @@ export default function SalesHeader({
     setTasaCopManual,
     canRegistrarAporte,
     onOpenAporte,
+    onOpenGasto,
     onOpenEmployeeConsumption,
 }) {
     const isCopMode = copEnabled && copPrimary && tasaCop > 0;
@@ -119,6 +120,18 @@ export default function SalesHeader({
                         </button>
                         )}
 
+                        {onOpenGasto && (
+                            <button
+                                type="button"
+                                onClick={() => { triggerHaptic && triggerHaptic(); onOpenGasto(); }}
+                                title="Registrar gasto o retiro de mercancía"
+                                data-testid="pos-gasto-mobile"
+                                className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 hover:bg-rose-100 transition-colors border border-rose-200/60 text-xs font-bold active:scale-95 shrink-0 cursor-pointer"
+                            >
+                                <TrendingDown size={14} />
+                                <span className="text-xs font-bold">Gasto</span>
+                            </button>
+                        )}
                         {canRegistrarAporte && (
                             <button
                                 onClick={() => { triggerHaptic && triggerHaptic(); onOpenAporte(); }}

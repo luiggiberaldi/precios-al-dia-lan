@@ -13,7 +13,9 @@ import {
     CreditCard, 
     Calendar,
     Filter,
-    Wallet
+    Wallet,
+    ShoppingBag,
+    Truck
 } from 'lucide-react';
 import { formatBs, formatCop } from '../../utils/calculatorUtils';
 import { buildSupplierPeriodSummary, rangeLabel } from '../../utils/supplierReportRange';
@@ -27,10 +29,11 @@ const CATEGORY_META = {
     servicios: { label: 'Servicios', icon: Lightbulb, bgIcon: 'bg-amber-100 dark:bg-amber-900/30 text-amber-500 dark:text-amber-400' },
     transporte: { label: 'Transporte', icon: Car, bgIcon: 'bg-indigo-100 dark:bg-indigo-900/30 text-indigo-500 dark:text-indigo-400' },
     nomina: { label: 'Nómina (Pagos/Adelantos)', icon: Wallet, bgIcon: 'bg-teal-100 dark:bg-teal-900/30 text-teal-600 dark:text-teal-400' },
+    autoconsumo: { label: 'Autoconsumo', icon: ShoppingBag, bgIcon: 'bg-violet-100 dark:bg-violet-900/30 text-violet-600 dark:text-violet-400' },
     mercancia_personal: { label: 'Mercancía Personal', icon: User, bgIcon: 'bg-violet-100 dark:bg-violet-900/30 text-violet-600 dark:text-violet-400' },
     personal: { label: 'Personal', icon: User, bgIcon: 'bg-emerald-100 dark:bg-emerald-900/30 text-emerald-500 dark:text-emerald-400' },
     mantenimiento: { label: 'Mantenimiento', icon: Wrench, bgIcon: 'bg-rose-100 dark:bg-rose-900/30 text-rose-500 dark:text-rose-400' },
-    proveedor: { label: 'Proveedor', icon: Wrench, bgIcon: 'bg-orange-100 dark:bg-orange-900/30 text-orange-500 dark:text-orange-400' },
+    proveedor: { label: 'Proveedor', icon: Truck, bgIcon: 'bg-orange-100 dark:bg-orange-900/30 text-orange-500 dark:text-orange-400' },
     otros: { label: 'Otros', icon: FileText, bgIcon: 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400' }
 };
 
@@ -92,7 +95,7 @@ export default function ReportsExpensesTab({
         expensesList.forEach(g => {
             const isProveedor = g.tipo === 'PAGO_PROVEEDOR';
             const isStaffGoods = g.isPayroll && g.isAutoconsumo;
-            const cat = isProveedor ? 'proveedor' : (isStaffGoods ? 'mercancia_personal' : (g.category || 'otros'));
+            const cat = isProveedor ? 'proveedor' : (isStaffGoods ? 'mercancia_personal' : (g.isAutoconsumo ? 'autoconsumo' : (g.category || 'otros')));
             
             if (!breakdown[cat]) {
                 breakdown[cat] = { key: cat, totalUsd: 0, totalBs: 0, count: 0 };
@@ -116,7 +119,7 @@ export default function ReportsExpensesTab({
         return expensesList.filter(g => {
             const isProveedor = g.tipo === 'PAGO_PROVEEDOR';
             const isStaffGoods = g.isPayroll && g.isAutoconsumo;
-            const catKey = isProveedor ? 'proveedor' : (isStaffGoods ? 'mercancia_personal' : (g.category || 'otros'));
+            const catKey = isProveedor ? 'proveedor' : (isStaffGoods ? 'mercancia_personal' : (g.isAutoconsumo ? 'autoconsumo' : (g.category || 'otros')));
             
             const matchesCategory = categoryFilter === 'all' || categoryFilter === catKey;
             
@@ -157,16 +160,18 @@ export default function ReportsExpensesTab({
                     <p className="text-[10px] font-bold text-slate-600 dark:text-slate-400 uppercase">Caja Chica</p>
                     <p className="text-xl md:text-2xl font-outfit font-semibold text-slate-900 dark:text-white mt-0.5">
                         {(() => {
-                            const cajaChicaUsd = expensesList.filter(g => g.tipo === 'GASTO_INTERNO').reduce((sum, g) => sum + Math.abs(g.totalUsd || 0), 0);
+                            const cajaChicaUsd = expensesList
+                                .filter(g => g.tipo === 'GASTO_INTERNO' && g.isAutoconsumo !== true)
+                                .reduce((sum, g) => sum + Math.abs(g.totalUsd || 0), 0);
                             return `$${cajaChicaUsd.toFixed(2)}`;
                         })()}
                     </p>
-                    <p className="text-xs font-bold text-slate-600 dark:text-slate-400 mt-0.5">Gastos operativos</p>
+                    <p className="text-xs font-bold text-slate-600 dark:text-slate-400 mt-0.5">Gastos de dinero</p>
                 </div>
 
                 <div className="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-sm">
                     <div className="w-8 h-8 rounded-lg bg-orange-100 dark:bg-orange-900/30 text-orange-700 dark:text-orange-400 flex items-center justify-center mb-2">
-                        <Wrench size={16} />
+                        <Truck size={16} />
                     </div>
                     <p className="text-[10px] font-bold text-slate-600 dark:text-slate-400 uppercase">Proveedores</p>
                     <p className="text-xl md:text-2xl font-outfit font-semibold text-slate-900 dark:text-white mt-0.5">
@@ -343,7 +348,8 @@ export default function ReportsExpensesTab({
                                 });
                                 
                                 const isProveedor = g.tipo === 'PAGO_PROVEEDOR';
-                                const catKey = isProveedor ? 'proveedor' : (g.category || 'otros');
+                                const isStaffGoods = g.isPayroll && g.isAutoconsumo;
+                                const catKey = isProveedor ? 'proveedor' : (isStaffGoods ? 'mercancia_personal' : (g.isAutoconsumo ? 'autoconsumo' : (g.category || 'otros')));
                                 const meta = CATEGORY_META[catKey] || CATEGORY_META.otros;
                                 const IconComponent = meta.icon;
                                 

@@ -85,8 +85,9 @@ export function buildLocalProductKardex(salesList, product) {
         if (matchingItems.length === 0) continue;
 
         const tipo = String(sale.tipo || 'VENTA').toUpperCase();
+        if (tipo === 'GASTO_INTERNO' && sale.isAutoconsumo !== true) continue;
         const totalQty = matchingItems.reduce((acc, item) => {
-            const q = tipo === 'AJUSTE_ENTRADA' || tipo === 'AJUSTE_SALIDA'
+            const q = tipo === 'AJUSTE_ENTRADA' || tipo === 'AJUSTE_SALIDA' || tipo === 'GASTO_INTERNO'
                 ? Math.abs(Number(item?.qty) || 0)
                 : calculateItemStockDeduction(item);
             return isGranel ? round3(acc + q) : acc + q;
@@ -94,11 +95,34 @@ export function buildLocalProductKardex(salesList, product) {
         if (!(totalQty > 0)) continue;
 
         const baseTs = sale.timestamp || new Date().toISOString();
-        const actorName = sale.vendedor || sale.sellerName || sale.userName || null;
+        const actorName = (sale.actor && sale.actor !== 'Sin sesión' ? sale.actor : null) || sale.vendedor || sale.sellerName || sale.userName || null;
         const cajaLabel = sale.cajaLetter ? `Caja ${sale.cajaLetter}` : null;
         const saleRef = sale.saleNumber ? `#${sale.saleNumber}` : null;
 
-        if (tipo === 'AJUSTE_ENTRADA') {
+        if (tipo === 'GASTO_INTERNO') {
+            raw.push({
+                id: `${sale.id}_auto`,
+                timestamp: baseTs,
+                reason: 'AJUSTE',
+                qty: -totalQty,
+                reference: saleRef,
+                note: sale.description ? `Autoconsumo: ${sale.description}` : 'Retiro por Autoconsumo',
+                actorName,
+                cajaLabel,
+            });
+            if (String(sale.status || '').toLowerCase() === 'anulada') {
+                raw.push({
+                    id: `${sale.id}_auto_void`,
+                    timestamp: sale.voidedAt || baseTs,
+                    reason: 'ANULACION',
+                    qty: totalQty,
+                    reference: saleRef,
+                    note: sale.description ? `Anulación autoconsumo: ${sale.description}` : 'Anulación de autoconsumo',
+                    actorName: sale.voidedBy || actorName,
+                    cajaLabel,
+                });
+            }
+        } else if (tipo === 'AJUSTE_ENTRADA') {
             raw.push({
                 id: `${sale.id}_in`,
                 timestamp: baseTs,
@@ -291,7 +315,8 @@ export function buildLocalGlobalKardex(salesList, products = [], { from = null, 
         if (toMs !== null && Number.isFinite(tsMs) && tsMs > toMs) continue;
 
         const tipo = String(sale.tipo || 'VENTA').toUpperCase();
-        const actorName = sale.vendedor || sale.sellerName || sale.userName || null;
+        if (tipo === 'GASTO_INTERNO' && sale.isAutoconsumo !== true) continue;
+        const actorName = (sale.actor && sale.actor !== 'Sin sesión' ? sale.actor : null) || sale.vendedor || sale.sellerName || sale.userName || null;
         const cajaLabel = sale.cajaLetter ? `Caja ${sale.cajaLetter}` : null;
         const saleRef = sale.saleNumber ? `#${sale.saleNumber}` : null;
 
@@ -302,12 +327,41 @@ export function buildLocalGlobalKardex(salesList, products = [], { from = null, 
             const prod = productById.get(productId) || null;
             const isGranel = prod ? isGranelProduct(prod) : Boolean(item?.isWeight);
             const productName = prod?.name || item?.name || productId;
-            const qty = tipo === 'AJUSTE_ENTRADA' || tipo === 'AJUSTE_SALIDA'
+            const qty = tipo === 'AJUSTE_ENTRADA' || tipo === 'AJUSTE_SALIDA' || tipo === 'GASTO_INTERNO'
                 ? Math.abs(Number(item?.qty) || 0)
                 : calculateItemStockDeduction(item);
             if (!(qty > 0)) continue;
 
-            if (tipo === 'AJUSTE_ENTRADA') {
+            if (tipo === 'GASTO_INTERNO') {
+                raw.push({
+                    id: `${sale.id}_${idx}_auto`,
+                    timestamp: baseTs,
+                    productId,
+                    productName,
+                    isGranel,
+                    reason: 'AJUSTE',
+                    qty: -normalizeQty(qty, isGranel),
+                    reference: saleRef,
+                    note: sale.description ? `Autoconsumo: ${sale.description}` : 'Retiro por Autoconsumo',
+                    actorName,
+                    cajaLabel,
+                });
+                if (String(sale.status || '').toLowerCase() === 'anulada') {
+                    raw.push({
+                        id: `${sale.id}_${idx}_auto_void`,
+                        timestamp: sale.voidedAt || baseTs,
+                        productId,
+                        productName,
+                        isGranel,
+                        reason: 'ANULACION',
+                        qty: normalizeQty(qty, isGranel),
+                        reference: saleRef,
+                        note: sale.description ? `Anulación autoconsumo: ${sale.description}` : 'Anulación de autoconsumo',
+                        actorName: sale.voidedBy || actorName,
+                        cajaLabel,
+                    });
+                }
+            } else if (tipo === 'AJUSTE_ENTRADA') {
                 raw.push({
                     id: `${sale.id}_${idx}_in`,
                     timestamp: baseTs,

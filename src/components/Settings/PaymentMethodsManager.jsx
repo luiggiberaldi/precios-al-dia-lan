@@ -139,7 +139,7 @@ export default function PaymentMethodsManager({ triggerHaptic }) {
                         <button
                             onClick={() => handleRemove(m.id)}
                             aria-label={`Eliminar ${m.label}`}
-                            className="p-2.5 min-h-[40px] min-w-[40px] flex items-center justify-center text-red-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors ml-1"
+                            className="p-2.5 min-h-[44px] min-w-[44px] flex items-center justify-center text-red-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-xl transition-colors ml-1"
                         >
                             <Trash2 size={16} />
                         </button>
@@ -156,7 +156,7 @@ export default function PaymentMethodsManager({ triggerHaptic }) {
                                 type="button"
                                 onClick={() => handleRefMode(m.id, opt.id)}
                                 aria-pressed={refMode === opt.id}
-                                className={`min-h-[36px] px-2.5 text-xs font-black transition-colors ${refMode === opt.id
+                                className={`min-h-[44px] px-3 text-xs font-black transition-colors ${refMode === opt.id
                                     ? 'bg-emerald-600 text-white'
                                     : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'}`}
                             >{opt.label}</button>
@@ -176,7 +176,7 @@ export default function PaymentMethodsManager({ triggerHaptic }) {
                 </h3>
                 <button
                     onClick={() => setShowAdd(!showAdd)}
-                    className="px-3 py-2 min-h-[40px] rounded-xl text-xs font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-900/20 flex items-center gap-1 hover:bg-emerald-100 dark:hover:bg-emerald-900/40"
+                    className="px-3.5 py-2 min-h-[44px] rounded-xl text-xs font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-900/20 flex items-center gap-1 hover:bg-emerald-100 dark:hover:bg-emerald-900/40"
                 >
                     <Plus size={14} /> Agregar
                 </button>

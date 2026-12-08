@@ -155,7 +155,7 @@ describe('SettingsTabVentas - Sub-Pestañas Segmentadas', () => {
         });
 
         expect(localStorage.getItem('settings_ventas_active_subtab')).toBe('politicas');
-        expect(container.textContent).toContain('Vender sin Stock');
+        expect(container.textContent).toContain('Vender sin existencia');
         expect(container.textContent).toContain('Cashea');
 
         // Toggle vender sin stock

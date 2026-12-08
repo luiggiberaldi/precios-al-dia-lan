@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import {
     Palette, Fingerprint, Upload, Download, Share2, Cloud, HardDrive, Bell,
     Check, ChevronRight, Trash2, AlertTriangle, ZoomIn, ZoomOut, RotateCcw, QrCode, RefreshCw, Rocket, Clock,
-    Copy, Lightbulb, X
+    Copy, Lightbulb, X, Loader2, Sun, Moon
 } from 'lucide-react';
 import { SectionCard } from '../../SettingsShared';
 import { showToast } from '../../Toast';
@@ -56,6 +56,8 @@ export default function SettingsTabSistema({
     lastError, onDismissError,
     setIsShareOpen,
     setShowDeleteConfirm,
+    theme,
+    toggleTheme,
     triggerHaptic,
 }) {
     const [uiScale, setUiScale] = useState(() => {
@@ -281,8 +283,8 @@ export default function SettingsTabSistema({
                         <p className="text-xs font-bold text-slate-500 dark:text-slate-400">Solo el Administrador puede exportar, importar o compartir datos.</p>
                     )}
                     {isAdmin && <div className="space-y-2">
-                        <button onClick={handleExport} className="w-full flex items-center gap-3 p-3.5 min-h-[54px] bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-700 rounded hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors group active:scale-[0.98]">
-                            <div className="p-2 bg-brand-light dark:bg-surface-800/30 rounded-sm shrink-0"><Download size={18} className="text-brand" /></div>
+                        <button onClick={handleExport} className="w-full flex items-center gap-3 p-3.5 min-h-[54px] bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-700 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors group active:scale-[0.98]">
+                            <div className="p-2 bg-brand-light dark:bg-surface-800/30 rounded-lg shrink-0"><Download size={18} className="text-brand" /></div>
                             <div className="text-left flex-1 min-w-0">
                                 <p className="text-sm font-bold text-slate-700 dark:text-slate-200">Exportar respaldo</p>
                                 <p className="text-xs text-slate-500 dark:text-slate-400">Descargar archivo .json</p>
@@ -290,8 +292,8 @@ export default function SettingsTabSistema({
                             <ChevronRight size={16} className="text-slate-300 shrink-0" />
                         </button>
 
-                        <button onClick={handleImportClick} className="w-full flex items-center gap-3 p-3.5 min-h-[54px] bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-700 rounded hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors group active:scale-[0.98]">
-                            <div className="p-2 bg-emerald-50 dark:bg-emerald-900/30 rounded-sm shrink-0"><Upload size={18} className="text-emerald-500" /></div>
+                        <button onClick={handleImportClick} className="w-full flex items-center gap-3 p-3.5 min-h-[54px] bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-700 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors group active:scale-[0.98]">
+                            <div className="p-2 bg-emerald-50 dark:bg-emerald-900/30 rounded-lg shrink-0"><Upload size={18} className="text-emerald-500" /></div>
                             <div className="text-left flex-1 min-w-0">
                                 <p className="text-sm font-bold text-slate-700 dark:text-slate-200">Importar respaldo</p>
                                 <p className="text-xs text-slate-500 dark:text-slate-400">Restaurar desde archivo (reemplaza todo)</p>
@@ -299,8 +301,8 @@ export default function SettingsTabSistema({
                             <ChevronRight size={16} className="text-slate-300 shrink-0" />
                         </button>
 
-                        <button onClick={() => setIsShareOpen(true)} className="w-full flex items-center gap-3 p-3.5 min-h-[54px] bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-700 rounded hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors group active:scale-[0.98]">
-                            <div className="p-2 bg-brand-light dark:bg-surface-800/30 rounded-sm shrink-0"><Share2 size={18} className="text-brand" /></div>
+                        <button onClick={() => setIsShareOpen(true)} className="w-full flex items-center gap-3 p-3.5 min-h-[54px] bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-700 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors group active:scale-[0.98]">
+                            <div className="p-2 bg-brand-light dark:bg-surface-800/30 rounded-lg shrink-0"><Share2 size={18} className="text-brand" /></div>
                             <div className="text-left flex-1 min-w-0">
                                 <p className="text-sm font-bold text-slate-700 dark:text-slate-200">Compartir inventario</p>
                                 <p className="text-xs text-slate-500 dark:text-slate-400">Código de 6 dígitos, válido 24 h</p>
@@ -314,8 +316,18 @@ export default function SettingsTabSistema({
                     </p>
 
                     {importStatus && (
-                        <div className={`p-2.5 rounded text-xs font-bold text-center flex items-center justify-center gap-2 ${importStatus === 'success' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400' : 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400'}`}>
-                            {importStatus === 'success' ? <Check size={14} /> : <AlertTriangle size={14} />}
+                        <div className={`p-2.5 rounded-xl text-xs font-bold text-center flex items-center justify-center gap-2 ${
+                            importStatus === 'success'
+                                ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400'
+                                : importStatus === 'loading'
+                                    ? 'bg-brand-light text-brand-dark dark:bg-brand/15 dark:text-brand'
+                                    : 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400'
+                        }`}>
+                            {importStatus === 'success'
+                                ? <Check size={14} />
+                                : importStatus === 'loading'
+                                    ? <Loader2 size={14} className="animate-spin" />
+                                    : <AlertTriangle size={14} />}
                             {statusMessage}
                         </div>
                     )}
@@ -408,6 +420,41 @@ export default function SettingsTabSistema({
             {/* COLUMNA 2: Apariencia + Salud del sistema (apiladas para eliminar el hueco central) */}
             <div className="space-y-4 min-w-0">
                 <SectionCard icon={Palette} title="Apariencia" subtitle="Estilo visual de la app" iconColor="text-pink-500">
+                    {typeof toggleTheme === 'function' && (
+                        <div className="pb-4 border-b border-slate-100 dark:border-slate-800">
+                            <p className="text-sm font-bold text-slate-700 dark:text-slate-200 mb-1">Modo de pantalla</p>
+                            <p className="text-xs text-slate-500 dark:text-slate-400 mb-2.5">Elige entre fondo claro u oscuro para este equipo</p>
+                            <div className="grid grid-cols-2 gap-2" role="group" aria-label="Modo de pantalla">
+                                {[
+                                    { id: 'light', label: 'Claro', Icon: Sun },
+                                    { id: 'dark', label: 'Oscuro', Icon: Moon },
+                                ].map(({ id, label, Icon }) => {
+                                    const isCurrent = (theme || 'light') === id;
+                                    return (
+                                        <button
+                                            key={id}
+                                            type="button"
+                                            aria-pressed={isCurrent}
+                                            onClick={() => {
+                                                if (!isCurrent) {
+                                                    toggleTheme();
+                                                    triggerHaptic?.();
+                                                }
+                                            }}
+                                            className={`flex items-center justify-center gap-2 py-2.5 px-3 min-h-[44px] rounded-xl border text-xs font-black transition-all cursor-pointer active:scale-[0.98] ${
+                                                isCurrent
+                                                    ? 'bg-brand text-white border-brand shadow-xs'
+                                                    : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                                            }`}
+                                        >
+                                            <Icon size={15} aria-hidden="true" />
+                                            <span>{label}</span>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    )}
                     <div>
                         <div className="flex items-center gap-3 mb-3">
                             <ZoomIn size={18} className="text-brand shrink-0" />
@@ -546,7 +593,7 @@ export default function SettingsTabSistema({
                                             setTimeout(() => setIdCopied(false), 2000);
                                         });
                                     }}
-                                    className={`shrink-0 px-2.5 py-2 min-h-[40px] flex items-center justify-center gap-1.5 rounded-xl border text-[11px] font-bold transition-all active:scale-95 cursor-pointer ${
+                                    className={`shrink-0 px-3 py-2 min-h-[44px] flex items-center justify-center gap-1.5 rounded-xl border text-[11px] font-bold transition-all active:scale-95 cursor-pointer ${
                                         idCopied
                                             ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300'
                                             : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-brand/40 hover:text-brand'
@@ -610,7 +657,7 @@ export default function SettingsTabSistema({
                                             type="button"
                                             data-testid="lan-settings-open-center"
                                             onClick={() => triggerManualUpdateCheck()}
-                                            className="px-3 py-2 min-h-[40px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] font-bold text-slate-600 dark:text-slate-300 transition-colors cursor-pointer whitespace-nowrap"
+                                            className="px-3 py-2 min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] font-bold text-slate-600 dark:text-slate-300 transition-colors cursor-pointer whitespace-nowrap"
                                         >
                                             Ver detalles
                                         </button>
@@ -619,7 +666,7 @@ export default function SettingsTabSistema({
                                             data-testid="check-update"
                                             onClick={handleCheckUpdate}
                                             disabled={isBusy}
-                                            className="flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-xl bg-brand hover:bg-brand-dark disabled:opacity-60 text-white text-[11px] font-black uppercase tracking-wider transition-all active:scale-95 cursor-pointer shadow-xs whitespace-nowrap"
+                                            className="flex items-center gap-1.5 px-3.5 py-2 min-h-[44px] rounded-xl bg-brand hover:bg-brand-dark disabled:opacity-60 text-white text-[11px] font-black uppercase tracking-wider transition-all active:scale-95 cursor-pointer shadow-xs whitespace-nowrap"
                                         >
                                             <RefreshCw size={13} className={`shrink-0 ${isBusy ? 'animate-spin' : ''}`} />
                                             <span>{isBusy ? 'Buscando…' : 'Buscar actualizaciones'}</span>
@@ -665,7 +712,7 @@ export default function SettingsTabSistema({
                                                         setDesktopUpdatePostponed(true);
                                                         showToast(`v${st?.availableVersion} se instalará más tarde`, 'info');
                                                     }}
-                                                    className="px-3 py-1.5 min-h-[34px] rounded-sm border border-emerald-300 dark:border-emerald-700 bg-white/80 dark:bg-slate-900/80 hover:bg-white text-[11px] font-bold text-emerald-800 dark:text-emerald-200 cursor-pointer"
+                                                    className="px-3.5 py-2 min-h-[44px] rounded-xl border border-emerald-300 dark:border-emerald-700 bg-white/80 dark:bg-slate-900/80 hover:bg-white text-xs font-bold text-emerald-800 dark:text-emerald-200 cursor-pointer"
                                                 >
                                                     Más tarde
                                                 </button>
@@ -675,7 +722,7 @@ export default function SettingsTabSistema({
                                                 data-testid="lan-settings-install-btn"
                                                 onClick={handleInstallDesktopUpdate}
                                                 disabled={installingDesktopUpdate}
-                                                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 min-h-[34px] rounded-sm bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-[11px] font-black uppercase tracking-wider shadow-xs cursor-pointer"
+                                                className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[44px] rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-black uppercase tracking-wider shadow-xs cursor-pointer"
                                             >
                                                 <Download size={12} className="shrink-0" />
                                                 {installingDesktopUpdate ? 'Reiniciando…' : 'Instalar ahorita (reiniciar)'}
@@ -708,7 +755,7 @@ export default function SettingsTabSistema({
                                 data-testid="check-update"
                                 onClick={handleCheckUpdate}
                                 disabled={checkingUpdate}
-                                className={`shrink-0 flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded text-[11px] font-black uppercase tracking-wider transition-all active:scale-95 disabled:opacity-60 whitespace-nowrap ${updateReady ? 'bg-emerald-500 hover:bg-emerald-600 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-300 dark:hover:bg-slate-600'}`}
+                                className={`shrink-0 flex items-center gap-1.5 px-3.5 py-2 min-h-[44px] rounded-xl text-[11px] font-black uppercase tracking-wider transition-all active:scale-95 disabled:opacity-60 whitespace-nowrap ${updateReady ? 'bg-emerald-500 hover:bg-emerald-600 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-300 dark:hover:bg-slate-600'}`}
                             >
                                 <RefreshCw size={13} className={`shrink-0 ${checkingUpdate ? 'animate-spin' : ''}`} />
                                 {updateReady ? 'Actualizar ahora' : checkingUpdate ? 'Buscando…' : 'Buscar actualización'}

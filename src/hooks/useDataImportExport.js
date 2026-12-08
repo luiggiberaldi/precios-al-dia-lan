@@ -25,11 +25,12 @@ export function useDataImportExport({
 }) {
     const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
     const [deleteInput, setDeleteInput] = useState('');
+    const [pendingImport, setPendingImport] = useState(null);
 
     const handleExport = async () => {
         try {
             setImportStatus('loading');
-            setStatusMessage('Generando backup completo...');
+            setStatusMessage('Generando respaldo completo...');
 
             // HOOK-041: usa las listas canónicas de backupKeys.js.
             const idbData = {};
@@ -63,15 +64,72 @@ export function useDataImportExport({
 
             // Fecha del último respaldo para el aviso «hace N días» (Ajustes › Sistema).
             await markBackupExported().catch(() => {});
-            setStatusMessage('Backup completo descargado.');
+            setStatusMessage('Respaldo completo descargado.');
             setImportStatus('success');
             auditLog('SISTEMA', 'BACKUP_EXPORTADO', 'Backup completo exportado');
             setTimeout(() => setImportStatus(null), 3000);
         } catch (error) {
             console.error(error);
-            setStatusMessage('Error al generar backup.');
+            setStatusMessage('Error al generar respaldo.');
             setImportStatus('error');
         }
+    };
+
+    const executeImportBackup = async (json) => {
+        try {
+            setImportStatus('loading');
+            setStatusMessage('Limpiando datos del dispositivo...');
+            const nube = getNubeBackupRestorer();
+
+            // ── FASE 1: LIMPIEZA SELECTIVA (HOOK-025) ─────────────────────────
+            await clearAppKeysForRestore();
+
+            // ── FASE 2: RESTAURACIÓN (directo a localforage, sin eventos) ───────
+            setStatusMessage('Restaurando respaldo...');
+
+            await applyBackupToStorage(json, { writeMode: 'direct' });
+
+            if (nube) {
+                try {
+                    const up = await nube.upload(json, { onProgress: setStatusMessage });
+                    auditLog('SISTEMA', 'BACKUP_SUBIDO_NUBE', `Respaldo subido a la nube — stock de ${up.stock} producto(s), saldo de ${up.saldos} cliente(s)`);
+                } catch (error) {
+                    // El equipo ya quedó restaurado; la nube no. Sin recargar, para reintentar.
+                    console.error('[IMPORT NUBE ERROR]', error);
+                    setImportStatus('error');
+                    setStatusMessage(`El respaldo quedó en este equipo, pero no se pudo subir a la nube (${error?.message || 'sin conexión'}). Las otras cajas no lo verán: vuelve a importarlo con internet.`);
+                    return;
+                }
+            }
+
+            setImportStatus('success');
+            setStatusMessage('Restauración completa. Reiniciando sistema...');
+            localStorage.setItem('pda_backup_imported_flag', 'true');
+            localStorage.setItem('pda_check_dups_after_import', 'true');
+            const idbKeyList = json.data?.idb ? Object.keys(json.data.idb).join(', ') : 'legacy';
+            auditLog('SISTEMA', 'BACKUP_IMPORTADO', `Backup restaurado (${json.source || 'archivo'}) — ${idbKeyList}`);
+            triggerHaptic?.();
+
+            // Damos tiempo a guardar los datos antes de reiniciar
+            setTimeout(() => window.location.reload(), 1200);
+        } catch (error) {
+            console.error('[IMPORT ERROR]', error);
+            setImportStatus('error');
+            setStatusMessage('Error al restaurar el respaldo. Intenta de nuevo.');
+        }
+    };
+
+    const confirmImportBackup = async () => {
+        if (!pendingImport?.json) return;
+        const { json } = pendingImport;
+        setPendingImport(null);
+        await executeImportBackup(json);
+    };
+
+    const cancelImportBackup = () => {
+        setPendingImport(null);
+        setImportStatus(null);
+        setStatusMessage('');
     };
 
     const handleFileChange = (event) => {
@@ -85,12 +143,9 @@ export function useDataImportExport({
                 setStatusMessage('Validando archivo...');
                 const json = JSON.parse(e.target.result);
 
-                // BACKUP-002: validar COMPLETAMENTE antes de borrar nada del
-                // dispositivo. Un v2.0 sin data.idb o vacío ya no destruye los datos.
+                // BACKUP-002: validar COMPLETAMENTE antes de pedir confirmación o borrar nada.
                 validateBackupJson(json);
 
-                // Nube activa: el respaldo también sube (stock y saldos van por sus libros).
-                // Se comprueba ANTES de borrar nada: un cajero no puede restaurar.
                 const nube = getNubeBackupRestorer();
                 if (nube) {
                     const allowed = nube.check();
@@ -101,46 +156,14 @@ export function useDataImportExport({
                     }
                 }
 
-                // ── FASE 1: LIMPIEZA SELECTIVA (HOOK-025) ─────────────────────────
-                // HOOK-025: NO usar `localforage.clear()` — borraría flags críticos
-                // como `pda_demo_flag_v1` y `bodega_autobackup_v1`. La limpieza ahora
-                // vive en backupRestoreService.clearAppKeysForRestore (mismo contrato:
-                // solo claves del catálogo canónico, preservando PROTECTED_KEYS y sesión).
-                setStatusMessage('Limpiando datos del dispositivo...');
-                await clearAppKeysForRestore();
-
-                // ── FASE 2: RESTAURACIÓN (directo a localforage, sin eventos) ───────
-                setStatusMessage('Restaurando backup...');
-
-                await applyBackupToStorage(json, { writeMode: 'direct' });
-
-                if (nube) {
-                    try {
-                        const up = await nube.upload(json, { onProgress: setStatusMessage });
-                        auditLog('SISTEMA', 'BACKUP_SUBIDO_NUBE', `Respaldo subido a la nube — stock de ${up.stock} producto(s), saldo de ${up.saldos} cliente(s)`);
-                    } catch (error) {
-                        // El equipo ya quedó restaurado; la nube no. Sin recargar, para reintentar.
-                        console.error('[IMPORT NUBE ERROR]', error);
-                        setImportStatus('error');
-                        setStatusMessage(`El respaldo quedó en este equipo, pero no se pudo subir a la nube (${error?.message || 'sin conexión'}). Las otras cajas no lo verán: vuelve a importarlo con internet.`);
-                        return;
-                    }
-                }
-
-                setImportStatus('success');
-                setStatusMessage('Restauracion completa. Sincronizando con la nube...');
-                localStorage.setItem('pda_backup_imported_flag', 'true');
-                localStorage.setItem('pda_check_dups_after_import', 'true');
-                const idbKeyList = json.data?.idb ? Object.keys(json.data.idb).join(', ') : 'legacy';
-                auditLog('SISTEMA', 'BACKUP_IMPORTADO', `Backup restaurado (${json.source || 'archivo'}) — ${idbKeyList}`);
-                triggerHaptic?.();
-
-                // Damos tiempo a guardar los datos antes de reiniciar
-                setTimeout(() => window.location.reload(), 1200);
+                // Pedir confirmación explícita antes de sobrescribir los datos actuales.
+                setImportStatus(null);
+                setStatusMessage('');
+                setPendingImport({ fileName: file.name, json });
             } catch (error) {
                 console.error('[IMPORT ERROR]', error);
                 setImportStatus('error');
-                setStatusMessage('Error: El archivo esta corrupto o es invalido.');
+                setStatusMessage('Error: El archivo está dañado o no es un respaldo válido.');
             }
         };
         reader.readAsText(file);
@@ -172,6 +195,9 @@ export function useDataImportExport({
         setShowDeleteConfirm,
         deleteInput,
         setDeleteInput,
+        pendingImport,
+        confirmImportBackup,
+        cancelImportBackup,
         handleExport,
         handleFileChange,
         handleDeleteAllData,

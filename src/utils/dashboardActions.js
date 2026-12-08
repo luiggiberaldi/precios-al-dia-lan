@@ -1,6 +1,7 @@
 import { formatBs, formatVzlaPhone, formatCop } from './calculatorUtils';
 import { round2, mulR } from './dinero';
 import { formatSaleItemQuantity } from './granel';
+import { formatSaleCode } from './saleHistoryInfo';
 
 /**
  * dashboardActions.js — Acciones del dashboard (compartir venta por WhatsApp).
@@ -19,7 +20,7 @@ export function shareSaleWhatsApp(sale, saleCustomer, bcvRate) {
     const fmtUsd = (v) => isCop ? `USD ${round2(v)}` : `$${round2(v)}`;
     let text = `*COMPROBANTE DE VENTA | PRECIOS AL DÍA*\n`;
     text += `--------------------------------\n`;
-    text += `*Orden:* #${sale.id.substring(0, 6).toUpperCase()}\n`;
+    text += `*Orden:* ${formatSaleCode(sale)}\n`;
     text += `Cliente: ${sale.customerName || 'Consumidor Final'}\n`;
     text += `Fecha: ${new Date(sale.timestamp).toLocaleString('es-VE')}\n`;
     text += `===================================\n\n`;
@@ -57,8 +58,8 @@ export function shareSaleWhatsApp(sale, saleCustomer, bcvRate) {
 
     const encoded = encodeURIComponent(text);
 
-    // Buscar el cliente de la venta para abrir WhatsApp directo a su número
-    const phone = formatVzlaPhone(saleCustomer?.phone);
+    // Buscar el cliente de la venta (o teléfono directo) para abrir WhatsApp directo a su número
+    const phone = formatVzlaPhone(saleCustomer?.phone || sale?.customerPhone);
     const waUrl = phone
         ? `https://wa.me/${phone}?text=${encoded}`
         : `https://wa.me/?text=${encoded}`;
