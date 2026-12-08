@@ -1,15 +1,18 @@
-import React, { useState, useEffect } from 'react';
-import { ChevronDown, ChevronUp, Eye, CheckCircle, SlidersHorizontal } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { ChevronDown, ChevronUp, Eye, CheckCircle, SlidersHorizontal, Camera, Sparkles, X } from 'lucide-react';
 import { useGranelUnitMode } from '../../utils/granel';
 import { computeFactorToBase } from '../../utils/presentations';
 import { formatBs } from '../../utils/calculatorUtils';
 import SimilarNameHint from './SimilarNameHint';
 import ProductIdentitySection from './form/ProductIdentitySection';
+import AutoPhotoGallery from './form/AutoPhotoGallery';
 import PresentationHierarchyBuilder from './form/PresentationHierarchyBuilder';
 import PricingLevelsMatrix from './form/PricingLevelsMatrix';
 import StockBreakdownInput from './form/StockBreakdownInput';
 import ProductLivePreviewPanel from './form/ProductLivePreviewPanel';
 import { usePresentationFormSync } from './form/usePresentationFormSync';
+import SmartImage from '../SmartImage';
+import { showToast } from '../Toast';
 
 export default function ProductFormQuick(props) {
     const {
@@ -39,6 +42,7 @@ export default function ProductFormQuick(props) {
         handleImageUpload,
         categories,
         isSearchingImage,
+        selectingImageUri = '',
         handleAutoSearchImage,
         imageMatches,
         setImageMatches,
@@ -46,6 +50,8 @@ export default function ProductFormQuick(props) {
         footerAction = null,
         onQuickSubmit = null,
     } = props;
+
+    const compactFileInputRef = useRef(null);
 
     const [granelMode] = useGranelUnitMode();
     const [showMobilePreview, setShowMobilePreview] = useState(false);
@@ -144,26 +150,111 @@ export default function ProductFormQuick(props) {
             <div className="lg:col-span-7 space-y-5">
                 {useCompactView ? (
                     <section className="space-y-4" aria-label="Datos esenciales del producto" data-testid="product-quick-essentials">
-                        {/* Nombre principal */}
-                        <div>
-                            <label htmlFor="product-name-input" className="text-xs font-bold text-surface-500 dark:text-surface-400 ml-1 mb-1 block uppercase tracking-wide">
-                                Nombre del Artículo
-                            </label>
-                            <div className="relative">
-                                <input
-                                    id="product-name-input"
-                                    value={name}
-                                    onChange={(e) => setName(e.target.value)}
-                                    autoFocus
-                                    placeholder="Ej: Harina PAN 1kg"
-                                    className="w-full min-h-[46px] bg-surface-50 dark:bg-surface-800 px-3.5 py-2.5 pr-10 rounded-xl font-bold text-surface-800 dark:text-white border border-surface-200 dark:border-surface-700 outline-none focus-visible:ring-2 focus-visible:ring-brand/50 capitalize text-sm sm:text-base transition-all"
-                                />
-                                {name && name.trim().length >= 3 && (
-                                    <CheckCircle size={18} aria-hidden="true" className="absolute right-3 top-1/2 -translate-y-1/2 text-emerald-500" />
+                        {/* Foto rápida + Nombre principal */}
+                        <div className="flex items-start gap-3">
+                            <div className="shrink-0 flex flex-col gap-1.5">
+                                <div
+                                    role="button"
+                                    tabIndex={0}
+                                    onClick={() => compactFileInputRef.current?.click()}
+                                    onKeyDown={(e) => {
+                                        if (e.key === 'Enter' || e.key === ' ') {
+                                            e.preventDefault();
+                                            compactFileInputRef.current?.click();
+                                        }
+                                    }}
+                                    aria-label="Subir foto local del producto"
+                                    className="w-[76px] h-[76px] bg-surface-50 dark:bg-surface-800 border-2 border-dashed border-surface-300 dark:border-surface-700 rounded-2xl flex flex-col items-center justify-center cursor-pointer hover:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 transition-colors relative overflow-hidden p-1 text-center"
+                                >
+                                    {image ? (
+                                        <SmartImage
+                                            src={image}
+                                            product={{ image }}
+                                            alt={name || 'Foto del producto'}
+                                            className="w-full h-full object-cover rounded-xl"
+                                        />
+                                    ) : (
+                                        <>
+                                            <Camera size={18} className="text-surface-400 mb-0.5" aria-hidden="true" />
+                                            <span className="text-[10px] font-bold text-surface-500 leading-tight">Foto</span>
+                                        </>
+                                    )}
+                                    <input
+                                        type="file"
+                                        ref={compactFileInputRef}
+                                        className="hidden"
+                                        accept="image/*"
+                                        onChange={handleImageUpload}
+                                        aria-label="Seleccionar archivo de imagen"
+                                    />
+                                    {image && (
+                                        <button
+                                            type="button"
+                                            aria-label="Quitar foto"
+                                            onClick={(e) => { e.stopPropagation(); setImage(''); }}
+                                            className="absolute top-1 right-1 min-w-6 min-h-6 w-6 h-6 bg-black/70 hover:bg-black/85 text-white rounded-full flex items-center justify-center cursor-pointer"
+                                        >
+                                            <X size={12} aria-hidden="true" />
+                                        </button>
+                                    )}
+                                </div>
+                                {typeof handleAutoSearchImage === 'function' && (
+                                    <button
+                                        type="button"
+                                        data-testid="quick-auto-photo-btn"
+                                        disabled={isSearchingImage || Boolean(selectingImageUri)}
+                                        onClick={() => {
+                                            const cleanName = String(name || '').trim();
+                                            const cleanCode = String(barcode || '').replace(/\D/g, '');
+                                            if (cleanName.length < 2 && cleanCode.length < 8) {
+                                                showToast('Escribe el nombre del producto para buscar su foto', 'warning');
+                                                return;
+                                            }
+                                            handleAutoSearchImage(cleanName, { barcode: cleanCode });
+                                        }}
+                                        className="min-h-[44px] px-2 rounded-xl border border-brand/35 dark:border-brand/45 bg-brand/10 dark:bg-brand/15 hover:bg-brand/20 text-brand-dark dark:text-brand text-[10px] font-black uppercase tracking-wide flex items-center justify-center gap-1 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 disabled:opacity-60"
+                                    >
+                                        {isSearchingImage ? (
+                                            <span className="animate-spin rounded-full h-3.5 w-3.5 border-2 border-brand border-t-transparent" />
+                                        ) : (
+                                            <Sparkles size={12} aria-hidden="true" />
+                                        )}
+                                        <span>{isSearchingImage ? 'Buscando' : 'Auto-foto'}</span>
+                                    </button>
                                 )}
                             </div>
-                            <SimilarNameHint name={name} exceptId={editingId} />
+
+                            <div className="flex-1 min-w-0">
+                                <label htmlFor="product-name-input" className="text-xs font-bold text-surface-500 dark:text-surface-400 ml-1 mb-1 block uppercase tracking-wide">
+                                    Nombre del Artículo
+                                </label>
+                                <div className="relative">
+                                    <input
+                                        id="product-name-input"
+                                        value={name}
+                                        onChange={(e) => setName(e.target.value)}
+                                        autoFocus
+                                        placeholder="Ej: Harina PAN 1kg"
+                                        className="w-full min-h-[46px] bg-surface-50 dark:bg-surface-800 px-3.5 py-2.5 pr-10 rounded-xl font-bold text-surface-800 dark:text-white border border-surface-200 dark:border-surface-700 outline-none focus-visible:ring-2 focus-visible:ring-brand/50 capitalize text-sm sm:text-base transition-all"
+                                    />
+                                    {name && name.trim().length >= 3 && (
+                                        <CheckCircle size={18} aria-hidden="true" className="absolute right-3 top-1/2 -translate-y-1/2 text-emerald-500" />
+                                    )}
+                                </div>
+                                <SimilarNameHint name={name} exceptId={editingId} />
+                            </div>
                         </div>
+
+                        <AutoPhotoGallery
+                            productName={name}
+                            barcode={barcode}
+                            matches={imageMatches}
+                            isSearching={isSearchingImage}
+                            selectingUri={selectingImageUri}
+                            onSearch={handleAutoSearchImage}
+                            onSelect={handleSelectImage}
+                            onClose={() => setImageMatches?.([])}
+                        />
 
                         {/* Precio de venta + Stock inicial lado a lado (sin scroll) */}
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
@@ -271,6 +362,7 @@ export default function ProductFormQuick(props) {
                             ivaMode={ivaMode} setIvaMode={setIvaMode}
                             handleImageUpload={handleImageUpload}
                             isSearchingImage={isSearchingImage}
+                            selectingImageUri={selectingImageUri}
                             handleAutoSearchImage={handleAutoSearchImage}
                             imageMatches={imageMatches}
                             setImageMatches={setImageMatches}

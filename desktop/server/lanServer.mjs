@@ -918,15 +918,19 @@ export async function createLanServer({
                 }
             }
 
-            // ── Búsqueda automática de fotos de productos (Offline + Cloud + Web) ─
+            // ── Búsqueda automática de fotos de productos (Offline + Cloud + Tiendas VE + Web) ─
             if (req.method === 'GET' && pathname === '/api/search-image') {
                 const query = urlObj.searchParams.get('q') || '';
-                if (query.trim().length < 3) {
-                    sendJson(res, 400, { error: "Falta el parámetro 'q' de búsqueda (mínimo 3 caracteres)." });
+                const barcode = urlObj.searchParams.get('barcode') || '';
+                const forceWeb = urlObj.searchParams.get('forceWeb') === '1' || urlObj.searchParams.get('forceWeb') === 'true';
+                if (query.trim().length < 2 && barcode.replace(/\D/g, '').length < 8) {
+                    sendJson(res, 400, { error: "Falta el parámetro 'q' (mín. 2 letras) o un código de barras válido." });
                     return;
                 }
                 const matches = await searchProductImagesMultiTier(query, {
                     staticDir,
+                    barcode,
+                    forceWeb,
                     supabaseUrl: cloudUrl,
                     supabaseKey: cloudAnonKey,
                     enableWebFallback: enableWebImageFallback,

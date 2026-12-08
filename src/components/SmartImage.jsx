@@ -1,4 +1,4 @@
-import { useMemo, useState, useEffect } from 'react';
+import { useMemo, useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { extractLanImagePath, getProductImageCandidates } from '../utils/imageFallback';
 import { getCachedImage, getMemoryCachedImage, saveImageToCache } from '../services/imageBlobCache';
 
@@ -9,6 +9,7 @@ const isLocalCatalogCandidate = (value) => (
 // Caché en memoria a nivel de módulo para que al paginar, buscar o agregar al carrito
 // una foto ya validada aparezca en el primer render (0 ms) sin parpadear al fallback.
 const resolvedSrcCache = new Map();
+const loadedUrlCache = new Set();
 const failedKeySet = new Set();
 const headProbeCache = new Map();
 
@@ -120,10 +121,37 @@ export default function SmartImage({
 
     const currentForKey = asyncState.key === cacheKey ? asyncState : null;
     const isKnownFailed = Boolean(cacheKey && failedKeySet.has(cacheKey)) || Boolean(currentForKey?.failed);
-    const currentSource = isKnownFailed ? null : (syncSource || currentForKey?.url || null);
+    const currentSource = isKnownFailed
+        ? null
+        : ((currentForKey ? currentForKey.url : syncSource) || null);
     const activeIndex = currentForKey?.candidateIndex ?? 0;
 
+    const imgRef = useRef(null);
+    const [loadedUrl, setLoadedUrl] = useState(null);
+
+    const isLoaded = Boolean(
+        currentSource && (
+            loadedUrl === currentSource
+            || loadedUrlCache.has(currentSource)
+            || currentSource.startsWith('data:')
+        )
+    );
+
+    // Si el navegador ya tiene la foto decodificada en su caché HTTP/memoria
+    // antes del paint, la revelamos de inmediato sin esperar otro frame.
+    useLayoutEffect(() => {
+        const img = imgRef.current;
+        if (currentSource && img && img.complete && img.naturalWidth > 0) {
+            loadedUrlCache.add(currentSource);
+            setLoadedUrl((prev) => (prev === currentSource ? prev : currentSource));
+        }
+    }, [currentSource]);
+
     const handleLoadSuccess = () => {
+        if (currentSource) {
+            loadedUrlCache.add(currentSource);
+            setLoadedUrl(currentSource);
+        }
         if (cacheKey && currentSource) {
             resolvedSrcCache.set(cacheKey, currentSource);
         }
@@ -135,6 +163,7 @@ export default function SmartImage({
 
     const handleError = async () => {
         if (cacheKey) resolvedSrcCache.delete(cacheKey);
+        if (currentSource) loadedUrlCache.delete(currentSource);
         const startIndex = activeIndex + 1;
         // Ocultar de inmediato el <img> roto mientras se prueba el siguiente candidato
         setAsyncState({ key: cacheKey, url: null, candidateIndex: startIndex, failed: true });
@@ -155,13 +184,15 @@ export default function SmartImage({
 
     return (
         <img
+            ref={imgRef}
             src={currentSource}
             alt={alt}
             className={className}
+            style={isLoaded ? { color: 'transparent' } : { opacity: 0, color: 'transparent' }}
             onLoad={handleLoadSuccess}
             onError={handleError}
             loading={isInstantLocal ? 'eager' : 'lazy'}
-            decoding="async"
+            decoding={currentSource.startsWith('data:') ? 'sync' : 'async'}
         />
     );
 }

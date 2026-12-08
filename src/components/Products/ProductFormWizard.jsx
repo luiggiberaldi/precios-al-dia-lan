@@ -36,6 +36,7 @@ export default function ProductFormWizard(props) {
         handleImageUpload,
         categories,
         isSearchingImage,
+        selectingImageUri = '',
         handleAutoSearchImage,
         imageMatches,
         setImageMatches,
@@ -68,6 +69,7 @@ export default function ProductFormWizard(props) {
                         ivaMode={ivaMode} setIvaMode={setIvaMode}
                         handleImageUpload={handleImageUpload}
                         isSearchingImage={isSearchingImage}
+                        selectingImageUri={selectingImageUri}
                         handleAutoSearchImage={handleAutoSearchImage}
                         imageMatches={imageMatches}
                         setImageMatches={setImageMatches}

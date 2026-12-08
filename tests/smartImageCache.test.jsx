@@ -101,9 +101,34 @@ describe('SmartImage · render síncrono sin parpadeo al fallback', () => {
         });
         expect(container2.querySelector('[data-testid="fallback"]')).toBeNull();
         expect(container2.querySelector('img')?.getAttribute('src')).toBe('/images/catalog/arroz-test-cache.webp');
+        expect(container2.querySelector('img')?.style.opacity).toBe('');
         expect(fetchMock.mock.calls.length).toBe(callsAfterFirst);
 
         act(() => root2.unmount());
         container2.remove();
+    });
+
+    it('oculta la imagen (opacity 0 + color transparent) antes de onLoad para evitar destello de alt/icono roto', () => {
+        act(() => {
+            root.render(
+                <SmartImage
+                    src="/lan/images/margarina-primera-carga.webp"
+                    alt="Margarina Nelly 500gr"
+                    fallbackIcon={<span data-testid="fallback">MN</span>}
+                />
+            );
+        });
+
+        const img = container.querySelector('img');
+        expect(img).not.toBeNull();
+        expect(img.style.opacity).toBe('0');
+        expect(img.style.color).toBe('transparent');
+
+        act(() => {
+            img.dispatchEvent(new Event('load'));
+        });
+
+        expect(img.style.opacity).toBe('');
+        expect(img.style.color).toBe('transparent');
     });
 });

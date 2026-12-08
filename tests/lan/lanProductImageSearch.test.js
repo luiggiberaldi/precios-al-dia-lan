@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
     extractSearchTokens,
+    generateSimplifiedQuery,
     isSafePublicHttpUrl,
     normalizeSearchText,
     rankImageCandidates,
@@ -45,6 +46,16 @@ describe('Motor de coincidencias para fotos de productos (productImageMatcher)',
         expect(isSafePublicHttpUrl('http://169.254.169.254/latest/meta-data')).toBe(false);
         expect(isSafePublicHttpUrl('file:///etc/passwd')).toBe(false);
         expect(isSafePublicHttpUrl('https://instamarketca.com/wp-content/uploads/harina-pan.webp')).toBe(true);
+    });
+
+    it('tolera errores de tipeo suaves (Levenshtein) y genera consulta simplificada para reintentos', () => {
+        const ranked = rankImageCandidates('Mayonessa Mavesa 500g', [
+            { name: 'Mayonesa Mavesa 500g', slug: 'mayonesa-mavesa-500g', image_path: '/images/catalog/mavesa.webp' },
+        ]);
+        expect(ranked).toHaveLength(1);
+        expect(ranked[0].slug).toBe('mayonesa-mavesa-500g');
+
+        expect(generateSimplifiedQuery('Refresco Glup Uva 2L Retornable Familiar')).toBe('refresco glup uva');
     });
 });
 
@@ -204,5 +215,61 @@ describe('Endpoints /api/search-image y /api/image-proxy en lanServer.mjs', () =
         expect(matches).toHaveLength(1);
         expect(matches[0].dataUri).toBe('/images/catalog/aceite-de-maiz-mazeite-1-lt.webp');
         expect(buildMatchPreviewUrl('https://instamarketca.com/foto.jpg')).toContain('/api/image-proxy?url=');
+    });
+
+    it('soporta búsqueda por código de barras (Farmatodo/OpenFoodFacts) y forceWeb=1', async () => {
+        const multiProviderFetch = vi.fn(async (url, init) => {
+            const urlStr = String(url);
+            if (urlStr.includes('api-search.farmatodo.com')) {
+                const body = JSON.parse(String(init?.body || '{}'));
+                const q = body?.requests?.[0]?.query || '';
+                if (q === '7591111222233' || q.toLowerCase().includes('harina pan')) {
+                    return new Response(
+                        JSON.stringify({
+                            results: [{
+                                hits: [{
+                                    mediaDescription: 'Harina de Maiz Blanco PAN 1Kg',
+                                    mediaImageUrl: 'https://lh3.googleusercontent.com/harina-pan-farmatodo.jpg',
+                                    barcode: '7591111222233',
+                                }],
+                            }],
+                        }),
+                        { status: 200, headers: { 'content-type': 'application/json' } },
+                    );
+                }
+                return new Response(JSON.stringify({ results: [{ hits: [] }] }), {
+                    status: 200,
+                    headers: { 'content-type': 'application/json' },
+                });
+            }
+            if (urlStr === 'https://lh3.googleusercontent.com/harina-pan-farmatodo.jpg') {
+                return new Response('', { status: 200, headers: { 'content-type': 'image/jpeg' } });
+            }
+            return new Response(JSON.stringify({ products: [] }), {
+                status: 200,
+                headers: { 'content-type': 'application/json' },
+            });
+        });
+
+        const { searchProductImagesMultiTier } = await import('../../desktop/server/imageSearchEngine.mjs');
+        const byBarcode = await searchProductImagesMultiTier('', {
+            localEntries: [],
+            barcode: '7591111222233',
+            enableWebFallback: true,
+            fetchImpl: multiProviderFetch,
+        });
+        expect(byBarcode).toHaveLength(1);
+        expect(byBarcode[0].provider).toBe('Farmatodo');
+        expect(byBarcode[0].dataUri).toBe('https://lh3.googleusercontent.com/harina-pan-farmatodo.jpg');
+
+        const forcedWeb = await searchProductImagesMultiTier('Harina PAN 1kg', {
+            localEntries: [
+                { name: 'Harina PAN 1kg', slug: 'harina-pan-1kg', image_path: '/images/catalog/harina-pan-1kg.webp' },
+            ],
+            forceWeb: true,
+            enableWebFallback: true,
+            fetchImpl: multiProviderFetch,
+        });
+        expect(forcedWeb.some((m) => m.source === 'web' && m.provider === 'Farmatodo')).toBe(true);
     });
 });

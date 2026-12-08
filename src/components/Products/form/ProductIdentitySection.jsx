@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Camera, X, Barcode, CheckCircle, Plus, Sparkles, Tag, Percent, AlertTriangle } from 'lucide-react';
 import { useProductContext } from '../../../context/ProductContext';
 import CustomSelect from '../../CustomSelect';
@@ -6,6 +6,7 @@ import { showToast } from '../../Toast';
 import BarcodeDuplicateHint from '../BarcodeDuplicateHint';
 import SimilarNameHint from '../SimilarNameHint';
 import SmartImage from '../../SmartImage';
+import AutoPhotoGallery from './AutoPhotoGallery';
 
 const EMPTY_MATCHES = [];
 
@@ -19,6 +20,7 @@ export default function ProductIdentitySection({
     ivaMode, setIvaMode,
     handleImageUpload,
     isSearchingImage = false,
+    selectingImageUri = '',
     handleAutoSearchImage,
     imageMatches = EMPTY_MATCHES,
     setImageMatches,
@@ -30,15 +32,6 @@ export default function ProductIdentitySection({
 
     const [isAddingCategory, setIsAddingCategory] = useState(false);
     const [newCategoryName, setNewCategoryName] = useState('');
-    const [brokenMatchUrls, setBrokenMatchUrls] = useState(() => new Set());
-
-    useEffect(() => {
-        setBrokenMatchUrls((prev) => (prev.size === 0 ? prev : new Set()));
-    }, [imageMatches]);
-
-    const visibleMatches = Array.isArray(imageMatches)
-        ? imageMatches.filter((m) => m && !brokenMatchUrls.has(m.previewUrl || m.dataUri))
-        : [];
 
     const handleAddCategory = () => {
         if (!newCategoryName.trim()) return;
@@ -108,9 +101,9 @@ export default function ProductIdentitySection({
                                 type="button"
                                 aria-label="Quitar foto"
                                 onClick={(e) => { e.stopPropagation(); setImage(''); }}
-                                className="absolute top-1 right-1 min-w-6 min-h-6 w-6 h-6 bg-black/65 hover:bg-black/80 text-white rounded-full flex items-center justify-center cursor-pointer"
+                                className="absolute top-1 right-1 min-w-7 min-h-7 w-7 h-7 bg-black/70 hover:bg-black/85 text-white rounded-full flex items-center justify-center cursor-pointer"
                             >
-                                <X size={12} aria-hidden="true" />
+                                <X size={13} aria-hidden="true" />
                             </button>
                         )}
                     </div>
@@ -118,19 +111,22 @@ export default function ProductIdentitySection({
                     {typeof handleAutoSearchImage === 'function' && (
                         <button
                             type="button"
+                            disabled={isSearchingImage || Boolean(selectingImageUri)}
                             onClick={() => {
-                                if (!name || name.trim().length < 3) {
-                                    showToast('Ingresa el nombre del producto (mín. 3 letras) para buscar automáticamente', 'warning');
+                                const cleanName = String(name || '').trim();
+                                const cleanCode = String(barcode || '').replace(/\D/g, '');
+                                if (cleanName.length < 2 && cleanCode.length < 8) {
+                                    showToast('Escribe el nombre del producto o escanea su código de barras para buscar la foto', 'warning');
                                     return;
                                 }
-                                handleAutoSearchImage(name);
+                                handleAutoSearchImage(cleanName, { barcode: cleanCode });
                             }}
-                            className="min-h-[36px] px-2 rounded-xl border border-amber-300/70 dark:border-amber-700/50 bg-amber-50/70 dark:bg-amber-900/20 hover:bg-amber-100/80 text-amber-800 dark:text-amber-300 text-[10px] font-black uppercase tracking-wide flex items-center justify-center gap-1 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/50"
+                            className="min-h-[44px] px-2.5 rounded-xl border border-brand/35 dark:border-brand/45 bg-brand/10 dark:bg-brand/15 hover:bg-brand/20 text-brand-dark dark:text-brand text-[11px] font-black uppercase tracking-wide flex items-center justify-center gap-1 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 disabled:opacity-60"
                         >
                             {isSearchingImage ? (
-                                <span className="animate-spin rounded-full h-3.5 w-3.5 border-2 border-amber-600 border-t-transparent" />
+                                <span className="animate-spin rounded-full h-3.5 w-3.5 border-2 border-brand border-t-transparent" />
                             ) : (
-                                <Sparkles size={12} aria-hidden="true" />
+                                <Sparkles size={13} aria-hidden="true" />
                             )}
                             <span>{isSearchingImage ? 'Buscando' : 'Auto-foto'}</span>
                         </button>
@@ -160,60 +156,16 @@ export default function ProductIdentitySection({
             </div>
 
             {/* Galería de resultados auto-foto */}
-            {visibleMatches.length > 0 && (
-                <div className="bg-surface-50 dark:bg-surface-800/40 border border-surface-200 dark:border-surface-700/60 rounded-2xl p-3 space-y-2 select-none">
-                    <div className="flex justify-between items-center px-0.5">
-                        <span className="text-[10px] font-black text-amber-700 dark:text-amber-400 uppercase tracking-wider flex items-center gap-1">
-                            <Sparkles size={11} aria-hidden="true" /> Selecciona la foto correcta ({visibleMatches.length})
-                        </span>
-                        <button
-                            type="button"
-                            onClick={() => setImageMatches?.([])}
-                            className="min-h-[32px] px-2 text-[10px] font-extrabold text-surface-500 hover:text-surface-700 dark:hover:text-surface-200 uppercase tracking-wider cursor-pointer"
-                        >
-                            Cerrar
-                        </button>
-                    </div>
-                    <div className="flex gap-2.5 overflow-x-auto pb-1.5 items-stretch">
-                        {visibleMatches.map((m) => {
-                            const previewKey = m.previewUrl || m.dataUri;
-                            return (
-                            <button
-                                key={previewKey}
-                                type="button"
-                                onClick={() => handleSelectImage?.(m.dataUri)}
-                                className="flex-shrink-0 w-24 bg-white dark:bg-surface-900 border border-surface-200 dark:border-surface-800 rounded-xl p-1.5 cursor-pointer hover:border-amber-500 transition-colors flex flex-col items-center justify-between gap-1.5 text-center relative"
-                            >
-                                {m.source === 'web' && (
-                                    <span className="absolute top-1 right-1 px-1 py-0.5 rounded bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-300 text-[8px] font-black uppercase leading-none">
-                                        Web
-                                    </span>
-                                )}
-                                <div className="w-14 h-14 rounded-lg overflow-hidden bg-surface-50 dark:bg-surface-800 flex items-center justify-center shrink-0">
-                                    <img
-                                        src={previewKey}
-                                        className="w-full h-full object-cover"
-                                        alt={m.title || 'Opción'}
-                                        loading="eager"
-                                        onError={() => {
-                                            setBrokenMatchUrls((prev) => {
-                                                if (prev.has(previewKey)) return prev;
-                                                const next = new Set(prev);
-                                                next.add(previewKey);
-                                                return next;
-                                            });
-                                        }}
-                                    />
-                                </div>
-                                <span className="text-[9px] font-bold text-surface-600 dark:text-surface-300 leading-tight uppercase line-clamp-2 w-full">
-                                    {m.title}
-                                </span>
-                            </button>
-                            );
-                        })}
-                    </div>
-                </div>
-            )}
+            <AutoPhotoGallery
+                productName={name}
+                barcode={barcode}
+                matches={imageMatches}
+                isSearching={isSearchingImage}
+                selectingUri={selectingImageUri}
+                onSearch={handleAutoSearchImage}
+                onSelect={handleSelectImage}
+                onClose={() => setImageMatches?.([])}
+            />
 
             {/* Código de barras + Categoría */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

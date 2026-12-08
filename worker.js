@@ -8,6 +8,10 @@
 // - INFRA-030: console.error con observability habilitada en wrangler.jsonc.
 
 import { DurableObject } from "cloudflare:workers";
+import {
+  searchProductImagesCore,
+  fetchExternalImageSafe,
+} from "./desktop/server/imageSearchCore.mjs";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 // INFRA-004: 10 chars alfanuméricos (36^10 ≈ 3.6×10^15 combinaciones) en vez de
@@ -644,6 +648,119 @@ async function handleChat(request, env) {
   }
 }
 
+// ─── Caché en memoria del catálogo local de fotos en Cloudflare Worker ────────
+let workerCatalogCache = null;
+
+async function loadWorkerLocalCatalog(request, env) {
+  if (Array.isArray(workerCatalogCache)) return workerCatalogCache;
+  try {
+    const assetUrl = new URL('/images/catalog/catalog.json', request.url);
+    const res = await env.ASSETS.fetch(new Request(assetUrl.toString(), { method: 'GET' }));
+    if (res.ok) {
+      const json = await res.json();
+      if (Array.isArray(json) && json.length > 0) {
+        workerCatalogCache = json;
+        return json;
+      }
+    }
+  } catch { /* sin catálogo estático */ }
+  return [];
+}
+
+// ─── Handler /api/search-image ────────────────────────────────────────────────
+async function handleSearchImage(request, env) {
+  const corsHeaders = buildCorsHeaders(request, env);
+  if (request.method === 'OPTIONS') {
+    return withSecurityHeaders(new Response(null, { status: 204, headers: corsHeaders }));
+  }
+  if (request.method !== 'GET') {
+    return withSecurityHeaders(
+      jsonResponse({ error: 'Method not allowed' }, { status: 405 }, corsHeaders),
+    );
+  }
+
+  try {
+    const url = new URL(request.url);
+    const query = url.searchParams.get('q') || '';
+    const barcode = url.searchParams.get('barcode') || '';
+    const forceWeb = url.searchParams.get('forceWeb') === '1' || url.searchParams.get('forceWeb') === 'true';
+
+    if (query.trim().length < 2 && barcode.replace(/\D/g, '').length < 8) {
+      return withSecurityHeaders(
+        jsonResponse({ error: "Falta el parámetro 'q' (mín. 2 letras) o un código de barras válido." }, { status: 400 }, corsHeaders),
+      );
+    }
+
+    const localEntries = forceWeb ? [] : await loadWorkerLocalCatalog(request, env);
+    const matches = await searchProductImagesCore(query, {
+      localEntries,
+      barcode,
+      forceWeb,
+      supabaseUrl: env.SUPABASE_CLOUD_URL || env.VITE_SUPABASE_CLOUD_URL || '',
+      supabaseKey: env.SUPABASE_CLOUD_KEY || env.VITE_SUPABASE_CLOUD_KEY || '',
+      enableWebFallback: true,
+    });
+
+    return withSecurityHeaders(
+      jsonResponse({ success: true, matches }, { status: 200 }, corsHeaders),
+    );
+  } catch (err) {
+    console.error('[Worker SearchImage] Error:', err);
+    return withSecurityHeaders(
+      jsonResponse({ error: 'No se pudo completar la búsqueda de fotos.' }, { status: 500 }, corsHeaders),
+    );
+  }
+}
+
+// ─── Handler /api/image-proxy ─────────────────────────────────────────────────
+async function handleImageProxy(request, env) {
+  const corsHeaders = buildCorsHeaders(request, env);
+  if (request.method === 'OPTIONS') {
+    return withSecurityHeaders(new Response(null, { status: 204, headers: corsHeaders }));
+  }
+  if (request.method !== 'GET') {
+    return withSecurityHeaders(
+      jsonResponse({ error: 'Method not allowed' }, { status: 405 }, corsHeaders),
+    );
+  }
+
+  const url = new URL(request.url);
+  const targetUrl = url.searchParams.get('url') || '';
+  const format = url.searchParams.get('format') || '';
+  if (!targetUrl) {
+    return withSecurityHeaders(
+      jsonResponse({ error: 'Falta el parámetro url.' }, { status: 400 }, corsHeaders),
+    );
+  }
+
+  try {
+    const { bytes, contentType, dataUri } = await fetchExternalImageSafe(targetUrl);
+    if (format === 'json') {
+      return withSecurityHeaders(
+        jsonResponse({ success: true, contentType, dataUri }, { status: 200 }, corsHeaders),
+      );
+    }
+    return withSecurityHeaders(
+      new Response(bytes, {
+        status: 200,
+        headers: {
+          ...corsHeaders,
+          'Content-Type': contentType,
+          'Cache-Control': 'public, max-age=86400',
+        },
+      }),
+    );
+  } catch (err) {
+    return withSecurityHeaders(
+      jsonResponse(
+        { error: err?.message || 'No se pudo descargar la imagen.' },
+        { status: err?.status || 502 },
+        corsHeaders,
+      ),
+    );
+  }
+}
+
 // ─── Worker principal ─────────────────────────────────────────────────────────
 export default {
   async fetch(request, env) {
@@ -659,6 +776,14 @@ export default {
 
     if (url.pathname === '/api/chat') {
       return handleChat(request, env);
+    }
+
+    if (url.pathname === '/api/search-image') {
+      return handleSearchImage(request, env);
+    }
+
+    if (url.pathname === '/api/image-proxy') {
+      return handleImageProxy(request, env);
     }
 
     // Archivos que NUNCA deben cachearse en el CDN:

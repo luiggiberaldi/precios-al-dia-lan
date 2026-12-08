@@ -13,11 +13,15 @@ export default async function handler(req, res) {
 
     try {
         const query = req.query?.q || '';
-        if (!query || query.trim().length < 3) {
-            return res.status(400).json({ error: "Falta el parámetro 'q' de búsqueda (mínimo 3 caracteres)." });
+        const barcode = req.query?.barcode || '';
+        const forceWeb = req.query?.forceWeb === '1' || req.query?.forceWeb === 'true';
+        if (query.trim().length < 2 && String(barcode).replace(/\D/g, '').length < 8) {
+            return res.status(400).json({ error: "Falta el parámetro 'q' (mín. 2 letras) o un código de barras válido." });
         }
 
         const matches = await searchProductImagesMultiTier(query, {
+            barcode,
+            forceWeb,
             supabaseUrl,
             supabaseKey,
             enableWebFallback: true,

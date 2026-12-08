@@ -2,6 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Loader2, Save, History } from 'lucide-react';
 import { Modal } from '../../components/Modal';
 import CustomSelect from '../../components/CustomSelect';
+import { showToast } from '../../components/Toast';
+import {
+    searchProductImages,
+    resolveImageChoiceToDataUri,
+} from '../../services/productImageSearchService';
 import { ProductContext } from '../../context/ProductContext';
 import ProductFormQuick from '../../components/Products/ProductFormQuick';
 import {
@@ -148,6 +153,9 @@ export default function SupervisorLanProductModal({
 
     const [localError, setLocalError] = useState(null);
     const [matchingDraftPrompt, setMatchingDraftPrompt] = useState(null);
+    const [isSearchingImage, setIsSearchingImage] = useState(false);
+    const [selectingImageUri, setSelectingImageUri] = useState('');
+    const [imageMatches, setImageMatches] = useState([]);
     const initializedKeyRef = useRef(null);
     const isDirtyRef = useRef(false);
     const skipNextDirtyCheckRef = useRef(false);
@@ -205,6 +213,9 @@ export default function SupervisorLanProductModal({
             initializedKeyRef.current = null;
             isDirtyRef.current = false;
             setMatchingDraftPrompt(null);
+            setImageMatches([]);
+            setIsSearchingImage(false);
+            setSelectingImageUri('');
             return;
         }
         const initKey = resumeDraft
@@ -573,6 +584,60 @@ export default function SupervisorLanProductModal({
         onClose?.();
     };
 
+    const handleAutoSearchImage = useCallback(async (productName, options = {}) => {
+        const cleanName = String(productName || '').trim();
+        const cleanBarcode = String(options?.barcode || barcode || '').replace(/\D/g, '');
+        const forceWeb = Boolean(options?.forceWeb);
+        if (cleanName.length < 2 && cleanBarcode.length < 8) {
+            showToast('Escribe el nombre del producto o su código de barras para buscar la foto', 'warning');
+            return;
+        }
+        setIsSearchingImage(true);
+        try {
+            const matches = await searchProductImages(cleanName, { barcode: cleanBarcode, forceWeb });
+            if (matches.length > 0) {
+                setImageMatches(matches);
+                showToast(
+                    forceWeb
+                        ? `Encontramos ${matches.length} opciones en internet. Elige la correcta.`
+                        : `Encontramos ${matches.length} fotos. Elige la correcta.`,
+                    'info',
+                );
+            } else {
+                setImageMatches([]);
+                const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+                showToast(
+                    isOffline
+                        ? 'Sin internet: solo buscamos en las 1.143 fotos guardadas.'
+                        : 'No encontramos foto para este nombre. Prueba con marca y tipo (ej: Harina Pan).',
+                    'info',
+                );
+            }
+        } catch (err) {
+            console.error('[SupervisorAutoPhoto] Error:', err);
+            showToast('No se pudo buscar la foto automáticamente', 'error');
+        } finally {
+            setIsSearchingImage(false);
+        }
+    }, [barcode]);
+
+    const handleSelectImage = useCallback(async (rawChoice) => {
+        if (!rawChoice) return;
+        setSelectingImageUri(rawChoice);
+        try {
+            const compressed = await resolveImageChoiceToDataUri(rawChoice);
+            setImage(compressed);
+            setImageMatches([]);
+            showToast('¡Foto lista! Se guardará liviana para todas las cajas.', 'success');
+        } catch (err) {
+            console.error('[SupervisorSelectPhoto] Error:', err);
+            setImageMatches((prev) => prev.filter((m) => m.dataUri !== rawChoice));
+            showToast(err?.message || 'No se pudo cargar esa foto; elige otra opción.', 'error');
+        } finally {
+            setSelectingImageUri('');
+        }
+    }, []);
+
     return (
         <Modal
             isOpen={isOpen}
@@ -679,7 +744,12 @@ export default function SupervisorLanProductModal({
                     tasaCop={tasaCop}
                     handleImageUpload={handleImageUpload}
                     categories={categories || []}
-                    handleAutoSearchImage={null}
+                    isSearchingImage={isSearchingImage}
+                    selectingImageUri={selectingImageUri}
+                    handleAutoSearchImage={handleAutoSearchImage}
+                    imageMatches={imageMatches}
+                    setImageMatches={setImageMatches}
+                    handleSelectImage={handleSelectImage}
                     />
                 </ProductContext.Provider>
 

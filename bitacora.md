@@ -886,3 +886,17 @@
 - `src/components/Settings/tabs/SettingsTabNegocio.jsx`: al cambiar *Habilitar COP* o *COP como Moneda Principal*, ahora dispara `notifyBusinessConfigChanged()` para avisar al instante a las demás cajas LAN.
 **Casos y errores:** sin caso nuevo (limpieza UX y orden de Ajustes).
 **Verificación:** `eslint --quiet`, `vitest run tests/settingsTabVentas.test.jsx` (`8/8` en verde), `bun run build` y `bun run docs:check`. Prueba visual en navegador/equipo físico: no verificado.
+
+
+## 2026-12-07 — Super-Buscador Híbrido de Fotos (CASO-021)
+
+**Contexto:** tras auditar `Auto-foto` frente al mercado y revisar las fuentes venezolanas de `buscador-fotos-super`, el dueño aprobó implementar las Fases 1 y 2 completas para encontrar muchos más productos en internet y mejorar la experiencia en Caja y Supervisor móvil.
+**Cambios:**
+- `desktop/server/imageSearchCore.mjs` (nuevo), `desktop/server/imageSearchEngine.mjs`, `src/utils/productImageMatcher.js`: motor único sin duplicación con tolerancia a errores de tipeo (`levenshteinDistance`), reintento automático simplificado (`generateSimplifiedQuery`), búsqueda por código de barras, tiendas venezolanas livianas (**Farmatodo VE, Locatel VE, InstaMarket VE, TuttoFarma VE**), OpenFoodFacts y respaldo web (**DuckDuckGo + Bing**).
+- `desktop/server/lanServer.mjs`, `api/search-image.js`, `src/services/productImageSearchService.js`: soporte de `barcode` y `forceWeb=1`.
+- `worker.js`: nuevas rutas seguras `/api/search-image` (con catálogo local desde `env.ASSETS` + tiendas VE + web) y `/api/image-proxy` para que la Web/PWA en Cloudflare busque fotos en internet igual que el `.exe`.
+- `src/components/Products/form/AutoPhotoGallery.jsx` (nuevo), `ProductIdentitySection.jsx`, `ProductFormQuick.jsx`, `ProductFormWizard.jsx`, `ProductFormModal.jsx`, `RemoteProductFormModal.jsx`, `SupervisorLanProductModal.jsx`: `Auto-foto` activado en el Supervisor móvil, visible desde el inicio en la Vista Compacta, botones Turquesa `≥44px`, mini buscador dentro de la galería, botón *«Buscar más en internet»*, estado *«Guardando»* anti doble toque y avisos honestos sin internet.
+- `src/components/SmartImage.jsx` y `tests/smartImageCache.test.jsx`: se oculta la imagen (`opacity: 0; color: transparent`) antes de `onLoad` y se usa caché de URLs ya decodificadas para evitar destellos de texto alternativo o ícono roto al cargar fotos.
+- Release `v2.3.14`: versión actualizada en `desktop/package.json`, `AGENT.md` y `docs/ESTADO-ACTUAL.md`.
+**Casos y errores:** `CASO-021`. Sin errores nuevos.
+**Verificación:** `tests/lan/lanProductImageSearch.test.js` (12/12), `tests/imageFallback.test.js` (6/6), `bun run lint` (0 errores), `bun run build` (OK) y `bun run docs:check`. No verificado aún en despliegue vivo de Cloudflare ni con toques manuales en celular real.

@@ -57,6 +57,7 @@ export default function RemoteProductFormModal({ isOpen, onClose, targetDeviceId
     const [unitPriceCop, setUnitPriceCop] = useState('');
 
     const [isSearchingImage, setIsSearchingImage] = useState(false);
+    const [selectingImageUri, setSelectingImageUri] = useState('');
     const [imageMatches, setImageMatches] = useState([]);
     const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -259,20 +260,29 @@ export default function RemoteProductFormModal({ isOpen, onClose, targetDeviceId
         }
     };
 
-    const handleAutoSearchImage = async (productName) => {
-        if (!productName || productName.trim().length < 3) {
-            showToast('Ingresa un nombre de producto de al menos 3 letras', 'warning');
+    const handleAutoSearchImage = async (productName, options = {}) => {
+        const cleanName = String(productName || '').trim();
+        const cleanBarcode = String(options?.barcode || barcode || '').replace(/\D/g, '');
+        const forceWeb = Boolean(options?.forceWeb);
+        if (cleanName.length < 2 && cleanBarcode.length < 8) {
+            showToast('Escribe el nombre del producto o su código de barras para buscar la foto', 'warning');
             return;
         }
         setIsSearchingImage(true);
-        setImageMatches([]);
         try {
-            const matches = await searchProductImages(productName.trim());
+            const matches = await searchProductImages(cleanName, { barcode: cleanBarcode, forceWeb });
             if (matches.length > 0) {
                 setImageMatches(matches);
                 showToast(`Encontramos ${matches.length} fotos. Elige la correcta.`, 'info');
             } else {
-                showToast('No encontramos una foto para este producto', 'info');
+                setImageMatches([]);
+                const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+                showToast(
+                    isOffline
+                        ? 'Sin internet: solo buscamos en las 1.143 fotos guardadas.'
+                        : 'No encontramos una foto para este producto. Prueba con marca y tipo.',
+                    'info',
+                );
             }
         } catch (error) {
             console.error('[RemoteProductImage] Error buscando foto:', error);
@@ -284,7 +294,7 @@ export default function RemoteProductFormModal({ isOpen, onClose, targetDeviceId
 
     const handleSelectImage = async (imageUrl) => {
         if (!imageUrl) return;
-        setIsSearchingImage(true);
+        setSelectingImageUri(imageUrl);
         try {
             const compressed = await resolveImageChoiceToDataUri(imageUrl);
             setImage(compressed);
@@ -295,7 +305,7 @@ export default function RemoteProductFormModal({ isOpen, onClose, targetDeviceId
             setImageMatches((prev) => prev.filter((m) => m.dataUri !== imageUrl));
             showToast(err?.message || 'No se pudo procesar la foto elegida', 'error');
         } finally {
-            setIsSearchingImage(false);
+            setSelectingImageUri('');
         }
     };
 
@@ -521,6 +531,7 @@ export default function RemoteProductFormModal({ isOpen, onClose, targetDeviceId
                     handleImageUpload={handleImageUpload}
                     categories={categories || []}
                     isSearchingImage={isSearchingImage}
+                    selectingImageUri={selectingImageUri}
                     handleLoadImageFromUrl={handleLoadImageFromUrl}
                     handleAutoSearchImage={handleAutoSearchImage}
                     imageMatches={imageMatches}

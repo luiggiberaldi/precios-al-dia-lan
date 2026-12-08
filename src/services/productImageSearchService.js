@@ -107,39 +107,56 @@ function decorateMatches(matches) {
 }
 
 /**
- * Busca fotos para un nombre de producto usando el endpoint activo y cae al catálogo
- * local embebido si la app está completamente offline o sin servidor.
+ * Busca fotos para un nombre de producto (y/o código de barras) usando el endpoint activo
+ * y cae al catálogo local embebido si la app está completamente sin internet o sin servidor.
  */
-export async function searchProductImages(productName, { fetchImpl = globalThis.fetch } = {}) {
+export async function searchProductImages(
+    productName,
+    { barcode = '', forceWeb = false, fetchImpl = globalThis.fetch } = {},
+) {
     const trimmed = String(productName || '').trim();
-    if (trimmed.length < 2) return [];
+    const cleanBarcode = String(barcode || '').replace(/\D/g, '');
+    if (trimmed.length < 2 && cleanBarcode.length < 8) return [];
 
     const apiBase = resolveImageApiBaseUrl();
-    const endpoint = `${apiBase}/api/search-image?q=${encodeURIComponent(trimmed)}`;
+    const params = new URLSearchParams();
+    if (trimmed) params.set('q', trimmed);
+    if (cleanBarcode.length >= 8) params.set('barcode', cleanBarcode);
+    if (forceWeb) params.set('forceWeb', '1');
+    const endpoint = `${apiBase}/api/search-image?${params.toString()}`;
 
     try {
         const res = await fetchImpl(endpoint);
         if (res.ok) {
-            const data = await res.json();
-            if (data?.success && Array.isArray(data.matches) && data.matches.length > 0) {
-                return decorateMatches(data.matches);
+            const ct = (res.headers?.get?.('content-type') || '').toLowerCase();
+            if (!ct || ct.includes('application/json')) {
+                const data = await res.json();
+                if (data?.success && Array.isArray(data.matches)) {
+                    const decorated = decorateMatches(data.matches);
+                    if (decorated.length > 0 || forceWeb) {
+                        return decorated;
+                    }
+                }
             }
         }
     } catch {
         /* Caer a búsqueda local offline en navegador/Electron */
     }
 
+    if (forceWeb) return [];
+
     // Fallback offline directo en cliente contra catalog.json
     const localCatalog = await loadBrowserLocalCatalog(fetchImpl);
     if (localCatalog.length === 0) return [];
-    const ranked = rankImageCandidates(trimmed, localCatalog, { limit: 6 });
-    return decorateMatches(
+    const ranked = rankImageCandidates(trimmed, localCatalog, { limit: 8, barcode: cleanBarcode });
+    const offlineMatches = decorateMatches(
         ranked.map((r) => ({
             title: r.title,
             dataUri: r.imageUrl,
             source: 'local',
         })),
     );
+    return offlineMatches;
 }
 
 /**

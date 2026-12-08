@@ -61,6 +61,7 @@ export default function ProductFormModal({
     const [formMode, setFormMode] = useState('quick'); // 'quick' o 'wizard'
     const [wizardStep, setWizardStep] = useState(1);
     const [isSearchingImage, setIsSearchingImage] = useState(false);
+    const [selectingImageUri, setSelectingImageUri] = useState('');
     const [imageMatches, setImageMatches] = useState([]);
 
     const handleLoadImageFromUrl = async (url) => {
@@ -81,21 +82,35 @@ export default function ProductFormModal({
         }
     };
 
-    const handleAutoSearchImage = async (productName) => {
-        if (!productName || productName.trim().length < 3) {
-            showToast('Ingresa un nombre de producto (mín. 3 letras) para buscar automáticamente', 'warning');
+    const handleAutoSearchImage = async (productName, options = {}) => {
+        const cleanName = String(productName || '').trim();
+        const cleanBarcode = String(options?.barcode || barcode || '').replace(/\D/g, '');
+        const forceWeb = Boolean(options?.forceWeb);
+        if (cleanName.length < 2 && cleanBarcode.length < 8) {
+            showToast('Escribe el nombre del producto o su código de barras para buscar la foto', 'warning');
             return;
         }
         setIsSearchingImage(true);
 
         try {
-            const matches = await searchProductImages(productName.trim());
+            const matches = await searchProductImages(cleanName, { barcode: cleanBarcode, forceWeb });
             if (matches.length > 0) {
                 setImageMatches(matches);
-                showToast(`Se encontraron ${matches.length} opciones de foto. Elige la correcta.`, 'info');
+                showToast(
+                    forceWeb
+                        ? `Encontramos ${matches.length} opciones en internet. Elige la correcta.`
+                        : `Se encontraron ${matches.length} opciones de foto. Elige la correcta.`,
+                    'info',
+                );
             } else {
                 setImageMatches([]);
-                showToast('No encontramos foto para este nombre. Prueba con marca y tipo (ej: Harina Pan).', 'info');
+                const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+                showToast(
+                    isOffline
+                        ? 'Sin internet: solo buscamos en las 1.143 fotos guardadas. Puedes subir una foto o intentar cuando vuelva el internet.'
+                        : 'No encontramos foto para este nombre. Prueba con marca y tipo (ej: Harina Pan).',
+                    'info',
+                );
             }
         } catch (error) {
             console.error('[AutoSearchImage] Error:', error);
@@ -106,7 +121,7 @@ export default function ProductFormModal({
     };
 
     const handleSelectImage = async (rawChoice) => {
-        setIsSearchingImage(true);
+        setSelectingImageUri(rawChoice);
         try {
             const compressed = await resolveImageChoiceToDataUri(rawChoice);
             setImage(compressed);
@@ -117,7 +132,7 @@ export default function ProductFormModal({
             setImageMatches((prev) => prev.filter((m) => m.dataUri !== rawChoice));
             showToast(err?.message || 'No se pudo cargar esa foto; elige otra opción.', 'error');
         } finally {
-            setIsSearchingImage(false);
+            setSelectingImageUri('');
         }
     };
 
@@ -128,6 +143,7 @@ export default function ProductFormModal({
             setFormMode('quick');
             setImageMatches([]);
             setIsSearchingImage(false);
+            setSelectingImageUri('');
         }
     }, [isOpen, isEditing, editingId]);
 
@@ -220,6 +236,7 @@ export default function ProductFormModal({
         handleImageUpload,
         categories,
         isSearchingImage,
+        selectingImageUri,
         handleLoadImageFromUrl,
         handleAutoSearchImage,
         imageMatches,
