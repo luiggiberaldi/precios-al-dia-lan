@@ -9142,5 +9142,989 @@
     "category": "General",
     "image_path": "/images/catalog/zulia-lata.webp",
     "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Aceite Ideal 430 Ml",
+    "slug": "aceite-ideal-430-ml",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/aceite-ideal-430-ml.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Aceite San Cipriano 1 Lt",
+    "slug": "aceite-san-cipriano-1-lt",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/aceite-san-cipriano-1-lt.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Adobo Iberia",
+    "slug": "adobo-iberia",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/adobo-iberia.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Adobo la Comadre",
+    "slug": "adobo-la-comadre",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/adobo-la-comadre.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Agua Bonao 600 Ml",
+    "slug": "agua-bonao-600-ml",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/agua-bonao-600-ml.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Agua Cristal1 5 L",
+    "slug": "agua-cristal1-5-l",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/agua-cristal1-5-l.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Agua Oxige Salerm 60 Ml",
+    "slug": "agua-oxige-salerm-60-ml",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/agua-oxige-salerm-60-ml.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Arroz Llano Verde 800 Gr",
+    "slug": "arroz-llano-verde-800-gr",
+    "price": 0,
+    "category": "Granos, Pastas y Harinas",
+    "image_path": "/images/catalog/granos-pastas-y-harinas/arroz-llano-verde-800-gr.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Atun Ac Don Gabri 175 Gr",
+    "slug": "atun-ac-don-gabri-175-gr",
+    "price": 0,
+    "category": "Carnes y Proteínas",
+    "image_path": "/images/catalog/carnes-y-proteinas/atun-ac-don-gabri-175-gr.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Atun California 140 Gr",
+    "slug": "atun-california-140-gr",
+    "price": 0,
+    "category": "Carnes y Proteínas",
+    "image_path": "/images/catalog/carnes-y-proteinas/atun-california-140-gr.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Atun Eveba",
+    "slug": "atun-eveba",
+    "price": 0,
+    "category": "Carnes y Proteínas",
+    "image_path": "/images/catalog/carnes-y-proteinas/atun-eveba.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Atun Margarita",
+    "slug": "atun-margarita",
+    "price": 0,
+    "category": "Carnes y Proteínas",
+    "image_path": "/images/catalog/carnes-y-proteinas/atun-margarita.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Atun Tigo Girasol",
+    "slug": "atun-tigo-girasol",
+    "price": 0,
+    "category": "Carnes y Proteínas",
+    "image_path": "/images/catalog/carnes-y-proteinas/atun-tigo-girasol.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Avena Avelina 400g",
+    "slug": "avena-avelina-400g",
+    "price": 0,
+    "category": "Granos, Pastas y Harinas",
+    "image_path": "/images/catalog/granos-pastas-y-harinas/avena-avelina-400g.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Azucar Montalban 1Kg",
+    "slug": "azucar-montalban-1kg",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/azucar-montalban-1kg.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Azucar Pulv Flower 1 Kg",
+    "slug": "azucar-pulv-flower-1-kg",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/azucar-pulv-flower-1-kg.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Azucar Sato Melao 500 Gr",
+    "slug": "azucar-sato-melao-500-gr",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/azucar-sato-melao-500-gr.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Bon Bon Bum",
+    "slug": "bon-bon-bum",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/bon-bon-bum.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Cafe Dinastia 100 Gr",
+    "slug": "cafe-dinastia-100-gr",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/cafe-dinastia-100-gr.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Cafe Fama de America 500g",
+    "slug": "cafe-fama-de-america-500g",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/cafe-fama-de-america-500g.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Cafe Flor de Arauca 200g",
+    "slug": "cafe-flor-de-arauca-200g",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/cafe-flor-de-arauca-200g.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Cereal Zucaritas",
+    "slug": "cereal-zucaritas",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/cereal-zucaritas.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Cerelac 400g",
+    "slug": "cerelac-400g",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/cerelac-400g.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Cerveza Solera",
+    "slug": "cerveza-solera",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/cerveza-solera.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Cheese Tris",
+    "slug": "cheese-tris",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/cheese-tris.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Cheez Whiz",
+    "slug": "cheez-whiz",
+    "price": 0,
+    "category": "Lácteos y Huevos",
+    "image_path": "/images/catalog/lacteos-y-huevos/cheez-whiz.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Chocolate Cricri 60 Gr",
+    "slug": "chocolate-cricri-60-gr",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/chocolate-cricri-60-gr.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Chocolate Galak",
+    "slug": "chocolate-galak",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/chocolate-galak.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Cloro Nevex 1L",
+    "slug": "cloro-nevex-1l",
+    "price": 0,
+    "category": "Aseo del Hogar",
+    "image_path": "/images/catalog/aseo-del-hogar/cloro-nevex-1l.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Cocacola 1 Lt",
+    "slug": "cocacola-1-lt",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/cocacola-1-lt.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Cocacola 2L 6 Und",
+    "slug": "cocacola-2l-6-und",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/cocacola-2l-6-und.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Cocacola Sab Ligero 2 Lt",
+    "slug": "cocacola-sab-ligero-2-lt",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/cocacola-sab-ligero-2-lt.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Crema Co Alive Orq 198 Gr",
+    "slug": "crema-co-alive-orq-198-gr",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/crema-co-alive-orq-198-gr.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Cubito Knorr",
+    "slug": "cubito-knorr",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/cubito-knorr.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "De Todito",
+    "slug": "de-todito",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/de-todito.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Desodorante Mum",
+    "slug": "desodorante-mum",
+    "price": 0,
+    "category": "Higiene y Belleza",
+    "image_path": "/images/catalog/higiene-y-belleza/desodorante-mum.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Doritos",
+    "slug": "doritos",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/doritos.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Esponja Scotch Brite",
+    "slug": "esponja-scotch-brite",
+    "price": 0,
+    "category": "Aseo del Hogar",
+    "image_path": "/images/catalog/aseo-del-hogar/esponja-scotch-brite.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Fororo 500g",
+    "slug": "fororo-500g",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/fororo-500g.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Frutino",
+    "slug": "frutino",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/frutino.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Galleta Belvita Kraker",
+    "slug": "galleta-belvita-kraker",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/galleta-belvita-kraker.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Galleta Cocosette",
+    "slug": "galleta-cocosette",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/galleta-cocosette.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Galleta Festiv Vain 34 Gr",
+    "slug": "galleta-festiv-vain-34-gr",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/galleta-festiv-vain-34-gr.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Galleta Hony Man Can9 Und",
+    "slug": "galleta-hony-man-can9-und",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/galleta-hony-man-can9-und.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Galleta P Rojo Antesanal",
+    "slug": "galleta-p-rojo-antesanal",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/galleta-p-rojo-antesanal.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Galleta Samba",
+    "slug": "galleta-samba",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/galleta-samba.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Galleta Soda Puig",
+    "slug": "galleta-soda-puig",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/galleta-soda-puig.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Galleta Susy",
+    "slug": "galleta-susy",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/galleta-susy.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Galleta Toronto",
+    "slug": "galleta-toronto",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/galleta-toronto.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Galleta Treloso Ch 37 Gr",
+    "slug": "galleta-treloso-ch-37-gr",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/galleta-treloso-ch-37-gr.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Galletaclub S Int 26 Gr",
+    "slug": "galletaclub-s-int-26-gr",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/galletaclub-s-int-26-gr.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Gatorade",
+    "slug": "gatorade",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/gatorade.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Hit Naranja 2L",
+    "slug": "hit-naranja-2l",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/hit-naranja-2l.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Huevos Estuchado X 12 Und",
+    "slug": "huevos-estuchado-x-12-und",
+    "price": 0,
+    "category": "Lácteos y Huevos",
+    "image_path": "/images/catalog/lacteos-y-huevos/huevos-estuchado-x-12-und.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Jabon Bano Dove",
+    "slug": "jabon-bano-dove",
+    "price": 0,
+    "category": "Higiene y Belleza",
+    "image_path": "/images/catalog/higiene-y-belleza/jabon-bano-dove.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Jabon Harmony Coco 75 Gr",
+    "slug": "jabon-harmony-coco-75-gr",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/jabon-harmony-coco-75-gr.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Jabon Lavaplatos Axion",
+    "slug": "jabon-lavaplatos-axion",
+    "price": 0,
+    "category": "Aseo del Hogar",
+    "image_path": "/images/catalog/aseo-del-hogar/jabon-lavaplatos-axion.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Jabon Popular 150 Gr",
+    "slug": "jabon-popular-150-gr",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/jabon-popular-150-gr.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Jabon Ruhi Extr Limo 125g",
+    "slug": "jabon-ruhi-extr-limo-125g",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/jabon-ruhi-extr-limo-125g.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Jugo Tunal Pera 1 Lt",
+    "slug": "jugo-tunal-pera-1-lt",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/jugo-tunal-pera-1-lt.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Lata Melocoton Wepa 820 G",
+    "slug": "lata-melocoton-wepa-820-g",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/lata-melocoton-wepa-820-g.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Leche Conden Triangulo",
+    "slug": "leche-conden-triangulo",
+    "price": 0,
+    "category": "Lácteos y Huevos",
+    "image_path": "/images/catalog/lacteos-y-huevos/leche-conden-triangulo.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Leche Evaporada Wepa 390g",
+    "slug": "leche-evaporada-wepa-390g",
+    "price": 0,
+    "category": "Lácteos y Huevos",
+    "image_path": "/images/catalog/lacteos-y-huevos/leche-evaporada-wepa-390g.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Leche Liquida los Andes 1L",
+    "slug": "leche-liquida-los-andes-1l",
+    "price": 0,
+    "category": "Lácteos y Huevos",
+    "image_path": "/images/catalog/lacteos-y-huevos/leche-liquida-los-andes-1l.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Lentejas 500g",
+    "slug": "lentejas-500g",
+    "price": 0,
+    "category": "Granos, Pastas y Harinas",
+    "image_path": "/images/catalog/granos-pastas-y-harinas/lentejas-500g.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Malta Regional",
+    "slug": "malta-regional",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/malta-regional.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Maltin Polar 1 5L",
+    "slug": "maltin-polar-1-5l",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/maltin-polar-1-5l.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Margarina Aveiro G 250 Gr",
+    "slug": "margarina-aveiro-g-250-gr",
+    "price": 0,
+    "category": "Lácteos y Huevos",
+    "image_path": "/images/catalog/lacteos-y-huevos/margarina-aveiro-g-250-gr.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Margarina Juana 454 Gr",
+    "slug": "margarina-juana-454-gr",
+    "price": 0,
+    "category": "Lácteos y Huevos",
+    "image_path": "/images/catalog/lacteos-y-huevos/margarina-juana-454-gr.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Margarina Nelly 500g",
+    "slug": "margarina-nelly-500g",
+    "price": 0,
+    "category": "Lácteos y Huevos",
+    "image_path": "/images/catalog/lacteos-y-huevos/margarina-nelly-500g.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Margarina Rend Alb 400 Gr",
+    "slug": "margarina-rend-alb-400-gr",
+    "price": 0,
+    "category": "Lácteos y Huevos",
+    "image_path": "/images/catalog/lacteos-y-huevos/margarina-rend-alb-400-gr.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Monster Energy",
+    "slug": "monster-energy",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/monster-energy.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Mortadela Plumrose",
+    "slug": "mortadela-plumrose",
+    "price": 0,
+    "category": "Carnes y Proteínas",
+    "image_path": "/images/catalog/carnes-y-proteinas/mortadela-plumrose.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Nescafe Clasico",
+    "slug": "nescafe-clasico",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/nescafe-clasico.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Nestea Limon",
+    "slug": "nestea-limon",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/nestea-limon.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Nucita",
+    "slug": "nucita",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/nucita.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Nutella",
+    "slug": "nutella",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/nutella.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Ovomaltina",
+    "slug": "ovomaltina",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/ovomaltina.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Panal Huggies",
+    "slug": "panal-huggies",
+    "price": 0,
+    "category": "Higiene y Belleza",
+    "image_path": "/images/catalog/higiene-y-belleza/panal-huggies.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Panal Pampers",
+    "slug": "panal-pampers",
+    "price": 0,
+    "category": "Higiene y Belleza",
+    "image_path": "/images/catalog/higiene-y-belleza/panal-pampers.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Panque Consol Surt 125g",
+    "slug": "panque-consol-surt-125g",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/panque-consol-surt-125g.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Pantene Acon Molecula18ml",
+    "slug": "pantene-acon-molecula18ml",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/pantene-acon-molecula18ml.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Pantene Equilibrio 18 Ml",
+    "slug": "pantene-equilibrio-18-ml",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/pantene-equilibrio-18-ml.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Pantene Prov M Kera 18 Ml",
+    "slug": "pantene-prov-m-kera-18-ml",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/pantene-prov-m-kera-18-ml.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Papel Alisof X 1 Und",
+    "slug": "papel-alisof-x-1-und",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/papel-alisof-x-1-und.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Papel Aluminio 5 Metros",
+    "slug": "papel-aluminio-5-metros",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/papel-aluminio-5-metros.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Papel Oro Dorado",
+    "slug": "papel-oro-dorado",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/papel-oro-dorado.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Papel Parafinado 5 M",
+    "slug": "papel-parafinado-5-m",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/papel-parafinado-5-m.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Papelon 1 Kg",
+    "slug": "papelon-1-kg",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/papelon-1-kg.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Pepito",
+    "slug": "pepito",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/pepito.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Ping Pong",
+    "slug": "ping-pong",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/ping-pong.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Pirulin",
+    "slug": "pirulin",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/pirulin.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Red Bull",
+    "slug": "red-bull",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/red-bull.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Rikesa Cheddar",
+    "slug": "rikesa-cheddar",
+    "price": 0,
+    "category": "Lácteos y Huevos",
+    "image_path": "/images/catalog/lacteos-y-huevos/rikesa-cheddar.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Rikomalt",
+    "slug": "rikomalt",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/rikomalt.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Ruffles",
+    "slug": "ruffles",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/ruffles.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Sal Bahia 1Kg",
+    "slug": "sal-bahia-1kg",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/sal-bahia-1kg.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Sal Eferme Disfruta 5 Gr",
+    "slug": "sal-eferme-disfruta-5-gr",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/sal-eferme-disfruta-5-gr.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Sal Himalaya Rosa Fina Gr",
+    "slug": "sal-himalaya-rosa-fina-gr",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/sal-himalaya-rosa-fina-gr.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Salerm Mascari Capi 191g",
+    "slug": "salerm-mascari-capi-191g",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/salerm-mascari-capi-191g.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Salricaa 5 Tacos 470 Gr",
+    "slug": "salricaa-5-tacos-470-gr",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/salricaa-5-tacos-470-gr.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Salsa Combo del Campo",
+    "slug": "salsa-combo-del-campo",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/salsa-combo-del-campo.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Salta Perico",
+    "slug": "salta-perico",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/salta-perico.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Sardina Marbo Tom 170 Gr",
+    "slug": "sardina-marbo-tom-170-gr",
+    "price": 0,
+    "category": "Carnes y Proteínas",
+    "image_path": "/images/catalog/carnes-y-proteinas/sardina-marbo-tom-170-gr.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Sardinas Eveba",
+    "slug": "sardinas-eveba",
+    "price": 0,
+    "category": "Carnes y Proteínas",
+    "image_path": "/images/catalog/carnes-y-proteinas/sardinas-eveba.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Sardinas Margarita",
+    "slug": "sardinas-margarita",
+    "price": 0,
+    "category": "Carnes y Proteínas",
+    "image_path": "/images/catalog/carnes-y-proteinas/sardinas-margarita.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Sardinas Omega Ace 170 Gr",
+    "slug": "sardinas-omega-ace-170-gr",
+    "price": 0,
+    "category": "Carnes y Proteínas",
+    "image_path": "/images/catalog/carnes-y-proteinas/sardinas-omega-ace-170-gr.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Servilletas Rosal",
+    "slug": "servilletas-rosal",
+    "price": 0,
+    "category": "Aseo del Hogar",
+    "image_path": "/images/catalog/aseo-del-hogar/servilletas-rosal.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Shampoo Drene",
+    "slug": "shampoo-drene",
+    "price": 0,
+    "category": "Higiene y Belleza",
+    "image_path": "/images/catalog/higiene-y-belleza/shampoo-drene.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Shampoo Matiz Keram 30 Ml",
+    "slug": "shampoo-matiz-keram-30-ml",
+    "price": 0,
+    "category": "Higiene y Belleza",
+    "image_path": "/images/catalog/higiene-y-belleza/shampoo-matiz-keram-30-ml.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Shampoo Sedal",
+    "slug": "shampoo-sedal",
+    "price": 0,
+    "category": "Higiene y Belleza",
+    "image_path": "/images/catalog/higiene-y-belleza/shampoo-sedal.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Tang Bebid Inst Limon 20g",
+    "slug": "tang-bebid-inst-limon-20g",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/tang-bebid-inst-limon-20g.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Tang Naranja",
+    "slug": "tang-naranja",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/tang-naranja.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Te Cristal Durazno 1 5L",
+    "slug": "te-cristal-durazno-1-5l",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/te-cristal-durazno-1-5l.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Te Frio Tunal Frut 200mL",
+    "slug": "te-frio-tunal-frut-200ml",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/te-frio-tunal-frut-200ml.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Teipe Cobra 18m",
+    "slug": "teipe-cobra-18m",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/teipe-cobra-18m.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Toallas Davey 10un",
+    "slug": "toallas-davey-10un",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/toallas-davey-10un.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Toallas Humedas Hugme 24u",
+    "slug": "toallas-humedas-hugme-24u",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/toallas-humedas-hugme-24u.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Toddy 400g",
+    "slug": "toddy-400g",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/toddy-400g.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Toston",
+    "slug": "toston",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/toston.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Vinagre Avila 1 Lt",
+    "slug": "vinagre-avila-1-lt",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/vinagre-avila-1-lt.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Vinagre Mavesa 500mL",
+    "slug": "vinagre-mavesa-500ml",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/vinagre-mavesa-500ml.webp",
+    "source_store": "Catálogo Local"
+  },
+  {
+    "name": "Vinagre Tiquire Flores1lt",
+    "slug": "vinagre-tiquire-flores1lt",
+    "price": 0,
+    "category": "Víveres y Despensa",
+    "image_path": "/images/catalog/viveres-y-despensa/vinagre-tiquire-flores1lt.webp",
+    "source_store": "Catálogo Local"
   }
 ]

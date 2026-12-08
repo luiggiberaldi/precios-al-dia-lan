@@ -1,6 +1,6 @@
 # Memoria Viva — Cómo funciona Precios al Día hoy
 
-**Última actualización:** 2026-12-07 · **Versión actual:** `v2.3.14` · **Ficha técnica completa:** [FICHA-TECNICA.md](sistema/FICHA-TECNICA.md) · **Diagramas de flujo:** [FLUJOS-DEL-SISTEMA.md](sistema/FLUJOS-DEL-SISTEMA.md) · **Manual por pantallas:** [INICIO.md](sistema/INICIO.md)
+**Última actualización:** 2026-12-07 · **Versión actual:** `v2.3.15` · **Ficha técnica completa:** [FICHA-TECNICA.md](sistema/FICHA-TECNICA.md) · **Diagramas de flujo:** [FLUJOS-DEL-SISTEMA.md](sistema/FLUJOS-DEL-SISTEMA.md) · **Manual por pantallas:** [INICIO.md](sistema/INICIO.md)
 
 ## En resumen
 
@@ -21,7 +21,8 @@
 
 - **Presentaciones multinivel:** cada producto soporta **1, 2 o 3 niveles** con nombres personalizables (ej. bulto, paquete, unidad), además de venta a granel (peso). El escaneo, los lotes y la vista previa en Caja respetan estos niveles.
 - **Kardex y Movimientos de inventario:** cada tarjeta de Inventario incluye su historial individual (solo lectura) y motivos rápidos al ajustar stock; además, la barra superior de Inventario incluye el botón **Movimientos**, que abre una ventana separada para auditar todos los productos por fecha, motivo o empleado y exportar el reporte a **PDF** (todo conectado bajo demanda al libro inmutable `stock_movements`, con respaldo local sin conexión).
-- **Super-Buscador Híbrido de fotos (`CASO-009`, `CASO-021`):** catálogo local con 1.143 fotos `.webp` en 0 s sin internet + tiendas venezolanas en vivo (**Farmatodo, Locatel, InstaMarket, TuttoFarma**), búsqueda por código de barras, reintento simplificado con tolerancia a errores de tipeo y respaldo web (DuckDuckGo + Bing) tanto en PC (`lanServer.mjs`) como en Web/Cloudflare (`worker.js`), activo en Caja (incluso al crear producto en Vista Compacta) y en el Supervisor móvil con botón **«Buscar más en internet»**.
+- **Super-Buscador Híbrido de fotos (`CASO-009`, `CASO-021`):** catálogo local ampliado a **1.266 fotos `.webp`** en 0 s sin internet (incluyendo todos los productos más vendidos de Venezuela) + tiendas venezolanas en vivo (**Farmatodo, Locatel, InstaMarket, TuttoFarma**), búsqueda por código de barras, reintento simplificado con tolerancia a errores de tipeo y respaldo web (DuckDuckGo + Bing) tanto en PC (`lanServer.mjs`) como en Web/Cloudflare (`worker.js` y `worker.lan-web.js`), activo en Caja (incluso al crear producto en Vista Compacta) y en el Supervisor móvil con botón **«Buscar más en internet»**.
+- **Etiquetas de precio de 1 toque:** `generarEtiquetas` imprime directo en silencio vía `printHtmlSmart` (mismo motor térmico 58/80mm que el ticket de venta, sin abrir el diálogo de impresora de Windows).
 
 ## 3. Apertura, Cierre y Caja Compartida (`CASO-002`, `CASO-008`)
 

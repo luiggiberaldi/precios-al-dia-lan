@@ -900,3 +900,15 @@
 - Release `v2.3.14`: versión actualizada en `desktop/package.json`, `AGENT.md` y `docs/ESTADO-ACTUAL.md`.
 **Casos y errores:** `CASO-021`. Sin errores nuevos.
 **Verificación:** `tests/lan/lanProductImageSearch.test.js` (12/12), `tests/imageFallback.test.js` (6/6), `bun run lint` (0 errores), `bun run build` (OK) y `bun run docs:check`. No verificado aún en despliegue vivo de Cloudflare ni con toques manuales en celular real.
+
+
+## 2026-12-07 — Catálogo offline ampliado a 1.266 fotos VE, deploy Cloudflare e impresión directa de etiquetas
+
+**Contexto:** el dueño pidió desplegar la web/Supervisor en Cloudflare, sumar al catálogo sin internet los productos más vendidos en Venezuela al día de hoy, y auditar + corregir la impresión de etiquetas para que imprima de una vez sin abrir el diálogo de impresora de Windows.
+**Cambios:**
+- `worker.lan-web.js` (nuevo) y `wrangler.lan-web.jsonc`: se activó `/api/search-image` y `/api/image-proxy` también en el Supervisor Web (`preciosaldia-lan-supervisor`) y se desplegaron ambos Workers en Cloudflare.
+- `public/images/catalog/` y `catalog.json`: se incorporaron **123 fotos `.webp` nuevas** (de `buscador-fotos-super` y tiendas venezolanas en vivo), llevando el catálogo local de `1.143` a **`1.266` fotos** con cobertura completa de los 181 productos más vendidos en bodegas venezolanas.
+- `src/utils/labelGenerator.js` y `src/views/ProductsView.jsx`: `generarEtiquetas` ahora construye HTML térmico seguro (58mm/80mm con `escapeHtml`) y llama directamente a `printHtmlSmart` (impresión silenciosa en Electron / LAN sin diálogo de Windows, igual que el ticket de venta), mostrando confirmación inmediata en pantalla.
+- `tests/labelDirectPrint.test.js` (nuevo): pruebas unitarias de impresión directa de etiquetas y escape XSS.
+**Casos y errores:** continuidad de `CASO-021`. Sin errores nuevos.
+**Verificación:** `tests/labelDirectPrint.test.js`, `tests/lan/lanProductImageSearch.test.js`, `bun run lint`, `bun run build`, `bun run docs:check` y deploy vivo en Cloudflare (`preciosaldia-lan-supervisor` y `preciosaldia-app`). Pendiente verificación física en impresora térmica real POS-58/POS-80 en Windows.

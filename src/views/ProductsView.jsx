@@ -391,15 +391,23 @@ export const ProductsView = ({ rates, triggerHaptic, onNavigate }) => {
         }
     };
 
-    const handlePrintSelected = () => {
+    const handlePrintSelected = async () => {
         const toPrint = products.filter(p => selectedIds.has(p.id));
-        generarEtiquetas(toPrint, effectiveRate, copEnabled, tasaCop);
+        if (toPrint.length === 0) return;
         setSelectedIds(new Set());
-        showToast(`Generando ${toPrint.length} etiquetas`, 'success');
+        const res = await generarEtiquetas(toPrint, effectiveRate, copEnabled, tasaCop);
+        if (res?.mode === 'electron' || res?.mode === 'lan') {
+            showToast(`${toPrint.length} etiquetas enviadas a la impresora`, 'success');
+        } else {
+            showToast(`Generando ${toPrint.length} etiquetas`, 'success');
+        }
     };
 
-    const handlePrintSingle = (p) => {
-        generarEtiquetas([p], effectiveRate, copEnabled, tasaCop);
+    const handlePrintSingle = async (p) => {
+        const res = await generarEtiquetas([p], effectiveRate, copEnabled, tasaCop);
+        if (res?.mode === 'electron' || res?.mode === 'lan') {
+            showToast(`Etiqueta de «${p.name}» enviada a la impresora`, 'success');
+        }
     };
 
     // Form State (Product Edit/Create)

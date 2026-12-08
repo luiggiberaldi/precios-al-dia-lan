@@ -13,6 +13,7 @@
  */
 import { round2, mulR, ceilR } from './dinero';
 import { getUsd } from './calculatorUtils';
+import { escapeHtml, printHtmlSmart } from './printerUtils';
 
 // Dimensiones de la etiqueta individual en mm
 const LABEL_W = 58;
@@ -25,7 +26,160 @@ const parseLabelOffset = (value) => {
 };
 const offsetFor = (key, fallback) => parseLabelOffset(localStorage.getItem(key) || fallback);
 
+/**
+ * Construye el HTML térmico de una o varias etiquetas (58mm u 80mm) listo para
+ * impresión directa silenciosa vía `printHtmlSmart` (mismo motor que el ticket de venta).
+ */
+export const buildLabelsHtml = (productos, effectiveRate, copEnabled, tasaCop, paperWidthSetting = '58') => {
+    const is80 = String(paperWidthSetting) === '80';
+    const labelCurrencyMode = localStorage.getItem('label_currency_mode') || 'mixto';
+    const isMixto = labelCurrencyMode === 'mixto';
+    const hasSecondaryPrice = Boolean(copEnabled && tasaCop > 0);
+    const paperMm = is80 ? 80 : 58;
+    const bodyMm = is80 ? 74 : 52;
+    const minHeightMm = is80
+        ? (isMixto ? 56 : (hasSecondaryPrice ? 48 : 42))
+        : (isMixto ? 44 : (hasSecondaryPrice ? 38 : 34));
+
+    const d = new Date();
+    const fechaStr = `${d.getDate()}/${d.getMonth() + 1}/${String(d.getFullYear()).slice(-2)}`;
+
+    const cardsHtml = productos.map((p, index) => {
+        const priceUsdRaw = getUsd(p, tasaCop);
+        const priceBsRaw = mulR(priceUsdRaw, effectiveRate);
+
+        const textUsd = hasSecondaryPrice
+            ? `${(p.priceCop || round2(mulR(priceUsdRaw, tasaCop))).toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 0 })} COP`
+            : `$${round2(priceUsdRaw).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        const textBs = `Bs ${ceilR(priceBsRaw).toLocaleString('es-VE')}`;
+
+        let mainText = textUsd;
+        let secondaryText = '';
+        let thirdText = '';
+
+        if (labelCurrencyMode === 'bs') {
+            mainText = textBs;
+        } else if (labelCurrencyMode === 'usd') {
+            mainText = textUsd;
+            if (hasSecondaryPrice) {
+                thirdText = `USD ${round2(priceUsdRaw).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+            }
+        } else {
+            mainText = textUsd;
+            secondaryText = textBs;
+            if (hasSecondaryPrice) {
+                thirdText = `USD ${round2(priceUsdRaw).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+            }
+        }
+
+        const safeName = escapeHtml(String(p?.name || '').toUpperCase());
+        const infoExtra = escapeHtml(p?.barcode || (p?.unit ? String(p.unit).toUpperCase() : 'UND'));
+
+        return `
+            <div class="label-card${index > 0 ? ' label-cut' : ''}">
+                <div class="label-name">${safeName}</div>
+                <div class="label-prices">
+                    <div class="label-main">${escapeHtml(mainText)}</div>
+                    ${secondaryText ? `<div class="label-sec">${escapeHtml(secondaryText)}</div>` : ''}
+                    ${thirdText ? `<div class="label-third">${escapeHtml(thirdText)}</div>` : ''}
+                </div>
+                <div class="label-footer">${infoExtra} &nbsp;|&nbsp; ${escapeHtml(fechaStr)}</div>
+            </div>
+        `;
+    }).join('');
+
+    const nameSize = is80 ? (isMixto ? '13pt' : '15pt') : (isMixto ? '10.5pt' : '11.5pt');
+    const mainSize = is80 ? (isMixto ? '28pt' : '34pt') : (isMixto ? '22pt' : '26pt');
+    const secSize = is80 ? '15pt' : '12pt';
+    const footerSize = is80 ? '8.5pt' : '7.5pt';
+
+    return `<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<title>Etiquetas de Precio</title>
+<style>
+  @page { size: ${paperMm}mm auto; margin: 0; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: ${bodyMm}mm;
+    margin: 0 auto;
+    padding: 0;
+    background: #fff;
+    color: #000;
+    font-family: Arial, Helvetica, sans-serif;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .label-card {
+    width: 100%;
+    min-height: ${minHeightMm}mm;
+    padding: ${is80 ? '4mm 2mm' : '3mm 1.5mm'};
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    align-items: center;
+    text-align: center;
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+  .label-cut {
+    border-top: 1px dashed #666;
+  }
+  .label-name {
+    font-size: ${nameSize};
+    font-weight: 800;
+    line-height: 1.18;
+    letter-spacing: -0.01em;
+    max-width: 100%;
+    word-break: break-word;
+    margin-bottom: 2mm;
+  }
+  .label-prices {
+    width: 100%;
+    margin: 1mm 0 2mm;
+  }
+  .label-main {
+    font-size: ${mainSize};
+    font-weight: 900;
+    line-height: 1.05;
+    letter-spacing: -0.02em;
+  }
+  .label-sec {
+    font-size: ${secSize};
+    font-weight: 700;
+    line-height: 1.2;
+    margin-top: 1.2mm;
+  }
+  .label-third {
+    font-size: ${is80 ? '9.5pt' : '8pt'};
+    font-weight: 600;
+    color: #333;
+    margin-top: 1mm;
+  }
+  .label-footer {
+    font-size: ${footerSize};
+    font-weight: 600;
+    color: #333;
+    letter-spacing: 0.02em;
+  }
+</style>
+</head>
+<body>${cardsHtml}</body>
+</html>`;
+};
+
 export const generarEtiquetas = async (productos, effectiveRate, copEnabled, tasaCop) => {
+    if (!productos || productos.length === 0) return { ok: false, mode: 'none' };
+    const paperWidthSetting = localStorage.getItem('printer_paper_width') || '58';
+    const html = buildLabelsHtml(productos, effectiveRate, copEnabled, tasaCop, paperWidthSetting);
+    return printHtmlSmart(html, { paperWidth: paperWidthSetting });
+};
+
+/**
+ * Legacy jsPDF generator (conservado internamente por compatibilidad si se necesita PDF).
+ */
+export const generarEtiquetasPdfLegacy = async (productos, effectiveRate, copEnabled, tasaCop) => {
     const paperWidthSetting = localStorage.getItem('printer_paper_width') || '58';
     if (paperWidthSetting === '80') {
         return generarEtiquetas80(productos, effectiveRate, copEnabled, tasaCop);
