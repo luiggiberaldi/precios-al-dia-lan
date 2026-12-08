@@ -524,8 +524,8 @@ export default function SettingsModal({ isOpen, onClose, products, onImport, tri
                                 <Download size={20} className="text-brand dark:text-brand" />
                             </div>
                             <div className="text-left flex-1">
-                                <p className="text-sm font-bold text-slate-700 dark:text-slate-200">Exportar Backup</p>
-                                <p className="text-[10px] text-slate-400">Descargar archivo .json</p>
+                                <p className="text-sm font-bold text-slate-700 dark:text-slate-200">Guardar copia de seguridad</p>
+                                <p className="text-[10px] text-slate-400">Descargar archivo de respaldo</p>
                             </div>
                         </button>
 
@@ -537,8 +537,8 @@ export default function SettingsModal({ isOpen, onClose, products, onImport, tri
                                 <Upload size={20} className="text-emerald-500 dark:text-emerald-400" />
                             </div>
                             <div className="text-left flex-1">
-                                <p className="text-sm font-bold text-slate-700 dark:text-slate-200">Importar Backup</p>
-                                <p className="text-[10px] text-slate-400">Restaurar desde archivo</p>
+                                <p className="text-sm font-bold text-slate-700 dark:text-slate-200">Restaurar copia de seguridad</p>
+                                <p className="text-[10px] text-slate-400">Recuperar datos desde archivo</p>
                             </div>
                         </button>
                     </div>

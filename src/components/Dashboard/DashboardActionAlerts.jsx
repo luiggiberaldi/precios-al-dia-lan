@@ -105,7 +105,7 @@ export default function DashboardActionAlerts({
                             <div className="min-w-0">
                                 <p className="text-xs font-black text-red-600 dark:text-red-400 flex items-center gap-1.5">
                                     <AlertTriangle size={13} className="shrink-0" />
-                                    <span>{outCount} {outCount === 1 ? 'producto activo sin stock' : 'productos activos sin stock'}</span>
+                                    <span>{outCount} {outCount === 1 ? 'producto agotado' : 'productos agotados'}</span>
                                 </p>
                                 <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5 truncate">
                                     {previewNames(outOfStockProducts)}
@@ -127,7 +127,7 @@ export default function DashboardActionAlerts({
                             <div className="min-w-0">
                                 <p className="text-xs font-black text-amber-700 dark:text-amber-400 flex items-center gap-1.5">
                                     <AlertTriangle size={13} className="shrink-0" />
-                                    <span>{lowCount} {lowCount === 1 ? 'producto con stock bajo' : 'productos con stock bajo'}</span>
+                                    <span>{lowCount} {lowCount === 1 ? 'producto por agotarse' : 'productos por agotarse'}</span>
                                 </p>
                                 <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5 truncate">
                                     {previewNames(lowStockProducts, { showCoverage: true })}

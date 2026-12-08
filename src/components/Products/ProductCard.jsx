@@ -518,11 +518,11 @@ export default function ProductCard({
                         type="button"
                         onClick={() => onOpenKardex(p)}
                         className="flex-1 min-h-[44px] py-1 flex flex-col items-center justify-center gap-0.5 text-slate-600 dark:text-slate-300 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-950/30 transition-colors border-r border-slate-100 dark:border-slate-800 cursor-pointer"
-                        title="Ver Kardex (historial de stock)"
-                        aria-label={`Ver Kardex de ${p.name}`}
+                        title="Ver movimientos de este producto"
+                        aria-label={`Ver movimientos de ${p.name}`}
                     >
                         <History size={14} />
-                        <span className="text-[9px] font-bold leading-none">Kardex</span>
+                        <span className="text-[9px] font-bold leading-none">Movimientos</span>
                     </button>
                 )}
 

@@ -273,7 +273,7 @@ function LoginAfterResetScreen({ onDone }) {
                     {status === 'loading' ? (
                         <><Loader2 size={16} className="animate-spin" /> Iniciando sesión...</>
                     ) : (
-                        <><LogIn size={16} /> Entrar y Sincronizar</>
+                        <><LogIn size={16} /> Entrar y actualizar datos</>
                     )}
                 </Button>
             </form>

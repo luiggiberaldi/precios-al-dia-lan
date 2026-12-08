@@ -2,13 +2,15 @@ import { memo } from 'react';
 import { mulR, round2, subR } from '../../../../utils/dinero';
 import CasheaIcon from '../../../CasheaIcon';
 
-const CASHEA_LEVELS = [
-    { level: 1, pct: 60 },
-    { level: 2, pct: 50 },
-    { level: 3, pct: 40 },
-    { level: 4, pct: 30 },
-    { level: 5, pct: 20 },
-    { level: 6, pct: 10 },
+// Porcentajes oficiales Club Cashea Más (cashea.app):
+// N1 = 60%, N2 = 50%, N3–N6 estándar = 40%, más promos de comercio (25%, 20%, 0%).
+const CASHEA_PRESETS = [
+    { pct: 60, sub: 'Nivel 1', levels: [1] },
+    { pct: 50, sub: 'Nivel 2', levels: [2] },
+    { pct: 40, sub: 'Nivel 3+', levels: [3, 4, 5, 6] },
+    { pct: 25, sub: 'Promo', levels: [] },
+    { pct: 20, sub: 'Promo', levels: [] },
+    { pct: 0, sub: 'Sin inicial', levels: [] },
 ];
 
 const fmtBs = (n) => round2(n).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -29,6 +31,8 @@ function CasheaPanel({
     setCasheaActive,
     casheaPercent,
     setCasheaPercent,
+    casheaCustomInitialUsd = '',
+    setCasheaCustomInitialUsd,
     casheaAmountUsd,
     totalUSD,
     tasaSegura,
@@ -36,6 +40,7 @@ function CasheaPanel({
     if (!casheaEnabled) return null;
 
     const canActivate = hasCustomer && casheaMeetsMinimum;
+    const isCustomInitial = String(casheaCustomInitialUsd ?? '').trim() !== '';
     const inicialUsd = round2(Math.max(0, subR(totalUSD, casheaAmountUsd)));
     const inicialBs = tasaSegura > 0 ? round2(mulR(inicialUsd, tasaSegura)) : 0;
 
@@ -104,18 +109,21 @@ function CasheaPanel({
                 <div className="space-y-2.5 animate-in slide-in-from-top-1 duration-200">
                     <div>
                         <span className="block text-[11px] font-bold text-purple-800 dark:text-purple-300 mb-1.5">
-                            Cuota inicial (según nivel del cliente)
+                            Cuota inicial (estándar o promo)
                         </span>
                         <div className="grid grid-cols-3 gap-1.5">
-                            {CASHEA_LEVELS.map(({ level, pct }) => {
-                                const isSelected = casheaPercent === pct;
-                                const isClientLevel = Number(customerCasheaLevel) === level;
+                            {CASHEA_PRESETS.map(({ pct, sub, levels }) => {
+                                const isSelected = !isCustomInitial && casheaPercent === pct;
+                                const isClientLevel = levels.includes(Number(customerCasheaLevel));
                                 return (
                                     <button
                                         key={pct}
                                         type="button"
                                         aria-pressed={isSelected}
-                                        onClick={() => setCasheaPercent(pct)}
+                                        onClick={() => {
+                                            setCasheaCustomInitialUsd?.('');
+                                            setCasheaPercent(pct);
+                                        }}
                                         className={`min-h-[44px] px-2 py-1.5 rounded-xl flex flex-col items-center justify-center leading-tight transition-all active:scale-95 ${
                                             isSelected
                                                 ? 'bg-purple-600 text-white shadow-sm ring-2 ring-purple-600/30'
@@ -126,13 +134,45 @@ function CasheaPanel({
                                     >
                                         <span className="text-sm font-black tabular-nums">{pct}%</span>
                                         <span className={`text-[10px] font-bold ${isSelected ? 'text-purple-100' : 'text-purple-500 dark:text-purple-400'}`}>
-                                            Nivel {level}
+                                            {sub}
                                         </span>
                                     </button>
                                 );
                             })}
                         </div>
                     </div>
+
+                    {/* Inicial flexible / línea parcial: monto exacto que muestra la app del cliente */}
+                    {setCasheaCustomInitialUsd && (
+                        <div className="flex items-center gap-2">
+                            <label className="text-[11px] font-bold text-purple-800 dark:text-purple-300 shrink-0">
+                                Inicial exacta ($):
+                            </label>
+                            <div className="relative flex-1">
+                                <input
+                                    type="number"
+                                    inputMode="decimal"
+                                    min={0}
+                                    max={totalUSD}
+                                    step="0.01"
+                                    data-testid="cashea-custom-initial"
+                                    value={casheaCustomInitialUsd}
+                                    onChange={(e) => setCasheaCustomInitialUsd(e.target.value)}
+                                    placeholder={`Ej. ${inicialUsd.toFixed(2)} (opcional)`}
+                                    className="w-full px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-purple-200 dark:border-purple-800/70 text-xs font-bold text-slate-800 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-purple-500/30 tabular-nums"
+                                />
+                            </div>
+                            {isCustomInitial && (
+                                <button
+                                    type="button"
+                                    onClick={() => setCasheaCustomInitialUsd('')}
+                                    className="text-[11px] font-bold text-purple-700 dark:text-purple-300 hover:underline shrink-0"
+                                >
+                                    Usar %
+                                </button>
+                            )}
+                        </div>
+                    )}
 
                     <div className="p-2.5 bg-white dark:bg-slate-900 border border-purple-200/80 dark:border-purple-900/40 rounded-xl space-y-1.5 text-xs">
                         <div className="flex items-baseline justify-between gap-2">

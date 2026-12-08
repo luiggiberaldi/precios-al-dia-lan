@@ -104,7 +104,7 @@ export default function ProductKardexModal({ product, onClose }) {
         <Modal
             isOpen={Boolean(product)}
             onClose={onClose}
-            title={`Kardex · ${product.name}`}
+            title={`Movimientos · ${product.name}`}
             size="max-w-xl"
         >
             <div className="space-y-4">
@@ -113,7 +113,7 @@ export default function ProductKardexModal({ product, onClose }) {
                     <div className="min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
                             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                                Stock actual
+                                Existencia actual
                             </span>
                             {product.barcode && (
                                 <span className="inline-flex items-center gap-1 text-[10px] font-mono text-slate-400 bg-white dark:bg-slate-900 px-1.5 py-0.5 rounded border border-slate-200/70 dark:border-slate-700">

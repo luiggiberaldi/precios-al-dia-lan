@@ -165,7 +165,7 @@ export default function PremiumGuard({ children, featureName = "Esta función", 
                 <BenefitItem icon={<Users size={15} className="text-brand" />} text="Registro de Clientes y Cuentas por Cobrar" />
                 <BenefitItem icon={<FileText size={15} className="text-brand" />} text="Arqueos de Caja y Reportes en PDF" />
                 <BenefitItem icon={<Share2 size={15} className="text-brand" />} text="Envío de Recibos Digitales por WhatsApp" />
-                <BenefitItem icon={<Cloud size={15} className="text-brand" />} text="Sincronización y Respaldo en la Nube" />
+                <BenefitItem icon={<Cloud size={15} className="text-brand" />} text="Copia de seguridad automática en internet" />
             </>
         );
     } else {
@@ -179,7 +179,7 @@ export default function PremiumGuard({ children, featureName = "Esta función", 
                 <BenefitItem icon={<Package size={15} className="text-brand" />} text="Gestión de Inventario y Stock" />
                 <BenefitItem icon={<Users size={15} className="text-brand" />} text="Registro de Cuentas de Clientes" />
                 <BenefitItem icon={<FileText size={15} className="text-brand" />} text="Reportes Históricos en PDF" />
-                <BenefitItem icon={<Cloud size={15} className="text-brand" />} text="Respaldo de Información en la Nube" />
+                <BenefitItem icon={<Cloud size={15} className="text-brand" />} text="Respaldo seguro de tus datos" />
                 <BenefitItem icon={<Check size={15} className="text-emerald-500" />} text="Soporte Técnico de Alta Prioridad" />
             </>
         );

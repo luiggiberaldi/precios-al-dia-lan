@@ -482,7 +482,7 @@ export default function App() {
             </div>
             <button
               onClick={() => {
-                const msg = `Hola! Necesito registrar el pago de mi mensualidad de PreciosAlDía Bodega. ID: ${deviceId}`;
+                const msg = `Hola! Necesito registrar el pago de mi mensualidad de Precios al Día. ID: ${deviceId}`;
                 window.open(`https://wa.me/584124051793?text=${encodeURIComponent(msg)}`, '_blank');
               }}
               className="px-2.5 py-1 bg-white text-amber-600 font-bold rounded-lg text-[9px] active:scale-95 transition-transform whitespace-nowrap shadow-sm hover:bg-slate-50"

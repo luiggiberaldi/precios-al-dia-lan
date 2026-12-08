@@ -105,7 +105,7 @@ export default function ChangeConfirmationModal({
 
                 <div className="mx-4 sm:mx-5 mt-4 rounded-xl border border-slate-200 dark:border-slate-700 divide-y divide-slate-100 dark:divide-slate-800 overflow-hidden">
                     <div className="flex items-center justify-between gap-3 px-3 py-3 text-sm">
-                        <span className="inline-flex items-center gap-2 font-bold text-slate-600 dark:text-slate-300"><Banknote size={16} /> Cambio físico</span>
+                        <span className="inline-flex items-center gap-2 font-bold text-slate-600 dark:text-slate-300"><Banknote size={16} /> Cambio en efectivo</span>
                         <span className="text-right font-black text-slate-800 dark:text-white">
                             {physicalLabel}
                             {hasExplicitPhysical && <span className="block text-[10px] font-medium text-slate-400">= {money(plannedPhysicalUsd)}</span>}

@@ -29,17 +29,17 @@ export default function SyncStatus() {
                     ? 'bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400'
                     : 'bg-red-50 dark:bg-red-900/20 text-red-500 dark:text-red-400 animate-pulse'
             }`}
-            title={isOnline ? 'Conectado a Internet' : 'Sin conexion a Internet'}
+            title={isOnline ? 'Conectado a internet' : 'Sin conexión a internet'}
         >
             {isOnline ? (
                 <>
                     <Wifi size={13} strokeWidth={2.5} />
-                    <span className="hidden sm:inline">Online</span>
+                    <span className="hidden sm:inline">Conectado</span>
                 </>
             ) : (
                 <>
                     <WifiOff size={13} strokeWidth={2.5} />
-                    <span>Offline</span>
+                    <span>Sin internet</span>
                 </>
             )}
         </div>

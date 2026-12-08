@@ -96,6 +96,8 @@ export default function CheckoutModal({
         setCasheaActive,
         casheaPercent,
         setCasheaPercent,
+        casheaCustomInitialUsd,
+        setCasheaCustomInitialUsd,
         casheaAmountUsd,
         casheaConfirmReady,
         casheaEnabled,
@@ -123,7 +125,7 @@ export default function CheckoutModal({
         selectedCustomerId,
     });
 
-    const CASHEA_LEVEL_MAP = { 1: 60, 2: 50, 3: 40, 4: 30, 5: 20, 6: 10 };
+    const CASHEA_LEVEL_MAP = { 1: 60, 2: 50, 3: 40, 4: 40, 5: 40, 6: 40 };
     const cashKeptUsd = round2(Math.min(Math.max(0, Number(tipAmountUsd) || 0), changeUsd));
     const changeToDeliverUsd = round2(Math.max(0, subR(changeUsd, cashKeptUsd)));
     const declaredPhysicalUsd = round2(Math.min(
@@ -466,15 +468,16 @@ export default function CheckoutModal({
                                             Cuota Inicial (%)
                                         </span>
                                         <div className="grid grid-cols-6 gap-1">
-                                            {[60, 50, 40, 30, 20, 10].map(pct => (
+                                            {[60, 50, 40, 25, 20, 0].map(pct => (
                                                 <button
                                                     key={pct}
                                                     onClick={() => {
                                                         triggerHaptic && triggerHaptic();
+                                                        setCasheaCustomInitialUsd('');
                                                         setCasheaPercent(pct);
                                                     }}
                                                     className={`py-1.5 text-xs font-black rounded-lg transition-all ${
-                                                        casheaPercent === pct
+                                                        !casheaCustomInitialUsd && casheaPercent === pct
                                                             ? 'bg-purple-600 text-white shadow-md'
                                                             : 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'
                                                     }`}
@@ -482,6 +485,22 @@ export default function CheckoutModal({
                                                     {pct}%
                                                 </button>
                                             ))}
+                                        </div>
+                                        <div className="mt-2 flex items-center gap-2">
+                                            <label className="text-[10px] font-bold text-purple-700 dark:text-purple-300 shrink-0">
+                                                Inicial exacta ($):
+                                            </label>
+                                            <input
+                                                type="number"
+                                                inputMode="decimal"
+                                                min={0}
+                                                max={cartTotalUsd}
+                                                step="0.01"
+                                                value={casheaCustomInitialUsd}
+                                                onChange={(e) => setCasheaCustomInitialUsd(e.target.value)}
+                                                placeholder="Opcional (app Cashea)"
+                                                className="flex-1 px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-purple-200 dark:border-purple-800 text-xs font-bold text-slate-800 dark:text-white"
+                                            />
                                         </div>
                                     </div>
 
@@ -492,9 +511,11 @@ export default function CheckoutModal({
                                             <span className="font-black text-slate-800 dark:text-white">${cartTotalUsd.toFixed(2)}</span>
                                         </div>
                                         <div className="flex justify-between items-center text-xs">
-                                            <span className="font-bold text-slate-500 dark:text-slate-400">Cuota Inicial ({casheaPercent}%):</span>
+                                            <span className="font-bold text-slate-500 dark:text-slate-400">
+                                                {casheaCustomInitialUsd ? 'Cuota Inicial (exacta):' : `Cuota Inicial (${casheaPercent}%):`}
+                                            </span>
                                             <span className="font-black text-purple-700 dark:text-purple-400">
-                                                ${round2(mulR(cartTotalUsd, casheaPercent / 100)).toFixed(2)}
+                                                ${round2(Math.max(0, subR(cartTotalUsd, casheaAmountUsd))).toFixed(2)}
                                             </span>
                                         </div>
                                         <div className="flex justify-between items-center text-xs">
@@ -511,8 +532,8 @@ export default function CheckoutModal({
                                                 Cobrar inicial en caja:
                                             </span>
                                             <span className="text-xs font-black text-amber-900 dark:text-amber-200 tabular-nums">
-                                                ${round2(mulR(cartTotalUsd, casheaPercent / 100)).toFixed(2)}
-                                                {effectiveRate > 0 ? ` · ${formatBs(mulR(round2(mulR(cartTotalUsd, casheaPercent / 100)), effectiveRate))} Bs` : ''}
+                                                ${round2(Math.max(0, subR(cartTotalUsd, casheaAmountUsd))).toFixed(2)}
+                                                {effectiveRate > 0 ? ` · ${formatBs(mulR(round2(Math.max(0, subR(cartTotalUsd, casheaAmountUsd))), effectiveRate))} Bs` : ''}
                                             </span>
                                         </div>
                                     </div>

@@ -999,3 +999,35 @@
 - `src/components/Sales/SearchBar.jsx`: cada opción de presentación (2 o 3 niveles y modo clásico) muestra ahora el precio en **`Bs`** debajo del precio en `$`, calculado con `mulR` y `formatBs` usando la tasa vigente (`effectiveRate`).
 **Casos y errores:** mejora visual puntual; sin errores nuevos.
 **Verificación:** ESLint (`0` errores) y `bun run docs:check`. No verificado aún con clic manual en pantalla ni empaquetado en nuevo `.exe`.
+
+
+## 2026-12-08 — Porcentajes oficiales de Cashea e inicial exacta en Caja (PC y móvil)
+
+**Contexto:** al verificar Cashea contra la tabla oficial de Club Cashea Más (`cashea.app`), se comprobó que Niveles 3–6 tienen 40% estándar (y 25%/20%/0% en promociones) y que en mostrador suele aparecer «Inicial Flexible» o línea parcial que requiere ingresar un monto exacto en USD.
+**Cambios:**
+- `src/components/Sales/CheckoutModalPOS/hooks/usePaymentCalculations.js`, `useCheckoutPosAmounts.js`, `src/hooks/useCheckoutCalculations.js`: soporte de `casheaCustomInitialUsd` manteniendo `Inicial + Financiado === Total` al centavo.
+- `src/components/Sales/CheckoutModalPOS/components/CasheaPanel.jsx`, `PaymentLeftColumn.jsx`, `CheckoutModalPOS/index.jsx` y `src/components/Sales/CheckoutModal.jsx`: botones rápidos actualizados a `60% (Nivel 1)`, `50% (Nivel 2)`, `40% (Nivel 3+)`, `25% (Promo)`, `20% (Promo)`, `0% (Sin inicial)` y campo opcional **`Inicial exacta ($)`**.
+**Casos y errores:** ajuste sobre flujo existente; sin errores nuevos.
+**Verificación:** ESLint (`0` errores), `bun run docs:check` y `bun run build`. No verificado aún con clic manual en pantalla.
+
+
+## 2026-12-08 — Texto «Cambio físico» cambiado a «Cambio en efectivo» en confirmación de vuelto
+
+**Contexto:** el dueño pidió usar español cotidiano venezolano en la pantalla de confirmación de vuelto.
+**Cambios:**
+- `src/components/Sales/CheckoutModalPOS/components/ChangeConfirmationModal.jsx`: reemplazado *«Cambio físico»* por *«Cambio en efectivo»*.
+**Casos y errores:** ajuste textual puntual; sin errores nuevos.
+**Verificación:** ESLint (`0` errores) y `bun run docs:check`.
+
+
+## 2026-12-08 — Auditoría y limpieza de copy al español venezolano de mostrador
+
+**Contexto:** el dueño pidió auditar el copy visible del sistema y aplicar todas las mejoras (marca limpia, cero anglicismos y cero jerga de contador o sistemas).
+**Cambios:**
+- Marca limpia (`PreciosAlDía Bodega` → `Precios al Día` e `impresora compartida`): `src/App.jsx`, `src/components/Dashboard/DashboardStats.jsx`, `src/components/Settings/PrinterHardwareManager.jsx`.
+- Anglicismos fuera (`Online/Offline` → `Conectado/Sin internet`, `Exportar/Importar Backup` → `Guardar/Restaurar copia de seguridad`): `src/components/SyncStatus.jsx`, `src/components/SettingsModal.jsx`.
+- `Kardex` unificado a `Movimientos`: `src/components/Products/ProductCard.jsx`, `src/components/Products/ProductKardexModal.jsx`.
+- `Stock` reemplazado por palabras de mostrador (*Agotados*, *Por agotarse*, *Por reponer*, *Entrada / Salida por lote*, *Ganancia en mercancía*, *Existencia actual*): `src/components/Dashboard/DashboardActionAlerts.jsx`, `src/components/Products/ProductsToolbar.jsx`, `src/components/Products/ProductKardexModal.jsx`, `src/views/OwnerMonitorView.jsx`.
+- Tecnicismos suavizados (`Entrar y actualizar datos`, `Tasas actualizadas`, `Actualizando`, `Copia de seguridad automática en internet`, `¿Seguro que quieres quitar este producto del inventario?`): `src/views/ResetPasswordView.jsx`, `src/components/Dashboard/AjusteRapidoTasaModal.jsx`, `src/components/security/PremiumGuard.jsx`, `src/views/OwnerMonitorView.jsx`.
+**Casos y errores:** mejora de textos UX sin tocar lógica ni pruebas; sin errores nuevos.
+**Verificación:** ESLint (`0` errores), `bun run docs:check` (`0` errores) y `bun run build`.

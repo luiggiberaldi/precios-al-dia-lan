@@ -44,6 +44,8 @@ const PaymentLeftColumn = ({
     setCasheaActive,
     casheaPercent,
     setCasheaPercent,
+    casheaCustomInitialUsd = '',
+    setCasheaCustomInitialUsd,
     casheaAmountUsd,
     casheaEnabled,
     casheaMeetsMinimum,
@@ -117,6 +119,8 @@ const PaymentLeftColumn = ({
                     setCasheaActive={setCasheaActive}
                     casheaPercent={casheaPercent}
                     setCasheaPercent={setCasheaPercent}
+                    casheaCustomInitialUsd={casheaCustomInitialUsd}
+                    setCasheaCustomInitialUsd={setCasheaCustomInitialUsd}
                     casheaAmountUsd={casheaAmountUsd}
                     totalUSD={totalUSD}
                     tasaSegura={tasaSegura}

@@ -43,7 +43,7 @@ export default function DashboardStats({
                     <button
                         type="button"
                         className="text-xs font-bold bg-brand hover:bg-brand-dark text-white transition-colors px-4 py-2 rounded-xl shadow-sm active:scale-95 shrink-0"
-                        onClick={() => window.open(`https://wa.me/584124051793?text=Hola! Quiero adquirir la licencia Premium de PreciosAlDía Bodega. Mi ID de instalación es: ${deviceId || 'N/A'}`.replace(/\s+/g, '%20'), '_blank')}
+                        onClick={() => window.open(`https://wa.me/584124051793?text=Hola! Quiero adquirir la licencia Premium de Precios al Día. Mi ID de instalación es: ${deviceId || 'N/A'}`.replace(/\s+/g, '%20'), '_blank')}
                     >
                         Adquirir licencia
                     </button>

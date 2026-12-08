@@ -47,9 +47,9 @@ export default function AjusteRapidoTasaModal({
         try {
             if (updateData) {
                 await updateData(false);
-                showToast('Tasas sincronizadas con éxito', 'success');
+                showToast('Tasas actualizadas', 'success');
             } else {
-                showToast('Servicio de sincronización no disponible', 'warning');
+                showToast('No se pudieron actualizar las tasas ahora', 'warning');
             }
         } catch (e) {
             console.error('Error sincronizando tasas:', e);

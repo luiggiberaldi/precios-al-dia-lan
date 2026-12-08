@@ -19,17 +19,26 @@ export const usePaymentCalculations = ({
     pagoSaldoFavor,
     casheaActive = false,
     casheaPercent = 60,
+    casheaCustomInitialUsd = '',
     copEnabled = false,
     tasaCop = 0,
 }) => {
     const tasaSegura = tasa > 0 ? tasa : 1;
     const safeTasaCop = tasaCop > 0 ? tasaCop : 0;
 
-    // Monto financiado por Cashea
+    // Monto financiado por Cashea (soporta % estándar o inicial exacta de la app Cashea)
     const casheaAmountUsd = useMemo(() => {
         if (!casheaActive) return 0;
+        const trimmed = String(casheaCustomInitialUsd ?? '').trim();
+        if (trimmed !== '') {
+            const customInitial = Number(trimmed.replace(',', '.'));
+            if (Number.isFinite(customInitial) && customInitial >= 0) {
+                const clamped = Math.min(totalUSD, round2(customInitial));
+                return round2(Math.max(0, subR(totalUSD, clamped)));
+            }
+        }
         return round2(mulR(totalUSD, (100 - casheaPercent) / 100));
-    }, [casheaActive, totalUSD, casheaPercent]);
+    }, [casheaActive, totalUSD, casheaPercent, casheaCustomInitialUsd]);
 
     // Total pagado en USD (convirtiendo BS y COP)
     const totalPagadoUSD = useMemo(() => {

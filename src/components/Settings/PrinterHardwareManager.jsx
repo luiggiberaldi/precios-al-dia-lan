@@ -108,7 +108,7 @@ export default function PrinterHardwareManager({ paperWidth, setPaperWidth, show
         triggerHaptic?.();
         if (next) loadLanPrinters();
         showToast?.(
-            next ? 'Los tickets se enviarán a la ticketera de la Caja Principal (LAN)' : 'Impresión por red LAN desactivada',
+            next ? 'Los recibos se enviarán a la impresora de la Caja Principal' : 'Impresión compartida desactivada',
             'info',
         );
     };

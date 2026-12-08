@@ -17,6 +17,7 @@ export function useCheckoutPosAmounts({
     const casheaMinAmount = parseFloat(localStorage.getItem('cashea_min_amount') || '0') || 0;
     const [casheaActive, setCasheaActive] = useState(false);
     const [casheaPercent, setCasheaPercent] = useState(60);
+    const [casheaCustomInitialUsd, setCasheaCustomInitialUsd] = useState('');
 
     // Vuelto distribución
     const [distVueltoUSD, setDistVueltoUSD] = useState('');
@@ -91,6 +92,7 @@ export function useCheckoutPosAmounts({
         pagoSaldoFavor,
         casheaActive,
         casheaPercent,
+        casheaCustomInitialUsd,
         copEnabled,
         tasaCop,
     });
@@ -149,7 +151,8 @@ export function useCheckoutPosAmounts({
         totalPagadoBS, casheaAmountUsd, faltaPorPagar, rateError, casheaActive, casheaPercent,
         setChangeConfirmation, dynamicCartTotals, faltaPorPagarBS, tipAmountUsd,
         changeDestinationSelected, changeRemainder, showMobileChangeDetails, casheaEnabled,
-        casheaMeetsMinimum, casheaMinAmount, setCasheaActive, setCasheaPercent, repricedActive, totalPagadoUSD,
+        casheaMeetsMinimum, casheaMinAmount, setCasheaActive, setCasheaPercent,
+        casheaCustomInitialUsd, setCasheaCustomInitialUsd, repricedActive, totalPagadoUSD,
         changeAllocationComplete, changeConfirmation, plannedPhysicalUsd, plannedWalletUsd,
         unallocatedChangeUsd, hasPhysicalDistribution,
     };

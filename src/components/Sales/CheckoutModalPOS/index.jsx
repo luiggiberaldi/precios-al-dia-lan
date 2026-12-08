@@ -89,7 +89,8 @@ export default function CheckoutModalPOS({
         totalPagadoBS, casheaAmountUsd, faltaPorPagar, rateError, casheaActive, casheaPercent,
         setChangeConfirmation, dynamicCartTotals, faltaPorPagarBS, tipAmountUsd,
         changeDestinationSelected, changeRemainder, showMobileChangeDetails, casheaEnabled,
-        casheaMeetsMinimum, casheaMinAmount, setCasheaActive, setCasheaPercent, repricedActive, totalPagadoUSD,
+        casheaMeetsMinimum, casheaMinAmount, setCasheaActive, setCasheaPercent,
+        casheaCustomInitialUsd, setCasheaCustomInitialUsd, repricedActive, totalPagadoUSD,
         changeAllocationComplete, changeConfirmation, plannedPhysicalUsd, plannedWalletUsd,
         unallocatedChangeUsd,
     } = useCheckoutPosAmounts({
@@ -293,6 +294,8 @@ export default function CheckoutModalPOS({
                         setCasheaActive={setCasheaActive}
                         casheaPercent={casheaPercent}
                         setCasheaPercent={setCasheaPercent}
+                        casheaCustomInitialUsd={casheaCustomInitialUsd}
+                        setCasheaCustomInitialUsd={setCasheaCustomInitialUsd}
                         casheaAmountUsd={casheaAmountUsd}
                         effectiveRate={effectiveRate}
                         elegirVuelto={elegirVuelto}

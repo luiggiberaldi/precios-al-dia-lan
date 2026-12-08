@@ -37,6 +37,7 @@ export function useCheckoutCalculations({
     // -- Cashea Hook Integration --
     const [casheaActive, setCasheaActive] = useState(false);
     const [casheaPercent, setCasheaPercent] = useState(60);
+    const [casheaCustomInitialUsd, setCasheaCustomInitialUsd] = useState('');
     const [configTick, setConfigTick] = useState(0);
 
     useEffect(() => {
@@ -127,11 +128,19 @@ export function useCheckoutCalculations({
         }));
     }, [barValues, paymentMethods, effectiveRate, tasaCop, safeRate, safeTasaCop]);
 
-    // Monto que Cashea cubre (virtual, se agrega como pago al confirmar)
+    // Monto que Cashea cubre (soporta % estándar o inicial exacta de la app Cashea)
     const casheaAmountUsd = useMemo(() => {
         if (!casheaActive) return 0;
+        const trimmed = String(casheaCustomInitialUsd ?? '').trim();
+        if (trimmed !== '') {
+            const customInitial = Number(trimmed.replace(',', '.'));
+            if (Number.isFinite(customInitial) && customInitial >= 0) {
+                const clamped = Math.min(cartTotalUsd, round2(customInitial));
+                return round2(Math.max(0, subR(cartTotalUsd, clamped)));
+            }
+        }
         return round2(mulR(cartTotalUsd, (100 - casheaPercent) / 100));
-    }, [casheaActive, casheaPercent, cartTotalUsd]);
+    }, [casheaActive, casheaPercent, casheaCustomInitialUsd, cartTotalUsd]);
 
     const totalPaidWithCasheaUsd = round2(totalPaidUsd + casheaAmountUsd);
 
@@ -514,6 +523,8 @@ export function useCheckoutCalculations({
         setCasheaActive,
         casheaPercent,
         setCasheaPercent,
+        casheaCustomInitialUsd,
+        setCasheaCustomInitialUsd,
         casheaAmountUsd,
         casheaConfirmReady,
         casheaEnabled,

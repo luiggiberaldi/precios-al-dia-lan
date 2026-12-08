@@ -1100,7 +1100,7 @@ export default function OwnerMonitorView({ theme, toggleTheme, triggerHaptic, ra
     // Determinar si la caja está actualmente inactiva (sin turno abierto)
     const isShiftActive = activeShiftApertura !== null || activeShiftSales.length > 0;
     const connectionLabel = isConnected
-        ? (syncState === SUPERVISOR_SYNC_STATES.CONNECTED ? 'En Vivo' : 'Sincronizando')
+        ? (syncState === SUPERVISOR_SYNC_STATES.CONNECTED ? 'En Vivo' : 'Actualizando')
         : syncState === SUPERVISOR_SYNC_STATES.PULLING
             ? 'Recuperando'
             : syncState === SUPERVISOR_SYNC_STATES.DEGRADED
@@ -1786,7 +1786,7 @@ export default function OwnerMonitorView({ theme, toggleTheme, triggerHaptic, ra
                                             <div className="flex items-center justify-between mb-3 gap-2">
                                                 <h3 className="text-sm font-black text-slate-800 dark:text-white flex items-center gap-2 truncate">
                                                     <Package size={18} className="text-amber-500 shrink-0" />
-                                                    <span>Stock Crítico</span>
+                                                    <span>Por reponer</span>
                                                 </h3>
                                                 <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-350 shrink-0">
                                                     {allCriticalProducts.length} total
@@ -1809,7 +1809,7 @@ export default function OwnerMonitorView({ theme, toggleTheme, triggerHaptic, ra
                                                             : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
                                                     }`}
                                                 >
-                                                    <span>Stock Bajo</span>
+                                                    <span>Por agotarse</span>
                                                     <span className={`text-[10px] font-black px-1.5 py-0.5 rounded-full ${
                                                         criticalStockTab === 'bajo'
                                                             ? 'bg-amber-100 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300'
@@ -1867,7 +1867,7 @@ export default function OwnerMonitorView({ theme, toggleTheme, triggerHaptic, ra
                                                 <div className="py-8 text-center text-slate-400 space-y-1">
                                                     <p className="text-xs font-black text-emerald-600 dark:text-emerald-400">
                                                         {criticalStockTab === 'bajo'
-                                                            ? '¡Sin stock bajo!'
+                                                            ? '¡Sin productos por agotarse!'
                                                             : criticalStockTab === 'agotado'
                                                             ? '¡Sin agotados!'
                                                             : '¡Todo el inventario en orden!'}
@@ -2257,7 +2257,7 @@ export default function OwnerMonitorView({ theme, toggleTheme, triggerHaptic, ra
 
                             {/* Ganancia Potencial */}
                             <div className="bg-white dark:bg-slate-900 p-4 sm:p-5 rounded-3xl border border-slate-200/60 dark:border-slate-800/80 shadow-sm flex flex-col justify-between min-h-[90px] sm:min-h-[110px]">
-                                <span className="text-[9px] sm:text-[10px] font-black uppercase tracking-wider text-slate-400">Ganancia en Stock</span>
+                                <span className="text-[9px] sm:text-[10px] font-black uppercase tracking-wider text-slate-400">Ganancia en mercancía</span>
                                 <div className="flex items-end justify-between mt-1">
                                     <span className="font-outfit text-xl sm:text-2xl font-black text-blue-600 dark:text-blue-400 tabular-nums leading-none">
                                         ${inventoryMetrics.expectedProfit.toFixed(2)}
@@ -2514,7 +2514,7 @@ export default function OwnerMonitorView({ theme, toggleTheme, triggerHaptic, ra
                                 </div>
                             </div>
                             <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 leading-relaxed">
-                                ¿Deseas dar de baja este producto del catálogo activo de la caja registradora? Esta orden se sincronizará de inmediato.
+                                ¿Seguro que quieres quitar este producto del inventario? El cambio se actualizará solo en tu caja.
                             </p>
                         </div>
                         <div className="flex gap-2.5 sm:gap-3 pt-1">

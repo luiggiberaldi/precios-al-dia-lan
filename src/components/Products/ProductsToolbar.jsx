@@ -272,10 +272,10 @@ const ProductsToolbar = ({
                                     ? 'bg-amber-500 text-white border-amber-600 shadow-sm font-black'
                                     : 'bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-300 border-amber-200/70 dark:border-amber-800/40 hover:bg-amber-100 dark:hover:bg-amber-900/40'
                             }`}
-                            title={isLowStockActive ? "Quitar filtro de bajo stock" : "Filtrar productos por agotarse"}
+                            title={isLowStockActive ? "Quitar filtro de por agotarse" : "Filtrar productos por agotarse"}
                         >
                             <AlertTriangle size={12} className={isLowStockActive ? 'text-white shrink-0' : 'text-amber-500 shrink-0'} />
-                            <span>{lowStockCount} bajo stock</span>
+                            <span>{lowStockCount} por agotarse</span>
                             {isLowStockActive && <X size={11} className="ml-0.5 opacity-80" />}
                         </button>
                     )}
@@ -365,7 +365,7 @@ const ProductsToolbar = ({
                                             <Boxes size={16} strokeWidth={2} />
                                         </div>
                                         <div className="min-w-0">
-                                            <p className="text-xs font-bold text-slate-800 dark:text-white">Ajuste de Stock por Lote</p>
+                                            <p className="text-xs font-bold text-slate-800 dark:text-white">Entrada / Salida por lote</p>
                                             <p className="text-[10px] text-slate-500 dark:text-slate-400 leading-tight">Ingreso o egreso masivo de mercancía</p>
                                         </div>
                                     </button>
