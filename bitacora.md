@@ -912,3 +912,14 @@
 - `tests/labelDirectPrint.test.js` (nuevo): pruebas unitarias de impresión directa de etiquetas y escape XSS.
 **Casos y errores:** continuidad de `CASO-021`. Sin errores nuevos.
 **Verificación:** `tests/labelDirectPrint.test.js`, `tests/lan/lanProductImageSearch.test.js`, `bun run lint`, `bun run build`, `bun run docs:check` y deploy vivo en Cloudflare (`preciosaldia-lan-supervisor` y `preciosaldia-app`). Pendiente verificación física en impresora térmica real POS-58/POS-80 en Windows.
+
+
+## 2026-12-07 — Pulido visual de tarjetas Auto-foto y orden de relevancia
+
+**Contexto:** en capturas reales del dueño se vio que la etiqueta superior (`FARMATODO`, `OPENFOODFACTS`, `LOCAL`) quedaba cortada detrás de la foto, y que coincidencias secundarias o fotos borrosas de OpenFoodFacts se colaban por encima de productos más aproximados (`Sal Del Mar`, `Azúcar Cristal`, `Té Cristal`).
+**Cambios:**
+- `src/components/Products/form/AutoPhotoGallery.jsx`: la etiqueta de origen ahora va en su propia fila limpia arriba de la foto (nunca superpuesta) y se abrevia `OpenFoodFacts` como `Web`.
+- `desktop/server/imageSearchCore.mjs`: mayor peso a la primera palabra clave (tipo de producto) y penalización cuando falta (`Harina Dulce Mar` ya no supera a `Sal`), solo fotos frontales en OpenFoodFacts y prioridad a fotos de estudio de tiendas venezolanas y catálogo local.
+- `tests/lan/lanProductImageSearch.test.js`: nueva prueba de regresión para `Sal Del Mar 1 Kg`.
+**Casos y errores:** continuidad de `CASO-021`. Sin errores nuevos.
+**Verificación:** `tests/lan/lanProductImageSearch.test.js` (13/13), ESLint (0 errores) y `bun run docs:check`.

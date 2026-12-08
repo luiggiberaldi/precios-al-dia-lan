@@ -314,15 +314,20 @@ export function scoreProductCandidate(queryInfo, candidate, { lenient = false, b
 
     const titleWords = normalizeSearchText(titleRaw).split(' ').filter(Boolean);
     const firstWord = titleWords[0] || '';
+    const firstQueryToken = q.coreTokens[0] || '';
+    let matchedPrimaryType = false;
 
-    for (const token of q.coreTokens) {
+    for (let idx = 0; idx < q.coreTokens.length; idx += 1) {
+        const token = q.coreTokens[idx];
         const tokenStem = stemSpanishPlural(token);
+        const isPrimary = idx === 0;
 
         if (wordSet.has(token) || (token.length >= 4 && stemSet.has(tokenStem))) {
             matchedCore += 1;
-            score += 30;
+            score += isPrimary ? 44 : 34;
+            if (isPrimary) matchedPrimaryType = true;
             if (firstWord === token || stemSpanishPlural(firstWord) === tokenStem) {
-                score += 8;
+                score += isPrimary ? 16 : 8;
             }
             continue;
         }
@@ -337,7 +342,8 @@ export function scoreProductCandidate(queryInfo, candidate, { lenient = false, b
         );
         if (partialHit) {
             matchedCore += 1;
-            score += 18;
+            score += isPrimary ? 24 : 18;
+            if (isPrimary) matchedPrimaryType = true;
             continue;
         }
 
@@ -349,7 +355,8 @@ export function scoreProductCandidate(queryInfo, candidate, { lenient = false, b
             );
             if (fuzzyHit) {
                 matchedCore += 1;
-                score += 16;
+                score += isPrimary ? 20 : 14;
+                if (isPrimary) matchedPrimaryType = true;
             }
         }
     }
@@ -358,8 +365,15 @@ export function scoreProductCandidate(queryInfo, candidate, { lenient = false, b
         return 0;
     }
 
+    // Si la consulta empieza por un tipo de producto (ej. "Sal Del Mar", "Azucar Cristal")
+    // y el candidato NO contiene esa primera palabra, penalizar fuerte para que "Harina Dulce Mar"
+    // nunca aparezca por encima de una Sal real.
+    if (firstQueryToken && !matchedPrimaryType) {
+        score = score > 22 ? score - 22 : 1;
+    }
+
     if (q.coreTokens.length >= 2 && matchedCore === q.coreTokens.length) {
-        score += 40;
+        score += 48;
     } else if (!lenient && q.coreTokens.length >= 3 && matchedCore * 2 < q.coreTokens.length) {
         return 0;
     }
@@ -678,7 +692,8 @@ export async function searchOpenFoodFacts(rawQuery, { fetchImpl = globalThis.fet
     if (!Array.isArray(data?.products)) return [];
     const out = [];
     for (const prod of data.products) {
-        const img = prod?.image_front_url || prod?.image_url;
+        // Preferir solo foto frontal (evita fotos borrosas de la parte trasera / tabla nutricional)
+        const img = prod?.image_front_url;
         const baseName = prod?.product_name_es || prod?.product_name || '';
         const brand = prod?.brands ? String(prod.brands).split(',')[0].trim() : '';
         const qty = prod?.quantity ? String(prod.quantity).trim() : '';
@@ -922,13 +937,13 @@ export async function searchProductImagesCore(
             const imgPath = entry?.image_path || entry?.image_url;
             if (!imgPath) continue;
             const score = scoreProductCandidate(queryInfo, entry, { barcode: cleanBarcode });
-            if (score >= 24) {
+            if (score >= 28) {
                 pool.push({
                     title: entry.name || 'Producto',
                     slug: entry.slug || '',
                     dataUri: imgPath,
                     source: 'local',
-                    score,
+                    score: score + 8,
                 });
             }
         }
@@ -977,7 +992,15 @@ export async function searchProductImagesCore(
             );
         }
 
-        const pushWebItems = (settledList, { minScore = 18, bonus = 0 } = {}) => {
+        const providerQualityBonus = (provider) => {
+            if (provider === 'Farmatodo' || provider === 'InstaMarket') return 10;
+            if (provider === 'Locatel') return 8;
+            if (provider === 'TuttoFarma') return 6;
+            if (provider === 'OpenFoodFacts') return -10;
+            return -6;
+        };
+
+        const pushWebItems = (settledList, { minScore = 24, bonus = 0 } = {}) => {
             let added = 0;
             for (const res of settledList) {
                 if (res.status !== 'fulfilled' || !Array.isArray(res.value)) continue;
@@ -994,7 +1017,7 @@ export async function searchProductImagesCore(
                             thumbUrl: webItem.thumb_url || null,
                             source: 'web',
                             provider: webItem.provider || 'Web',
-                            score: score + bonus,
+                            score: score + bonus + providerQualityBonus(webItem.provider),
                         });
                         added += 1;
                     }
@@ -1004,8 +1027,7 @@ export async function searchProductImagesCore(
         };
 
         const storeSettled = await Promise.allSettled(storeTasks);
-        // Tiendas venezolanas curadas tienen ligera prioridad sobre buscadores genéricos
-        const storeHits = pushWebItems(storeSettled, { minScore: 18, bonus: 4 });
+        const storeHits = pushWebItems(storeSettled, { minScore: 24, bonus: 0 });
 
         // Reintento simplificado automático si el nombre completo no trajo suficientes opciones
         const simplified = generateSimplifiedQuery(queryInfo);

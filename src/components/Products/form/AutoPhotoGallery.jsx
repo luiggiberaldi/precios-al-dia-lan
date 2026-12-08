@@ -116,9 +116,10 @@ export default function AutoPhotoGallery({
                     {visibleMatches.map((m) => {
                         const previewKey = m.previewUrl || m.dataUri;
                         const isPickingThis = selectingUri === m.dataUri;
+                        const rawProvider = m.provider || (m.source === 'cloud' ? 'Catálogo' : 'Web');
                         const badgeLabel = m.source === 'local'
                             ? 'Local'
-                            : (m.provider || (m.source === 'cloud' ? 'Catálogo' : 'Web'));
+                            : (rawProvider === 'OpenFoodFacts' ? 'Web' : rawProvider);
                         const badgeStyle = m.source === 'local'
                             ? 'bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-300'
                             : 'bg-brand/15 dark:bg-brand/25 text-brand-dark dark:text-brand';
@@ -129,13 +130,15 @@ export default function AutoPhotoGallery({
                                 type="button"
                                 disabled={isBusy}
                                 onClick={() => onSelect?.(m.dataUri)}
-                                className="flex-shrink-0 w-28 min-h-[108px] bg-white dark:bg-surface-900 border border-surface-200 dark:border-surface-700 rounded-xl p-2 cursor-pointer hover:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 transition-colors flex flex-col items-center justify-between gap-1.5 text-center relative disabled:opacity-60 disabled:cursor-wait"
+                                className="flex-shrink-0 w-32 min-h-[128px] bg-white dark:bg-surface-900 border border-surface-200 dark:border-surface-700 rounded-xl p-2 cursor-pointer hover:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 transition-colors flex flex-col items-center justify-between gap-1.5 text-center relative disabled:opacity-60 disabled:cursor-wait"
                             >
-                                <span
-                                    className={`absolute top-1 right-1 px-1.5 py-0.5 rounded-md text-[8px] font-black uppercase leading-none ${badgeStyle}`}
-                                >
-                                    {badgeLabel}
-                                </span>
+                                <div className="w-full flex justify-end">
+                                    <span
+                                        className={`px-1.5 py-0.5 rounded-md text-[8px] font-black uppercase leading-none truncate max-w-full ${badgeStyle}`}
+                                    >
+                                        {badgeLabel}
+                                    </span>
+                                </div>
                                 <div className="w-16 h-16 rounded-lg overflow-hidden bg-surface-50 dark:bg-surface-800 flex items-center justify-center shrink-0 relative">
                                     <img
                                         src={previewKey}

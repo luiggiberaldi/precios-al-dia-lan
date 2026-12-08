@@ -57,6 +57,16 @@ describe('Motor de coincidencias para fotos de productos (productImageMatcher)',
 
         expect(generateSimplifiedQuery('Refresco Glup Uva 2L Retornable Familiar')).toBe('refresco glup uva');
     });
+
+    it('prioriza el tipo de producto principal para que "Sal Del Mar 1 Kg" nunca saque Harina arriba de Sal', () => {
+        const ranked = rankImageCandidates('Sal Del Mar 1 Kg', [
+            { name: 'Harina de Trigo Leudante Dulce Mar 1Kg', slug: 'harina-dulce-mar-1kg', image_path: '/images/catalog/harina.webp' },
+            { name: 'Sal Bahia 1Kg', slug: 'sal-bahia-1kg', image_path: '/images/catalog/sal-bahia.webp' },
+            { name: 'Sal Mia', slug: 'sal-mia', image_path: '/images/catalog/sal-mia.webp' },
+        ]);
+        expect(ranked[0].slug).toBe('sal-bahia-1kg');
+        expect(ranked[1].slug).toBe('sal-mia');
+    });
 });
 
 describe('Endpoints /api/search-image y /api/image-proxy en lanServer.mjs', () => {
