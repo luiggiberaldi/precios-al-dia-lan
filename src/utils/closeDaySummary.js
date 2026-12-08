@@ -227,7 +227,7 @@ export function buildCloseDaySummary({
 
     push({
         key: 'ganancia',
-        label: 'Ganancia estimada (devengada)',
+        label: 'Ganancia estimada de ventas',
         short: 'Ganancia estimada',
         hint: 'Incluye el margen de lo vendido a crédito, aunque todavía no se cobre',
         usd: gananciaUsd,

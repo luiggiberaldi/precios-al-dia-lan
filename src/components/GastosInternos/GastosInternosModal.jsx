@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { Modal } from '../Modal';
 import CustomSelect from '../CustomSelect';
 import { getActivePaymentMethods, getPaymentIcon, getPaymentLabel } from '../../config/paymentMethods';
@@ -30,10 +30,12 @@ import {
     Lock,
 } from 'lucide-react';
 import { getLocalISODate } from '../../utils/dateHelpers';
-import { round2, mulR, divR } from '../../utils/dinero';
+import { round2, round3, mulR, divR } from '../../utils/dinero';
 import { isCashMethodId } from '../../utils/gastoInterno';
 import { findOpenCashShift } from '../../utils/cashShift';
 import { calcularFondoEnGaveta } from '../../utils/fondoGaveta';
+import { productMatchesSearch } from '../../utils/searchMatch';
+import { isGranelProduct, granelStockUnitLabel } from '../../utils/granel';
 import { useAuthStore } from '../../hooks/store/useAuthStore';
 import { usePermissions, PERMISSIONS } from '../../hooks/usePermissions';
 
@@ -123,6 +125,13 @@ const QUICK_EXPENSE_CHIPS = [
     { label: 'Agua', description: 'Agua / botellón', category: 'servicios' },
 ];
 
+const RETIRO_REASONS = [
+    { id: 'consumo_propio', label: 'Consumo propio',   noteHint: 'Ej. Para la casa, comida del día...' },
+    { id: 'uso_local',      label: 'Uso del local',    noteHint: 'Ej. Café, jabón o insumos del negocio...' },
+    { id: 'danado',         label: 'Dañado / vencido', noteHint: 'Ej. Envase roto, producto vencido...' },
+    { id: 'cortesia',       label: 'Cortesía',         noteHint: 'Ej. Muestra o regalo a un cliente...' },
+];
+
 export default function GastosInternosModal({
     isOpen,
     onClose,
@@ -140,7 +149,7 @@ export default function GastosInternosModal({
     const { can } = usePermissions();
     const canDeleteGasto = can(PERMISSIONS.CASH_MANAGE);
 
-    const [activeTab, setActiveTab]           = useState('registrar');
+    const [activeTab, setActiveTab]           = useState('gasto'); // 'gasto' | 'autoconsumo' | 'historial'
     // ── Campos de gasto normal ──
     const [description, setDescription]       = useState('');
     const [category, setCategory]             = useState('');
@@ -154,13 +163,15 @@ export default function GastosInternosModal({
     const [paymentMethods, setPaymentMethods] = useState([]);
     const [loadingMethods, setLoadingMethods] = useState(true);
     // ── Modo autoconsumo ──
-    const [isAutoconsumo, setIsAutoconsumo]   = useState(false);
+    const isAutoconsumo = activeTab === 'autoconsumo';
     const [productSearch, setProductSearch]   = useState('');
-    const [selectedItems, setSelectedItems]   = useState([]); // [{ id, name, stock, costUsd, priceUsd, qty, valoracion }]
+    const [selectedItems, setSelectedItems]   = useState([]); // [{ id, name, stock, costUsd, priceUsd, qty, qtyInput, isGranel, unitLabel, useSalePriceFallback }]
     const [valoracion, setValoracion]         = useState('costo'); // 'costo' | 'venta'
+    const [retiroReason, setRetiroReason]     = useState('consumo_propio');
     const [showResults, setShowResults]       = useState(false);
     const [lastSeenCount, setLastSeenCount]   = useState(0);
     const [gastoToVoid, setGastoToVoid]       = useState(null);
+    const productSearchRef = useRef(null);
 
     // Fetch active payment methods
     useEffect(() => {
@@ -215,56 +226,64 @@ export default function GastosInternosModal({
             setShowNoteField(false);
             setKeepOpen(false);
             setIsSubmitting(false);
-            setActiveTab('registrar');
-            setIsAutoconsumo(false);
+            setActiveTab('gasto');
             setSelectedItems([]);
             setProductSearch('');
             setValoracion('costo');
+            setRetiroReason('consumo_propio');
             setLastSeenCount(0); // reset badge on every open
         }
     }, [isOpen]);
 
-    // When category switches to autoconsumo, activate the toggle automatically
-    useEffect(() => {
-        if (category === 'autoconsumo') setIsAutoconsumo(true);
-        else if (isAutoconsumo) setIsAutoconsumo(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [category]);
-
-    // When toggle activates, auto-switch category to autoconsumo
-    useEffect(() => {
-        if (isAutoconsumo) setCategory('autoconsumo');
-        else if (category === 'autoconsumo') setCategory('');
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [isAutoconsumo]);
-
-    // ── Product search results ──
+    // ── Product search results (tolerante a acentos y códigos alternos) ──
     const searchResults = useMemo(() => {
-        if (!productSearch.trim() || productSearch.length < 2) return [];
-        const q = productSearch.toLowerCase();
+        const q = productSearch.trim();
+        if (q.length < 2) return [];
         return products
-            .filter(p => p.name?.toLowerCase().includes(q) || p.barcode?.includes(q))
+            .filter(p => productMatchesSearch(p, q))
             .slice(0, 8);
     }, [products, productSearch]);
 
-    // ── Auto-generate description from selected items ──
-    useEffect(() => {
-        if (!isAutoconsumo) return;
-        if (selectedItems.length === 0) {
-            setDescription('');
-            return;
-        }
-        const parts = selectedItems.map(i => `${i.qty}u ${i.name}`);
-        setDescription(`Retiro: ${parts.join(', ')}`);
-    }, [selectedItems, isAutoconsumo]);
+    const selectedReasonMeta = useMemo(
+        () => RETIRO_REASONS.find(r => r.id === retiroReason) || RETIRO_REASONS[0],
+        [retiroReason]
+    );
+
+    // ── Auto-generated description for autoconsumo (sin contaminar el campo de gasto normal) ──
+    const autoconsumoDescription = useMemo(() => {
+        if (selectedItems.length === 0) return '';
+        const parts = selectedItems.map(i => `${i.qty}${i.unitLabel || 'u'} ${i.name}`);
+        const prefix = retiroReason === 'consumo_propio' ? 'Retiro' : selectedReasonMeta.label;
+        return `${prefix}: ${parts.join(', ')}`;
+    }, [selectedItems, retiroReason, selectedReasonMeta]);
+
+    const getItemUnitPrice = useCallback((item) => {
+        if (valoracion === 'venta') return item.priceUsd || 0;
+        if (item.useSalePriceFallback && (item.priceUsd || 0) > 0) return item.priceUsd || 0;
+        return item.costUsd || 0;
+    }, [valoracion]);
 
     // ── Totals for autoconsumo ──
     const autoconsumoTotalUsd = useMemo(() => {
         const sum = selectedItems.reduce((acc, i) => {
-            const price = valoracion === 'costo' ? (i.costUsd || 0) : (i.priceUsd || 0);
+            const price = getItemUnitPrice(i);
             return acc + mulR(price, i.qty);
         }, 0);
         return round2(sum);
+    }, [selectedItems, getItemUnitPrice]);
+
+    const hasGranelSelected = useMemo(
+        () => selectedItems.some(i => i.isGranel),
+        [selectedItems]
+    );
+
+    const autoconsumoTotalUnits = useMemo(() => {
+        return selectedItems.reduce((acc, i) => acc + (i.qty || 0), 0);
+    }, [selectedItems]);
+
+    const missingCostWithSaleCount = useMemo(() => {
+        if (valoracion !== 'costo') return 0;
+        return selectedItems.filter(i => (i.costUsd || 0) <= 0 && (i.priceUsd || 0) > 0 && !i.useSalePriceFallback).length;
     }, [selectedItems, valoracion]);
 
     const autoconsumoTotalBs = useMemo(() => {
@@ -273,10 +292,14 @@ export default function GastosInternosModal({
 
     const addProductToList = useCallback((product) => {
         triggerHaptic && triggerHaptic();
+        const isGranel = isGranelProduct(product);
+        const unitLabel = isGranel ? granelStockUnitLabel(product) : 'u';
         setSelectedItems(prev => {
             const existing = prev.find(i => i.id === product.id);
             if (existing) {
-                return prev.map(i => i.id === product.id ? { ...i, qty: i.qty + 1 } : i);
+                const step = existing.isGranel ? 0.5 : 1;
+                const nextQty = existing.isGranel ? round3(existing.qty + step) : existing.qty + 1;
+                return prev.map(i => i.id === product.id ? { ...i, qty: nextQty, qtyInput: String(nextQty) } : i);
             }
             return [...prev, {
                 id:       product.id,
@@ -285,16 +308,96 @@ export default function GastosInternosModal({
                 costUsd:  product.costUsd  || 0,
                 priceUsd: product.priceUsd || 0,
                 qty:      1,
+                qtyInput: '1',
+                isGranel,
+                unitLabel,
+                useSalePriceFallback: false,
             }];
         });
         setProductSearch('');
         setShowResults(false);
     }, [triggerHaptic]);
 
+    const handleProductSearchKeyDown = useCallback((e) => {
+        if (e.key !== 'Enter') return;
+        const q = productSearch.trim();
+        if (!q) return;
+        e.preventDefault();
+        const exactBarcode = products.find((p) => {
+            if (p.barcode && String(p.barcode).trim() === q) return true;
+            if (Array.isArray(p.altBarcodes) && p.altBarcodes.some(c => String(c || '').trim() === q)) return true;
+            return false;
+        });
+        if (exactBarcode) {
+            addProductToList(exactBarcode);
+            productSearchRef.current?.focus();
+            return;
+        }
+        if (searchResults.length === 1) {
+            addProductToList(searchResults[0]);
+            productSearchRef.current?.focus();
+        }
+    }, [productSearch, products, searchResults, addProductToList]);
+
+    const toggleItemSaleFallback = useCallback((id) => {
+        triggerHaptic && triggerHaptic();
+        setSelectedItems(prev => prev.map(i => (
+            i.id === id ? { ...i, useSalePriceFallback: !i.useSalePriceFallback } : i
+        )));
+    }, [triggerHaptic]);
+
+    const applySalePriceToAllMissingCost = useCallback(() => {
+        triggerHaptic && triggerHaptic();
+        setSelectedItems(prev => prev.map(i => (
+            (i.costUsd || 0) <= 0 && (i.priceUsd || 0) > 0
+                ? { ...i, useSalePriceFallback: true }
+                : i
+        )));
+    }, [triggerHaptic]);
+
     const updateItemQty = useCallback((id, delta) => {
         setSelectedItems(prev =>
-            prev
-                .map(i => i.id === id ? { ...i, qty: Math.max(1, i.qty + delta) } : i)
+            prev.map(i => {
+                if (i.id !== id) return i;
+                if (i.isGranel) {
+                    const step = delta > 0 ? 0.5 : -0.5;
+                    const nextQty = Math.max(0.05, round3(i.qty + step));
+                    return { ...i, qty: nextQty, qtyInput: String(nextQty) };
+                }
+                const nextQty = Math.max(1, Math.trunc(i.qty) + delta);
+                return { ...i, qty: nextQty, qtyInput: String(nextQty) };
+            })
+        );
+    }, []);
+
+    const handleItemQtyInputChange = useCallback((id, raw) => {
+        setSelectedItems(prev =>
+            prev.map(i => {
+                if (i.id !== id) return i;
+                if (i.isGranel) {
+                    const cleaned = raw.replace(',', '.');
+                    if (!/^[0-9]*\.?[0-9]{0,3}$/.test(cleaned)) return i;
+                    const parsed = Number(cleaned);
+                    return {
+                        ...i,
+                        qtyInput: cleaned,
+                        ...(Number.isFinite(parsed) && parsed > 0 ? { qty: round3(parsed) } : {}),
+                    };
+                }
+                const cleaned = raw.replace(/[^0-9]/g, '');
+                const parsed = Number(cleaned);
+                return {
+                    ...i,
+                    qtyInput: cleaned,
+                    ...(Number.isFinite(parsed) && parsed >= 1 ? { qty: Math.trunc(parsed) } : {}),
+                };
+            })
+        );
+    }, []);
+
+    const handleItemQtyInputBlur = useCallback((id) => {
+        setSelectedItems(prev =>
+            prev.map(i => (i.id === id ? { ...i, qtyInput: String(i.qty) } : i))
         );
     }, []);
 
@@ -411,9 +514,11 @@ export default function GastosInternosModal({
             setIsSubmitting(true);
             try {
                 const success = await registrarAutoconsumo({
-                    description,
+                    description: autoconsumoDescription,
                     items:      selectedItems,
                     valoracion,
+                    retiroReason,
+                    retiroReasonLabel: selectedReasonMeta.label,
                     note,
                     totalUsd:   autoconsumoTotalUsd,
                     totalBs:    autoconsumoTotalBs,
@@ -421,7 +526,7 @@ export default function GastosInternosModal({
                 });
                 if (success) {
                     setSelectedItems([]);
-                    setDescription('');
+                    setRetiroReason('consumo_propio');
                     setNote('');
                     setShowNoteField(false);
                 }
@@ -478,10 +583,16 @@ export default function GastosInternosModal({
 
     const submitLabel = useMemo(() => {
         if (isSubmitting) return 'Guardando...';
-        if (isAutoconsumo) return 'Registrar retiro de inventario';
+        if (isAutoconsumo) {
+            if (selectedItems.length === 0) return 'Registrar retiro de mercancía';
+            const countText = hasGranelSelected
+                ? `${selectedItems.length} ${selectedItems.length === 1 ? 'prod.' : 'prods.'}`
+                : `${autoconsumoTotalUnits} unid.`;
+            return `Registrar retiro (${countText} · $${autoconsumoTotalUsd.toFixed(2)})`;
+        }
         if (isCashMethodId(selectedMethodId)) return 'Registrar salida de gaveta';
         return selectedMethodLabel ? `Registrar gasto (${selectedMethodLabel})` : 'Registrar gasto';
-    }, [isSubmitting, isAutoconsumo, selectedMethodId, selectedMethodLabel]);
+    }, [isSubmitting, isAutoconsumo, selectedItems.length, hasGranelSelected, autoconsumoTotalUnits, autoconsumoTotalUsd, selectedMethodId, selectedMethodLabel]);
 
     return (
         <Modal
@@ -490,29 +601,43 @@ export default function GastosInternosModal({
             title="Egresos y Gastos Internos"
             size="max-w-2xl"
         >
-            {/* Tabs Selector */}
-            <div className="flex bg-slate-100 dark:bg-slate-800/80 p-1 rounded-2xl mb-4 border border-slate-200/40 dark:border-slate-700/30">
+            {/* Tabs Selector (3 pestañas claras: Gasto de dinero | Retiro de mercancía | Hoy) */}
+            <div className="flex bg-slate-100 dark:bg-slate-800/80 p-1 rounded-2xl mb-4 border border-slate-200/40 dark:border-slate-700/30 gap-1">
                 <button
-                    onClick={() => { triggerHaptic && triggerHaptic(); setActiveTab('registrar'); }}
-                    className={`flex-1 py-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-all ${
-                        activeTab === 'registrar'
+                    type="button"
+                    onClick={() => { triggerHaptic && triggerHaptic(); setActiveTab('gasto'); }}
+                    className={`flex-1 py-2.5 px-2 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition-all ${
+                        activeTab === 'gasto'
                             ? 'bg-white dark:bg-slate-700 text-brand shadow-md shadow-slate-200/50 dark:shadow-none'
                             : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
                     }`}
                 >
-                    <PlusCircle size={15} />
-                    Registrar Gasto
+                    <PlusCircle size={15} className="shrink-0" />
+                    <span className="truncate">Gasto de dinero</span>
                 </button>
                 <button
+                    type="button"
+                    onClick={() => { triggerHaptic && triggerHaptic(); setActiveTab('autoconsumo'); }}
+                    className={`flex-1 py-2.5 px-2 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition-all ${
+                        activeTab === 'autoconsumo'
+                            ? 'bg-white dark:bg-slate-700 text-violet-600 dark:text-violet-400 shadow-md shadow-slate-200/50 dark:shadow-none'
+                            : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                    }`}
+                >
+                    <ShoppingBag size={15} className="shrink-0" />
+                    <span className="truncate">Retiro mercancía</span>
+                </button>
+                <button
+                    type="button"
                     onClick={() => { triggerHaptic && triggerHaptic(); setActiveTab('historial'); setLastSeenCount(activeTodayExpensesCount); }}
-                    className={`flex-1 py-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-all ${
+                    className={`flex-none sm:flex-1 py-2.5 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition-all ${
                         activeTab === 'historial'
                             ? 'bg-white dark:bg-slate-700 text-brand shadow-md shadow-slate-200/50 dark:shadow-none'
                             : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
                     }`}
                 >
-                    <History size={15} />
-                    <span>Historial de Hoy</span>
+                    <History size={15} className="shrink-0" />
+                    <span>Hoy</span>
                     {activeTodayExpensesCount > lastSeenCount && activeTab !== 'historial' && (
                         <span className="bg-red-500 text-white text-[9px] font-black px-1.5 py-0.5 rounded-full flex items-center justify-center min-w-[16px] h-4 shrink-0 animate-pulse">
                             {activeTodayExpensesCount}
@@ -521,7 +646,7 @@ export default function GastosInternosModal({
                 </button>
             </div>
 
-            {activeTab === 'registrar' ? (
+            {activeTab !== 'historial' ? (
                 <form onSubmit={handleSubmit} className="space-y-3.5">
 
                     {/* Aviso temprano si la caja está cerrada y el método saca efectivo */}
@@ -534,45 +659,52 @@ export default function GastosInternosModal({
                         </div>
                     )}
 
-                    {/* ── Toggle Autoconsumo ── */}
-                    <div
-                        className={`flex items-center justify-between p-3 rounded-2xl border cursor-pointer transition-all ${
-                            isAutoconsumo
-                                ? 'bg-violet-50/80 border-violet-200 dark:bg-violet-950/20 dark:border-violet-900/40'
-                                : 'bg-slate-50 dark:bg-slate-800/40 border-slate-200/50 dark:border-slate-700/30 hover:border-slate-300 dark:hover:border-slate-600'
-                        }`}
-                        onClick={() => { triggerHaptic && triggerHaptic(); setIsAutoconsumo(v => !v); }}
-                    >
-                        <div className="flex items-center gap-3">
-                            <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${isAutoconsumo ? 'bg-violet-100 dark:bg-violet-900/40' : 'bg-slate-100 dark:bg-slate-800'}`}>
-                                <ShoppingBag size={17} className={isAutoconsumo ? 'text-violet-600 dark:text-violet-400' : 'text-slate-500'} />
-                            </div>
-                            <div>
-                                <p className={`text-xs font-black ${isAutoconsumo ? 'text-violet-700 dark:text-violet-300' : 'text-slate-700 dark:text-slate-200'}`}>
-                                    Retiro de Mercancía (Autoconsumo)
-                                </p>
-                                <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-0.5">
-                                    {isAutoconsumo ? 'Descuenta inventario · No afecta el cuadre de caja' : 'Activar para retirar productos del inventario'}
-                                </p>
-                            </div>
-                        </div>
-                        <div className={`w-11 h-6 rounded-full flex items-center transition-all duration-300 relative shrink-0 ${isAutoconsumo ? 'bg-violet-500' : 'bg-slate-200 dark:bg-slate-700'}`}>
-                            <div className={`w-5 h-5 rounded-full bg-white shadow-sm absolute transition-all duration-300 ${isAutoconsumo ? 'left-[22px]' : 'left-[2px]'}`} />
-                        </div>
-                    </div>
-
                     {/* ════════════════════════════════════════
-                        MODO AUTOCONSUMO
+                        MODO AUTOCONSUMO (RETIRO DE MERCANCÍA)
                     ════════════════════════════════════════ */}
                     {isAutoconsumo ? (
-                        <div className="space-y-4">
+                        <div className="space-y-3.5">
+
+                            {/* Contexto breve en 1 línea */}
+                            <div className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-2xl bg-violet-50/70 dark:bg-violet-950/20 border border-violet-200/60 dark:border-violet-900/40">
+                                <ShoppingBag size={16} className="text-violet-600 dark:text-violet-400 shrink-0" />
+                                <p className="text-xs font-bold text-violet-800 dark:text-violet-200">
+                                    Descuenta del inventario · No afecta el cuadre de caja
+                                </p>
+                            </div>
+
+                            {/* Motivo del retiro en 1 toque */}
+                            <div>
+                                <label className="block text-[10px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-1.5 ml-1">
+                                    Motivo del retiro
+                                </label>
+                                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                                    {RETIRO_REASONS.map(r => {
+                                        const isActive = retiroReason === r.id;
+                                        return (
+                                            <button
+                                                key={r.id}
+                                                type="button"
+                                                onClick={() => { triggerHaptic && triggerHaptic(); setRetiroReason(r.id); }}
+                                                className={`py-2 px-2.5 min-h-[40px] rounded-xl text-[11px] font-black border transition-all active:scale-95 ${
+                                                    isActive
+                                                        ? 'bg-violet-600 text-white border-violet-600 shadow-xs'
+                                                        : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-violet-300 dark:hover:border-violet-700'
+                                                }`}
+                                            >
+                                                {r.label}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            </div>
 
                             {/* Valoración */}
                             <div>
                                 <label className="block text-[10px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-1.5 ml-1">
-                                    Valorar por
+                                    Calcular valor usando
                                 </label>
-                                <div className="flex bg-slate-50 dark:bg-slate-800/40 p-1 rounded-2xl border border-slate-200/20 dark:border-slate-700/20">
+                                <div className="flex bg-slate-50 dark:bg-slate-800/40 p-1 rounded-2xl border border-slate-200/40 dark:border-slate-700/30">
                                     {[
                                         { key: 'costo', label: 'Precio de Costo', Icon: DollarSign },
                                         { key: 'venta', label: 'Precio de Venta', Icon: Tag }
@@ -594,103 +726,164 @@ export default function GastosInternosModal({
                                 </div>
                                 {valoracion === 'costo' && (
                                     <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium mt-1 ml-1">
-                                        Recomendado · Refleja el costo real del inventario retirado
+                                        Recomendado · Refleja el costo real de la mercancía retirada
                                     </p>
                                 )}
                             </div>
 
-                            {/* Buscador + Lista — 2 columnas en desktop */}
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
-
-                                {/* Columna izquierda — Buscador */}
+                            {/* Buscador a todo lo ancho (1 sola columna) */}
+                            <div className="relative">
+                                <label className="block text-[10px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-1.5 ml-1">
+                                    Buscar Producto
+                                </label>
                                 <div className="relative">
-                                    <label className="block text-[10px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-1.5 ml-1">
-                                        Buscar Producto
-                                    </label>
-                                    <div className="relative">
-                                        <Search size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                                        <input
-                                            type="text"
-                                            value={productSearch}
-                                            onChange={e => { setProductSearch(e.target.value); setShowResults(true); }}
-                                            onFocus={() => setShowResults(true)}
-                                            placeholder="Nombre o código de barras..."
-                                            className="w-full pl-9 pr-4 py-3 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/50 text-slate-800 dark:text-white text-sm transition-all focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent"
-                                        />
+                                    <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                                    <input
+                                        ref={productSearchRef}
+                                        type="text"
+                                        value={productSearch}
+                                        onChange={e => { setProductSearch(e.target.value); setShowResults(true); }}
+                                        onKeyDown={handleProductSearchKeyDown}
+                                        onFocus={() => setShowResults(true)}
+                                        placeholder="Escribe el nombre o escanea el código de barras (Enter)..."
+                                        className="w-full pl-10 pr-4 py-3 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/50 text-slate-800 dark:text-white text-sm transition-all focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent"
+                                    />
+                                </div>
+
+                                {/* Resultados dropdown */}
+                                {showResults && searchResults.length > 0 && (
+                                    <div className="absolute top-full left-0 right-0 mt-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-xl z-50 overflow-hidden max-h-56 overflow-y-auto">
+                                        {searchResults.map(p => (
+                                            <button
+                                                key={p.id}
+                                                type="button"
+                                                onClick={() => addProductToList(p)}
+                                                className="w-full flex items-center justify-between px-4 py-2.5 hover:bg-violet-50 dark:hover:bg-violet-950/20 transition-colors text-left"
+                                            >
+                                                <div className="min-w-0 pr-2">
+                                                    <p className="text-xs font-black text-slate-800 dark:text-white leading-tight truncate">{p.name}</p>
+                                                    <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-0.5">
+                                                        Disponible: {p.stock ?? 0} ·{' '}
+                                                        Costo ${(p.costUsd || 0).toFixed(2)} ·{' '}
+                                                        Precio ${(p.priceUsd || 0).toFixed(2)}
+                                                    </p>
+                                                </div>
+                                                <Plus size={16} className="text-violet-500 shrink-0 ml-2" />
+                                            </button>
+                                        ))}
                                     </div>
+                                )}
 
-                                    {/* Resultados dropdown */}
-                                    {showResults && searchResults.length > 0 && (
-                                        <div className="absolute top-full left-0 right-0 mt-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-xl z-50 overflow-hidden max-h-52 overflow-y-auto">
-                                            {searchResults.map(p => (
-                                                <button
-                                                    key={p.id}
-                                                    type="button"
-                                                    onClick={() => addProductToList(p)}
-                                                    className="w-full flex items-center justify-between px-4 py-2.5 hover:bg-violet-50 dark:hover:bg-violet-950/20 transition-colors text-left"
-                                                >
-                                                    <div>
-                                                        <p className="text-xs font-black text-slate-800 dark:text-white leading-tight">{p.name}</p>
-                                                        <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-0.5">
-                                                            Disponible: {p.stock ?? 0} ·{' '}
-                                                            Costo ${(p.costUsd || 0).toFixed(2)} ·{' '}
-                                                            Precio ${(p.priceUsd || 0).toFixed(2)}
-                                                        </p>
-                                                    </div>
-                                                    <Plus size={15} className="text-violet-500 shrink-0 ml-2" />
-                                                </button>
-                                            ))}
-                                        </div>
-                                    )}
+                                {showResults && productSearch.length >= 2 && searchResults.length === 0 && (
+                                    <div className="absolute top-full left-0 right-0 mt-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-xl z-50 px-4 py-3 text-xs font-bold text-slate-400">
+                                        Sin resultados para "{productSearch}"
+                                    </div>
+                                )}
+                            </div>
 
-                                    {showResults && productSearch.length >= 2 && searchResults.length === 0 && (
-                                        <div className="absolute top-full left-0 right-0 mt-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-xl z-50 px-4 py-3 text-xs font-bold text-slate-400">
-                                            Sin resultados para "{productSearch}"
-                                        </div>
-                                    )}
-
-                                    {/* Hint cuando no hay búsqueda */}
-                                    {!productSearch && (
-                                        <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-2 ml-1">
-                                            Escribe mínimo 2 caracteres para buscar
-                                        </p>
+                            {/* Productos seleccionados a todo lo ancho */}
+                            <div className="space-y-2">
+                                <div className="flex items-center justify-between ml-1">
+                                    <label className="block text-[10px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-wider">
+                                        Productos a Retirar {selectedItems.length > 0 && `(${selectedItems.length})`}
+                                    </label>
+                                    {selectedItems.length > 0 && !hasGranelSelected && (
+                                        <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                                            {autoconsumoTotalUnits} {autoconsumoTotalUnits === 1 ? 'unidad' : 'unidades'}
+                                        </span>
                                     )}
                                 </div>
 
-                                {/* Columna derecha — Productos seleccionados */}
-                                <div className="space-y-2">
-                                    <label className="block text-[10px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-wider ml-1">
-                                        Productos a Retirar
-                                    </label>
+                                {selectedItems.length === 0 ? (
+                                    <div className="flex flex-col items-center justify-center py-6 rounded-2xl border-2 border-dashed border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400">
+                                        <ShoppingBag size={20} className="mb-1.5 opacity-40" />
+                                        <p className="text-xs font-bold">Busca y selecciona los productos que vas a retirar</p>
+                                    </div>
+                                ) : (
+                                    <>
+                                        {/* Alerta agregada si hay productos sin costo cargado */}
+                                        {missingCostWithSaleCount > 0 && (
+                                            <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60">
+                                                <div className="flex items-center gap-2 min-w-0">
+                                                    <AlertTriangle size={14} className="text-amber-600 dark:text-amber-400 shrink-0" />
+                                                    <p className="text-[11px] font-bold text-amber-800 dark:text-amber-200 leading-snug">
+                                                        {missingCostWithSaleCount === 1
+                                                            ? '1 producto no tiene costo cargado y suma $0.00.'
+                                                            : `${missingCostWithSaleCount} productos no tienen costo cargado y suman $0.00.`}
+                                                    </p>
+                                                </div>
+                                                <button
+                                                    type="button"
+                                                    onClick={applySalePriceToAllMissingCost}
+                                                    className="px-2.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-black transition-colors active:scale-95 shrink-0"
+                                                >
+                                                    Usar precio venta
+                                                </button>
+                                            </div>
+                                        )}
 
-                                    {selectedItems.length === 0 ? (
-                                        <div className="flex flex-col items-center justify-center h-24 rounded-2xl border-2 border-dashed border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400">
-                                            <ShoppingBag size={20} className="mb-1.5 opacity-40" />
-                                            <p className="text-[11px] font-bold">Sin productos aún</p>
-                                        </div>
-                                    ) : (
-                                        <>
-                                            <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
-                                                {selectedItems.map(item => {
-                                                    const unitPrice = valoracion === 'costo' ? (item.costUsd || 0) : (item.priceUsd || 0);
-                                                    const subtotal = mulR(unitPrice, item.qty);
-                                                    const exceedsStock = item.qty > (item.stock ?? 0);
-                                                    return (
-                                                        <div key={item.id} className="flex items-center gap-2 p-2.5 rounded-2xl bg-violet-50/60 dark:bg-violet-950/20 border border-violet-100 dark:border-violet-900/30">
-                                                            <div className="flex-1 min-w-0">
-                                                                <p className="text-xs font-black text-slate-800 dark:text-white truncate">{item.name}</p>
-                                                                <p className="text-[11px] font-bold text-violet-600 dark:text-violet-400 mt-0.5">
-                                                                    ${unitPrice.toFixed(2)} c/u = ${subtotal.toFixed(2)}
-                                                                </p>
-                                                                {exceedsStock && (
-                                                                    <p className="text-[11px] font-bold text-amber-700 dark:text-amber-300 mt-0.5 flex items-center gap-1">
-                                                                        <AlertTriangle size={11} className="shrink-0" />
-                                                                        Supera disponible ({item.stock ?? 0})
-                                                                    </p>
+                                        <div className="space-y-2 max-h-60 overflow-y-auto pr-1 custom-scrollbar">
+                                            {selectedItems.map(item => {
+                                                const unitPrice = getItemUnitPrice(item);
+                                                const subtotal = mulR(unitPrice, item.qty);
+                                                const exceedsStock = item.qty > (item.stock ?? 0);
+                                                const missingCost = valoracion === 'costo' && (item.costUsd || 0) <= 0;
+                                                const hasSalePrice = (item.priceUsd || 0) > 0;
+                                                return (
+                                                    <div key={item.id} className="flex items-center justify-between gap-3 p-3 rounded-2xl bg-violet-50/50 dark:bg-violet-950/20 border border-violet-100 dark:border-violet-900/30">
+                                                        <div className="flex-1 min-w-0">
+                                                            <p className="text-xs font-black text-slate-800 dark:text-white leading-snug break-words">
+                                                                {item.name}
+                                                            </p>
+                                                            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1">
+                                                                <span className="text-[11px] font-bold text-violet-700 dark:text-violet-300">
+                                                                    ${unitPrice.toFixed(2)} c/u · <span className="font-black">${subtotal.toFixed(2)}</span>
+                                                                </span>
+                                                                {missingCost && hasSalePrice && !item.useSalePriceFallback && (
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => toggleItemSaleFallback(item.id)}
+                                                                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-200 text-[10px] font-black hover:bg-amber-200 dark:hover:bg-amber-900/60 transition-colors"
+                                                                    >
+                                                                        Sin costo · Usar venta (${item.priceUsd.toFixed(2)})
+                                                                    </button>
+                                                                )}
+                                                                {missingCost && hasSalePrice && item.useSalePriceFallback && (
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => toggleItemSaleFallback(item.id)}
+                                                                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-violet-100 dark:bg-violet-900/50 text-violet-700 dark:text-violet-300 text-[10px] font-bold hover:bg-violet-200 dark:hover:bg-violet-900/70 transition-colors"
+                                                                    >
+                                                                        Usando precio venta · Volver a $0
+                                                                    </button>
+                                                                )}
+                                                                {missingCost && !hasSalePrice && (
+                                                                    <span className="text-[10px] font-bold text-amber-700 dark:text-amber-300">
+                                                                        Sin costo ni precio cargado
+                                                                    </span>
                                                                 )}
                                                             </div>
-                                                            {/* Qty controls (mínimo táctil 44x44px) */}
-                                                            <div className="flex items-center gap-1 shrink-0">
+                                                            {exceedsStock && (
+                                                                <p className="text-[11px] font-bold text-amber-700 dark:text-amber-300 mt-1 flex items-center gap-1">
+                                                                    <AlertTriangle size={12} className="shrink-0" />
+                                                                    Supera disponible ({item.stock ?? 0})
+                                                                </p>
+                                                            )}
+                                                        </div>
+
+                                                        {/* Controles de cantidad editables con protección anti-toque accidental */}
+                                                        <div className="flex items-center gap-1.5 shrink-0">
+                                                            {(item.isGranel ? item.qty <= 0.5 : item.qty <= 1) ? (
+                                                                <button
+                                                                    type="button"
+                                                                    aria-label="Quitar producto"
+                                                                    title="Quitar producto"
+                                                                    onClick={() => removeItem(item.id)}
+                                                                    className="w-11 h-11 rounded-full bg-white dark:bg-slate-700 border border-red-200 dark:border-red-900/50 text-red-500 flex items-center justify-center hover:bg-red-50 dark:hover:bg-red-950/30 active:scale-95 transition-all"
+                                                                >
+                                                                    <Trash2 size={15} />
+                                                                </button>
+                                                            ) : (
                                                                 <button
                                                                     type="button"
                                                                     aria-label="Restar cantidad"
@@ -699,65 +892,68 @@ export default function GastosInternosModal({
                                                                 >
                                                                     <Minus size={14} />
                                                                 </button>
-                                                                <span className="w-6 text-center text-xs font-black text-slate-700 dark:text-white">{item.qty}</span>
-                                                                <button
-                                                                    type="button"
-                                                                    aria-label="Sumar cantidad"
-                                                                    onClick={() => updateItemQty(item.id, 1)}
-                                                                    className="w-11 h-11 rounded-full bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 flex items-center justify-center hover:bg-violet-50 dark:hover:bg-violet-900/20 active:scale-95 transition-all"
-                                                                >
-                                                                    <Plus size={14} />
-                                                                </button>
+                                                            )}
+                                                            <div className="relative flex items-center">
+                                                                <input
+                                                                    type="text"
+                                                                    inputMode={item.isGranel ? 'decimal' : 'numeric'}
+                                                                    aria-label={`Cantidad de ${item.name}`}
+                                                                    value={item.qtyInput ?? String(item.qty)}
+                                                                    onChange={(e) => handleItemQtyInputChange(item.id, e.target.value)}
+                                                                    onBlur={() => handleItemQtyInputBlur(item.id)}
+                                                                    onFocus={(e) => e.target.select()}
+                                                                    className={`${item.isGranel ? 'w-14 pr-5' : 'w-11'} h-10 text-center text-xs font-black rounded-xl border border-violet-200/80 dark:border-violet-800/60 bg-white dark:bg-slate-800 text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-violet-500`}
+                                                                />
+                                                                {item.isGranel && (
+                                                                    <span className="pointer-events-none absolute right-1.5 text-[10px] font-bold text-slate-400">
+                                                                        {item.unitLabel}
+                                                                    </span>
+                                                                )}
                                                             </div>
                                                             <button
                                                                 type="button"
-                                                                aria-label="Quitar producto"
-                                                                onClick={() => removeItem(item.id)}
-                                                                className="w-11 h-11 rounded-full flex items-center justify-center text-slate-500 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/20 active:scale-95 transition-all shrink-0"
+                                                                aria-label="Sumar cantidad"
+                                                                onClick={() => updateItemQty(item.id, 1)}
+                                                                className="w-11 h-11 rounded-full bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 flex items-center justify-center hover:bg-violet-50 dark:hover:bg-violet-900/20 active:scale-95 transition-all"
                                                             >
-                                                                <X size={16} />
+                                                                <Plus size={14} />
                                                             </button>
+                                                            {(item.isGranel ? item.qty > 0.5 : item.qty > 1) && (
+                                                                <button
+                                                                    type="button"
+                                                                    aria-label="Quitar producto"
+                                                                    title="Quitar producto"
+                                                                    onClick={() => removeItem(item.id)}
+                                                                    className="ml-1.5 pl-1.5 border-l border-violet-200/70 dark:border-violet-800/50 w-10 h-11 flex items-center justify-center text-slate-400 hover:text-red-500 active:scale-95 transition-all"
+                                                                >
+                                                                    <X size={16} />
+                                                                </button>
+                                                            )}
                                                         </div>
-                                                    );
-                                                })}
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+
+                                        {/* Total del retiro */}
+                                        <div className="flex items-center justify-between px-4 py-3 rounded-2xl bg-violet-500/10 border border-violet-200/60 dark:border-violet-800/40">
+                                            <span className="text-xs font-black text-violet-800 dark:text-violet-200">Total a descontar</span>
+                                            <div className="text-right">
+                                                <span className="text-base font-black text-violet-700 dark:text-violet-300">
+                                                    ${autoconsumoTotalUsd.toFixed(2)} USD
+                                                </span>
+                                                {bcvRate > 0 && (
+                                                    <p className="text-[11px] font-bold text-violet-600 dark:text-violet-400 mt-0.5">
+                                                        Bs {autoconsumoTotalBs.toFixed(2)}
+                                                    </p>
+                                                )}
                                             </div>
-
-                                            {/* Total del autoconsumo */}
-                                            <div className="flex items-center justify-between p-3 rounded-2xl bg-violet-500/10 border border-violet-200/50 dark:border-violet-800/30">
-                                                <span className="text-xs font-black text-violet-700 dark:text-violet-300">Total a descontar</span>
-                                                <div className="text-right">
-                                                    <span className="text-sm font-black text-violet-600 dark:text-violet-400">
-                                                        ${autoconsumoTotalUsd.toFixed(2)} USD
-                                                    </span>
-                                                    {bcvRate > 0 && (
-                                                        <p className="text-[11px] font-bold text-violet-600 dark:text-violet-400 mt-0.5">
-                                                            Bs {autoconsumoTotalBs.toFixed(2)}
-                                                        </p>
-                                                    )}
-                                                </div>
-                                            </div>
-                                        </>
-                                    )}
-                                </div>
-
-                            </div>{/* fin grid 2 cols */}
-
-
-                            {/* Descripción editable */}
-                            <div>
-                                <label className="block text-[10px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-1.5 ml-1">
-                                    Descripción (Autogenerada / Editable)
-                                </label>
-                                <input
-                                    type="text"
-                                    value={description}
-                                    onChange={(e) => setDescription(e.target.value)}
-                                    placeholder="Se genera automáticamente al agregar productos..."
-                                    className="w-full px-4 py-3 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/50 text-slate-800 dark:text-white text-sm transition-all focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent"
-                                />
+                                        </div>
+                                    </>
+                                )}
                             </div>
 
-                            {/* Nota */}
+                            {/* Nota opcional */}
                             <div>
                                 <label className="block text-[10px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-1.5 ml-1">
                                     Nota (Opcional)
@@ -766,17 +962,9 @@ export default function GastosInternosModal({
                                     type="text"
                                     value={note}
                                     onChange={(e) => setNote(e.target.value)}
-                                    placeholder="Ej. Para consumo personal, evento familiar..."
-                                    className="w-full px-4 py-3 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/50 text-slate-800 dark:text-white text-sm transition-all focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent"
+                                    placeholder={selectedReasonMeta.noteHint}
+                                    className="w-full px-4 py-2.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/50 text-slate-800 dark:text-white text-sm transition-all focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent"
                                 />
-                            </div>
-
-                            {/* Info badge */}
-                            <div className="flex items-start gap-2 p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/20 border border-amber-100 dark:border-amber-900/30">
-                                <Info size={14} className="text-amber-500 mt-0.5 shrink-0" />
-                                <p className="text-[11px] font-bold text-amber-800 dark:text-amber-300 leading-relaxed">
-                                    Este retiro <strong>descuenta el inventario</strong> pero <strong>no afecta el cuadre de caja</strong>. Quedará registrado en el reporte de gastos como "Autoconsumo".
-                                </p>
                             </div>
                         </div>
                     ) : (
@@ -1107,7 +1295,7 @@ export default function GastosInternosModal({
                                                     {g.description}
                                                 </div>
                                                 <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-                                                    <span>{meta.label}</span>
+                                                    <span>{isAutoconsumoRecord && g.retiroReasonLabel ? g.retiroReasonLabel : meta.label}</span>
                                                     {isAutoconsumoRecord && (
                                                         <>
                                                             <span>·</span>

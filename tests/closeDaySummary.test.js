@@ -139,7 +139,7 @@ describe('buildCloseDaySummary — resumen del día del cierre', () => {
 
         expect(s.gananciaBs).toBe(17000);
         expect(s.gananciaUsd).toBe(20.01); // 17.000 / 849,56
-        expect(rowOf(s, 'ganancia').label).toContain('devengada');
+        expect(rowOf(s, 'ganancia').label).toContain('Ganancia estimada de ventas');
         expect(rowOf(s, 'ganancia').hint).toContain('a crédito');
     });
 

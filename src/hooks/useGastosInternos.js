@@ -68,7 +68,7 @@ export function useGastosInternos({ bcvRate, tasaCop, copEnabled, triggerHaptic,
      * @param {number}  params.totalUsd      - Total ya calculado externamente
      * @param {number}  params.totalBs       - Total ya calculado externamente
      */
-    const registrarAutoconsumo = useCallback(async ({ description, items, valoracion = 'costo', note, totalUsd, totalBs, keepOpen = false }) => {
+    const registrarAutoconsumo = useCallback(async ({ description, items, valoracion = 'costo', retiroReason = 'consumo_propio', retiroReasonLabel = 'Consumo propio', note, totalUsd, totalBs, keepOpen = false }) => {
         triggerHaptic && triggerHaptic();
         const authState = useAuthStore.getState();
         if (!canPerm(authState?.usuarioActivo, PERMISSIONS.CASH_EXPENSES, { requireLogin: authState?.requireLogin })) {
@@ -90,6 +90,8 @@ export function useGastosInternos({ bcvRate, tasaCop, copEnabled, triggerHaptic,
             tipo:         'GASTO_INTERNO',
             category:     'autoconsumo',
             isAutoconsumo: true,
+            retiroReason,
+            retiroReasonLabel,
             afectaCaja:   false,       // NO afecta el cuadre de caja física
             cajaCerrada:  false,
             valoracion,
@@ -111,6 +113,7 @@ export function useGastosInternos({ bcvRate, tasaCop, copEnabled, triggerHaptic,
                 id:       i.id,
                 name:     i.name,
                 qty:      i.qty,
+                isWeight: Boolean(i.isGranel),
                 costUsd:  i.costUsd  || 0,
                 priceUsd: i.priceUsd || 0,
             })),
@@ -153,7 +156,7 @@ export function useGastosInternos({ bcvRate, tasaCop, copEnabled, triggerHaptic,
         }
 
         setSales(result.updatedSales);
-        const label = result.gasto.isAutoconsumo ? 'Autoconsumo anulado y stock devuelto' : 'Gasto anulado con éxito';
+        const label = result.gasto.isAutoconsumo ? 'Retiro anulado y mercancía devuelta al inventario' : 'Gasto anulado con éxito';
         showToast(label, 'success');
         auditLog('CAJA', 'ANULAR_GASTO', `Gasto anulado: "${result.gasto.description}"`);
         return true;

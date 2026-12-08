@@ -29,6 +29,12 @@ export function useReportExport({ triggerHaptic }) {
         totalBs,
         profit,
         totalItems,
+        carteraUsd = null,
+        from = '',
+        to = '',
+        cashierLabel = '',
+        timeFilterLabel = '',
+        businessName = '',
     }) => {
         triggerHaptic && triggerHaptic();
         try {
@@ -43,6 +49,12 @@ export function useReportExport({ triggerHaptic }) {
                 todayTotalBs: totalBs,
                 todayProfit: profit,
                 todayItemsSold: totalItems,
+                carteraUsd,
+                from,
+                to,
+                cashierLabel,
+                timeFilterLabel,
+                businessName,
                 action: 'download',
             });
         } catch (e) {

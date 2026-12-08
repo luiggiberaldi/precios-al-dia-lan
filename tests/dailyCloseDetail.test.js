@@ -46,7 +46,7 @@ describe('describeSaleSettlement — el detalle del cierre debe decir el método
             payments: [{ methodId: 'efectivo_upd', methodLabel: 'Efectivo $', currency: 'USD', amountUsd: 5 }],
             fiadoUsd: 15,
         });
-        expect(r.methodLine).toBe('Efectivo $ $5.00 + FIADO (Por Cobrar) $15.00');
+        expect(r.methodLine).toBe('Efectivo: $5.00 + FIADO (Por Cobrar) $15.00');
         expect(r.creditUsd).toBe(15);
     });
 
@@ -63,7 +63,7 @@ describe('describeSaleSettlement — el detalle del cierre debe decir el método
                 { methodId: 'efectivo_upd', methodLabel: 'Efectivo $', currency: 'USD', amountUsd: 9 },
             ],
         });
-        expect(r.methodLine).toBe('Efectivo $ $9.00 + CASHEA (Por Cobrar) $21.00');
+        expect(r.methodLine).toBe('Efectivo: $9.00 + CASHEA (Por Cobrar) $21.00');
         expect(r.tags).toEqual([{ text: 'CASHEA $21.00', tone: 'credit' }]);
     });
 
@@ -76,7 +76,7 @@ describe('describeSaleSettlement — el detalle del cierre debe decir el método
             rate: RATE,
             payments: [{ methodId: 'efectivo_bs', methodLabel: 'Efectivo Bs', currency: 'BS', amountBs: 4247.8, amountUsd: 5 }],
         });
-        expect(r.methodLine).toBe('Efectivo Bs Bs 4.247,80');
+        expect(r.methodLine).toBe('Efectivo: Bs 4.247,80');
         expect(r.tags).toEqual([]);
         expect(r.creditUsd).toBe(0);
     });
@@ -95,7 +95,7 @@ describe('describeSaleSettlement — el detalle del cierre debe decir el método
             rate: RATE,
             payments: [{ methodId: 'efectivo_bs', methodLabel: 'Efectivo Bs', currency: 'BS', amountBs: 10194.72, amountUsd: 12 }],
         });
-        expect(r.methodLine).toBe('Efectivo Bs Bs 10.194,72');
+        expect(r.methodLine).toBe('Efectivo: Bs 10.194,72');
         expect(r.tags).toEqual([{ text: 'ABONO DE DEUDA', tone: 'info' }]);
     });
 
@@ -107,7 +107,7 @@ describe('describeSaleSettlement — el detalle del cierre debe decir el método
 
     it('FIA-8: venta legacy sin payments cae a su paymentMethod', () => {
         const r = describeSaleSettlement({ tipo: 'VENTA', totalUsd: 3, totalBs: 2548.68, rate: RATE, paymentMethod: 'pago_movil' });
-        expect(r.methodLine).toContain('Pago Móvil $3.00');
+        expect(r.methodLine).toContain('Pago Móvil: $3.00');
     });
 });
 
@@ -185,18 +185,57 @@ describe('PDF detallado del cierre (descarga a carta)', () => {
         expect(pdfText).not.toContain('Bs 20,00');
 
         // FIA-CIERRE-001: el resumen del día cierra el PDF con el puente entre
-        // lo devengado y la caja (ventas netas / cobrado / créditos / ganancia).
+        // lo vendido y lo cobrado en caja (ventas netas / cobrado / créditos / ganancia).
         expect(pdfText).toContain('RESUMEN DEL D');
+        expect(pdfText).toContain('VENDIDO VS. COBRADO');
         expect(pdfText).toContain('Ventas netas del d');
         expect(pdfText).toContain('Cobrado de esas ventas');
         expect(pdfText).toContain('Cobranzas de deudas anteriores');
-        expect(pdfText).toContain('devengada');
+        expect(pdfText).toContain('Ganancia estimada de ventas');
+        expect(pdfText).toContain('Ticket Promedio');
+        expect(pdfText).toContain('Ventas Anuladas');
+        expect(pdfText).not.toContain('Invalid Date');
+        expect(pdfText).not.toContain('Bs Bs');
         expect(pdfText).toContain('Cartera pendiente al cierre');
         expect(pdfText).toContain('no forman parte del efectivo esperado');
         expect(pdfText).toContain('VENTAS Y COBROS');
         expect(pdfText).toContain('DITOS Y RESULTADO'); // «CRÉDITOS Y RESULTADO»
         // El bloque aparece una sola vez: no duplica cifras en el cierre.
         expect(pdfText.match(/RESUMEN DEL D/g)).toHaveLength(1);
+        vi.mocked(HTMLAnchorElement.prototype.click).mockRestore();
+        vi.unstubAllGlobals();
+    });
+
+    it('FIA-15: respeta nombre del negocio, rango de fechas y filtros en el encabezado del PDF', async () => {
+        vi.stubGlobal('Image', class { set src(_v) { setTimeout(() => this.onerror?.(new Error('sin imagen'))); } });
+        vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:cid'), revokeObjectURL: vi.fn() }));
+        vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+        documentos.length = 0;
+
+        await generateDailyClosePDF({
+            action: 'download',
+            sales: [fiadoTotal],
+            allSales: [fiadoTotal],
+            bcvRate: RATE,
+            paymentBreakdown: {},
+            topProducts: [],
+            todayTotalUsd: 20,
+            todayTotalBs: 16991.2,
+            todayProfit: 5000,
+            todayItemsSold: 1,
+            from: '2026-12-01',
+            to: '2026-12-08',
+            cashierLabel: 'Ana',
+            businessName: 'Bodega La Esperanza',
+        });
+
+        expect(documentos).toHaveLength(1);
+        const pdfText = Buffer.from(documentos[0].output('arraybuffer')).toString('latin1');
+        expect(pdfText).toContain('BODEGA LA ESPERANZA');
+        expect(pdfText).toContain('REPORTE DE VENTAS Y CAJA');
+        expect(pdfText).toContain('01/12/2026 al 08/12/2026');
+        expect(pdfText).toContain('Cajero: Ana');
+        expect(pdfText).not.toContain('Invalid Date');
         vi.mocked(HTMLAnchorElement.prototype.click).mockRestore();
         vi.unstubAllGlobals();
     });

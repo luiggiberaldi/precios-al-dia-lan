@@ -2,7 +2,7 @@
 import { getLogoSrc, loadLogoImage, fitLogo } from './brandLogo';
 import { formatBs, formatCop, formatUsd } from './calculatorUtils';
 import { getPaymentLabel, toTitleCase } from '../config/paymentMethods';
-import { round2, mulR, divR } from './dinero';
+import { round2, mulR, divR, subR, sumR } from './dinero';
 import { buildCloseDaySummary } from './closeDaySummary';
 import { buildCloseTaxSummary } from './closeTaxSummary';
 import { formatSaleItemQuantity } from './granel';
@@ -81,7 +81,17 @@ export function describeSaleSettlement(sale = {}) {
         creditLabel,
         methods,
         methodLine: (() => {
-            const parts = methods.map(m => `${m.label} ${m.amountText}`);
+            const cleanMethodText = (label, amountText) => {
+                const trimmed = String(label || '').trim();
+                if (amountText.startsWith('Bs ') && /\s+Bs$/i.test(trimmed)) {
+                    return `${trimmed.replace(/\s+Bs$/i, '')}: ${amountText}`;
+                }
+                if (amountText.startsWith('$') && /\s+\$$/.test(trimmed)) {
+                    return `${trimmed.replace(/\s+\$$/, '')}: ${amountText}`;
+                }
+                return `${trimmed}: ${amountText}`;
+            };
+            const parts = methods.map(m => cleanMethodText(m.label, m.amountText));
             if (creditLabel) parts.push(`${creditLabel} $${formatUsd(creditUsd)}`);
             if (parts.length === 0) parts.push(sale.tipo === 'APERTURA_CAJA' ? 'Fondo inicial' : '—');
             return parts.join(' + ');
@@ -113,11 +123,42 @@ export async function generateDailyClosePDF({
 
     copEnabled: copEnabledParam,
     tasaCop: tasaCopParam,
+    from = '',
+    to = '',
+    cashierLabel = '',
+    timeFilterLabel = '',
+    businessName = '',
     action = 'share', // 'share' | 'print' | 'download'
 }) {
     const now = new Date();
     const usdLabel = '$';
-    const fmtUsd = (v) => `$${formatUsd(v)}`;
+    const fmtUsd = (v) => {
+        const n = Number(v) || 0;
+        return n < 0 ? `-$${formatUsd(Math.abs(n))}` : `$${formatUsd(n)}`;
+    };
+    const fmtBsSigned = (v) => {
+        const n = Number(v) || 0;
+        return n < 0 ? `-Bs ${formatBs(Math.abs(n))}` : `Bs ${formatBs(n)}`;
+    };
+    const resolvedBusinessName = String(
+        businessName || (typeof localStorage !== 'undefined' ? (localStorage.getItem('business_name') || '') : '')
+    ).trim();
+    const fmtIsoDate = (iso) => {
+        const [yy, mm, dd] = String(iso || '').split('-');
+        return dd && mm && yy ? `${dd}/${mm}/${yy}` : String(iso || '');
+    };
+    const isRangeReport = Boolean(from || to);
+    const isMultiDayRange = Boolean(from && to && from !== to);
+    const scopeLabel = isMultiDayRange ? 'DEL PERÍODO' : 'DEL DÍA';
+    const periodText = isRangeReport
+        ? (from && to && from !== to ? `${fmtIsoDate(from)} al ${fmtIsoDate(to)}` : fmtIsoDate(from || to))
+        : '';
+    const formatTxTime = (ts) => {
+        if (!ts) return '—';
+        const d = new Date(ts);
+        if (Number.isNaN(d.getTime())) return '—';
+        return d.toLocaleTimeString('es-VE', { hour: '2-digit', minute: '2-digit', hour12: false });
+    };
 
     // Calcular Egresos desde allSales
     const totalProveedoresUsd = allSales.filter(s => s.tipo === 'PAGO_PROVEEDOR' && s.afectaCaja !== false && s.status !== 'ANULADA').reduce((sum, s) => sum + Math.abs(s.totalUsd || 0), 0);
@@ -226,7 +267,8 @@ export async function generateDailyClosePDF({
             doc.setFont('helvetica', 'normal');
             doc.setFontSize(8);
             doc.setTextColor(...MUTED);
-            doc.text(`Precios al Día · Reporte de Cierre de Caja · Página ${pNum}`, WIDTH / 2, HEIGHT - 10, { align: 'center' });
+            const footerDocName = isMultiDayRange ? 'Reporte de Ventas y Caja' : 'Reporte de Cierre de Caja';
+            doc.text(`Precios al Día · ${footerDocName} · Página ${pNum}`, WIDTH / 2, HEIGHT - 10, { align: 'center' });
         };
 
         // Helper para controlar saltos de página
@@ -246,37 +288,59 @@ export async function generateDailyClosePDF({
             doc.setFillColor(255, 255, 255);
             doc.rect(M, y, RIGHT - M, 24, 'F');
 
-            // Logo
+            // Logo y Título sin duplicar "Precios Al Día"
+            const headerTitle = resolvedBusinessName ? resolvedBusinessName.toUpperCase() : 'PRECIOS AL DÍA';
+            const headerSubtitle = isRangeReport && from && to && from !== to
+                ? 'REPORTE DE VENTAS Y CAJA'
+                : 'REPORTE DETALLADO DE CIERRE DE CAJA';
+
             if (imgLogo) {
                 const { w: logoW, h: logoH } = fitLogo(imgLogo.naturalWidth, imgLogo.naturalHeight, 38, 9);
                 doc.addImage(imgLogo, 'PNG', M, y + 4, logoW, logoH);
+                doc.setFont('helvetica', 'bold');
+                doc.setFontSize(13);
+                doc.setTextColor(...BLUE);
+                doc.text(headerTitle, M + 45, y + 8);
+                doc.setFontSize(8.5);
+                doc.setFont('helvetica', 'normal');
+                doc.setTextColor(...BODY);
+                doc.text(headerSubtitle, M + 45, y + 13);
             } else {
                 doc.setFont('helvetica', 'bold');
                 doc.setFontSize(14);
                 doc.setTextColor(...BLUE);
-                doc.text('Precios Al Día', M, y + 9);
+                doc.text(headerTitle, M, y + 8);
+                doc.setFontSize(8.5);
+                doc.setFont('helvetica', 'normal');
+                doc.setTextColor(...BODY);
+                doc.text(headerSubtitle, M, y + 13.5);
             }
-
-            // Título y Subtítulo
-            doc.setFont('helvetica', 'bold');
-            doc.setFontSize(14);
-            doc.setTextColor(...BLUE);
-            doc.text('PRECIOS AL DÍA', M + 45, y + 8);
-
-            doc.setFontSize(8.5);
-            doc.setFont('helvetica', 'normal');
-            doc.setTextColor(...BODY);
-            doc.text('REPORTE DETALLADO DE CIERRE DE CAJA', M + 45, y + 13);
 
             // Metadatos
             doc.setFont('helvetica', 'bold');
             doc.setFontSize(7.5);
             doc.setTextColor(...INK);
-            doc.text(`CIERRE: #${now.toLocaleDateString('es-VE').replace(/\//g, '')}`, RIGHT, y + 7, { align: 'right' });
-            doc.setFont('helvetica', 'normal');
-            doc.setTextColor(...MUTED);
-            doc.text(`Fecha: ${now.toLocaleDateString('es-VE')}`, RIGHT, y + 12, { align: 'right' });
-            doc.text(`Generado: ${now.toLocaleTimeString('es-VE', { hour: '2-digit', minute: '2-digit' })}`, RIGHT, y + 16, { align: 'right' });
+            if (isRangeReport) {
+                doc.text(`PERÍODO: ${periodText}`, RIGHT, y + 7, { align: 'right' });
+                doc.setFont('helvetica', 'normal');
+                doc.setTextColor(...MUTED);
+                const filterParts = [
+                    cashierLabel ? `Cajero: ${cashierLabel}` : '',
+                    timeFilterLabel ? `Horario: ${timeFilterLabel}` : '',
+                ].filter(Boolean);
+                if (filterParts.length > 0) {
+                    doc.text(filterParts.join(' · '), RIGHT, y + 12, { align: 'right' });
+                    doc.text(`Generado: ${now.toLocaleDateString('es-VE')} ${now.toLocaleTimeString('es-VE', { hour: '2-digit', minute: '2-digit' })}`, RIGHT, y + 16, { align: 'right' });
+                } else {
+                    doc.text(`Generado: ${now.toLocaleDateString('es-VE')} ${now.toLocaleTimeString('es-VE', { hour: '2-digit', minute: '2-digit' })}`, RIGHT, y + 12, { align: 'right' });
+                }
+            } else {
+                doc.text(`CIERRE: #${now.toLocaleDateString('es-VE').replace(/\//g, '')}`, RIGHT, y + 7, { align: 'right' });
+                doc.setFont('helvetica', 'normal');
+                doc.setTextColor(...MUTED);
+                doc.text(`Fecha: ${now.toLocaleDateString('es-VE')}`, RIGHT, y + 12, { align: 'right' });
+                doc.text(`Generado: ${now.toLocaleTimeString('es-VE', { hour: '2-digit', minute: '2-digit' })}`, RIGHT, y + 16, { align: 'right' });
+            }
 
             // Línea divisoria decorativa
             y += 20;
@@ -319,22 +383,25 @@ export async function generateDailyClosePDF({
         // --- COLUMNA IZQUIERDA ---
         let leftY = y;
         
-        // Tarjeta Apertura
-        const aptRows = [
-            ['Operador / Cajero', apertura?.sellerName || 'Administrador'],
-            ['Fondo Inicial USD', fmtUsd(apertura?.openingUsd || 0)],
-            ['Fondo Inicial Bs', `Bs ${formatBs(apertura?.openingBs || 0)}`],
-        ];
-        if (isCop && tasaCop > 0) {
-            aptRows.push(['Fondo Inicial COP', `${formatCop(apertura?.openingCop || 0)} COP`]);
-        }
-        aptRows.push(['Tasa activa', `Bs ${formatBs(bcvRate)}`]);
-        if (isCop && tasaCop > 0) {
-            aptRows.push(['Tasa de Cambio COP', `${tasaCop.toLocaleString('es-CO')} COP`]);
-        }
+        // Tarjeta Apertura / Alcance del Reporte
+        const aptRows = isRangeReport && !apertura
+            ? [
+                ['Cajero / Filtro', cashierLabel || 'Todos los cajeros'],
+                ...(timeFilterLabel ? [['Horario', timeFilterLabel]] : []),
+                ['Tasa activa', `Bs ${formatBs(bcvRate)}`],
+                ...(isCop && tasaCop > 0 ? [['Tasa de Cambio COP', `${tasaCop.toLocaleString('es-CO')} COP`]] : []),
+            ]
+            : [
+                ['Operador / Cajero', apertura?.sellerName || 'Administrador'],
+                ['Fondo Inicial USD', fmtUsd(apertura?.openingUsd || 0)],
+                ['Fondo Inicial Bs', `Bs ${formatBs(apertura?.openingBs || 0)}`],
+                ...(isCop && tasaCop > 0 ? [['Fondo Inicial COP', `${formatCop(apertura?.openingCop || 0)} COP`]] : []),
+                ['Tasa activa', `Bs ${formatBs(bcvRate)}`],
+                ...(isCop && tasaCop > 0 ? [['Tasa de Cambio COP', `${tasaCop.toLocaleString('es-CO')} COP`]] : []),
+            ];
 
         const aptH = 10 + (aptRows.length * 4.5);
-        let contentY = drawCard(M, leftY, colW, aptH, 'Apertura y Tasas');
+        let contentY = drawCard(M, leftY, colW, aptH, isRangeReport && !apertura ? 'Alcance y Tasas' : 'Apertura y Tasas');
         aptRows.forEach(([lbl, val]) => {
             doc.setFont('helvetica', 'normal');
             doc.setFontSize(7.5);
@@ -349,9 +416,20 @@ export async function generateDailyClosePDF({
         leftY += aptH + 4;
 
         const salesCount = sales.filter(s => s.tipo === 'VENTA' || s.tipo === 'VENTA_FIADA' || s.tipo === 'VENTA_CASHEA').length;
+        const avgTicketUsd = salesCount > 0 ? round2(divR(todayTotalUsd, salesCount)) : 0;
+        const grossProfitUsd = bcvRate > 0 ? round2(divR(todayProfit, bcvRate)) : 0;
+        const marginPct = todayTotalUsd > 0 ? round2(mulR(divR(grossProfitUsd, todayTotalUsd), 100)) : 0;
+        const voidedSales = allSales.filter(s => s.status === 'ANULADA');
+        const voidedUsd = round2(sumR(voidedSales.map(s => Math.abs(Number(s.totalUsd) || 0))));
+        const totalDiscountsUsd = round2(sumR(
+            sales
+                .filter(s => s.status !== 'ANULADA')
+                .map(s => Math.abs(Number(s.discountUsd ?? s.descuentoUsd) || 0))
+        ));
         const opsRows = [
             ['Operaciones Realizadas', `${salesCount} ${salesCount === 1 ? 'venta' : 'ventas'}`],
             ['Artículos Vendidos', `${todayItemsSold} unidades`],
+            ['Ticket Promedio', fmtUsd(avgTicketUsd)],
             ['Ingresos Brutos USD', fmtUsd(todayTotalUsd)],
             ['Ingresos Brutos Bs', `Bs ${formatBs(todayTotalBs)}`],
         ];
@@ -376,14 +454,24 @@ export async function generateDailyClosePDF({
         if (totalAutoconsumoBodegaUsd > 0) {
             opsRows.push(['Autoconsumo del negocio (*)', `$${formatUsd(totalAutoconsumoBodegaUsd)}`]);
         }
-        opsRows.push(['Ganancia Estimada USD', fmtUsd(bcvRate > 0 ? divR(todayProfit, bcvRate) : 0)]);
-        opsRows.push(['Ganancia Estimada Bs', `Bs ${formatBs(todayProfit)}`]);
+        opsRows.push(['Ganancia de Ventas USD', todayTotalUsd > 0 ? `${fmtUsd(grossProfitUsd)} (${marginPct}%)` : fmtUsd(grossProfitUsd)]);
+        opsRows.push(['Ganancia de Ventas Bs', `Bs ${formatBs(todayProfit)}`]);
+        if (totalEgresosUsd > 0) {
+            const netProfitUsd = round2(subR(grossProfitUsd, totalEgresosUsd));
+            opsRows.push(['Ganancia Neta (tras gastos)', `${netProfitUsd < 0 ? '-' : ''}$${formatUsd(Math.abs(netProfitUsd))}`]);
+        }
+        if (voidedSales.length > 0) {
+            opsRows.push(['Ventas Anuladas', `${voidedSales.length} (${fmtUsd(voidedUsd)})`]);
+        }
+        if (totalDiscountsUsd > 0) {
+            opsRows.push(['Descuentos Aplicados', `-${fmtUsd(totalDiscountsUsd)}`]);
+        }
 
         const opsH = 10 + (opsRows.length * 4.5);
         contentY = drawCard(M, leftY, colW, opsH, 'Resumen de Operaciones');
         opsRows.forEach(([lbl, val]) => {
             const isSub    = lbl.startsWith('  ·');
-            const isNeg    = String(val).startsWith('-');
+            const isNeg    = String(val).startsWith('-') || lbl === 'Ventas Anuladas';
             const isRetiro = lbl.includes('(*)') || lbl.includes('Retiros');
             doc.setFont('helvetica', 'normal');
             doc.setFontSize(isSub ? 6.5 : 7.5);
@@ -453,7 +541,8 @@ export async function generateDailyClosePDF({
             const payH = 10 + (paymentEntries.length * 4.5);
             contentY = drawCard(colR_X, rightY, colW, payH, 'Desglose por Método');
             paymentEntries.forEach(([methodId, data]) => {
-                const label = toTitleCase(getPaymentLabel(methodId, data.label));
+                const rawLabel = toTitleCase(getPaymentLabel(methodId, data.label)).replace(/\bEn\b/g, 'en');
+                const label = rawLabel.replace(/\s*\(Por Cobrar\)$/i, '');
                 const val = formatBreakdownValue(data);
 
                 doc.setFont('helvetica', 'normal');
@@ -477,7 +566,7 @@ export async function generateDailyClosePDF({
             doc.setFont('helvetica', 'bold');
             doc.setFontSize(9.5);
             doc.setTextColor(...BLUE);
-            doc.text('PRODUCTOS MÁS VENDIDOS DEL DÍA', M, y);
+            doc.text(`PRODUCTOS MÁS VENDIDOS ${scopeLabel}`, M, y);
             y += 4.5;
 
             doc.setFillColor(248, 249, 250);
@@ -517,7 +606,7 @@ export async function generateDailyClosePDF({
             doc.setFont('helvetica', 'bold');
             doc.setFontSize(9.5);
             doc.setTextColor(...RED);
-            doc.text('DETALLE DE EGRESOS DEL DÍA', M, y);
+            doc.text(`DETALLE DE EGRESOS ${scopeLabel}`, M, y);
             y += 5;
 
             const drawEgresosHeaders = (yy) => {
@@ -538,7 +627,7 @@ export async function generateDailyClosePDF({
             y += 5.5;
 
             egresosDetalle.forEach((s, idx) => {
-                const hora = new Date(s.timestamp).toLocaleTimeString('es-VE', { hour: '2-digit', minute: '2-digit' });
+                const hora = formatTxTime(s.timestamp);
                 const sinCaja = s.isAutoconsumo || s.afectaCaja === false;
 
                 let tipo = '';
@@ -657,7 +746,7 @@ export async function generateDailyClosePDF({
 
             allSales.forEach((s, idx) => {
                 const isCanceled = s.status === 'ANULADA';
-                const hora = new Date(s.timestamp).toLocaleTimeString('es-VE', { hour: '2-digit', minute: '2-digit' });
+                const hora = formatTxTime(s.timestamp);
                 let cliente = s.customerName || 'Consumidor Final';
                 if (s.tipo === 'PAGO_PROVEEDOR') {
                     cliente = `PROV: ${s.supplierName || 'Proveedor'}`;
@@ -766,7 +855,7 @@ export async function generateDailyClosePDF({
                     doc.setFontSize(6.5);
                     doc.setTextColor(...MUTED);
                     const aporteRowBs = s.tipo === 'APORTE_CAJA' ? (s.aporteBs || 0) : (s.totalBs || 0);
-                    doc.text(`Bs ${formatBs(aporteRowBs)}`, RIGHT - 4, y + 3.5, { align: 'right' });
+                    doc.text(fmtBsSigned(aporteRowBs), RIGHT - 4, y + 3.5, { align: 'right' });
                 }
 
                 y += rowHeight;
@@ -787,7 +876,7 @@ export async function generateDailyClosePDF({
             doc.setFont('helvetica', 'bold');
             doc.setFontSize(9.5);
             doc.setTextColor(...BLUE);
-            doc.text('RESUMEN DEL DÍA (DEVENGADO Y CAJA)', M, y);
+            doc.text(`RESUMEN ${scopeLabel} (VENDIDO VS. COBRADO)`, M, y);
             y += 5.5;
 
             const TONE_COLORS_SUM = { credit: ORANGE, green: GREEN, muted: BODY, ink: INK };
@@ -903,7 +992,10 @@ export async function generateDailyClosePDF({
         addFooter(pageNum);
 
         const dateStr = now.toISOString().slice(0, 10);
-        doc.save(`cierre_detallado_${dateStr}.pdf`);
+        const fileName = isRangeReport && from && to && from !== to
+            ? `reporte_ventas_${from}_a_${to}.pdf`
+            : `cierre_detallado_${dateStr}.pdf`;
+        doc.save(fileName);
         return;
     }
 

@@ -123,7 +123,7 @@ export default function ReportsExpensesTab({
             
             const matchesCategory = categoryFilter === 'all' || categoryFilter === catKey;
             
-            const matchesSearch = matchesSearchFields([g.description, g.note, g.employeeName, g.actor, g.authorizedBy, CATEGORY_META[catKey]?.label], searchQuery);
+            const matchesSearch = matchesSearchFields([g.description, g.note, g.retiroReasonLabel, g.employeeName, g.actor, g.authorizedBy, CATEGORY_META[catKey]?.label], searchQuery);
 
             return matchesCategory && matchesSearch;
         });
@@ -149,7 +149,7 @@ export default function ReportsExpensesTab({
                     <p className="text-xs font-bold text-slate-600 dark:text-slate-400 mt-0.5">
                         {copEnabled && tasaCop > 0 ? (
                             copPrimary ? `$${expensesUsd.toFixed(2)} · ${formatBs(expensesBs)} Bs` : `${formatCop(totalExpensesCop)} COP · ${formatBs(expensesBs)} Bs`
-                        ) : `${formatBs(expensesBs)} Bs`}
+                        ) : `${formatBs(expensesBs)} Bs`} · {expensesList.length} mov.
                     </p>
                 </div>
 
@@ -184,14 +184,19 @@ export default function ReportsExpensesTab({
                 </div>
 
                 <div className="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-sm">
-                    <div className="w-8 h-8 rounded-lg bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 flex items-center justify-center mb-2">
-                        <Calendar size={16} />
+                    <div className="w-8 h-8 rounded-lg bg-violet-100 dark:bg-violet-900/30 text-violet-700 dark:text-violet-400 flex items-center justify-center mb-2">
+                        <ShoppingBag size={16} />
                     </div>
-                    <p className="text-[10px] font-bold text-slate-600 dark:text-slate-400 uppercase">Transacciones</p>
+                    <p className="text-[10px] font-bold text-slate-600 dark:text-slate-400 uppercase">Retiros Mercancía</p>
                     <p className="text-xl md:text-2xl font-outfit font-semibold text-slate-900 dark:text-white mt-0.5">
-                        {expensesList.length}
+                        {(() => {
+                            const retirosUsd = expensesList
+                                .filter(g => g.tipo === 'GASTO_INTERNO' && g.isAutoconsumo === true)
+                                .reduce((sum, g) => sum + Math.abs(g.totalUsd || 0), 0);
+                            return `$${retirosUsd.toFixed(2)}`;
+                        })()}
                     </p>
-                    <p className="text-xs font-bold text-slate-600 dark:text-slate-400 mt-0.5">Movimientos totales</p>
+                    <p className="text-xs font-bold text-slate-600 dark:text-slate-400 mt-0.5">Solo inventario · sin caja</p>
                 </div>
             </div>
 
@@ -380,7 +385,7 @@ export default function ReportsExpensesTab({
                                                 </p>
                                                 <div className="text-[10px] text-slate-400 dark:text-slate-500 font-bold mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
                                                     <span className="bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 px-2 py-0.5 rounded-md text-[9px] uppercase tracking-wider font-black">
-                                                        {isProveedor ? 'Proveedor' : meta.label}
+                                                        {isProveedor ? 'Proveedor' : (g.isAutoconsumo && g.retiroReasonLabel ? g.retiroReasonLabel : meta.label)}
                                                     </span>
                                                     <span>·</span>
                                                     <span className="flex items-center gap-0.5">

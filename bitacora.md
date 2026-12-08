@@ -1031,3 +1031,22 @@
 - Tecnicismos suavizados (`Entrar y actualizar datos`, `Tasas actualizadas`, `Actualizando`, `Copia de seguridad automática en internet`, `¿Seguro que quieres quitar este producto del inventario?`): `src/views/ResetPasswordView.jsx`, `src/components/Dashboard/AjusteRapidoTasaModal.jsx`, `src/components/security/PremiumGuard.jsx`, `src/views/OwnerMonitorView.jsx`.
 **Casos y errores:** mejora de textos UX sin tocar lógica ni pruebas; sin errores nuevos.
 **Verificación:** ESLint (`0` errores), `bun run docs:check` (`0` errores) y `bun run build`.
+
+
+## 2026-12-08 — Mejoras UX completas en Retiro de Mercancía (Autoconsumo)
+
+**Contexto:** tras la auditoría UX (`/auditar-pestana`) del modal de Egresos y Gastos Internos en modo Retiro de Mercancía, el dueño aprobó aplicar las 4 victorias rápidas y luego las 2 mejoras de fondo (1 a 6).
+**Cambios:**
+- `src/components/GastosInternos/GastosInternosModal.jsx`:
+  - Reemplazado el interruptor escondido por 3 pestañas claras arriba (`Gasto de dinero`, `Retiro mercancía`, `Hoy`).
+  - Layout cambiado de 2 columnas apretadas a 1 columna ancha (buscador arriba, lista de productos abajo) para mostrar nombres completos y más ítems sin ocultar productos.
+  - Botón `-` pasa a papelera (`Trash2`) cuando la cantidad está en mínimo y botón `X` separado con divisor para evitar borrados accidentales al sumar.
+  - Alerta visible cuando un producto no tiene costo cargado (`$0.00`) en valoración por costo, con atajo individual y global para usar su precio de venta.
+  - Escaneo rápido con `Enter` (código de barras exacto o resultado único), búsqueda tolerante a acentos (`productMatchesSearch`), cantidad editable al tocar con soporte decimal para productos a granel (`isGranelProduct`) y 4 chips de motivo en 1 toque (*Consumo propio*, *Uso del local*, *Dañado / vencido*, *Cortesía*).
+  - Eliminado el campo repetido de descripción autogenerada visible y la caja amarilla duplicada; el botón principal muestra el resumen de unidades/productos y monto total.
+- `src/hooks/useGastosInternos.js`: guarda `retiroReason`, `retiroReasonLabel` e `isWeight` por ítem; aviso al anular suavizado a *"Retiro anulado y mercancía devuelta al inventario"*.
+- `src/components/Reports/ReportsExpensesTab.jsx`: nueva tarjeta KPI **Retiros Mercancía** junto a *Caja Chica* y *Proveedores*, etiqueta del motivo en la lista y búsqueda por motivo.
+- Reportes y PDF de Cierre Diario (`src/components/Reports/ReportsMetricsTab.jsx`, `src/views/ReportsView.jsx`, `src/hooks/useReportExport.js`, `src/utils/dailyCloseGenerator.js`, `src/utils/closeDaySummary.js`, `tests/closeDaySummary.test.js`, `tests/dailyCloseDetail.test.js`): mejoras de contexto del periodo/cajero/cartera en el PDF y etiqueta clara *"Ganancia estimada de ventas"*.
+- Release `v2.3.21`: versión actualizada en `desktop/package.json`, `docs/ESTADO-ACTUAL.md` y `AGENT.md`.
+**Casos y errores:** mejora UX sobre flujo existente sin romper contratos de guardado ni base de datos; sin errores nuevos.
+**Verificación:** ESLint (`0` errores), `tsc --noEmit` (`0` errores), `vitest` (`44/44` pruebas pasan en `gastosInternosService`, `closeDaySummary` y `dailyCloseDetail`), `bun run docs:check` (`0` errores) y `bun run build`. No verificado aún con clic manual en pantalla.

@@ -2,7 +2,8 @@ import { useState, useMemo } from 'react';
 import { searchSalesHistory } from '../../utils/salesHistorySearch';
 import { formatSaleCode, saleNubeNumber, saleSellerName } from '../../utils/saleHistoryInfo';
 import { Calendar, DollarSign, TrendingUp, TrendingDown, ShoppingBag, Package, ChevronDown, ChevronUp, Clock, Send, Ban, Shuffle, Search, X, Recycle, LockIcon, CornerDownLeft, Printer, Lightbulb, Car, User, Wrench, FileText } from 'lucide-react';
-import { formatBs, formatCop } from '../../utils/calculatorUtils';
+import { formatBs, formatCop, formatUsd } from '../../utils/calculatorUtils';
+import { round2, divR, mulR, subR, sumR } from '../../utils/dinero';
 import { buildPaymentBreakdownRows, toBsEquivalent } from '../../utils/paymentBreakdownView';
 import { buildReceivablesView } from '../../utils/receivablesReport';
 import { getPaymentLabel, getPaymentMethod, PAYMENT_ICONS, toTitleCase, getPaymentIcon } from '../../config/paymentMethods';
@@ -22,7 +23,7 @@ function SaleMethodIcon({ iconId }) {
     return Icon ? <Icon size={20} className="text-slate-500" /> : <span className="text-xl">$</span>;
 }
 
-function StatCard({ icon: Icon, label, value, sub, color }) {
+function StatCard({ icon: Icon, label, value, sub, extra, color }) {
     const colors = {
         emerald: 'bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400',
         blue: 'bg-brand-light dark:bg-surface-800/30 text-brand-dark dark:text-brand',
@@ -38,6 +39,7 @@ function StatCard({ icon: Icon, label, value, sub, color }) {
             <p className="text-[10px] font-bold text-slate-600 dark:text-slate-400 uppercase">{label}</p>
             <p className="text-xl md:text-2xl font-outfit font-semibold text-slate-900 dark:text-white mt-0.5">{value}</p>
             {sub && <p className="text-xs font-bold text-slate-600 dark:text-slate-400 mt-0.5">{sub}</p>}
+            {extra && <p className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 mt-1">{extra}</p>}
         </div>
     );
 }
@@ -380,18 +382,65 @@ export default function ReportsMetricsTab({
         <>
             {/* Summary Cards — ocultar si onlyHistory */}
             {!onlyHistory && (() => {
-                const netProfitUsd = (bcvRate > 0 ? profit / bcvRate : 0) - expensesUsd;
-                const netProfitBs = profit - expensesBs;
+                const salesCount = salesForStats.length;
+                const grossProfitUsd = bcvRate > 0 ? round2(divR(profit, bcvRate)) : 0;
+                const netProfitUsd = round2(subR(grossProfitUsd, expensesUsd));
+                const netProfitBs = round2(subR(profit, expensesBs));
+                const avgTicketUsd = salesCount > 0 ? round2(divR(totalUsd, salesCount)) : 0;
+                const avgItemsPerSale = salesCount > 0 ? round2(divR(totalItems, salesCount)) : 0;
+                const marginPct = totalUsd > 0 ? round2(mulR(divR(grossProfitUsd, totalUsd), 100)) : 0;
+
+                const voidedInPeriod = (Array.isArray(historySales) ? historySales : []).filter(s => s?.status === 'ANULADA');
+                const voidedCount = voidedInPeriod.length;
+                const voidedUsd = round2(sumR(voidedInPeriod.map(s => Math.abs(Number(s.totalUsd) || 0))));
+                const totalDiscountsUsd = round2(sumR(
+                    salesForStats.map(s => Math.abs(Number(s?.discountUsd ?? s?.descuentoUsd) || 0))
+                ));
+
+                const useCopPrimary = copEnabled && copPrimary && tasaCop > 0;
+                const ticketSub = salesCount > 0
+                    ? `Ticket prom: ${useCopPrimary ? `${formatCop(mulR(avgTicketUsd, tasaCop))} COP` : `$${formatUsd(avgTicketUsd)}`}`
+                    : 'Sin ventas';
+                const profitExtra = totalUsd > 0
+                    ? (expensesUsd > 0
+                        ? `Margen ${marginPct}% · Ventas $${formatUsd(grossProfitUsd)} − Gastos $${formatUsd(expensesUsd)}`
+                        : `Margen ${marginPct}% sobre ventas`)
+                    : undefined;
+
                 return (
-                    <div className={`grid grid-cols-2 ${canViewProfit ? 'lg:grid-cols-5' : 'lg:grid-cols-4'} gap-3`}>
-                        <StatCard icon={ShoppingBag} label="Ventas" value={salesForStats.length} color="emerald" />
-                        <StatCard icon={DollarSign} label="Ingresos" value={copEnabled && copPrimary && tasaCop > 0 ? `${formatCop(totalCop || Math.round(totalUsd * tasaCop))} COP` : `$${totalUsd.toFixed(2)}`} sub={copEnabled && tasaCop > 0 ? (copPrimary ? `$${totalUsd.toFixed(2)} · ${formatBs(totalBs)} Bs` : `${formatCop(totalCop || Math.round(totalUsd * tasaCop))} COP · ${formatBs(totalBs)} Bs`) : `${formatBs(totalBs)} Bs`} color="blue" />
-                        <StatCard icon={TrendingDown} label="Egresos" value={copEnabled && copPrimary && tasaCop > 0 ? `${formatCop(expensesUsd * tasaCop)} COP` : `$${expensesUsd.toFixed(2)}`} sub={copEnabled && tasaCop > 0 ? (copPrimary ? `$${expensesUsd.toFixed(2)} · ${formatBs(expensesBs)} Bs` : `${formatCop(expensesUsd * tasaCop)} COP · ${formatBs(expensesBs)} Bs`) : `${formatBs(expensesBs)} Bs`} color="rose" />
-                        {canViewProfit && (
-                            <StatCard icon={TrendingUp} label="Ganancia Neta" value={copEnabled && copPrimary && tasaCop > 0 ? `${formatCop(netProfitUsd * tasaCop)} COP` : `$${netProfitUsd.toFixed(2)}`} sub={copEnabled && tasaCop > 0 ? (copPrimary ? `$${netProfitUsd.toFixed(2)} · ${formatBs(netProfitBs)} Bs` : `${formatCop(netProfitUsd * tasaCop)} COP · ${formatBs(netProfitBs)} Bs`) : `${formatBs(netProfitBs)} Bs`} color="indigo" />
+                    <>
+                        <div className={`grid grid-cols-2 ${canViewProfit ? 'lg:grid-cols-5' : 'lg:grid-cols-4'} gap-3`}>
+                            <StatCard icon={ShoppingBag} label="Ventas" value={salesCount} sub={ticketSub} color="emerald" />
+                            <StatCard icon={DollarSign} label="Ingresos" value={useCopPrimary ? `${formatCop(totalCop || mulR(totalUsd, tasaCop))} COP` : `$${formatUsd(totalUsd)}`} sub={copEnabled && tasaCop > 0 ? (copPrimary ? `$${formatUsd(totalUsd)} · ${formatBs(totalBs)} Bs` : `${formatCop(totalCop || mulR(totalUsd, tasaCop))} COP · ${formatBs(totalBs)} Bs`) : `${formatBs(totalBs)} Bs`} color="blue" />
+                            <StatCard icon={TrendingDown} label="Egresos" value={useCopPrimary ? `${formatCop(mulR(expensesUsd, tasaCop))} COP` : `$${formatUsd(expensesUsd)}`} sub={copEnabled && tasaCop > 0 ? (copPrimary ? `$${formatUsd(expensesUsd)} · ${formatBs(expensesBs)} Bs` : `${formatCop(mulR(expensesUsd, tasaCop))} COP · ${formatBs(expensesBs)} Bs`) : `${formatBs(expensesBs)} Bs`} color="rose" />
+                            {canViewProfit && (
+                                <StatCard icon={TrendingUp} label="Ganancia Neta" value={useCopPrimary ? `${formatCop(mulR(netProfitUsd, tasaCop))} COP` : `${netProfitUsd < 0 ? '-' : ''}$${formatUsd(Math.abs(netProfitUsd))}`} sub={copEnabled && tasaCop > 0 ? (copPrimary ? `$${formatUsd(netProfitUsd)} · ${formatBs(netProfitBs)} Bs` : `${formatCop(mulR(netProfitUsd, tasaCop))} COP · ${formatBs(netProfitBs)} Bs`) : `${formatBs(netProfitBs)} Bs`} extra={profitExtra} color="indigo" />
+                            )}
+                            <StatCard icon={Package} label="Artículos" value={totalItems} sub={salesCount > 0 ? `${avgItemsPerSale} por venta` : undefined} color="amber" />
+                        </div>
+
+                        {(voidedCount > 0 || totalDiscountsUsd > 0) && (
+                            <div
+                                data-testid="reports-control-alert"
+                                className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-xl border border-amber-200 dark:border-amber-800/50 bg-amber-50/80 dark:bg-amber-950/25 px-3.5 py-2.5 text-xs"
+                            >
+                                <span className="inline-flex items-center gap-1.5 font-bold text-amber-800 dark:text-amber-300">
+                                    <Ban size={14} className="text-rose-600 dark:text-rose-400 shrink-0" />
+                                    Control de caja:
+                                </span>
+                                {voidedCount > 0 && (
+                                    <span className="font-semibold text-rose-700 dark:text-rose-300">
+                                        {voidedCount} {voidedCount === 1 ? 'venta anulada' : 'ventas anuladas'} (${formatUsd(voidedUsd)})
+                                    </span>
+                                )}
+                                {totalDiscountsUsd > 0 && (
+                                    <span className="font-semibold text-amber-800 dark:text-amber-300">
+                                        Descuentos aplicados: ${formatUsd(totalDiscountsUsd)}
+                                    </span>
+                                )}
+                            </div>
                         )}
-                        <StatCard icon={Package} label="Artículos" value={totalItems} color="amber" />
-                    </div>
+                    </>
                 );
             })()}
 

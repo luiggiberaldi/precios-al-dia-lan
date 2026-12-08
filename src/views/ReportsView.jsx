@@ -310,9 +310,22 @@ export default function ReportsView({ rates, triggerHaptic, onNavigate, isActive
     };
 
     const onExportPDF = () => {
+        const cashierLabel = selectedCashier !== 'all' ? selectedCashier : '';
+        const timeFilterLabel = selectedRange === 'custom' && (customTimeFrom || customTimeTo)
+            ? `${customTimeFrom || '00:00'}–${customTimeTo || '23:59'}`
+            : '';
+        const businessName = typeof localStorage !== 'undefined' ? (localStorage.getItem('business_name') || '') : '';
+        const seenIds = new Set();
+        const allPeriodTx = [...salesForCashFlow, ...historySales, ...expensesList].filter(tx => {
+            if (!tx) return false;
+            const key = tx.id || `${tx.timestamp}-${tx.tipo}-${tx.totalUsd}`;
+            if (seenIds.has(key)) return false;
+            seenIds.add(key);
+            return true;
+        }).sort((a, b) => new Date(b.timestamp || 0) - new Date(a.timestamp || 0));
         handleExportPDF({
             salesForCashFlow,
-            salesForStats,
+            salesForStats: allPeriodTx,
             bcvRate,
             paymentBreakdown,
             topProducts,
@@ -320,6 +333,12 @@ export default function ReportsView({ rates, triggerHaptic, onNavigate, isActive
             totalBs,
             profit,
             totalItems,
+            carteraUsd,
+            from,
+            to,
+            cashierLabel,
+            timeFilterLabel,
+            businessName,
         });
     };
 
