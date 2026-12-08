@@ -1,7 +1,7 @@
 import { round2, mulR, divR, sumR, subR } from './dinero';
 import { formatUsd } from './calculatorUtils';
 import { findSimilarNameProduct, findSimilarNames } from './similarName';
-import { extractBarcodeDigits } from './productImageMatcher';
+import { extractBarcodeDigits, levenshteinDistance } from './productImageMatcher';
 
 function normalizeHeader(h) {
     return String(h || '')
@@ -173,6 +173,34 @@ export function buildImportTemplateCsv() {
     return `\uFEFF${lines.join('\r\n')}`;
 }
 
+const INVOICE_NOISE_WORDS = new Set([
+    'bulto', 'bultos', 'caja', 'cajas', 'pack', 'packs', 'paquete', 'paquetes',
+    'und', 'uds', 'unidad', 'unidades', 'display', 'fardo', 'saco', 'e', 'de', 'en', 'con', 'la', 'el', 'los', 'las',
+]);
+
+function cleanProductTokens(text) {
+    return String(text || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        // Unir siglas con puntos como "P.A.N." -> "pan" antes de quitar puntuación
+        .replace(/\b([a-z])\.([a-z])\.([a-z])\.?/g, '$1$2$3')
+        .replace(/\b([a-z])\.([a-z])\.?/g, '$1$2')
+        .replace(/\(\s*e\s*\)/g, ' ')
+        .replace(/\bx\s*\d+\b/g, ' ')
+        .replace(/[^a-z0-9]+/g, ' ')
+        .trim()
+        .split(/\s+/)
+        .filter((w) => w.length >= 2 && !INVOICE_NOISE_WORDS.has(w));
+}
+
+function tokensFuzzyMatch(a, b) {
+    if (a === b) return true;
+    if (a.length >= 3 && b.length >= 3 && (a.startsWith(b) || b.startsWith(a))) return true;
+    if (a.length >= 4 && b.length >= 4 && levenshteinDistance(a, b) <= 1) return true;
+    return false;
+}
+
 function matchExistingProduct(item, existingProducts) {
     const list = Array.isArray(existingProducts) ? existingProducts : [];
     const digits = extractBarcodeDigits(item.barcode || '');
@@ -192,6 +220,50 @@ function matchExistingProduct(item, existingProducts) {
     if (near.length > 0 && near[0].product) {
         return { product: near[0].product, matchType: 'similar_name' };
     }
+
+    // Cruce inteligente por palabras clave (tolera palabras extra en factura como "MAIZ BLANCO" o typos como "NAIZ")
+    const itemTokens = cleanProductTokens(item.name);
+    if (itemTokens.length === 0) return { product: null, matchType: 'none' };
+
+    let bestProduct = null;
+    let bestScore = 0;
+
+    for (const p of list) {
+        if (!p || !p.name) continue;
+        const prodTokens = cleanProductTokens(p.name);
+        if (prodTokens.length === 0) continue;
+
+        // Cuántas palabras del producto guardado aparecen en la línea de la factura
+        let matchedProd = 0;
+        for (const pt of prodTokens) {
+            if (itemTokens.some((it) => tokensFuzzyMatch(pt, it))) matchedProd += 1;
+        }
+        // Y cuántas palabras de la factura aparecen en el producto guardado
+        let matchedItem = 0;
+        for (const it of itemTokens) {
+            if (prodTokens.some((pt) => tokensFuzzyMatch(it, pt))) matchedItem += 1;
+        }
+
+        const prodCoverage = matchedProd / prodTokens.length;
+        const itemCoverage = matchedItem / itemTokens.length;
+
+        // Si al menos el producto guardado está cubierto >= 80% (con mín. 2 palabras o 1 palabra fuerte de >=4 letras)
+        // y la primera palabra (tipo/marca) coincide, es el mismo producto.
+        const firstMatches = tokensFuzzyMatch(prodTokens[0], itemTokens[0])
+            || itemTokens.some((it) => tokensFuzzyMatch(prodTokens[0], it));
+        if (!firstMatches) continue;
+
+        const minHits = prodTokens.length === 1 ? 1 : 2;
+        if (matchedProd >= minHits && (prodCoverage >= 0.75 || itemCoverage >= 0.75)) {
+            const score = prodCoverage * 60 + itemCoverage * 40 + matchedProd * 5;
+            if (score > bestScore) {
+                bestScore = score;
+                bestProduct = p;
+            }
+        }
+    }
+
+    if (bestProduct) return { product: bestProduct, matchType: 'fuzzy_name' };
     return { product: null, matchType: 'none' };
 }
 
@@ -265,6 +337,7 @@ export function reconcileImportItems(
             action,
             matchedProductId: matched ? matched.id : null,
             matchedProductName: matched ? matched.name : '',
+            matchedCurrentStock: matched ? (Number(matched.stock) || 0) : 0,
             matchType,
             confidence: raw.confidence || 'medium',
             needsReview: warnings.length > 0,
@@ -276,10 +349,13 @@ export function reconcileImportItems(
 
 /**
  * Calcula totales del lote seleccionado y verifica si cuadra contra el total impreso en la factura.
+ * Tolera la diferencia natural del IVA venezolano (hasta 16% sobre el subtotal de líneas) para no
+ * disparar falsas alarmas cuando las líneas vienen sin IVA y el pie de factura incluye IVA.
  */
 export function summarizeImportBatch(rows = [], { invoiceTotal = 0, currency = 'USD', rate = 1 } = {}) {
     const selected = (Array.isArray(rows) ? rows : []).filter((r) => r && r.selected);
     const totalCostUsd = sumR(selected.map((r) => round2(mulR(mulR(r.qty || 0, r.unitsPerPackage || 1), r.unitCostUsd || 0))));
+    const totalUnits = sumR(selected.map((r) => round2(mulR(r.qty || 0, r.unitsPerPackage || 1))));
     const restockCount = selected.filter((r) => r.action === 'restock' && r.matchedProductId).length;
     const createCount = selected.length - restockCount;
     const reviewCount = selected.filter((r) => r.needsReview).length;
@@ -288,16 +364,25 @@ export function summarizeImportBatch(rows = [], { invoiceTotal = 0, currency = '
     const expectedInvoiceUsd = invoiceTotal > 0
         ? (String(currency).toUpperCase() === 'BS' ? round2(divR(invoiceTotal, safeRate)) : round2(invoiceTotal))
         : 0;
-    const diffUsd = expectedInvoiceUsd > 0 ? round2(subR(totalCostUsd, expectedInvoiceUsd)) : 0;
+    const diffUsd = expectedInvoiceUsd > 0 ? round2(subR(expectedInvoiceUsd, totalCostUsd)) : 0;
+
+    // Si el total de la factura es mayor al subtotal de líneas en <= 17.5% (IVA 16% parcial o total),
+    // lo reconocemos como IVA incluido en el total de la factura, no como error de lectura.
+    const maxPlausibleIvaUsd = round2(mulR(totalCostUsd, 0.175));
+    const isIvaDifference = expectedInvoiceUsd > 0 && diffUsd > 1 && diffUsd <= maxPlausibleIvaUsd + 0.5;
+    const hasInvoiceMismatch = expectedInvoiceUsd > 0 && Math.abs(diffUsd) > 1 && !isIvaDifference;
 
     return {
         selectedCount: selected.length,
+        totalUnits,
         restockCount,
         createCount,
         reviewCount,
         totalCostUsd,
         expectedInvoiceUsd,
         diffUsd,
-        hasInvoiceMismatch: expectedInvoiceUsd > 0 && Math.abs(diffUsd) > 1,
+        ivaEstimatedUsd: isIvaDifference ? diffUsd : 0,
+        isIvaDifference,
+        hasInvoiceMismatch,
     };
 }

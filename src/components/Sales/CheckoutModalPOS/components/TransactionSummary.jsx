@@ -1,6 +1,6 @@
 import { memo } from 'react';
 import { CheckCircle } from 'lucide-react';
-import { round2 } from '../../../../utils/dinero';
+import { round2, subR } from '../../../../utils/dinero';
 
 const fmtBs = (n) => round2(n).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -13,10 +13,14 @@ const fmtBs = (n) => round2(n).toLocaleString('es-VE', { minimumFractionDigits: 
 const TransactionSummary = ({
     totalUSD, totalBS, discountData, tasaSegura, baseUsd = 0, ivaUsd = 0,
     modo = 'contado', totalPagadoUSD = 0, faltaPorPagar = 0, faltaPorPagarBS = 0,
-    cambioUSD = 0, deudaCliente = 0,
+    cambioUSD = 0, deudaCliente = 0, casheaActive = false, casheaAmountUsd = 0,
 }) => {
     const isCredit = modo === 'credito';
     const creditOver = isCredit && cambioUSD > 0.01;
+    const showCasheaRow = casheaActive && casheaAmountUsd > 0.009;
+    const pagadoEnCajaUsd = showCasheaRow
+        ? round2(Math.max(0, subR(totalPagadoUSD, casheaAmountUsd)))
+        : totalPagadoUSD;
 
     let estado;
     if (isCredit) {
@@ -59,10 +63,20 @@ const TransactionSummary = ({
                     </div>
                 )}
 
-                {/* Pagado */}
-                <div className="flex items-baseline justify-between gap-2 mt-2 pt-2 border-t border-white/10">
-                    <span className="text-[11px] font-bold uppercase tracking-widest text-slate-300">Pagado</span>
-                    <span className="text-lg font-black text-white">${totalPagadoUSD.toFixed(2)}</span>
+                {/* Financiado Cashea (cuando aplica, separado de lo recibido en caja) */}
+                {showCasheaRow && (
+                    <div className="flex items-baseline justify-between gap-2 mt-2 pt-2 border-t border-white/10">
+                        <span className="text-[11px] font-bold uppercase tracking-widest text-purple-300">Financiado Cashea</span>
+                        <span className="text-base font-black text-purple-300 tabular-nums">${round2(casheaAmountUsd).toFixed(2)}</span>
+                    </div>
+                )}
+
+                {/* Pagado (o Pagado en caja cuando Cashea está activo) */}
+                <div className={`flex items-baseline justify-between gap-2 ${showCasheaRow ? 'mt-1.5 pt-1.5' : 'mt-2 pt-2'} border-t border-white/10`}>
+                    <span className="text-[11px] font-bold uppercase tracking-widest text-slate-300">
+                        {showCasheaRow ? 'Pagado en caja' : 'Pagado'}
+                    </span>
+                    <span className="text-lg font-black text-white tabular-nums">${pagadoEnCajaUsd.toFixed(2)}</span>
                 </div>
 
                 {/* Falta / Vuelto / Completo / Deuda */}

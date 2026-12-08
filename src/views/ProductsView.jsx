@@ -264,7 +264,7 @@ export const ProductsView = ({ rates, triggerHaptic, onNavigate }) => {
         const byId = new Map(products.map((p) => [String(p.id), p]));
         const updatedMap = new Map(products.map((p) => [String(p.id), p]));
         const createdProducts = [];
-        let restockCount = 0;
+        const restockAdjustments = [];
 
         for (const row of rows) {
             const addUnits = round2(mulR(Math.max(0, Number(row.qty) || 0), Math.max(1, Math.trunc(Number(row.unitsPerPackage) || 1))));
@@ -273,15 +273,16 @@ export const ProductsView = ({ rates, triggerHaptic, onNavigate }) => {
 
             if (row.action === 'restock' && row.matchedProductId && byId.has(String(row.matchedProductId))) {
                 const prev = updatedMap.get(String(row.matchedProductId));
-                const nextStock = sumR([Number(prev.stock) || 0, addUnits]);
+                // Actualizamos costo/precio aquí y delegamos el +stock a adjustStock para que quede en Movimientos (Kardex)
                 updatedMap.set(String(prev.id), {
                     ...prev,
-                    stock: nextStock,
                     costUsd: unitCost > 0 ? unitCost : prev.costUsd,
                     priceUsd: salePrice > 0 ? salePrice : prev.priceUsd,
                     updatedAt: nowIso,
                 });
-                restockCount += 1;
+                if (addUnits > 0) {
+                    restockAdjustments.push({ id: prev.id, delta: addUnits });
+                }
             } else {
                 const newProd = {
                     id: safeUuid(),
@@ -307,6 +308,15 @@ export const ProductsView = ({ rates, triggerHaptic, onNavigate }) => {
             storage: storageService,
         });
         setProducts(persistedProducts);
+
+        // Registrar las reposiciones vía adjustStock para que queden en el libro de Movimientos (stock_movements)
+        for (const adj of restockAdjustments) {
+            try {
+                await adjustStock(adj.id, adj.delta);
+            } catch (err) {
+                console.error('Error aplicando ajuste de reposición por factura:', err);
+            }
+        }
 
         if (supplierMeta && supplierMeta.supplierId && supplierMeta.totalUsd > 0) {
             await withLock('bodega_supplier_invoices_v1', async () => {
@@ -334,7 +344,7 @@ export const ProductsView = ({ rates, triggerHaptic, onNavigate }) => {
         }
 
         const parts = [];
-        if (restockCount > 0) parts.push(`${restockCount} reposiciones`);
+        if (restockAdjustments.length > 0) parts.push(`${restockAdjustments.length} reposiciones`);
         if (createdProducts.length > 0) parts.push(`${createdProducts.length} nuevos`);
         showToast(`Mercancía ingresada: ${parts.join(' · ')}`, 'success');
     };

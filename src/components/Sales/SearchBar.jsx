@@ -2,6 +2,7 @@ import { forwardRef, useState, useEffect, useRef } from 'react';
 import { Search, Mic, Package, X, Box, Keyboard, Hand, PlusCircle } from 'lucide-react';
 import { BODEGA_CATEGORIES, CATEGORY_ICONS, CATEGORY_COLORS } from '../../config/categories';
 import { formatCop, formatUsd, getCop, getUsd } from '../../utils/calculatorUtils';
+import { mulR } from '../../utils/dinero';
 import {
     parseMoneyAmount,
     bsToUsd,
@@ -355,6 +356,11 @@ const SearchBar = forwardRef(function SearchBar({
                                             <span className={`text-sm font-black font-mono tabular-nums ${isBase ? 'text-emerald-600 dark:text-emerald-400' : 'text-brand-dark dark:text-brand'}`}>
                                                 {priceLabel}
                                             </span>
+                                            {effectiveRate > 0 && usdVal > 0 && (
+                                                <span className="text-[11px] font-bold font-mono tabular-nums text-slate-600 dark:text-slate-300">
+                                                    {formatBs(mulR(usdVal, effectiveRate))} Bs
+                                                </span>
+                                            )}
                                             <span className="text-[10px] text-slate-500 dark:text-slate-400 font-bold">
                                                 {lvl.factorToBase} {pluralizePresentationName(baseUnitName, lvl.factorToBase)}
                                             </span>
@@ -369,6 +375,11 @@ const SearchBar = forwardRef(function SearchBar({
                                     <Package size={24} className="text-brand-dark dark:text-brand" />
                                     <span className="text-xs font-black text-brand-dark dark:text-brand uppercase">Caja/Bulto</span>
                                     <span className="text-sm font-black text-brand-dark dark:text-brand">{copEnabled && copPrimary && tasaCop > 0 ? `${formatCop(getCop(hierarchyPending, tasaCop))} COP` : `$${hierarchyPending.priceUsdt?.toFixed(2)}`}</span>
+                                    {effectiveRate > 0 && Number(hierarchyPending.priceUsdt) > 0 && (
+                                        <span className="text-[11px] font-bold font-mono tabular-nums text-slate-600 dark:text-slate-300">
+                                            {formatBs(mulR(Number(hierarchyPending.priceUsdt), effectiveRate))} Bs
+                                        </span>
+                                    )}
                                     <span className="text-[9px] text-slate-400 font-bold">{hierarchyPending.unitsPerPackage} uds</span>
                                 </button>
                                 <button type="button" onClick={() => addToCart(hierarchyPending, null, 'unit')}
@@ -376,6 +387,11 @@ const SearchBar = forwardRef(function SearchBar({
                                     <Box size={24} className="text-emerald-600 dark:text-emerald-400" />
                                     <span className="text-xs font-black text-emerald-700 dark:text-emerald-300 uppercase">Unidad</span>
                                     <span className="text-sm font-black text-emerald-600 dark:text-emerald-400">{copEnabled && copPrimary && tasaCop > 0 ? `${formatCop(hierarchyPending.unitPriceUsd * tasaCop)} COP` : `$${hierarchyPending.unitPriceUsd?.toFixed(2)}`}</span>
+                                    {effectiveRate > 0 && Number(hierarchyPending.unitPriceUsd) > 0 && (
+                                        <span className="text-[11px] font-bold font-mono tabular-nums text-slate-600 dark:text-slate-300">
+                                            {formatBs(mulR(Number(hierarchyPending.unitPriceUsd), effectiveRate))} Bs
+                                        </span>
+                                    )}
                                     <span className="text-[9px] text-slate-400 font-bold">1 ud</span>
                                 </button>
                             </div>

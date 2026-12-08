@@ -95,6 +95,17 @@ export async function parseInvoicePhoto(imageDataUri, { signal } = {}) {
     return data.invoice;
 }
 
+function cleanInvoiceNameForPhoto(name) {
+    return String(name || '')
+        .replace(/\b([a-z])\.([a-z])\.([a-z])\.?/gi, '$1$2$3')
+        .replace(/\b([a-z])\.([a-z])\.?/gi, '$1$2')
+        .replace(/\(\s*e\s*\)/gi, ' ')
+        .replace(/\b(bulto|bultos|caja|cajas|pack|packs|paquete|paquetes|display|fardo|saco)\b/gi, ' ')
+        .replace(/\bx\s*\d+\b/gi, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
 /**
  * Busca fotos locales (en 0 segundos, sin internet) en el catálogo venezolano
  * para los artículos nuevos que todavía no tienen foto.
@@ -105,13 +116,23 @@ export async function enrichRowsWithAutoPhotos(rows = []) {
         list.map(async (row) => {
             if (!row || row.autoImage || !row.name || row.name.trim().length < 2) return row;
             try {
-                const matches = await searchProductImages(row.name, {
+                const cleaned = cleanInvoiceNameForPhoto(row.name);
+                let matches = await searchProductImages(cleaned || row.name, {
                     barcode: row.barcode || '',
                     forceWeb: false,
                 });
+                // Si el nombre largo de factura no dio match, reintentar con las 2-3 palabras clave principales
+                if ((!Array.isArray(matches) || matches.length === 0) && cleaned.split(' ').length > 2) {
+                    const shortQuery = cleaned.split(' ').slice(0, 3).join(' ');
+                    matches = await searchProductImages(shortQuery, { forceWeb: false });
+                }
+                if ((!Array.isArray(matches) || matches.length === 0) && cleaned.split(' ').length > 1) {
+                    const twoWords = cleaned.split(' ').slice(0, 2).join(' ');
+                    matches = await searchProductImages(twoWords, { forceWeb: false });
+                }
                 const best = Array.isArray(matches) && matches.length > 0 ? matches[0] : null;
-                if (best && (best.score == null || best.score >= 45)) {
-                    const imgUrl = best.url || best.image || '';
+                if (best) {
+                    const imgUrl = best.dataUri || best.previewUrl || '';
                     if (imgUrl) {
                         return { ...row, autoImage: resolveCatalogAssetUrl(imgUrl) };
                     }

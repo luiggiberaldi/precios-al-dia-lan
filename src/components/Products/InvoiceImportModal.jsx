@@ -248,6 +248,55 @@ export default function InvoiceImportModal({
         setRows((prev) => prev.filter((r) => r.rowId !== rowId));
     };
 
+    const handleMarginChange = (nextVal) => {
+        setDefaultMarginPct(nextVal);
+        const pct = Number(nextVal);
+        if (!Number.isFinite(pct) || pct < 0) return;
+        const factor = 1 + pct / 100;
+        setRows((prev) => prev.map((r) => {
+            if (r.action !== 'create' || Number(r.unitCostUsd) <= 0) return r;
+            return { ...r, salePriceUsd: round2(mulR(Number(r.unitCostUsd), factor)) };
+        }));
+    };
+
+    const handleLinkRowProduct = (rowId, productId) => {
+        if (!productId) {
+            setRows((prev) => prev.map((r) => (
+                r.rowId === rowId
+                    ? { ...r, action: 'create', matchedProductId: null, matchedProductName: '', matchedCurrentStock: 0 }
+                    : r
+            )));
+            return;
+        }
+        const found = products.find((p) => String(p.id) === String(productId));
+        if (!found) return;
+        setRows((prev) => prev.map((r) => (
+            r.rowId === rowId
+                ? {
+                    ...r,
+                    action: 'restock',
+                    matchedProductId: found.id,
+                    matchedProductName: found.name,
+                    matchedCurrentStock: Number(found.stock) || 0,
+                    salePriceUsd: Number(found.priceUsd) > 0 ? round2(Number(found.priceUsd)) : r.salePriceUsd,
+                    autoImage: found.image || r.autoImage,
+                }
+                : r
+        )));
+    };
+
+    const existingProductOptions = useMemo(() => {
+        const sorted = [...(Array.isArray(products) ? products : [])]
+            .filter((p) => p && p.name)
+            .sort((a, b) => String(a.name).localeCompare(String(b.name), 'es'));
+        return [
+            { value: '', label: 'Crear como producto nuevo' },
+            ...sorted.map((p) => ({
+                value: String(p.id),
+                label: `Reponer: ${p.name} (${Number(p.stock) || 0} uds)`,
+            })),
+        ];
+    }, [products]);
     const addEmptyRow = () => {
         const newRow = {
             rowId: `manual_${Date.now()}`,
@@ -264,6 +313,7 @@ export default function InvoiceImportModal({
             action: 'create',
             matchedProductId: null,
             matchedProductName: '',
+            matchedCurrentStock: 0,
             matchType: 'none',
             confidence: 'high',
             needsReview: true,
@@ -549,18 +599,26 @@ export default function InvoiceImportModal({
                                         type="number"
                                         inputMode="decimal"
                                         value={defaultMarginPct}
-                                        onChange={(e) => setDefaultMarginPct(e.target.value)}
+                                        onChange={(e) => handleMarginChange(e.target.value)}
                                         className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-800 dark:text-white"
                                     />
                                 </div>
                             </div>
 
-                            {/* Aviso de descuadre contra el total impreso en la factura (Baymard) */}
+                            {/* Aviso de cuadre con IVA o descuadre real contra el total impreso en la factura */}
+                            {summary.isIvaDifference && (
+                                <div className="rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 px-3.5 py-2.5 flex items-center gap-2 text-xs font-bold text-emerald-800 dark:text-emerald-300">
+                                    <CheckCircle2 size={16} className="shrink-0" />
+                                    <span>
+                                        Subtotal de líneas: <strong>${formatUsd(summary.totalCostUsd)}</strong> + IVA estimado: <strong>${formatUsd(summary.ivaEstimatedUsd)}</strong> = <strong>${formatUsd(summary.expectedInvoiceUsd)}</strong> (cuadra con el total de la factura).
+                                    </span>
+                                </div>
+                            )}
                             {summary.hasInvoiceMismatch && (
                                 <div className="rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 px-3.5 py-2.5 flex items-center gap-2 text-xs font-bold text-amber-800 dark:text-amber-300">
                                     <AlertTriangle size={16} className="shrink-0" />
                                     <span>
-                                        Ojo: la suma de las líneas (${formatUsd(summary.totalCostUsd)}) difiere del total leído en la factura (${formatUsd(summary.expectedInvoiceUsd)}). Revisa las filas amarillas antes de confirmar.
+                                        Ojo: la suma de las líneas (${formatUsd(summary.totalCostUsd)}) difiere del total leído en la factura (${formatUsd(summary.expectedInvoiceUsd)}). Revisa las cantidades o costos antes de confirmar.
                                     </span>
                                 </div>
                             )}
@@ -632,19 +690,32 @@ export default function InvoiceImportModal({
                                                 <div className="flex flex-wrap items-center gap-1.5">
                                                     {row.action === 'restock' && row.matchedProductId ? (
                                                         <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300">
-                                                            Reponer · {row.matchedProductName}
+                                                            Reponer · Tenías {row.matchedCurrentStock || 0} → Quedan {round2((row.matchedCurrentStock || 0) + (row.totalUnits || 0))} uds
                                                         </span>
                                                     ) : (
                                                         <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-brand/15 text-brand">
                                                             Producto nuevo
                                                         </span>
                                                     )}
+                                                    <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 tabular-nums">
+                                                        +{row.totalUnits} uds
+                                                    </span>
                                                     {row.warnings.map((w, wi) => (
                                                         <span key={wi} className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300">
                                                             {w}
                                                         </span>
                                                     ))}
                                                 </div>
+
+                                                {products.length > 0 && (
+                                                    <div className="max-w-sm">
+                                                        <CustomSelect
+                                                            value={row.action === 'restock' && row.matchedProductId ? String(row.matchedProductId) : ''}
+                                                            onChange={(val) => handleLinkRowProduct(row.rowId, val)}
+                                                            options={existingProductOptions}
+                                                        />
+                                                    </div>
+                                                )}
 
                                                 <div className="grid grid-cols-2 sm:grid-cols-12 gap-2">
                                                     <div className="col-span-2 sm:col-span-5">

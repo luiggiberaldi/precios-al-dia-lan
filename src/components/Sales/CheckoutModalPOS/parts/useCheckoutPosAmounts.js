@@ -149,7 +149,7 @@ export function useCheckoutPosAmounts({
         totalPagadoBS, casheaAmountUsd, faltaPorPagar, rateError, casheaActive, casheaPercent,
         setChangeConfirmation, dynamicCartTotals, faltaPorPagarBS, tipAmountUsd,
         changeDestinationSelected, changeRemainder, showMobileChangeDetails, casheaEnabled,
-        casheaMeetsMinimum, setCasheaActive, setCasheaPercent, repricedActive, totalPagadoUSD,
+        casheaMeetsMinimum, casheaMinAmount, setCasheaActive, setCasheaPercent, repricedActive, totalPagadoUSD,
         changeAllocationComplete, changeConfirmation, plannedPhysicalUsd, plannedWalletUsd,
         unallocatedChangeUsd, hasPhysicalDistribution,
     };

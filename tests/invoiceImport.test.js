@@ -62,6 +62,29 @@ describe('invoiceImportEngine (Excel/CSV y cruce con inventario)', () => {
         expect(summary.totalCostUsd).toBe(51); // 26 + 25
         expect(summary.hasInvoiceMismatch).toBe(false);
     });
+
+    it('evita duplicados aunque la factura traiga palabras extra o errores de tipeo y reconoce diferencia de IVA', () => {
+        const existing = [
+            { id: 'p-pan', name: 'Harina PAN 1Kg', stock: 5, costUsd: 1.05, priceUsd: 1.45 },
+        ];
+        const rawItems = [
+            { name: 'HARINA P.A.N. NAIZ BLANCO 1KG', barcode: '', qty: 2, unitsPerPackage: 20, unitCost: 22.4, lineTotal: 44.8, confidence: 'high' },
+        ];
+        const rows = reconcileImportItems(rawItems, existing, { currency: 'USD', rate: 52.4, defaultMarginPct: 30 });
+        expect(rows[0].action).toBe('restock');
+        expect(rows[0].matchedProductId).toBe('p-pan');
+        expect(rows[0].matchedCurrentStock).toBe(5);
+        expect(rows[0].totalUnits).toBe(40);
+
+        // Factura con subtotal 635.24 + IVA 36.82 = 672.06 no debe disparar falso descuadre
+        const ivaSummary = summarizeImportBatch(
+            [{ selected: true, qty: 1, unitsPerPackage: 1, unitCostUsd: 635.24, action: 'create', needsReview: false }],
+            { invoiceTotal: 672.06, currency: 'USD', rate: 52.4 }
+        );
+        expect(ivaSummary.isIvaDifference).toBe(true);
+        expect(ivaSummary.hasInvoiceMismatch).toBe(false);
+        expect(ivaSummary.ivaEstimatedUsd).toBe(36.82);
+    });
 });
 
 describe('invoiceParserCore (Groq Vision)', () => {

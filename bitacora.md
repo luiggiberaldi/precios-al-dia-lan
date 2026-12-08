@@ -965,3 +965,37 @@
 - Versión elevada a `v2.3.18` en `desktop/package.json`, `AGENT.md` y `docs/ESTADO-ACTUAL.md`.
 **Casos y errores:** corrección inmediata del hotfix de `v2.3.17`.
 **Verificación:** prueba en vivo de `/api/parse-invoice` con factura venezolana de 16 artículos (`16/16` leídos en `5.3 s`), `tests/invoiceImport.test.js` (`4/4`), `tests/supplierDueAlerts.test.js` (`2/2`), `tests/reportsFilters.test.js` (`3/3`), ESLint (`0` errores), `bun run docs:check` y `bun run desktop:release` (`v2.3.18`).
+
+
+## 2026-12-08 — Auditoría y mejoras UX en la Zona de Cobro POS (Cliente y Cashea)
+
+**Contexto:** tras auditar la ventana de cobro (`Procesar Pago`), el dueño aprobó aplicar todas las mejoras de la zona de cliente, zona de Cashea y orden del resumen, conservando Cashea en la columna izquierda (porque Divisas `$` se llenará al sumar Zelle, Binance Pay y otros métodos).
+**Cambios:**
+- `src/components/Sales/CheckoutCustomerPicker.jsx`: alineación al ras mediante `embedded`, etiquetas legibles (`11px` en vez de `8px`), insignia de Nivel Cashea (`N1–N6`), borde en Turquesa oficial (`#01696f`) cuando está al día o borde rojo suave cuando tiene deuda, botón rápido `×` para volver a *Consumidor Final* en 1 toque, lista desplegable con tope de altura y desplazamiento interno (`max-h-60`), y búsqueda ampliada a teléfono y código (`CLI-00001`).
+- `src/components/Sales/CheckoutModalPOS/components/CasheaPanel.jsx` (nuevo) y `useCheckoutPosAmounts.js`: botones táctiles de cuota inicial (`44px`) con Nivel `N1–N6`, inicial visible en USD y Bs, y barra compacta informativa cuando falta elegir cliente o no se alcanza la compra mínima (en lugar de ocultarse en silencio).
+- `src/components/Sales/CheckoutModalPOS/components/TransactionSummary.jsx`: cuando Cashea está activo separa **`Financiado Cashea`** de **`Pagado en caja`** para evitar confusión en gaveta.
+- `src/components/Sales/CheckoutModalPOS/components/PaymentLeftColumn.jsx` y `CheckoutModalPOS/index.jsx`: integración del nuevo `CasheaPanel`, precarga automática del porcentaje según el nivel Cashea del cliente (sin autoactivar), apagado seguro al volver a Consumidor Final y altura cómoda en PC (`lg:min-h-[38rem]`).
+**Casos y errores:** mejora incremental sobre `CASO-003` / `CASO-004`; sin errores nuevos.
+**Verificación:** `tests/cashea.test.js` (15/15), `tests/checkout.test.js` (30/30), `tests/customerBalanceText.test.js` (7/7), `tests/cobroSugerido.test.js` (11/11), `bun run lint`, `bun run build` y `bun run docs:check`. No verificado aún con clics manuales en pantalla.
+
+
+## 2026-12-08 — Pulido del importador de facturas (anti-duplicados, auto-fotos, IVA, +uds y Movimientos)
+
+**Contexto:** al probar en vivo con una factura venezolana de 16 artículos, las capturas mostraron 5 oportunidades de mejora: auto-fotos en blanco (`best.dataUri` vs `best.url`), emparejamiento demasiado estricto para nombres largos/con typos, falso aviso de descuadre por IVA, margen % sin recalcular en vivo y falta de registro en Movimientos (`adjustStock`).
+**Cambios:**
+- `src/services/invoiceImportService.js`: corregida la lectura de `best.dataUri || best.previewUrl` y limpieza de palabras de factura (`BULTO`, `CAJA`, `PACK`, `(E)`) con reintento de 2–3 palabras clave para que las 1.266 fotos locales salgan en 0 s.
+- `src/utils/invoiceImportEngine.js`: cruce inteligente por palabras clave con tolerancia a errores de tipeo (`levenshteinDistance <= 1`), exposición de `matchedCurrentStock`, y reconocimiento de diferencia de IVA (hasta 16%) en `summarizeImportBatch`.
+- `src/components/Products/InvoiceImportModal.jsx`: selector manual *Crear nuevo* / *Reponer: [producto]* por fila (`CustomSelect`), etiqueta **`+N uds`** y **`Tenías X → Quedan Y uds`**, recálculo en vivo al cambiar `% ganancia sugerida`, y banner verde cuando el total cuadra con IVA.
+- `src/views/ProductsView.jsx`: las reposiciones pasan por `adjustStock` para quedar registradas en `stock_movements` (Movimientos) sin duplicar stock.
+- `tests/invoiceImport.test.js`: 2 pruebas nuevas de regresión (anti-duplicado difuso e IVA).
+**Casos y errores:** sin errores nuevos.
+**Verificación:** `tests/invoiceImport.test.js` (`5/5`), ESLint (`0` errores), `bun run docs:check`, `bun run build` y deploy en Cloudflare (`preciosaldia-app` y `preciosaldia-lan-supervisor`).
+
+
+## 2026-12-08 — Precio en Bs visible en el selector de presentaciones («¿Cómo lo vendes?»)
+
+**Contexto:** el dueño pidió mostrar también el equivalente en Bolívares (`Bs`) dentro del popup «¿Cómo lo vendes?» (Bulto / Paquete / Unidad) en Caja.
+**Cambios:**
+- `src/components/Sales/SearchBar.jsx`: cada opción de presentación (2 o 3 niveles y modo clásico) muestra ahora el precio en **`Bs`** debajo del precio en `$`, calculado con `mulR` y `formatBs` usando la tasa vigente (`effectiveRate`).
+**Casos y errores:** mejora visual puntual; sin errores nuevos.
+**Verificación:** ESLint (`0` errores) y `bun run docs:check`. No verificado aún con clic manual en pantalla ni empaquetado en nuevo `.exe`.

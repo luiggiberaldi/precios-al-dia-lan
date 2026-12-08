@@ -89,7 +89,7 @@ export default function CheckoutModalPOS({
         totalPagadoBS, casheaAmountUsd, faltaPorPagar, rateError, casheaActive, casheaPercent,
         setChangeConfirmation, dynamicCartTotals, faltaPorPagarBS, tipAmountUsd,
         changeDestinationSelected, changeRemainder, showMobileChangeDetails, casheaEnabled,
-        casheaMeetsMinimum, setCasheaActive, setCasheaPercent, repricedActive, totalPagadoUSD,
+        casheaMeetsMinimum, casheaMinAmount, setCasheaActive, setCasheaPercent, repricedActive, totalPagadoUSD,
         changeAllocationComplete, changeConfirmation, plannedPhysicalUsd, plannedWalletUsd,
         unallocatedChangeUsd,
     } = useCheckoutPosAmounts({
@@ -210,13 +210,26 @@ export default function CheckoutModalPOS({
         }
     }, [casheaActive, modo, setModo]);
 
+    // Precarga el % de inicial según el nivel Cashea del cliente (sin autoactivar Cashea).
+    // Si se quita el cliente, apaga Cashea para evitar cobrar financiado a Consumidor Final.
+    useEffect(() => {
+        const CASHEA_LEVEL_MAP = { 1: 60, 2: 50, 3: 40, 4: 30, 5: 20, 6: 10 };
+        if (!clienteSeleccionado) {
+            setCasheaActive(false);
+            return;
+        }
+        if (casheaEnabled && selectedCustomer?.casheaLevel && CASHEA_LEVEL_MAP[selectedCustomer.casheaLevel] !== undefined) {
+            setCasheaPercent(CASHEA_LEVEL_MAP[selectedCustomer.casheaLevel]);
+        }
+    }, [clienteSeleccionado, selectedCustomer, casheaEnabled, setCasheaActive, setCasheaPercent]);
+
     return (
         <div className="fixed inset-0 bg-black/40 dark:bg-black/60 flex items-center justify-center z-50 p-0 sm:p-4 backdrop-blur-sm animate-in fade-in duration-200">
             <div
                 role="dialog"
                 aria-modal="true"
                 aria-label="Modal de pago profesional"
-                className="bg-white dark:bg-slate-950 w-full max-w-6xl h-[100dvh] sm:h-auto lg:min-h-[34rem] rounded-none sm:rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[100dvh] sm:max-h-[95vh] animate-in zoom-in-95 duration-200"
+                className="bg-white dark:bg-slate-950 w-full max-w-6xl h-[100dvh] sm:h-auto lg:min-h-[38rem] rounded-none sm:rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[100dvh] sm:max-h-[94vh] animate-in zoom-in-95 duration-200"
             >
                 <PaymentHeader
                     modo={modo}
@@ -275,6 +288,7 @@ export default function CheckoutModalPOS({
                         isVueltoValido={isVueltoValido}
                         casheaEnabled={casheaEnabled}
                         casheaMeetsMinimum={casheaMeetsMinimum}
+                        casheaMinAmount={casheaMinAmount}
                         casheaActive={casheaActive}
                         setCasheaActive={setCasheaActive}
                         casheaPercent={casheaPercent}
@@ -321,7 +335,7 @@ export default function CheckoutModalPOS({
                                 baseTotalUsd={cartTotalUsd}
                             />
                             <div className="lg:hidden mb-2.5">
-                                <CheckoutCustomerPicker customers={customers} selectedCustomerId={clienteSeleccionado} setSelectedCustomerId={handleSetCliente} effectiveRate={effectiveRate} onCreateCustomer={onCreateCustomer} />
+                                <CheckoutCustomerPicker customers={customers} selectedCustomerId={clienteSeleccionado} setSelectedCustomerId={handleSetCliente} effectiveRate={effectiveRate} onCreateCustomer={onCreateCustomer} embedded />
                             </div>
                             <WalletSection cliente={selectedCustomer} totalPagadoUSD={totalPagadoUSD} tasaSegura={tasaSegura} totalConIGTF={dynamicCartTotals.totalUsd} casheaAmountUsd={casheaAmountUsd} pagoSaldoFavor={pagoSaldoFavor} setPagoSaldoFavor={setPagoSaldoFavor} />
                             <div className="lg:hidden mb-3 flex gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label="Moneda del pago">
