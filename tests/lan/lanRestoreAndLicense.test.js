@@ -226,4 +226,102 @@ describe('F-21 Restauración de respaldo y F-22 Licencia RSA Offline', () => {
         expect(LS_KEYS).toContain('bodega_rate_mode');
         expect(LS_KEYS).toContain('tax_config_v1');
     });
+
+    it('SEC-LIC-01: bloquea piratería editando account_licenses en un respaldo y preserva licencias con firma RSA válida', async () => {
+        const { publicKey, privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+        const pubJwk = publicKey.export({ format: 'jwk' });
+        const privPem = privateKey.export({ format: 'pem', type: 'pkcs8' });
+
+        const srv1 = await createLanServer({ port: 0, host: '127.0.0.1', enableDiscovery: false });
+        cleanups.push(() => srv1.close());
+
+        const owner1 = createLanClient({ baseUrl: srv1.baseUrl, persistSession: false });
+        const signup1 = await svc.ownerSignUp(owner1, 'anti@bodega.local', 'ClaveSegura123');
+        const accId = await svc.createAccount(owner1, {
+            businessName: 'Bodega Blindada',
+            sedeName: 'Principal',
+            ownerName: 'Luis',
+            ownerPin: '142536',
+        });
+
+        // Caso A: respaldo adulterado sin token RSA intentando darse licencia perpetua de 100 cajas
+        const rawSnapshot = await owner1.lan.exportSnapshot();
+        const tamperedSnapshot = structuredClone(rawSnapshot);
+        tamperedSnapshot.tables.account_licenses[0] = {
+            ...tamperedSnapshot.tables.account_licenses[0],
+            status: 'active',
+            max_cajas: 100,
+            max_sedes: 50,
+            expires_at: null,
+        };
+
+        const srv2 = await createLanServer({ port: 0, host: '127.0.0.1', enableDiscovery: false });
+        cleanups.push(() => srv2.close());
+
+        const restoredTampered = await srv2.lanDb.restoreJsonSnapshot(tamperedSnapshot, { publicKeyJwk: pubJwk });
+        expect(restoredTampered.licenseRequiresReactivation).toBe(true);
+        const owner2 = createLanClient({ baseUrl: srv2.baseUrl, persistSession: false });
+        await svc.ownerSignIn(owner2, 'anti@bodega.local', 'ClaveSegura123');
+        const { data: licTampered } = await owner2.from('account_licenses').select('status, max_cajas, max_sedes');
+        expect(licTampered[0].status).toBe('suspended');
+        expect(licTampered[0].max_cajas).toBe(1);
+        expect(licTampered[0].max_sedes).toBe(1);
+
+        // Caso B: activar token RSA legítimo de 5 cajas, exportar respaldo, alterar tables.account_licenses a 99 cajas y restaurar
+        const validToken = signTestLicenseToken(
+            {
+                product: 'lan',
+                accountId: accId,
+                status: 'active',
+                maxCajas: 5,
+                maxSedes: 2,
+                expiresAt: new Date(Date.now() + 30 * 86_400_000).toISOString(),
+            },
+            privPem,
+        );
+        await srv1.lanDb.applyOfflineLicenseToken(signup1.user, validToken, pubJwk);
+        const signedSnapshot = await owner1.lan.exportSnapshot();
+        expect(signedSnapshot.licenseSignedToken?.token).toBe(validToken);
+
+        // Incluso si alguien sube max_cajas a 99 en el JSON, prevalece lo firmado en el token RSA (5 cajas)
+        signedSnapshot.tables.account_licenses[0].max_cajas = 99;
+
+        const srv3 = await createLanServer({ port: 0, host: '127.0.0.1', enableDiscovery: false });
+        cleanups.push(() => srv3.close());
+        const restoredSigned = await srv3.lanDb.restoreJsonSnapshot(signedSnapshot, { publicKeyJwk: pubJwk });
+        expect(restoredSigned.licenseRequiresReactivation).toBe(false);
+        const owner3 = createLanClient({ baseUrl: srv3.baseUrl, persistSession: false });
+        await svc.ownerSignIn(owner3, 'anti@bodega.local', 'ClaveSegura123');
+        const { data: licSigned } = await owner3.from('account_licenses').select('status, max_cajas, max_sedes');
+        expect(licSigned[0].status).toBe('active');
+        expect(licSigned[0].max_cajas).toBe(5);
+        expect(licSigned[0].max_sedes).toBe(2);
+    }, 60_000);
+
+    it('SEC-LIC-02: marca de agua temporal (High-Water Mark) bloquea revivir licencias atrasando el reloj', async () => {
+        const { getMonotonicNowMs, isClockRollbackDetected, _resetClockGuardForTests } = await import('../../src/security/clockGuard');
+        const { isAccountLicenseValid } = await import('../../src/nube/nubeLicense');
+
+        _resetClockGuardForTests();
+        const mem = new Map();
+        const fakeStorage = {
+            getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+            setItem: (k, v) => mem.set(k, String(v)),
+        };
+
+        const day10 = Date.parse('2026-12-10T12:00:00Z');
+        const day08 = Date.parse('2026-12-08T12:00:00Z');
+        const expDay09 = '2026-12-09T12:00:00Z';
+
+        // Día 10: el sistema avanza su marca de agua
+        expect(getMonotonicNowMs({ storage: fakeStorage, rawNow: day10, forcePersist: true })).toBe(day10);
+        // Deriva benigna de 5 min no dispara alarma
+        expect(isClockRollbackDetected({ storage: fakeStorage, rawNow: day10 - 5 * 60_000 })).toBe(false);
+
+        // Usuario atrasa reloj al día 8 (antes del vencimiento día 9)
+        expect(isClockRollbackDetected({ storage: fakeStorage, rawNow: day08 })).toBe(true);
+        const effectiveNow = getMonotonicNowMs({ storage: fakeStorage, rawNow: day08 });
+        expect(effectiveNow).toBe(day10);
+        expect(isAccountLicenseValid({ status: 'active', expires_at: expDay09 }, effectiveNow)).toBe(false);
+    });
 });

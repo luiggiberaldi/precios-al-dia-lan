@@ -580,7 +580,7 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.js'),
       nodeIntegration: false,
       contextIsolation: true,
-      sandbox: false,
+      sandbox: true,
       webSecurity: true,
     },
   });
@@ -619,7 +619,10 @@ function createWindow() {
       (input.control && input.shift && input.key.toLowerCase() === 'i') ||
       input.key === 'F12'
     ) {
-      mainWindow.webContents.toggleDevTools();
+      // Solo permitir DevTools en desarrollo; en instaladores empaquetados bloquear para proteger licencia y sesiones.
+      if (!app.isPackaged) {
+        mainWindow.webContents.toggleDevTools();
+      }
       event.preventDefault();
     }
     if (

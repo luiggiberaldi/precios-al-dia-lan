@@ -282,4 +282,42 @@ describe('Endpoints /api/search-image y /api/image-proxy en lanServer.mjs', () =
         });
         expect(forcedWeb.some((m) => m.source === 'web' && m.provider === 'Farmatodo')).toBe(true);
     });
+
+    it('bloquea redirecciones 302 hacia IPs privadas (SSRF) antes de hacer la petición interna', async () => {
+        const { fetchExternalImageSafe } = await import('../../desktop/server/imageSearchCore.mjs');
+        const calledUrls = [];
+        const redirectFetch = vi.fn(async (url) => {
+            calledUrls.push(String(url));
+            if (String(url) === 'https://cdn-externo.example/redir-privada.jpg') {
+                return new Response(null, {
+                    status: 302,
+                    headers: { location: 'http://127.0.0.1:47800/lan/health' },
+                });
+            }
+            if (String(url) === 'https://cdn-externo.example/redir-publica.jpg') {
+                return new Response(null, {
+                    status: 302,
+                    headers: { location: 'https://cdn-externo.example/foto-final.webp' },
+                });
+            }
+            if (String(url) === 'https://cdn-externo.example/foto-final.webp') {
+                return new Response(new Uint8Array([0x52, 0x49, 0x46, 0x46]), {
+                    status: 200,
+                    headers: { 'content-type': 'image/webp' },
+                });
+            }
+            return new Response('', { status: 404 });
+        });
+
+        await expect(
+            fetchExternalImageSafe('https://cdn-externo.example/redir-privada.jpg', { fetchImpl: redirectFetch }),
+        ).rejects.toMatchObject({ status: 403 });
+        expect(calledUrls).toEqual(['https://cdn-externo.example/redir-privada.jpg']);
+
+        const ok = await fetchExternalImageSafe('https://cdn-externo.example/redir-publica.jpg', {
+            fetchImpl: redirectFetch,
+        });
+        expect(ok.contentType).toBe('image/webp');
+        expect(ok.dataUri).toMatch(/^data:image\/webp;base64,/);
+    });
 });

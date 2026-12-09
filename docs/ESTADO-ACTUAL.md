@@ -1,6 +1,6 @@
 # Memoria Viva — Cómo funciona Precios al Día hoy
 
-**Última actualización:** 2026-12-08 · **Versión actual:** `v2.3.22` · **Ficha técnica completa:** [FICHA-TECNICA.md](sistema/FICHA-TECNICA.md) · **Diagramas de flujo:** [FLUJOS-DEL-SISTEMA.md](sistema/FLUJOS-DEL-SISTEMA.md) · **Manual por pantallas:** [INICIO.md](sistema/INICIO.md)
+**Última actualización:** 2026-12-09 · **Versión actual:** `v2.3.23` · **Ficha técnica completa:** [FICHA-TECNICA.md](sistema/FICHA-TECNICA.md) · **Diagramas de flujo:** [FLUJOS-DEL-SISTEMA.md](sistema/FLUJOS-DEL-SISTEMA.md) · **Manual por pantallas:** [INICIO.md](sistema/INICIO.md)
 
 ## En resumen
 
@@ -52,6 +52,6 @@
 
 ## 7. Licencias, Respaldos y Despliegue
 
-- **Licencias:** atadas al negocio/servidor y validadas contra la Estación Maestra (Supabase).
+- **Licencias:** atadas al negocio/servidor y validadas contra la Estación Maestra (Supabase) o vía token `.pdalic` firmado con RSA-SHA256. Al restaurar un respaldo LAN, la licencia solo se restaura como activa si trae su token RSA válido (evitando edición manual de `.json.gz`); además, tanto la Caja Principal como el cliente mantienen una marca de agua temporal (*High-Water Mark*, tolerancia 15 min) para impedir revivir licencias vencidas atrasando el reloj de Windows.
 - **Respaldos:** copias diarias locales comprimidas (`.json.gz`, restaurables hasta 200 MB) y respaldo en la nube sin incluir contraseñas ni hashes de PIN.
 - **Publicación actual:** Web / PWA en **Cloudflare** (`wrangler.jsonc` como `preciosaldia-app` y `wrangler.lan-web.jsonc`), escritorio en `desktop/` (`Precios-al-Dia-Setup`) y Android vía Capacitor. Marca oficial unificada: **Precios al Día** (*Actualizado donde vayas*, Turquesa `#01696f` + Crema `#fbfaf7`, `CASO-018`). Gestor de paquetes oficial: **`bun`**.

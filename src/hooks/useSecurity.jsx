@@ -11,6 +11,7 @@ import { sendDeviceHeartbeat } from '../services/deviceHeartbeat';
 import { isAutomatedBrowser } from '../security/botDetection';
 import { isNubeAccountsEnabled } from '../nube/nubeSupabase';
 import { getNubeLicense, subscribeNubeLicense, isAccountLicenseValid, licenseExpiresAtMs } from '../nube/nubeLicense';
+import { getMonotonicNowMs } from '../security/clockGuard';
 
 // SEC-008 (temporal): false relaja la revocación por cambio de fingerprint.
 // El ID de la caja se conserva y no se bloquea la sesión. Ver docs/plans/2026-10-17-plan-reclamo-identidad-caja.md
@@ -100,7 +101,7 @@ function useSecurityState() {
     // demos mientras la caja las cortaba en seco (LIC-04), y una mensual sin
     // vencimiento quedaba premium para siempre (LIC-10).
     const applyLicenseState = useCallback((type, isActive, expiresAtVal) => {
-        const state = resolveLicenseState({ type, isActive, expiresAt: expiresAtVal });
+        const state = resolveLicenseState({ type, isActive, expiresAt: expiresAtVal, now: getMonotonicNowMs() });
 
         setIsPremium(state.isPremium);
         setIsDemo(state.isDemo);
@@ -952,7 +953,7 @@ function useNubeSecurityState() {
         try { return ensureInstallIdentity().deviceId; } catch { return ''; }
     });
     const [license, setLicense] = useState(getNubeLicense);
-    const [now, setNow] = useState(() => Date.now());
+    const [now, setNow] = useState(() => getMonotonicNowMs());
 
     useEffect(() => subscribeNubeLicense(setLicense), []);
     // Sincronizar cambios de ID locales o remotos (sin reiniciar la app).
@@ -966,7 +967,7 @@ function useNubeSecurityState() {
     }, []);
     // Re-evaluar el vencimiento cada minuto sin depender de la red.
     useEffect(() => {
-        const timer = setInterval(() => setNow(Date.now()), 60_000);
+        const timer = setInterval(() => setNow(getMonotonicNowMs()), 60_000);
         return () => clearInterval(timer);
     }, []);
 

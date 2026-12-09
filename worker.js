@@ -21,9 +21,13 @@ const SHARE_CODE_LENGTH = 10;
 const SHARE_CODE_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
 const SHARE_CODE_FORMAT_RE = /^[A-Za-z0-9]{10}$/;
 
-// INFRA-004: rate-limit por IP — máx 5 POST/hora/IP.
+// INFRA-004: rate-limit por IP — máx 5 POST/hora/IP en /api/share.
 const RATE_LIMIT_MAX_POSTS = 5;
 const RATE_LIMIT_WINDOW_S = 3600;
+const AI_CHAT_RATE_LIMIT_MAX = 30;      // máx 30 consultas de chat/hora/IP
+const AI_INVOICE_RATE_LIMIT_MAX = 15;   // máx 15 lecturas de factura/hora/IP
+const CHAT_MAX_MESSAGES = 20;
+const CHAT_MAX_CHARS_PER_MESSAGE = 4000;
 
 const MAX_PAYLOAD_BYTES = 10 * 1024 * 1024; // 10 MB
 const SHARE_TTL_SECONDS = 86400; // 24 h
@@ -122,29 +126,29 @@ export class ShareStorage extends DurableObject {
 
   // ── rate_limits (INFRA-004) ──
   // Devuelve { allowed, remaining, retryAfter? }.
-  async checkRateLimit(ip) {
+  async checkRateLimit(bucketKey, maxRequests = RATE_LIMIT_MAX_POSTS, windowSeconds = RATE_LIMIT_WINDOW_S) {
     const now = Math.floor(Date.now() / 1000);
     const row = this.sql.exec(
-      `SELECT count, window_start FROM rate_limits WHERE ip = ?`, ip
+      `SELECT count, window_start FROM rate_limits WHERE ip = ?`, bucketKey
     ).one();
 
-    if (!row || (now - row.window_start) >= RATE_LIMIT_WINDOW_S) {
+    if (!row || (now - row.window_start) >= windowSeconds) {
       // Ventana nueva o expirada → reset.
       this.sql.exec(
         `INSERT OR REPLACE INTO rate_limits (ip, count, window_start) VALUES (?, 1, ?)`,
-        ip, now
+        bucketKey, now
       );
-      return { allowed: true, remaining: RATE_LIMIT_MAX_POSTS - 1 };
+      return { allowed: true, remaining: maxRequests - 1 };
     }
-    if (row.count >= RATE_LIMIT_MAX_POSTS) {
+    if (row.count >= maxRequests) {
       return {
         allowed: false,
         remaining: 0,
-        retryAfter: RATE_LIMIT_WINDOW_S - (now - row.window_start),
+        retryAfter: windowSeconds - (now - row.window_start),
       };
     }
-    this.sql.exec(`UPDATE rate_limits SET count = count + 1 WHERE ip = ?`, ip);
-    return { allowed: true, remaining: RATE_LIMIT_MAX_POSTS - row.count - 1 };
+    this.sql.exec(`UPDATE rate_limits SET count = count + 1 WHERE ip = ?`, bucketKey);
+    return { allowed: true, remaining: maxRequests - row.count - 1 };
   }
 }
 
@@ -560,6 +564,24 @@ async function handleChat(request, env) {
   }
 
   try {
+    // Rate-limit por IP en /api/chat para proteger las llaves GROQ_KEYS (OWASP API4:2023)
+    if (env?.SHARE_STORAGE) {
+      const ip =
+        request.headers.get('CF-Connecting-IP') ||
+        request.headers.get('X-Forwarded-For')?.split(',')[0]?.trim() ||
+        'unknown';
+      const storage = env.SHARE_STORAGE.get(env.SHARE_STORAGE.idFromName('global'));
+      const rl = await storage.checkRateLimit(`chat:${ip}`, AI_CHAT_RATE_LIMIT_MAX, RATE_LIMIT_WINDOW_S);
+      if (!rl.allowed) {
+        return withSecurityHeaders(
+          jsonResponse(
+            { error: 'Demasiadas consultas de IA seguidas. Intenta de nuevo en unos minutos.' },
+            { status: 429, headers: { ...corsHeaders, 'Retry-After': String(rl.retryAfter || RATE_LIMIT_WINDOW_S) } }
+          )
+        );
+      }
+    }
+
     const body = await request.json();
     const { messages } = body || {};
 
@@ -570,7 +592,14 @@ async function handleChat(request, env) {
     }
 
     // FASE 2: Rechazar mensajes con rol 'system' originados en el cliente para prevenir Prompt Injection
-    const sanitizedMessages = messages.filter(m => m.role !== 'system');
+    // y acotar cantidad/longitud para evitar abuso de tokens.
+    const sanitizedMessages = messages
+      .filter((m) => m && m.role !== 'system' && typeof m.content === 'string')
+      .slice(-CHAT_MAX_MESSAGES)
+      .map((m) => ({
+        role: m.role === 'assistant' ? 'assistant' : 'user',
+        content: m.content.slice(0, CHAT_MAX_CHARS_PER_MESSAGE),
+      }));
 
     // Inyectar el Prompt de Conciencia del Sistema como el único mensaje System autoritativo en el servidor
     sanitizedMessages.unshift({ role: 'system', content: CHAT_SYSTEM_CONSCIOUSNESS });
@@ -670,7 +699,7 @@ async function loadWorkerLocalCatalog(request, env) {
 
 // ─── Handler /api/search-image ────────────────────────────────────────────────
 async function handleSearchImage(request, env) {
-  const corsHeaders = buildCorsHeaders(request, env);
+  const corsHeaders = getCorsHeaders(request, env);
   if (request.method === 'OPTIONS') {
     return withSecurityHeaders(new Response(null, { status: 204, headers: corsHeaders }));
   }
@@ -715,7 +744,7 @@ async function handleSearchImage(request, env) {
 
 // ─── Handler /api/image-proxy ─────────────────────────────────────────────────
 async function handleImageProxy(request, env) {
-  const corsHeaders = buildCorsHeaders(request, env);
+  const corsHeaders = getCorsHeaders(request, env);
   if (request.method === 'OPTIONS') {
     return withSecurityHeaders(new Response(null, { status: 204, headers: corsHeaders }));
   }
@@ -788,7 +817,7 @@ export default {
     }
 
     if (url.pathname === '/api/parse-invoice') {
-      const corsHeaders = buildCorsHeaders(request, env);
+      const corsHeaders = getCorsHeaders(request, env);
       if (request.method === 'OPTIONS') {
         return withSecurityHeaders(new Response(null, { status: 204, headers: corsHeaders }));
       }
@@ -796,6 +825,22 @@ export default {
         return withSecurityHeaders(jsonResponse({ error: 'Method not allowed' }, { status: 405, headers: corsHeaders }));
       }
       try {
+        if (env?.SHARE_STORAGE) {
+          const ip =
+            request.headers.get('CF-Connecting-IP') ||
+            request.headers.get('X-Forwarded-For')?.split(',')[0]?.trim() ||
+            'unknown';
+          const storage = env.SHARE_STORAGE.get(env.SHARE_STORAGE.idFromName('global'));
+          const rl = await storage.checkRateLimit(`invoice:${ip}`, AI_INVOICE_RATE_LIMIT_MAX, RATE_LIMIT_WINDOW_S);
+          if (!rl.allowed) {
+            return withSecurityHeaders(
+              jsonResponse(
+                { error: 'Demasiadas facturas escaneadas en poco tiempo. Espera unos minutos o usa la carga por Excel.' },
+                { status: 429, headers: { ...corsHeaders, 'Retry-After': String(rl.retryAfter || RATE_LIMIT_WINDOW_S) } }
+              )
+            );
+          }
+        }
         const body = await request.json();
         const result = await parseInvoiceWithGroq({
           imageDataUri: body?.imageDataUri,

@@ -1128,19 +1128,61 @@ export async function fetchExternalImageSafe(
         originReferer = `${new URL(targetUrl.trim()).origin}/`;
     } catch { /* noop */ }
 
+    const MAX_REDIRECTS = 3;
+    const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
-        const doFetch = (extraHeaders = {}) => fetchImpl(targetUrl.trim(), {
-            method: 'GET',
-            redirect: 'follow',
-            headers: {
-                'User-Agent': WEB_USER_AGENT,
-                Accept: 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
-                ...extraHeaders,
-            },
-            signal: controller.signal,
-        });
+        const doFetch = async (extraHeaders = {}) => {
+            let currentUrl = targetUrl.trim();
+            for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
+                const response = await fetchImpl(currentUrl, {
+                    method: 'GET',
+                    redirect: 'manual',
+                    headers: {
+                        'User-Agent': WEB_USER_AGENT,
+                        Accept: 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
+                        ...extraHeaders,
+                    },
+                    signal: controller.signal,
+                });
+
+                if (REDIRECT_STATUSES.has(response.status)) {
+                    const location = response.headers?.get?.('location');
+                    if (!location) {
+                        const err = new Error('Redirección inválida al descargar la imagen.');
+                        err.status = 502;
+                        throw err;
+                    }
+                    if (hop >= MAX_REDIRECTS) {
+                        const err = new Error('Demasiadas redirecciones al descargar la imagen.');
+                        err.status = 502;
+                        throw err;
+                    }
+                    let nextUrl = '';
+                    try {
+                        nextUrl = new URL(location, currentUrl).toString();
+                    } catch {
+                        const err = new Error('URL de redirección inválida.');
+                        err.status = 400;
+                        throw err;
+                    }
+                    if (!isSafePublicHttpUrl(nextUrl)) {
+                        const err = new Error('Redirección hacia dirección privada bloqueada.');
+                        err.status = 403;
+                        throw err;
+                    }
+                    currentUrl = nextUrl;
+                    continue;
+                }
+
+                return response;
+            }
+            const err = new Error('Demasiadas redirecciones al descargar la imagen.');
+            err.status = 502;
+            throw err;
+        };
 
         let res = await doFetch();
         if (!res.ok && (res.status === 403 || res.status === 406) && originReferer) {

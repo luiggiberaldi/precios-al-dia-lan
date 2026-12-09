@@ -5,6 +5,8 @@
 // minutos y la publica aquí; useSecurity (modo nube) se suscribe para decidir si las
 // funciones premium están abiertas. Se guarda la última conocida para operar sin red.
 
+import { getMonotonicNowMs } from '../security/clockGuard';
+
 const CACHE_KEY = 'pdn_account_license';
 const listeners = new Set();
 let current = readCache();
@@ -26,7 +28,7 @@ export function licenseExpiresAtMs(license) {
 }
 
 /** ¿La licencia de la cuenta abre las funciones premium ahora mismo? */
-export function isAccountLicenseValid(license, now = Date.now()) {
+export function isAccountLicenseValid(license, now = getMonotonicNowMs()) {
     if (!license || !['trial', 'active'].includes(license.status)) return false;
     const exp = licenseExpiresAtMs(license);
     return exp === null || exp > now;

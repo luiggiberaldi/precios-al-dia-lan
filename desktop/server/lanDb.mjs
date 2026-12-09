@@ -130,6 +130,86 @@ const DEFAULT_PUBLIC_KEY_JWK = {
     e: 'AQAB',
 };
 
+// Tolerancia benigna (15 min) para ajustes menores del reloj del sistema o NTP.
+const CLOCK_DRIFT_TOLERANCE_MS = 15 * 60 * 1000;
+const CLOCK_HWM_PERSIST_INTERVAL_MS = 5 * 60 * 1000;
+const MAX_UNVERIFIED_TRIAL_DAYS = 31;
+
+/**
+ * Verifica criptográficamente un token de licencia RSA (.pdalic) y extrae sus campos autoritativos.
+ * Usado tanto al activar licencia en vivo como al restaurar un respaldo para impedir
+ * la falsificación editando `tables.account_licenses` en el JSON del respaldo.
+ */
+function verifySignedLicenseTokenPayload(
+    token,
+    publicKeyJwk = DEFAULT_PUBLIC_KEY_JWK,
+    { expectedAccountId = null, expectedLanId = null, effectiveNowMs = Date.now(), allowExpired = false } = {},
+) {
+    if (typeof token !== 'string' || !token.includes('.')) {
+        throw Object.assign(new Error('Token de licencia inválido.'), { status: 400 });
+    }
+    const parts = token.trim().split('.');
+    if (parts.length !== 2) {
+        throw Object.assign(new Error('Formato de token de licencia inválido.'), { status: 400 });
+    }
+
+    let payload;
+    try {
+        const payloadStr = Buffer.from(parts[0], 'base64').toString('utf8');
+        const signatureBuf = Buffer.from(parts[1], 'base64');
+        const pubKey = crypto.createPublicKey({ key: publicKeyJwk, format: 'jwk' });
+        const valid = crypto.verify('RSA-SHA256', Buffer.from(payloadStr, 'utf8'), pubKey, signatureBuf);
+        if (!valid) {
+            throw new Error('Firma RSA inválida');
+        }
+        payload = JSON.parse(payloadStr);
+    } catch (err) {
+        throw Object.assign(new Error(err?.message || 'No se pudo validar la firma de la licencia.'), { status: 400 });
+    }
+
+    // A-04: la licencia debe decir para qué negocio (accountId) o servidor (lanId) es,
+    // y traer fecha de vencimiento salvo que sea perpetua de forma explícita.
+    const boundAccount = payload?.accountId ?? payload?.account_id ?? null;
+    const boundLan = payload?.lanId ?? payload?.lan_id ?? null;
+    if (!boundAccount && !boundLan) {
+        throw Object.assign(new Error('Esta licencia no dice para qué negocio es. Pide una nueva con el código de tu negocio.'), { status: 400 });
+    }
+    if (boundLan && expectedLanId && String(boundLan) !== String(expectedLanId)) {
+        throw Object.assign(new Error('Esta licencia es de otra Caja Principal.'), { status: 400 });
+    }
+    if (boundAccount && expectedAccountId) {
+        const normalizedBoundAccount = String(boundAccount).trim().replace(/^PDL-/i, '').toLowerCase();
+        if (normalizedBoundAccount !== String(expectedAccountId).trim().toLowerCase()) {
+            throw Object.assign(new Error('Esta licencia es de otro negocio.'), { status: 400 });
+        }
+    }
+
+    const expRaw = payload?.expiresAt ?? payload?.expires_at ?? null;
+    if (expRaw && !Number.isFinite(Date.parse(expRaw))) {
+        throw Object.assign(new Error('La fecha de vencimiento de la licencia no es válida.'), { status: 400 });
+    }
+    if (!expRaw && payload?.perpetual !== true) {
+        throw Object.assign(new Error('Esta licencia no trae fecha de vencimiento.'), { status: 400 });
+    }
+    if (!allowExpired && expRaw && Date.parse(expRaw) <= effectiveNowMs) {
+        throw Object.assign(new Error('Esta licencia ya está vencida.'), { status: 400 });
+    }
+
+    const maxCajas = Math.max(1, Math.min(100, Number(payload?.maxCajas ?? payload?.max_cajas ?? 5) || 5));
+    const maxSedes = Math.max(1, Math.min(50, Number(payload?.maxSedes ?? payload?.max_sedes ?? 2) || 2));
+    const status = ['trial', 'active', 'suspended'].includes(payload?.status) ? payload.status : 'active';
+
+    return {
+        boundAccount,
+        boundLan,
+        status,
+        maxCajas,
+        maxSedes,
+        expiresAt: expRaw,
+        perpetual: payload?.perpetual === true,
+    };
+}
+
 function sha256HexNode(str) {
     return crypto.createHash('sha256').update(String(str ?? ''), 'utf8').digest('hex');
 }
@@ -296,6 +376,55 @@ export async function createLanDb({
             "insert into lan_auth.meta (key, value) values ('lan_id', $1::jsonb) on conflict (key) do nothing",
             [JSON.stringify({ id: lanId })],
         );
+    }
+
+    // Marca de agua temporal (High-Water Mark) anti-retroceso del reloj del sistema.
+    const clockMetaRow = (await db.query("select value from lan_auth.meta where key = 'clock_high_water_mark' limit 1")).rows[0];
+    let clockHighWaterMs = Number(clockMetaRow?.value?.maxSeenMs || 0);
+    let lastClockPersistAt = 0;
+    const bootNowMs = Date.now();
+    if (!Number.isFinite(clockHighWaterMs) || clockHighWaterMs < 0) clockHighWaterMs = 0;
+    if (bootNowMs > clockHighWaterMs) {
+        clockHighWaterMs = bootNowMs;
+        lastClockPersistAt = bootNowMs;
+        await db.query(
+            `insert into lan_auth.meta (key, value, updated_at)
+             values ('clock_high_water_mark', $1::jsonb, now())
+             on conflict (key) do update set value = excluded.value, updated_at = now()`,
+            [JSON.stringify({ maxSeenMs: clockHighWaterMs, updatedAt: new Date(clockHighWaterMs).toISOString() })],
+        );
+    }
+
+    async function persistClockHighWaterUnsafe(targetMs) {
+        await db.query(
+            `insert into lan_auth.meta (key, value, updated_at)
+             values ('clock_high_water_mark', $1::jsonb, now())
+             on conflict (key) do update set value = excluded.value, updated_at = now()`,
+            [JSON.stringify({ maxSeenMs: targetMs, updatedAt: new Date(targetMs).toISOString() })],
+        );
+        lastClockPersistAt = targetMs;
+    }
+
+    function getClockStatus(rawNow = Date.now()) {
+        const rollbackDetected = clockHighWaterMs > 0 && rawNow < clockHighWaterMs - CLOCK_DRIFT_TOLERANCE_MS;
+        const effectiveNowMs = rollbackDetected ? clockHighWaterMs : Math.max(clockHighWaterMs, rawNow);
+        return {
+            rawNowMs: rawNow,
+            highWaterMs: clockHighWaterMs,
+            effectiveNowMs,
+            rollbackDetected,
+        };
+    }
+
+    async function advanceClockHighWaterUnsafe({ rawNow = Date.now(), forcePersist = false } = {}) {
+        const status = getClockStatus(rawNow);
+        if (!status.rollbackDetected && status.effectiveNowMs > clockHighWaterMs) {
+            clockHighWaterMs = status.effectiveNowMs;
+            if (forcePersist || clockHighWaterMs - lastClockPersistAt >= CLOCK_HWM_PERSIST_INTERVAL_MS) {
+                await persistClockHighWaterUnsafe(clockHighWaterMs);
+            }
+        }
+        return status;
     }
 
     // Cola secuencial: PGlite corre en una sola instancia WASM y las transacciones HTTP
@@ -654,6 +783,27 @@ export async function createLanDb({
         return enqueue(async () => {
             try {
                 const rows = await asUser(user, async (tx) => (await tx.query(sql, params, { parsers: TIMESTAMP_AS_TEXT })).rows);
+                if (table === 'account_licenses' && Array.isArray(rows) && rows.length) {
+                    const clock = await advanceClockHighWaterUnsafe();
+                    const adjusted = rows.map((row) => {
+                        if (
+                            clock.rollbackDetected
+                            && row?.expires_at
+                            && ['active', 'trial'].includes(row?.status)
+                        ) {
+                            const expMs = Date.parse(row.expires_at);
+                            if (Number.isFinite(expMs) && expMs <= clock.effectiveNowMs) {
+                                return {
+                                    ...row,
+                                    status: 'suspended',
+                                    clock_rollback_detected: true,
+                                };
+                            }
+                        }
+                        return row;
+                    });
+                    return { data: adjusted, error: null };
+                }
                 return { data: rows, error: null };
             } catch (error) {
                 return { data: null, error: { message: error.message, code: error.code ?? null } };
@@ -1103,60 +1253,25 @@ export async function createLanDb({
         if (!isOwnerUser && !allowLocalAdmin) {
             throw Object.assign(new Error('Solo el dueño puede activar la licencia.'), { status: 401 });
         }
-        if (typeof token !== 'string' || !token.includes('.')) {
-            throw Object.assign(new Error('Token de licencia inválido.'), { status: 400 });
-        }
-        const parts = token.trim().split('.');
-        if (parts.length !== 2) {
-            throw Object.assign(new Error('Formato de token de licencia inválido.'), { status: 400 });
-        }
 
-        let payload;
-        try {
-            const payloadStr = Buffer.from(parts[0], 'base64').toString('utf8');
-            const signatureBuf = Buffer.from(parts[1], 'base64');
-            const pubKey = crypto.createPublicKey({ key: publicKeyJwk, format: 'jwk' });
-            const valid = crypto.verify('RSA-SHA256', Buffer.from(payloadStr, 'utf8'), pubKey, signatureBuf);
-            if (!valid) {
-                throw new Error('Firma RSA inválida');
-            }
-            payload = JSON.parse(payloadStr);
-        } catch (err) {
-            throw Object.assign(new Error(err?.message || 'No se pudo validar la firma de la licencia.'), { status: 400 });
-        }
-
-        // A-04: la licencia debe decir para qué negocio (accountId) o servidor (lanId) es,
-        // y traer fecha de vencimiento salvo que sea perpetua de forma explícita.
-        const boundAccount = payload?.accountId ?? payload?.account_id ?? null;
-        const boundLan = payload?.lanId ?? payload?.lan_id ?? null;
-        if (!boundAccount && !boundLan) {
-            throw Object.assign(new Error('Esta licencia no dice para qué negocio es. Pide una nueva con el código de tu negocio.'), { status: 400 });
-        }
-        if (boundLan && String(boundLan) !== String(lanId)) {
-            throw Object.assign(new Error('Esta licencia es de otra Caja Principal.'), { status: 400 });
-        }
-        const expRaw = payload?.expiresAt ?? payload?.expires_at ?? null;
-        if (expRaw && !Number.isFinite(Date.parse(expRaw))) {
-            throw Object.assign(new Error('La fecha de vencimiento de la licencia no es válida.'), { status: 400 });
-        }
-        if (!expRaw && payload?.perpetual !== true) {
-            throw Object.assign(new Error('Esta licencia no trae fecha de vencimiento.'), { status: 400 });
-        }
-        if (expRaw && Date.parse(expRaw) <= Date.now()) {
-            throw Object.assign(new Error('Esta licencia ya está vencida.'), { status: 400 });
-        }
-        const maxCajas = Math.max(1, Math.min(100, Number(payload?.maxCajas ?? payload?.max_cajas ?? 5) || 5));
-        const maxSedes = Math.max(1, Math.min(50, Number(payload?.maxSedes ?? payload?.max_sedes ?? 2) || 2));
-        const status = ['trial', 'active', 'suspended'].includes(payload?.status) ? payload.status : 'active';
+        const clock = getClockStatus();
+        const verified = verifySignedLicenseTokenPayload(token, publicKeyJwk, {
+            expectedLanId: lanId,
+            effectiveNowMs: clock.effectiveNowMs,
+        });
 
         return enqueue(async () => {
+            const liveClock = await advanceClockHighWaterUnsafe({ forcePersist: true });
+            if (verified.expiresAt && Date.parse(verified.expiresAt) <= liveClock.effectiveNowMs) {
+                throw Object.assign(new Error('Esta licencia ya está vencida.'), { status: 400 });
+            }
             const accRows = isOwnerUser
                 ? (await db.query('select id from public.accounts where owner_user_id = $1 limit 1', [user.id])).rows
                 : (await db.query('select id from public.accounts order by created_at asc limit 1')).rows;
             const accountId = accRows[0]?.id;
             if (!accountId) throw Object.assign(new Error('Primero crea el negocio.'), { status: 400 });
-            const normalizedBoundAccount = boundAccount
-                ? String(boundAccount).trim().replace(/^PDL-/i, '').toLowerCase()
+            const normalizedBoundAccount = verified.boundAccount
+                ? String(verified.boundAccount).trim().replace(/^PDL-/i, '').toLowerCase()
                 : null;
             if (normalizedBoundAccount && normalizedBoundAccount !== String(accountId).trim().toLowerCase()) {
                 throw Object.assign(new Error('Esta licencia es de otro negocio.'), { status: 400 });
@@ -1166,8 +1281,20 @@ export async function createLanDb({
                     set status = $2, max_cajas = $3, max_sedes = $4, expires_at = $5, updated_at = now()
                   where account_id = $1
                  returning account_id, product, status, max_cajas, max_sedes, expires_at`,
-                [accountId, status, maxCajas, maxSedes, expRaw],
+                [accountId, verified.status, verified.maxCajas, verified.maxSedes, verified.expiresAt],
                 { parsers: TIMESTAMP_AS_TEXT },
+            );
+            // Guardar el token RSA original para que al restaurar un respaldo en otra PC
+            // se re-verifique la firma criptográfica en lugar de confiar en JSON sin firma.
+            await db.query(
+                `insert into lan_auth.meta (key, value, updated_at)
+                 values ('license_signed_token', $1::jsonb, now())
+                 on conflict (key) do update set value = excluded.value, updated_at = now()`,
+                [JSON.stringify({
+                    accountId,
+                    token: token.trim(),
+                    appliedAt: new Date(liveClock.effectiveNowMs).toISOString(),
+                })],
             );
             return rows[0] || null;
         });
@@ -1228,25 +1355,37 @@ export async function createLanDb({
             const ownerCredentials = (await db.query('select user_id, email, password_hash, created_at from lan_auth.owner_credentials', [], { parsers: TIMESTAMP_AS_TEXT })).rows;
             const offlineVerifiers = (await db.query('select member_id, salt, hash, no_pin, iterations, proof_key, updated_at from lan_auth.offline_pin_verifiers', [], { parsers: TIMESTAMP_AS_TEXT })).rows;
             const masterKeyRow = (await db.query("select value from lan_auth.meta where key = 'owner_master_key' limit 1")).rows[0];
+            const licenseTokenRow = (await db.query("select value from lan_auth.meta where key = 'license_signed_token' limit 1")).rows[0];
+            const clock = await advanceClockHighWaterUnsafe();
             return {
                 format: 'preciosaldia-lan-snapshot-v1',
                 lanId,
                 exportedAt: new Date().toISOString(),
+                clockHighWaterMs: clock.effectiveNowMs,
                 tables: data,
                 authUsers,
                 ownerCredentials,
                 offlineVerifiers,
                 ownerMasterKey: masterKeyRow?.value?.custom ? masterKeyRow.value : null,
+                licenseSignedToken: licenseTokenRow?.value?.token ? licenseTokenRow.value : null,
             };
         });
     }
 
-    async function restoreJsonSnapshot(snapshot) {
+    async function restoreJsonSnapshot(snapshot, { publicKeyJwk = DEFAULT_PUBLIC_KEY_JWK } = {}) {
         if (snapshot?.format !== 'preciosaldia-lan-snapshot-v1' || !snapshot?.tables) {
             throw Object.assign(new Error('El archivo no es un respaldo válido de Precios al Día LAN.'), { status: 400 });
         }
         const t = snapshot.tables;
         return enqueue(async () => {
+            const snapshotClockMs = Number(snapshot.clockHighWaterMs || 0);
+            if (Number.isFinite(snapshotClockMs) && snapshotClockMs > clockHighWaterMs) {
+                clockHighWaterMs = snapshotClockMs;
+            }
+            const clock = await advanceClockHighWaterUnsafe({ forcePersist: true });
+            let licenseRequiresReactivation = false;
+            let verifiedLicenseMetaToPersist = null;
+
             await db.transaction(async (tx) => {
                 await tx.exec('truncate public.accounts, public.stock_movements, public.customer_movements, public.nube_settings restart identity cascade;');
                 await tx.exec('delete from lan_auth.pairing_codes; delete from lan_auth.offline_pin_verifiers; delete from lan_auth.sessions;');
@@ -1308,12 +1447,80 @@ export async function createLanDb({
                     'nube_settings',
                 ];
                 for (const table of insertOrder) {
-                    const rows = t[table];
+                    let rows = t[table];
                     if (!Array.isArray(rows) || !rows.length) continue;
+
+                    // Blindaje anti-piratería: nunca confiar en campos sueltos de `account_licenses`
+                    // dentro de un archivo JSON restaurado. Solo se restauran licencias pagas/ampliadas
+                    // si el respaldo trae un token `.pdalic` con firma RSA válida para esa cuenta.
+                    if (table === 'account_licenses') {
+                        const signedTokenStr = snapshot?.licenseSignedToken?.token || null;
+                        rows = rows.map((row) => {
+                            if (signedTokenStr) {
+                                try {
+                                    const verified = verifySignedLicenseTokenPayload(signedTokenStr, publicKeyJwk, {
+                                        expectedAccountId: row.account_id,
+                                        effectiveNowMs: clock.effectiveNowMs,
+                                        allowExpired: true,
+                                    });
+                                    verifiedLicenseMetaToPersist = {
+                                        accountId: row.account_id,
+                                        token: String(signedTokenStr).trim(),
+                                        appliedAt: snapshot.licenseSignedToken.appliedAt || new Date(clock.effectiveNowMs).toISOString(),
+                                    };
+                                    return {
+                                        ...row,
+                                        status: verified.status,
+                                        max_cajas: verified.maxCajas,
+                                        max_sedes: verified.maxSedes,
+                                        expires_at: verified.expiresAt,
+                                    };
+                                } catch {
+                                    // Firma inválida o de otro negocio: degradar abajo.
+                                }
+                            }
+
+                            const expMs = row?.expires_at ? Date.parse(row.expires_at) : NaN;
+                            const isBoundedTrial = row?.status === 'trial'
+                                && Number.isFinite(expMs)
+                                && expMs <= clock.effectiveNowMs + MAX_UNVERIFIED_TRIAL_DAYS * 86_400_000;
+                            if (isBoundedTrial) {
+                                return {
+                                    ...row,
+                                    status: 'trial',
+                                    max_cajas: Math.max(1, Math.min(2, Number(row.max_cajas) || 2)),
+                                    max_sedes: 1,
+                                };
+                            }
+
+                            // Sin firma RSA válida para licencia activa/perpetua/ampliada:
+                            // se restauran todos los datos del negocio, pero la licencia requiere reactivación.
+                            licenseRequiresReactivation = true;
+                            return {
+                                ...row,
+                                status: 'suspended',
+                                max_cajas: 1,
+                                max_sedes: 1,
+                                expires_at: new Date(clock.effectiveNowMs).toISOString(),
+                            };
+                        });
+                    }
+
                     await tx.query(
                         `insert into public.${table} select * from jsonb_populate_recordset(null::public.${table}, $1::jsonb)`,
                         [JSON.stringify(rows)],
                     );
+                }
+
+                if (verifiedLicenseMetaToPersist) {
+                    await tx.query(
+                        `insert into lan_auth.meta (key, value, updated_at)
+                         values ('license_signed_token', $1::jsonb, now())
+                         on conflict (key) do update set value = excluded.value, updated_at = now()`,
+                        [JSON.stringify(verifiedLicenseMetaToPersist)],
+                    );
+                } else {
+                    await tx.query("delete from lan_auth.meta where key = 'license_signed_token'");
                 }
 
                 if (Array.isArray(t.customer_movements) && t.customer_movements.length) {
@@ -1408,6 +1615,7 @@ export async function createLanDb({
             const summary = await readServerSummaryUnsafe();
             return {
                 ...summary,
+                licenseRequiresReactivation,
                 resetEvents: resetSyncRows.map((r) => ({ table: 'account_sync_state', account_id: r.account_id, new: r })),
             };
         });
@@ -2135,6 +2343,7 @@ export async function createLanDb({
         buildOfflinePassport,
         applyOfflineLicenseToken,
         setAccountLicense,
+        getClockStatus,
         dumpArchive,
         exportJsonSnapshot,
         restoreJsonSnapshot,

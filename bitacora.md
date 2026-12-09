@@ -1097,3 +1097,40 @@
 - Release `v2.3.22`: versión actualizada en `desktop/package.json`, `docs/ESTADO-ACTUAL.md` y `AGENT.md` (incluye mejoras UX de Cesta compacta/amplia, Carga por Factura y `CustomSelect`).
 **Casos y errores:** mejora UX y paridad móvil/escritorio sin cambiar reglas financieras ni base de datos; sin errores nuevos.
 **Verificación:** ESLint (`0` errores), `vitest` (`26/26` pruebas pasan en `cartPanelIvaBreakdown`, `salesFeaturesCartCompact` y `cartResync`), `bun run build` y `bun run docs:check`. No verificado aún con clic manual en pantalla.
+
+
+## 2026-12-09 — Victorias rápidas de ciberseguridad (Workers Cloudflare, Electron y anti-SSRF)
+
+**Contexto:** tras auditar la ciberseguridad de las licencias y el sistema general (`/auditar-pestana`), el dueño aprobó aplicar las 4 victorias rápidas (1 a 4).
+**Cambios:**
+- `worker.js`:
+  - Corregido `buildCorsHeaders` (inexistente) → `getCorsHeaders` en `/api/search-image`, `/api/image-proxy` y `/api/parse-invoice`.
+  - Añadido rate-limit por IP vía Durable Object (`ShareStorage`) en `/api/chat` (30 req/hora/IP, con tope de 20 mensajes y 4.000 caracteres por mensaje) y `/api/parse-invoice` (15 req/hora/IP) para proteger las llaves `GROQ_KEYS`.
+- `worker.lan-web.js`:
+  - Añadidas cabeceras de seguridad HTTP (`CSP`, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, `HSTS`) en todas las respuestas (incluyendo activos estáticos).
+  - Añadida lista blanca CORS (`ALLOWED_ORIGINS` + fallback `localhost`) y rate-limit por IP en `/api/parse-invoice` (15 req/hora/IP).
+- `desktop/main.js`:
+  - Activado `sandbox: true` en `webPreferences` de la ventana principal de Electron.
+  - Restringidos los atajos `F12` y `Ctrl+Shift+I` (`toggleDevTools`) únicamente a desarrollo (`!app.isPackaged`), bloqueándolos en producción.
+- `desktop/server/imageSearchCore.mjs`:
+  - Endurecido `fetchExternalImageSafe` usando `redirect: 'manual'` con validación salto a salto (`isSafePublicHttpUrl`, máx. 3 saltos) para bloquear redirecciones SSRF hacia IPs privadas o `127.0.0.1` antes de emitir la petición.
+- `tests/lan/lanProductImageSearch.test.js`: nueva prueba verificando bloqueo de redirección 302 hacia `127.0.0.1` (HTTP 403 sin ejecutar la petición interna) y soporte de redirección 302 pública válida.
+**Casos y errores:** blindaje de ciberseguridad (victorias rápidas 1–4); sin cambios de esquema de base de datos ni reglas de dinero.
+**Verificación:** `vitest` (`lanProductImageSearch` + `lanSecurityAndReset`), ESLint, `bun run build` y `bun run docs:check`. No verificado aún con despliegue en Cloudflare ni instalador `.exe` empaquetado.
+
+
+## 2026-12-09 — Blindaje fuerte de licencias (anti-piratería en respaldos y reloj monotónico)
+
+**Contexto:** el dueño aprobó los puntos 5 y 6 de la auditoría de ciberseguridad para cerrar el bypass de licencias editando respaldos `.json.gz` y el truco de atrasar el reloj del sistema.
+**Cambios:**
+- `desktop/server/lanDb.mjs`:
+  - `applyOfflineLicenseToken` guarda ahora el token RSA firmado original en `lan_auth.meta` (`license_signed_token`) y valida vencimiento contra la marca de agua temporal.
+  - `exportJsonSnapshot` incluye `licenseSignedToken` y `clockHighWaterMs`.
+  - `restoreJsonSnapshot` ya no confía en campos sueltos de `tables.account_licenses`: re-verifica la firma RSA del token y usa solo los valores firmados; si falta firma válida para una licencia activa/ampliada, restaura todos los datos del negocio intactos pero deja la licencia en `suspended` (`max_cajas = 1`, `licenseRequiresReactivation: true`).
+  - Marca de agua temporal persistente (`clock_high_water_mark`, tolerancia benigna de 15 min) en `lan_auth.meta`: si el reloj de Windows retrocede por debajo de una fecha de vencimiento ya superada, `account_licenses` se reporta suspendida (`clock_rollback_detected: true`).
+- `src/security/clockGuard.js` (nuevo): reloj monotónico en navegador (`pda_clock_hwm_v1`, tolerancia 15 min) conectado a `src/nube/nubeLicense.js` y `src/hooks/useSecurity.jsx`.
+- `tests/lan/lanRestoreAndLicense.test.js`: 2 pruebas nuevas (`SEC-LIC-01` anti-piratería en respaldos adulterados y preservación de respaldos firmados; `SEC-LIC-02` bloqueo de retroceso de reloj con marca de agua temporal).
+- `docs/ESTADO-ACTUAL.md`: documentado el blindaje de licencias en respaldos y marca de agua temporal.
+- Release `v2.3.23`: versión actualizada en `desktop/package.json`, `docs/ESTADO-ACTUAL.md` y `AGENT.md` (victorias rápidas de ciberseguridad 1–4 + blindaje de licencias 5–6).
+**Casos y errores:** blindaje de licencias (puntos 5 y 6 de la auditoría); sin cambios de esquema SQL ni reglas de dinero.
+**Verificación:** `vitest` (`lanRestoreAndLicense` + `lanAuditoriaFlujos`), ESLint en archivos modificados, `bun run build` y `bun run docs:check`. No verificado aún en prueba manual atrasando el reloj real de Windows.
