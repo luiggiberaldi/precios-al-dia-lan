@@ -26,16 +26,18 @@ Devuelve UNICAMENTE un objeto JSON valido (sin texto extra ni bloques markdown) 
       "unitsPerPackage": 1,
       "unitCost": 0,
       "lineTotal": 0,
+      "isWeight": false,
       "confidence": "high | medium | low"
     }
   ]
 }
 Reglas estrictas:
 1. NO inventes productos ni precios que no esten en la imagen.
-2. Si una linea dice bulto/caja con cantidad interna (ej. "2 Bultos x 24 Harina PAN" a $24 el bulto), pon qty=2, unitsPerPackage=24, unitCost=24 (costo del bulto tal como viene en la factura), lineTotal=48.
-3. Si un numero es borroso o dudoso, pon "confidence": "low" para que el dueno lo revise.
-4. Todos los numeros deben ser numeros JSON con punto decimal (ej. 12.50, nunca "12,50" ni "$12.50").
-5. Si no se puede leer ninguna linea de producto, devuelve "items": [].`;
+2. Si una linea dice bulto/caja/fardo/display con cantidad interna (ej. "2 Bultos x 24 Harina PAN" o "20X1KG" a $24 el bulto), pon qty=2, unitsPerPackage=24, unitCost=24 (costo del bulto tal como viene en la factura), lineTotal=48.
+3. Si la cantidad facturada es peso o volumen a granel (ej. "5.45 KG QUESO"), pon "isWeight": true y "unitsPerPackage": 1.
+4. Si un numero es borroso o dudoso, pon "confidence": "low" para que el dueno lo revise.
+5. Todos los numeros deben ser numeros JSON con punto decimal (ej. 12.50, nunca "12,50" ni "$12.50").
+6. Si no se puede leer ninguna linea de producto, devuelve "items": [].`;
 
 /**
  * Extrae un objeto JSON desde la respuesta de texto del modelo (tolera bloques ```json).
@@ -96,13 +98,15 @@ export function normalizeParsedInvoice(raw) {
       const lineTotal = Math.max(0, toCleanNumber(it.lineTotal, qty * unitCost));
       const confRaw = String(it.confidence || 'medium').toLowerCase();
       const confidence = confRaw === 'high' || confRaw === 'low' ? confRaw : 'medium';
+      const isWeight = Boolean(it.isWeight);
       return {
         name,
         barcode: String(it.barcode || '').trim(),
         qty: qty > 0 ? qty : 1,
-        unitsPerPackage,
+        unitsPerPackage: isWeight ? 1 : unitsPerPackage,
         unitCost,
         lineTotal,
+        isWeight,
         confidence,
       };
     })

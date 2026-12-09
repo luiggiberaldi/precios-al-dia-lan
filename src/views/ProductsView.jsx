@@ -27,7 +27,7 @@ import BulkPriceAdjustModal from '../components/Products/BulkPriceAdjustModal';
 import StockBatchModal from '../components/Products/StockBatchModal';
 import InvoiceImportModal from '../components/Products/InvoiceImportModal';
 import { safeUuid } from '../utils/safeUuid';
-import { round2, mulR, sumR } from '../utils/dinero';
+import { round2, round3, mulR, sumR } from '../utils/dinero';
 import { useOfflineQueue } from '../hooks/useOfflineQueue';
 import ProductKardexModal from '../components/Products/ProductKardexModal';
 import InventoryMovementsModal from '../components/Products/InventoryMovementsModal';
@@ -48,7 +48,14 @@ import {
 } from '../utils/productDraftStorage';
 import { findOtherProductWithCode, findProductByCode, DUPLICATE_CODE_FILTER } from '../utils/barcodeAssign';
 import { findSimilarNameProduct, shouldCheckName } from '../utils/similarName';
-import { validatePresentationCoherence } from '../utils/presentations';
+import {
+    validatePresentationCoherence,
+    computeFactorToBase,
+    reconcileCostCascade,
+    projectLegacyFieldsFromPresentations,
+    resolveProductPresentations,
+} from '../utils/presentations';
+import { isPackageProduct, packageFactor } from '../utils/inventoryValuation';
 import DuplicateNameConfirm from '../components/Products/DuplicateNameConfirm';
 import DuplicateMergeModal from '../components/Products/DuplicateMergeModal';
 import StockZeroConfirmModal from '../components/Products/StockZeroConfirmModal';
@@ -258,7 +265,7 @@ export const ProductsView = ({ rates, triggerHaptic, onNavigate }) => {
         return () => { alive = false; };
     }, [isInvoiceImportOpen]);
 
-    const handleConfirmInvoiceImport = async ({ rows = [], supplierMeta = null } = {}) => {
+    const handleConfirmInvoiceImport = async ({ rows = [], supplierMeta = null, invoiceMeta = null } = {}) => {
         if (!Array.isArray(rows) || rows.length === 0) return;
         const nowIso = new Date().toISOString();
         const byId = new Map(products.map((p) => [String(p.id), p]));
@@ -266,33 +273,113 @@ export const ProductsView = ({ rates, triggerHaptic, onNavigate }) => {
         const createdProducts = [];
         const restockAdjustments = [];
 
+        const invNum = String(invoiceMeta?.invoiceNumber || supplierMeta?.invoiceNumber || '').trim();
+        const supName = String(invoiceMeta?.supplierName || '').trim();
+        const invoiceRefParts = [];
+        if (invNum) invoiceRefParts.push(`Factura #${invNum}`);
+        if (supName) invoiceRefParts.push(supName);
+        const invoiceRefPrefix = invoiceRefParts.length > 0 ? `Compra ${invoiceRefParts.join(' · ')}` : 'Compra por factura';
+
         for (const row of rows) {
-            const addUnits = round2(mulR(Math.max(0, Number(row.qty) || 0), Math.max(1, Math.trunc(Number(row.unitsPerPackage) || 1))));
+            const isGranelRow = Boolean(row.isGranel);
+            const qtyNum = Math.max(0, Number(row.qty) || 0);
+            const uppNum = isGranelRow ? 1 : Math.max(1, Math.trunc(Number(row.unitsPerPackage) || 1));
+            const addUnits = isGranelRow ? round3(qtyNum) : round2(mulR(qtyNum, uppNum));
             const unitCost = round2(Math.max(0, Number(row.unitCostUsd) || 0));
             const salePrice = round2(Math.max(0, Number(row.salePriceUsd) || 0));
 
             if (row.action === 'restock' && row.matchedProductId && byId.has(String(row.matchedProductId))) {
                 const prev = updatedMap.get(String(row.matchedProductId));
-                // Actualizamos costo/precio aquí y delegamos el +stock a adjustStock para que quede en Movimientos (Kardex)
-                updatedMap.set(String(prev.id), {
-                    ...prev,
-                    costUsd: unitCost > 0 ? unitCost : prev.costUsd,
-                    priceUsd: salePrice > 0 ? salePrice : prev.priceUsd,
-                    updatedAt: nowIso,
-                });
+                let updatedProduct;
+
+                // ERR-055 / BULTOS-001: respetar semántica canónica de presentaciones multinivel y bultos
+                if (Array.isArray(prev.presentations) && prev.presentations.length > 0) {
+                    const baseLevels = resolveProductPresentations(prev).map((lvl) => {
+                        if (lvl.id === 'unit') {
+                            return {
+                                ...lvl,
+                                ...(unitCost > 0 ? { costUsd: unitCost } : {}),
+                                ...(salePrice > 0 && lvl.sellable ? { priceUsd: salePrice } : {}),
+                            };
+                        }
+                        return lvl;
+                    });
+                    const cascadedLevels = unitCost > 0
+                        ? reconcileCostCascade(baseLevels, 'unit', unitCost)
+                        : baseLevels;
+                    const projected = projectLegacyFieldsFromPresentations(cascadedLevels, {
+                        packagingMode: prev.packagingMode,
+                        costSourceLevel: prev.costSourceLevel,
+                        baseBarcode: prev.barcode,
+                    });
+                    updatedProduct = {
+                        ...prev,
+                        ...projected,
+                        updatedAt: nowIso,
+                    };
+                } else if (isPackageProduct(prev)) {
+                    const factor = Math.max(1, Number(packageFactor(prev)) || 1);
+                    const nextPackCost = unitCost > 0 ? round2(mulR(unitCost, factor)) : prev.costUsd;
+                    const nextUnitRetail = salePrice > 0 ? salePrice : prev.unitPriceUsd;
+                    const nextPackRetail = (!prev.sellByUnit && salePrice > 0)
+                        ? round2(mulR(salePrice, factor))
+                        : prev.priceUsd;
+                    updatedProduct = {
+                        ...prev,
+                        costUsd: nextPackCost,
+                        ...(prev.sellByUnit ? { unitPriceUsd: nextUnitRetail } : { priceUsd: nextPackRetail, priceUsdt: nextPackRetail }),
+                        updatedAt: nowIso,
+                    };
+                } else {
+                    updatedProduct = {
+                        ...prev,
+                        costUsd: unitCost > 0 ? unitCost : prev.costUsd,
+                        priceUsd: salePrice > 0 ? salePrice : prev.priceUsd,
+                        updatedAt: nowIso,
+                    };
+                }
+
+                // Actualizamos costo/precio aquí y delegamos el +stock a adjustStock con motivo COMPRA
+                updatedMap.set(String(prev.id), updatedProduct);
                 if (addUnits > 0) {
-                    restockAdjustments.push({ id: prev.id, delta: addUnits });
+                    const qtySummary = isGranelRow
+                        ? `${addUnits} ${row.unitLabel || 'kg'}`
+                        : (uppNum > 1 ? `${qtyNum} bulto(s) x ${uppNum} = ${addUnits} unid.` : `${addUnits} unid.`);
+                    restockAdjustments.push({
+                        id: prev.id,
+                        delta: addUnits,
+                        note: `${invoiceRefPrefix} (${qtySummary})`,
+                    });
                 }
             } else {
+                const basePrice = salePrice > 0 ? salePrice : unitCost;
+                let presentationFields = {
+                    packagingType: isGranelRow ? 'granel' : 'suelto',
+                    unit: isGranelRow ? 'kg' : 'unidad',
+                    costUsd: unitCost,
+                    priceUsd: basePrice,
+                };
+
+                if (!isGranelRow && row.savePackPresentation && uppNum > 1) {
+                    const rawLevels = computeFactorToBase([
+                        { id: 'unit', level: 1, name: 'Unidad', containsQty: 1, sellable: true, costUsd: unitCost, priceUsd: basePrice },
+                        { id: 'pack', level: 2, name: 'Bulto', containsQty: uppNum, sellable: false, costUsd: round2(mulR(unitCost, uppNum)) },
+                    ]);
+                    const cascaded = unitCost > 0 ? reconcileCostCascade(rawLevels, 'unit', unitCost) : rawLevels;
+                    presentationFields = projectLegacyFieldsFromPresentations(cascaded, {
+                        packagingMode: 'multilevel',
+                        costSourceLevel: 'pack',
+                        baseBarcode: String(row.barcode || '').trim(),
+                    });
+                }
+
                 const newProd = {
                     id: safeUuid(),
                     name: String(row.name || '').trim(),
                     barcode: String(row.barcode || '').trim(),
                     category: String(row.category || 'Viveres').trim(),
                     stock: addUnits,
-                    costUsd: unitCost,
-                    priceUsd: salePrice > 0 ? salePrice : unitCost,
-                    unit: 'unidad',
+                    ...presentationFields,
                     image: row.autoImage || '',
                     createdAt: nowIso,
                     updatedAt: nowIso,
@@ -309,10 +396,10 @@ export const ProductsView = ({ rates, triggerHaptic, onNavigate }) => {
         });
         setProducts(persistedProducts);
 
-        // Registrar las reposiciones vía adjustStock para que queden en el libro de Movimientos (stock_movements)
+        // Registrar las reposiciones vía adjustStock con motivo COMPRA para que queden en Movimientos (LAN/Nube y local)
         for (const adj of restockAdjustments) {
             try {
-                await adjustStock(adj.id, adj.delta);
+                await adjustStock(adj.id, adj.delta, { reason: 'COMPRA', note: adj.note });
             } catch (err) {
                 console.error('Error aplicando ajuste de reposición por factura:', err);
             }

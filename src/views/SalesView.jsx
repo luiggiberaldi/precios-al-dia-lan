@@ -285,11 +285,12 @@ export default function SalesView({ triggerHaptic, isActive }) {
         const clienteActual = selectedCustomerId ? customers.find(c => c.id === selectedCustomerId) : null;
         const newHold = {
             id: globalThis.crypto?.randomUUID?.() ?? `hold-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+            createdAt: new Date().toISOString(),
             items: cart,
             discount,
             nota: nota.trim(),
             tasaSnapshot: effectiveRate,
-            cliente: clienteActual ? { id: clienteActual.id, nombre: clienteActual.nombre } : null
+            cliente: clienteActual ? { id: clienteActual.id, nombre: clienteActual.name || clienteActual.nombre || '' } : null
         };
         const newHolds = await withLock('pos_write_lock', async () => {
             const current = await storageService.getItem('bodega_pending_holds_v1', []);
@@ -534,6 +535,16 @@ export default function SalesView({ triggerHaptic, isActive }) {
     // GRANEL-001-UI: cuenta ARTÍCULOS distintos de la cesta, nunca suma cantidades
     // (sumar item.qty mostraba decimales "1.355" para productos a granel).
     const cartItemCount = cart.length;
+
+    // Total en Bs mostrado en el botón flotante móvil (idéntico al interior de CartPanel si hay Doble Precio)
+    const displayCartTotalBs = useMemo(() => {
+        if (!cart || cart.length === 0) return 0;
+        const hasDualItem = cart.some(i => i.pricingMode === 'dual_usd' && parseFloat(i.priceBsUsdRef) > 0);
+        if (hasDualItem) {
+            return FinancialEngine.buildCartTotals(cart, discountData, effectiveRate, tasaCop, true, getCartIvaOpts()).totalBs;
+        }
+        return cartTotalBs;
+    }, [cart, discountData, effectiveRate, tasaCop, cartTotalBs]);
 
     const formatBs = (n) => new Intl.NumberFormat('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n);
 
@@ -849,6 +860,18 @@ export default function SalesView({ triggerHaptic, isActive }) {
         playRemove();
         setCart(prev => prev.filter(i => i.id !== id));
     }, [triggerHaptic, playRemove]);
+
+    const restoreCartItem = useCallback((item, index = 0) => {
+        if (!item) return;
+        playAdd();
+        setCart(prev => {
+            if (prev.some(i => i.id === item.id)) return prev;
+            const next = [...prev];
+            const safeIdx = Math.max(0, Math.min(Number(index) || 0, next.length));
+            next.splice(safeIdx, 0, item);
+            return next;
+        });
+    }, [playAdd]);
 
     const handleSearchKeyDown = (e) => {
         if (e.key === 'ArrowDown') { e.preventDefault(); setSelectedIndex(prev => Math.min(prev + 1, searchResults.length - 1)); }
@@ -1264,7 +1287,8 @@ export default function SalesView({ triggerHaptic, isActive }) {
                         cartTotalUsd={cartTotalUsd} cartTotalBs={cartTotalBs} cartTotalCop={cartTotalCop} cartItemCount={cartItemCount}
                         discountData={discountData} onOpenDiscount={canRequestDiscount ? handleRequestDiscount : null}
                         checkoutDisabled={!canSell}
-                        updateQty={updateQty} removeFromCart={removeFromCart}
+                        checkoutDisabledReason={!canSell ? 'Sin permiso para cobrar' : ''}
+                        updateQty={updateQty} removeFromCart={removeFromCart} onRestoreItem={restoreCartItem}
                         onCheckout={() => { triggerHaptic && triggerHaptic(); setShowCheckout(true); }}
                         onClearCart={() => { triggerHaptic && triggerHaptic(); setShowClearCartConfirm(true); }}
                         triggerHaptic={triggerHaptic}
@@ -1308,7 +1332,7 @@ export default function SalesView({ triggerHaptic, isActive }) {
                                     ? `${new Intl.NumberFormat('es-CO').format(Math.round(cartTotalCop))} COP`
                                     : `$${cartTotalUsd.toFixed(2)}`}
                             </div>
-                            <div className="text-[10px] font-bold text-white/80 mt-1">Bs {formatBs(cartTotalBs)}</div>
+                            <div className="text-[10px] font-bold text-white/80 mt-1">Bs {formatBs(displayCartTotalBs)}</div>
                         </div>
                     </button>
                 )}
@@ -1359,7 +1383,8 @@ export default function SalesView({ triggerHaptic, isActive }) {
                                 cartTotalUsd={cartTotalUsd} cartTotalBs={cartTotalBs} cartTotalCop={cartTotalCop} cartItemCount={cartItemCount}
                                 discountData={discountData} onOpenDiscount={canRequestDiscount ? handleRequestDiscount : null}
                                 checkoutDisabled={!canSell}
-                                updateQty={updateQty} removeFromCart={removeFromCart}
+                                checkoutDisabledReason={!canSell ? 'Sin permiso para cobrar' : ''}
+                                updateQty={updateQty} removeFromCart={removeFromCart} onRestoreItem={restoreCartItem}
                                 onCheckout={() => { triggerHaptic && triggerHaptic(); setShowCheckout(true); setIsCartSheetOpen(false); }}
                                 onClearCart={() => { triggerHaptic && triggerHaptic(); setShowClearCartConfirm(true); }}
                                 triggerHaptic={triggerHaptic}
@@ -1367,6 +1392,14 @@ export default function SalesView({ triggerHaptic, isActive }) {
                                 copEnabled={copEnabled}
                                 copPrimary={copPrimary}
                                 tasaCop={tasaCop}
+                                frequentProducts={frequentProducts}
+                                onAddFrequent={addToCart}
+                                lastSale={lastShiftSale}
+                                onOpenLastReceipt={lastShiftSale ? () => setShowReceipt(lastShiftSale) : null}
+                                customers={customers}
+                                selectedCustomerId={selectedCustomerId}
+                                setSelectedCustomerId={setSelectedCustomerId}
+                                onCreateCustomer={handleCreateCustomer}
                             />
                         </div>
                     </div>
@@ -1499,7 +1532,7 @@ export default function SalesView({ triggerHaptic, isActive }) {
             <ConfirmModal
                 isOpen={showClearCartConfirm}
                 onClose={() => setShowClearCartConfirm(false)}
-                onConfirm={() => { playRemove(); setCart([]); setDiscount({ type: 'percentage', value: 0 }); setShowClearCartConfirm(false); setCartSelectedIndex(-1); }}
+                onConfirm={() => { playRemove(); setCart([]); setDiscount({ type: 'percentage', value: 0 }); setSelectedCustomerId(''); setShowClearCartConfirm(false); setCartSelectedIndex(-1); }}
                 title="¿Vaciar toda la cesta?"
                 message="Todos los productos serán eliminados de la cesta actual. Esta acción no se puede deshacer."
                 confirmText="Sí, vaciar"

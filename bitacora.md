@@ -1050,3 +1050,50 @@
 - Release `v2.3.21`: versión actualizada en `desktop/package.json`, `docs/ESTADO-ACTUAL.md` y `AGENT.md`.
 **Casos y errores:** mejora UX sobre flujo existente sin romper contratos de guardado ni base de datos; sin errores nuevos.
 **Verificación:** ESLint (`0` errores), `tsc --noEmit` (`0` errores), `vitest` (`44/44` pruebas pasan en `gastosInternosService`, `closeDaySummary` y `dailyCloseDetail`), `bun run docs:check` (`0` errores) y `bun run build`. No verificado aún con clic manual en pantalla.
+
+
+## 2026-12-08 — Mejoras UX y cálculo de bultos en Carga por Factura (mejoras 1–5 y 7)
+
+**Contexto:** tras la auditoría UX (`/auditar-pestana`) del importador de facturas, el dueño aprobó aplicar las mejoras 1, 2, 3, 4, 5 y 7 (excluyendo la 6 de IVA/flete/bonificaciones por decisión explícita).
+**Cambios:**
+- `src/utils/invoiceImportEngine.js`: nuevo `recomputeImportRow` y `evaluateSalePriceAlert`; conversión canónica por unidad (`perUnitCostUsd` / `perUnitRetailUsd`) para productos de bulto/multinivel (evitando falsos `-94%` y precios de bulto colados en `Venta c/u`), detección de empaque conocido (`suggestedPackFactor`) y división automática del costo al cambiar `Unid. x bulto`.
+- `src/components/Products/InvoiceImportModal.jsx`: selector claro **Unidad / Bulto-Caja / Peso (Kg)** con atajos (`x6`, `x12`, `x20`, `x24`), campo **Costo bulto ($)** sincronizado con **Costo c/u ($)** y subtotal de línea, semáforo de ganancia (alerta roja a pérdida y amarilla si huele a precio de bulto) con botón de 1 toque, nombre fijo limpio en reposiciones, botón **`+ Sumar otra página`** para facturas de varias hojas y casilla para guardar presentación `Bulto xN` en productos nuevos.
+- `src/views/ProductsView.jsx`: al confirmar ingreso de factura, respeta `presentations` / `BULTOS-001` en reposiciones, crea productos por peso (`granel`) o con presentación `Bulto xN`, y registra cada reposición con motivo **`COMPRA`** y referencia de factura/proveedor en Movimientos.
+- `desktop/server/invoiceParserCore.mjs`: soporte opcional de `isWeight` para líneas facturadas por peso.
+- `tests/invoiceImport.test.js`: pruebas nuevas para recálculo de bultos, productos `lote` (`BULTOS-001`) y semáforo de venta.
+**Casos y errores:** mejora UX y protección `BULTOS-001` en importador de facturas; sin errores nuevos.
+**Verificación:** ESLint (`0` errores), `vitest run tests/invoiceImport.test.js` (todas pasan, incluidas las pruebas nuevas de bultos `BULTOS-001` y semáforo de venta), `tsc --noEmit` (`0` errores), `bun run build` y `bun run docs:check` (`0` errores). No verificado aún con clic manual en pantalla.
+
+
+## 2026-12-08 — Victorias rápidas UX en Cesta (compacta y amplia)
+
+**Contexto:** tras la auditoría UX (`/auditar-pestana`) de la cesta en versión compacta y amplia, el dueño aprobó aplicar las 4 victorias rápidas (1 a 4).
+**Cambios:**
+- `src/components/Sales/CartPanel.jsx`:
+  - En **Cesta Compacta**: botones `−`, `+` y `✕` ampliados a `40×40 px` en pantallas táctiles (celular/tablet) y botón `✕` separado del bloque de cantidad para evitar borrados accidentales; precios subidos a `11 px`; multiplicación correcta de `COP` cuando la cantidad es mayor a `1`.
+  - Aviso temporal con botón **`Deshacer`** (5 s) al eliminar un producto de la cesta (`onRestoreItem`).
+  - Pie de cesta más limpio: la fila `Subtotal` solo aparece cuando hay descuento activo o diferencia con el total; botón `Añadir Descuento` más delgado cuando no hay descuento; formato de bolívares unificado (`Bs ...`) en todas las filas.
+  - En **Cesta Amplia**: eliminada la pastilla repetida cuando ya se muestra la presentación arriba y normalizadas las mayúsculas (`1 unidad`); etiqueta `Ref Bs` cambiada por `Precio Bs aparte`.
+- `src/views/SalesView.jsx`: `restoreCartItem` conectado a ambas vistas de `CartPanel` (escritorio y móvil); al confirmar **Vaciar cesta** se limpia también el cliente seleccionado; al estacionar una venta en espera se guarda `createdAt` y el nombre real del cliente (`name`).
+- `src/components/Sales/HoldsModal.jsx`: lectura segura de `createdAt || timestamp || id` para evitar `Invalid Date` en ventas en espera.
+- `src/components/Monitor/RemoteSalePanel.jsx`: reemplazado el emoji `✅` por el ícono `CheckCircle2` de `lucide-react`.
+- `tests/cartPanelIvaBreakdown.test.js`: 3 pruebas nuevas (ocultar `Subtotal` redundante, mostrarlo con descuento y multiplicar `COP` en modo compacto).
+**Casos y errores:** mejora UX y corrección de detalles en cesta y ventas en espera sin alterar reglas financieras ni base de datos; sin errores nuevos.
+**Verificación:** ESLint (`0` errores), `vitest` (`23/23` pruebas pasan en `cartPanelIvaBreakdown`, `salesFeaturesCartCompact` y `cartResync`), `bun run build` limpio y `bun run docs:check`. No verificado aún con clic manual en pantalla.
+
+
+## 2026-12-08 — Mejoras de fondo UX en Cesta (conmutador 1 clic, tarjeta amplia densa y paridad móvil)
+
+**Contexto:** tras aplicar las victorias rápidas (1–4) de la auditoría de la cesta, el dueño aprobó también las 3 mejoras de fondo (5, 6 y 7).
+**Cambios:**
+- `src/components/Sales/CartPanel.jsx`:
+  - **Conmutador de 1 clic (`cart-density-toggle`)** en la cabecera de escritorio para alternar entre cesta **Compacta** y **Amplia** al instante sin salir a Ajustes.
+  - **Tarjeta Amplia rediseñada (`cart-row-wide`)**: foto (`40×40 px`), nombre/presentación/precios y controles `− 1 + / ✕` en una sola fila principal; la franja de `Subtotal` solo aparece cuando la cantidad es mayor a `1` o es granel, permitiendo ver 5–6 productos sin scroll conservando las fotos.
+  - **Barra rápida móvil (`lg:hidden`)** dentro de la cesta con selector/creador de **Cliente** y acceso al **Último ticket**.
+  - **Motivo en `COBRAR` bloqueado (`checkoutDisabledReason`)**: cuando el botón está deshabilitado con productos en cesta, muestra el motivo corto en lugar de solo ponerse opaco.
+- `src/views/SalesView.jsx`: botón flotante móvil (`Ver Cesta`) sincronizado con `displayCartTotalBs` (mismo cálculo de Doble Precio en Bs que dentro de la cesta), `checkoutDisabledReason` conectado para usuarios sin permiso de cobro, y props de cliente, último ticket y frecuentes pasados también a la hoja móvil de `CartPanel`.
+- `src/components/Monitor/RemoteSalePanel.jsx`: `checkoutDisabledReason` conectado a la cesta de venta remota (*Sin conexión con Caja Principal*, *Caja principal cerrada*, *Enviando venta…* o *Sin métodos de pago*).
+- `tests/cartPanelIvaBreakdown.test.js`: 3 pruebas nuevas (`26/26` total entre los 3 archivos de cesta).
+- Release `v2.3.22`: versión actualizada en `desktop/package.json`, `docs/ESTADO-ACTUAL.md` y `AGENT.md` (incluye mejoras UX de Cesta compacta/amplia, Carga por Factura y `CustomSelect`).
+**Casos y errores:** mejora UX y paridad móvil/escritorio sin cambiar reglas financieras ni base de datos; sin errores nuevos.
+**Verificación:** ESLint (`0` errores), `vitest` (`26/26` pruebas pasan en `cartPanelIvaBreakdown`, `salesFeaturesCartCompact` y `cartResync`), `bun run build` y `bun run docs:check`. No verificado aún con clic manual en pantalla.

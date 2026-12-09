@@ -1,12 +1,12 @@
 import React from 'react';
-import { ShoppingCart, Plus, Minus, X, CheckCircle, Package, Trash2, DollarSign, Percent, Search, Pause, Wallet, UserPlus, UserCheck, Receipt } from 'lucide-react';
+import { ShoppingCart, Plus, Minus, X, CheckCircle, Package, Trash2, DollarSign, Percent, Search, Pause, Wallet, UserPlus, UserCheck, Receipt, RotateCcw, List, LayoutList } from 'lucide-react';
 import { formatBs, formatCop, getCop, formatUsd } from '../../utils/calculatorUtils';
 import { mulR, round3 } from '../../utils/dinero';
 import SmartImage from '../SmartImage';
 import { FinancialEngine } from '../../core/FinancialEngine';
 import { getCartIvaOpts } from '../../config/taxConfig';
 import { showToast } from '../Toast';
-import { useCartCompact } from '../../config/salesFeatures';
+import { useCartCompact, setCartCompactMode } from '../../config/salesFeatures';
 import { isGranelProduct, granelUnitLabel, parseCartQuantity, formatStockDisplay, useGranelUnitMode, formatGranelDisplay, parseWeightToCanonical, formatSaleItemQuantity, formatPresentationLabel } from '../../utils/granel'; // GRANEL-001
 
 export default function CartPanel({
@@ -24,6 +24,7 @@ export default function CartPanel({
     onOpenDiscount,
     updateQty,
     removeFromCart,
+    onRestoreItem = null,
     onCheckout,
     onClearCart,
     triggerHaptic,
@@ -37,6 +38,7 @@ export default function CartPanel({
     // (sin conexión o venta en curso). Sin onOpenDiscount no hay descuento.
     showShortcuts = true,
     checkoutDisabled = false,
+    checkoutDisabledReason = '',
     // Cesta vacía: productos frecuentes para agregar con un toque (solo la caja principal).
     frequentProducts = [],
     onAddFrequent,
@@ -59,9 +61,40 @@ export default function CartPanel({
     const [newCustDoc, setNewCustDoc] = React.useState('');
     const [savingCustomer, setSavingCustomer] = React.useState(false);
     const customerPopoverRef = React.useRef(null);
+    const mobileCustomerPopoverRef = React.useRef(null);
+    const [lastRemoved, setLastRemoved] = React.useState(null);
+    const undoTimerRef = React.useRef(null);
     const [granelUnitMode] = useGranelUnitMode();
     // Ajustes → Ventas → «Cesta»: una sola línea por artículo (automática en pantallas bajas).
     const { compact } = useCartCompact();
+
+    React.useEffect(() => {
+        return () => {
+            if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+        };
+    }, []);
+
+    const handleRemoveItem = (item, index) => {
+        removeFromCart(item.id);
+        if (!onRestoreItem) return;
+        if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+        setLastRemoved({ item, index });
+        undoTimerRef.current = setTimeout(() => {
+            setLastRemoved(null);
+            undoTimerRef.current = null;
+        }, 5000);
+    };
+
+    const handleUndoRemove = () => {
+        if (!lastRemoved || !onRestoreItem) return;
+        if (undoTimerRef.current) {
+            clearTimeout(undoTimerRef.current);
+            undoTimerRef.current = null;
+        }
+        triggerHaptic && triggerHaptic();
+        onRestoreItem(lastRemoved.item, lastRemoved.index);
+        setLastRemoved(null);
+    };
 
     const selectedCustomer = React.useMemo(
         () => (selectedCustomerId ? customers.find((c) => String(c.id) === String(selectedCustomerId)) || null : null),
@@ -85,7 +118,9 @@ export default function CartPanel({
     React.useEffect(() => {
         if (!customerPopoverOpen) return undefined;
         const onDocClick = (e) => {
-            if (customerPopoverRef.current && !customerPopoverRef.current.contains(e.target)) {
+            const insideDesktop = customerPopoverRef.current && customerPopoverRef.current.contains(e.target);
+            const insideMobile = mobileCustomerPopoverRef.current && mobileCustomerPopoverRef.current.contains(e.target);
+            if (!insideDesktop && !insideMobile) {
                 setCustomerPopoverOpen(false);
                 setCreatingCustomer(false);
             }
@@ -195,6 +230,136 @@ export default function CartPanel({
         setTempQty('');
     };
 
+    const renderCustomerPopoverBody = () => (
+        creatingCustomer ? (
+            <form onSubmit={handleQuickCreateCustomer} className="space-y-2">
+                <div className="flex items-center justify-between pb-1 border-b border-slate-100 dark:border-slate-800">
+                    <span className="text-xs font-black text-slate-800 dark:text-slate-100">
+                        Nuevo cliente
+                    </span>
+                    <button
+                        type="button"
+                        onClick={() => setCreatingCustomer(false)}
+                        className="text-[11px] font-bold text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                    >
+                        Volver
+                    </button>
+                </div>
+                <input
+                    type="text"
+                    data-testid="cart-customer-new-name"
+                    value={newCustName}
+                    onChange={(e) => setNewCustName(e.target.value)}
+                    placeholder="Nombre y apellido *"
+                    className="w-full px-2.5 py-2 text-xs font-semibold rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand/30"
+                    autoFocus
+                    required
+                />
+                <div className="grid grid-cols-2 gap-1.5">
+                    <input
+                        type="text"
+                        data-testid="cart-customer-new-phone"
+                        value={newCustPhone}
+                        onChange={(e) => setNewCustPhone(e.target.value)}
+                        placeholder="Teléfono (opc.)"
+                        className="w-full px-2.5 py-1.5 text-xs font-medium rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand/30"
+                    />
+                    <input
+                        type="text"
+                        data-testid="cart-customer-new-doc"
+                        value={newCustDoc}
+                        onChange={(e) => setNewCustDoc(e.target.value)}
+                        placeholder="Cédula (opc.)"
+                        className="w-full px-2.5 py-1.5 text-xs font-medium rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand/30"
+                    />
+                </div>
+                <button
+                    type="submit"
+                    data-testid="cart-customer-create-submit"
+                    disabled={!newCustName.trim() || savingCustomer}
+                    className="w-full py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 disabled:opacity-50 text-white text-xs font-black transition-all active:scale-[0.98]"
+                >
+                    {savingCustomer ? 'Guardando...' : 'Guardar y seleccionar'}
+                </button>
+            </form>
+        ) : (
+            <>
+                <div className="relative mb-2">
+                    <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                    <input
+                        type="text"
+                        value={customerQuery}
+                        onChange={(e) => setCustomerQuery(e.target.value)}
+                        placeholder="Buscar cliente por nombre o teléfono..."
+                        className="w-full pl-8 pr-2.5 py-1.5 text-xs font-semibold rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand/30"
+                        autoFocus
+                    />
+                </div>
+                <div className="max-h-52 overflow-y-auto space-y-1">
+                    {filteredCustomers.length === 0 ? (
+                        <p className="text-[11px] text-slate-400 text-center py-2.5 font-medium">
+                            {customers.length === 0 ? 'Sin clientes registrados' : 'Sin coincidencias'}
+                        </p>
+                    ) : (
+                        filteredCustomers.map((c) => {
+                            const isPicked = String(c.id) === String(selectedCustomerId);
+                            const deuda = Number(c.deuda) || 0;
+                            const favor = Number(c.favor) || 0;
+                            return (
+                                <button
+                                    key={c.id}
+                                    type="button"
+                                    onClick={() => {
+                                        triggerHaptic && triggerHaptic();
+                                        setSelectedCustomerId(c.id);
+                                        setCustomerQuery('');
+                                        setCustomerPopoverOpen(false);
+                                    }}
+                                    className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-left text-xs transition-colors ${
+                                        isPicked
+                                            ? 'bg-brand/10 text-brand-dark dark:text-brand font-black'
+                                            : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold'
+                                    }`}
+                                >
+                                    <span className="truncate">{c.name}</span>
+                                    {deuda > 0.009 ? (
+                                        <span className="text-[10px] font-black text-rose-600 dark:text-rose-400 shrink-0">
+                                            Debe ${formatUsd(deuda)}
+                                        </span>
+                                    ) : favor > 0.009 ? (
+                                        <span className="text-[10px] font-black text-emerald-600 dark:text-emerald-400 shrink-0">
+                                            +${formatUsd(favor)}
+                                        </span>
+                                    ) : null}
+                                </button>
+                            );
+                        })
+                    )}
+                </div>
+                {onCreateCustomer && (
+                    <button
+                        type="button"
+                        data-testid="cart-customer-create-open"
+                        onClick={openCreateCustomerForm}
+                        className="mt-2 w-full flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 border border-emerald-200/80 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300 text-xs font-black transition-all active:scale-[0.98]"
+                    >
+                        <UserPlus size={13} className="shrink-0" />
+                        <span className="truncate">
+                            {customerQuery.trim()
+                                ? `Crear «${customerQuery.trim()}»`
+                                : 'Nuevo cliente'}
+                        </span>
+                    </button>
+                )}
+            </>
+        )
+    );
+
+    const handleToggleDensity = () => {
+        triggerHaptic && triggerHaptic();
+        setCartCompactMode(compact ? 'never' : 'always');
+    };
+
     return (
         <div className="flex-1 min-h-0 flex flex-col lg:bg-white lg:dark:bg-slate-900 lg:rounded-2xl lg:sm:rounded-3xl lg:border lg:border-slate-100 lg:dark:border-slate-800 lg:shadow-sm bg-transparent border-0 shadow-none">
 
@@ -252,132 +417,23 @@ export default function CartPanel({
                                     data-testid="cart-customer-popover"
                                     className="absolute right-0 top-full mt-2 w-72 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl p-2.5 z-50 animate-in fade-in slide-in-from-top-1 duration-150"
                                 >
-                                    {creatingCustomer ? (
-                                        <form onSubmit={handleQuickCreateCustomer} className="space-y-2">
-                                            <div className="flex items-center justify-between pb-1 border-b border-slate-100 dark:border-slate-800">
-                                                <span className="text-xs font-black text-slate-800 dark:text-slate-100">
-                                                    Nuevo cliente
-                                                </span>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setCreatingCustomer(false)}
-                                                    className="text-[11px] font-bold text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
-                                                >
-                                                    Volver
-                                                </button>
-                                            </div>
-                                            <input
-                                                type="text"
-                                                data-testid="cart-customer-new-name"
-                                                value={newCustName}
-                                                onChange={(e) => setNewCustName(e.target.value)}
-                                                placeholder="Nombre y apellido *"
-                                                className="w-full px-2.5 py-2 text-xs font-semibold rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand/30"
-                                                autoFocus
-                                                required
-                                            />
-                                            <div className="grid grid-cols-2 gap-1.5">
-                                                <input
-                                                    type="text"
-                                                    data-testid="cart-customer-new-phone"
-                                                    value={newCustPhone}
-                                                    onChange={(e) => setNewCustPhone(e.target.value)}
-                                                    placeholder="Teléfono (opc.)"
-                                                    className="w-full px-2.5 py-1.5 text-xs font-medium rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand/30"
-                                                />
-                                                <input
-                                                    type="text"
-                                                    data-testid="cart-customer-new-doc"
-                                                    value={newCustDoc}
-                                                    onChange={(e) => setNewCustDoc(e.target.value)}
-                                                    placeholder="Cédula (opc.)"
-                                                    className="w-full px-2.5 py-1.5 text-xs font-medium rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand/30"
-                                                />
-                                            </div>
-                                            <button
-                                                type="submit"
-                                                data-testid="cart-customer-create-submit"
-                                                disabled={!newCustName.trim() || savingCustomer}
-                                                className="w-full py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 disabled:opacity-50 text-white text-xs font-black transition-all active:scale-[0.98]"
-                                            >
-                                                {savingCustomer ? 'Guardando...' : 'Guardar y seleccionar'}
-                                            </button>
-                                        </form>
-                                    ) : (
-                                        <>
-                                            <div className="relative mb-2">
-                                                <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                                                <input
-                                                    type="text"
-                                                    value={customerQuery}
-                                                    onChange={(e) => setCustomerQuery(e.target.value)}
-                                                    placeholder="Buscar cliente por nombre o teléfono..."
-                                                    className="w-full pl-8 pr-2.5 py-1.5 text-xs font-semibold rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand/30"
-                                                    autoFocus
-                                                />
-                                            </div>
-                                            <div className="max-h-52 overflow-y-auto space-y-1">
-                                                {filteredCustomers.length === 0 ? (
-                                                    <p className="text-[11px] text-slate-400 text-center py-2.5 font-medium">
-                                                        {customers.length === 0 ? 'Sin clientes registrados' : 'Sin coincidencias'}
-                                                    </p>
-                                                ) : (
-                                                    filteredCustomers.map((c) => {
-                                                        const isPicked = String(c.id) === String(selectedCustomerId);
-                                                        const deuda = Number(c.deuda) || 0;
-                                                        const favor = Number(c.favor) || 0;
-                                                        return (
-                                                            <button
-                                                                key={c.id}
-                                                                type="button"
-                                                                onClick={() => {
-                                                                    triggerHaptic && triggerHaptic();
-                                                                    setSelectedCustomerId(c.id);
-                                                                    setCustomerQuery('');
-                                                                    setCustomerPopoverOpen(false);
-                                                                }}
-                                                                className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-left text-xs transition-colors ${
-                                                                    isPicked
-                                                                        ? 'bg-brand/10 text-brand-dark dark:text-brand font-black'
-                                                                        : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold'
-                                                                }`}
-                                                            >
-                                                                <span className="truncate">{c.name}</span>
-                                                                {deuda > 0.009 ? (
-                                                                    <span className="text-[10px] font-black text-rose-600 dark:text-rose-400 shrink-0">
-                                                                        Debe ${formatUsd(deuda)}
-                                                                    </span>
-                                                                ) : favor > 0.009 ? (
-                                                                    <span className="text-[10px] font-black text-emerald-600 dark:text-emerald-400 shrink-0">
-                                                                        +${formatUsd(favor)}
-                                                                    </span>
-                                                                ) : null}
-                                                            </button>
-                                                        );
-                                                    })
-                                                )}
-                                            </div>
-                                            {onCreateCustomer && (
-                                                <button
-                                                    type="button"
-                                                    data-testid="cart-customer-create-open"
-                                                    onClick={openCreateCustomerForm}
-                                                    className="mt-2 w-full flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 border border-emerald-200/80 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300 text-xs font-black transition-all active:scale-[0.98]"
-                                                >
-                                                    <UserPlus size={13} className="shrink-0" />
-                                                    <span className="truncate">
-                                                        {customerQuery.trim()
-                                                            ? `Crear «${customerQuery.trim()}»`
-                                                            : 'Nuevo cliente'}
-                                                    </span>
-                                                </button>
-                                            )}
-                                        </>
-                                    )}
+                                    {renderCustomerPopoverBody()}
                                 </div>
                             )}
                         </div>
                     )}
+
+                    {/* Conmutador rápido de vista Compacta ↔ Amplia (1 clic en PC) */}
+                    <button
+                        type="button"
+                        data-testid="cart-density-toggle"
+                        onClick={handleToggleDensity}
+                        className="flex items-center justify-center p-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white active:scale-95 transition-all"
+                        title={compact ? 'Cambiar a cesta amplia (con fotos)' : 'Cambiar a cesta compacta (más artículos)'}
+                        aria-label={compact ? 'Cambiar a cesta amplia' : 'Cambiar a cesta compacta'}
+                    >
+                        {compact ? <LayoutList size={14} /> : <List size={14} />}
+                    </button>
 
                     {/* Último ticket del turno (reimprimir / ver vuelto en 1 clic) */}
                     {lastSale && onOpenLastReceipt && (
@@ -418,6 +474,69 @@ export default function CartPanel({
                     </div>
                 </div>
             </div>
+
+            {/* Barra rápida móvil: selector de cliente y último ticket (visible solo < lg) */}
+            {(setSelectedCustomerId || (lastSale && onOpenLastReceipt)) && (
+                <div className="lg:hidden shrink-0 px-3 py-2 border-b border-slate-200/70 dark:border-slate-800 bg-white/80 dark:bg-slate-900/80 flex items-center justify-between gap-2">
+                    {setSelectedCustomerId ? (
+                        <div ref={mobileCustomerPopoverRef} className="relative flex-1 min-w-0">
+                            {selectedCustomer ? (
+                                <div
+                                    data-testid="cart-mobile-customer-chip"
+                                    className="inline-flex items-center gap-1.5 pl-2.5 pr-1 py-1.5 rounded-xl bg-brand/10 text-brand-dark dark:text-brand text-xs font-bold max-w-full border border-brand/20"
+                                >
+                                    <button
+                                        type="button"
+                                        onClick={() => { triggerHaptic && triggerHaptic(); setCustomerPopoverOpen((v) => !v); }}
+                                        className="flex items-center gap-1.5 min-w-0"
+                                    >
+                                        <UserCheck size={14} className="shrink-0 text-emerald-600 dark:text-emerald-400" />
+                                        <span className="truncate">{selectedCustomer.name}</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => { triggerHaptic && triggerHaptic(); setSelectedCustomerId(''); setCustomerPopoverOpen(false); }}
+                                        className="p-1 rounded-lg hover:bg-brand/15 transition-colors shrink-0"
+                                        aria-label="Quitar cliente"
+                                    >
+                                        <X size={13} />
+                                    </button>
+                                </div>
+                            ) : (
+                                <button
+                                    type="button"
+                                    data-testid="cart-mobile-customer-btn"
+                                    onClick={() => { triggerHaptic && triggerHaptic(); setCustomerPopoverOpen((v) => !v); }}
+                                    className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[38px] rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200/80 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold active:scale-95 transition-all"
+                                >
+                                    <UserPlus size={14} className="text-brand" />
+                                    <span>Asignar cliente</span>
+                                </button>
+                            )}
+                            {customerPopoverOpen && (
+                                <div
+                                    data-testid="cart-mobile-customer-popover"
+                                    className="absolute left-0 top-full mt-2 w-72 max-w-[calc(100vw-1.5rem)] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl p-2.5 z-50 animate-in fade-in slide-in-from-top-1 duration-150"
+                                >
+                                    {renderCustomerPopoverBody()}
+                                </div>
+                            )}
+                        </div>
+                    ) : <div />}
+
+                    {lastSale && onOpenLastReceipt && (
+                        <button
+                            type="button"
+                            onClick={() => { triggerHaptic && triggerHaptic(); onOpenLastReceipt(); }}
+                            className="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-2 min-h-[38px] rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-bold active:scale-95 transition-all"
+                            title="Ver o reimprimir último ticket"
+                        >
+                            <Receipt size={14} className="text-brand" />
+                            <span>Último</span>
+                        </button>
+                    )}
+                </div>
+            )}
 
             {/* Cart Items — scrollable area with touch support */}
             <div
@@ -480,11 +599,11 @@ export default function CartPanel({
                                         <div className="min-w-0 flex-1">
                                             <p className="break-words text-xs font-bold leading-tight text-slate-800 dark:text-slate-100" title={item.name}>{item.name}</p>
                                             <p
-                                                className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[10px] font-bold leading-tight text-slate-500 dark:text-slate-400"
+                                                className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[11px] font-bold leading-tight text-slate-500 dark:text-slate-400"
                                                 title={showLine ? `$${formatUsd(item.priceUsd)} c/u` : undefined}
                                             >
                                                 {item._productMissing && <span className="rounded bg-red-50 px-1 font-black text-red-600 dark:bg-red-900/30 dark:text-red-400">Ya no existe</span>}
-                                                {isDual && <span className="rounded bg-purple-50 px-1 font-black text-purple-600 dark:bg-purple-900/30 dark:text-purple-400">Ref Bs</span>}
+                                                {isDual && <span title={`Si el cliente paga en Bs, este artículo se cobra a $${formatUsd(item.priceBsUsdRef)}`} className="rounded bg-purple-50 px-1 font-black text-purple-600 dark:bg-purple-900/30 dark:text-purple-400">Precio Bs aparte</span>}
                                                 {presentation && <span className="font-black text-brand">{presentation}</span>}
                                                 {/* Con 2 o más (o granel): precio por unidad en gris y luego el total de la línea */}
                                                 {showLine && (
@@ -493,14 +612,18 @@ export default function CartPanel({
                                                     </span>
                                                 )}
                                                 <span className="font-black text-emerald-600">${formatUsd(showLine ? mulR(item.priceUsd, item.qty) : item.priceUsd)}</span>
-                                                <span className="text-brand">{formatBs(showLine ? lineBs : unitBs)} Bs</span>
-                                                {copEnabled && tasaCop > 0 && <span className="text-amber-600 dark:text-amber-400">{formatCop(getCop(item, tasaCop))} COP</span>}
+                                                <span className="text-brand">Bs {formatBs(showLine ? lineBs : unitBs)}</span>
+                                                {copEnabled && tasaCop > 0 && (
+                                                    <span className="text-amber-600 dark:text-amber-400" data-testid="cart-row-cop">
+                                                        {formatCop(showLine ? mulR(getCop(item, tasaCop), item.qty) : getCop(item, tasaCop))} COP
+                                                    </span>
+                                                )}
                                             </p>
                                         </div>
-                                        <div className="flex shrink-0 items-center rounded-[8px] border border-slate-200/70 bg-slate-50 p-0.5 dark:border-slate-700 dark:bg-slate-800">
+                                        <div className="flex shrink-0 items-center rounded-[10px] border border-slate-200/70 bg-slate-50 p-0.5 dark:border-slate-700 dark:bg-slate-800">
                                             <button type="button" aria-label="Quitar uno" onClick={() => updateQty(item.id, itemIsGranel ? -0.1 : -1)}
-                                                className="flex h-7 w-7 items-center justify-center rounded-md text-slate-500 transition-colors hover:text-red-500 active:bg-slate-200 dark:active:bg-slate-700">
-                                                <Minus size={13} strokeWidth={2.5} />
+                                                className="flex h-10 w-10 lg:h-7 lg:w-7 items-center justify-center rounded-md text-slate-500 transition-colors hover:text-red-500 active:bg-slate-200 dark:active:bg-slate-700">
+                                                <Minus size={14} strokeWidth={2.5} />
                                             </button>
                                             {isEditing ? (
                                                 <input
@@ -508,7 +631,7 @@ export default function CartPanel({
                                                     onChange={e => setTempQty(e.target.value)} onFocus={e => e.target.select()}
                                                     onBlur={() => submitCustomQty(item)} onKeyDown={e => { if (e.key === 'Enter') submitCustomQty(item); }}
                                                     placeholder={itemIsGranel && granelUnitMode === 'gr_ml' ? String(Math.round((item.qty || 0) * 1000)) : String(item.qty ?? 1)}
-                                                    className="h-7 w-14 rounded-md border border-emerald-500 bg-white px-1 text-center text-xs font-black text-slate-700 outline-none dark:bg-slate-900 dark:text-white"
+                                                    className="h-9 lg:h-7 w-14 rounded-md border border-emerald-500 bg-white px-1 text-center text-xs font-black text-slate-700 outline-none dark:bg-slate-900 dark:text-white"
                                                     inputMode={itemIsGranel ? 'decimal' : 'numeric'}
                                                 />
                                             ) : (
@@ -518,20 +641,20 @@ export default function CartPanel({
                                                 </span>
                                             )}
                                             <button type="button" aria-label="Agregar uno" onClick={() => updateQty(item.id, itemIsGranel ? 0.1 : 1)}
-                                                className="flex h-7 w-7 items-center justify-center rounded-md text-slate-500 transition-colors hover:text-emerald-500 active:bg-slate-200 dark:active:bg-slate-700">
-                                                <Plus size={13} strokeWidth={2.5} />
+                                                className="flex h-10 w-10 lg:h-7 lg:w-7 items-center justify-center rounded-md text-slate-500 transition-colors hover:text-emerald-500 active:bg-slate-200 dark:active:bg-slate-700">
+                                                <Plus size={14} strokeWidth={2.5} />
                                             </button>
                                         </div>
-                                        <button type="button" aria-label="Eliminar del carrito" onClick={() => removeFromCart(item.id)}
-                                            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] bg-rose-50 text-rose-500 transition-colors hover:bg-rose-100 dark:bg-rose-950/30 dark:hover:bg-rose-900/50">
-                                            <X size={13} />
+                                        <button type="button" aria-label="Eliminar del carrito" onClick={() => handleRemoveItem(item, idx)}
+                                            className="ml-1.5 flex h-10 w-10 lg:h-7 lg:w-7 shrink-0 items-center justify-center rounded-[10px] bg-rose-50 text-rose-500 transition-colors hover:bg-rose-100 dark:bg-rose-950/30 dark:hover:bg-rose-900/50">
+                                            <X size={14} />
                                         </button>
                                     </div>
                                 );
                             }
 
                             return (
-                                <div key={item.id || `cart_item_${idx}`} className={`group rounded-2xl p-2.5 lg:p-2 border flex flex-col gap-1.5 lg:gap-1.5 transition-colors relative ${
+                                <div key={item.id || `cart_item_${idx}`} data-testid="cart-row-wide" className={`group rounded-2xl p-2 border flex flex-col gap-1.5 transition-colors relative ${
                                     isCashAdvance
                                         ? (isSelected
                                             ? 'bg-amber-50/50 dark:bg-amber-950/20 border-amber-500 ring-2 ring-amber-500/20 dark:border-amber-400 dark:ring-amber-400/20'
@@ -540,9 +663,9 @@ export default function CartPanel({
                                             ? 'bg-white dark:bg-slate-900 border-emerald-500 ring-2 ring-emerald-500/20 dark:border-emerald-400 dark:ring-emerald-400/20' 
                                             : 'bg-white dark:bg-slate-900 border-slate-200/70 dark:border-slate-800/80 hover:border-emerald-200 dark:hover:border-emerald-800')
                                 }`}>
-                                    {/* Fila 1: Imagen, Nombre y Precio Unitario */}
-                                    <div className="flex items-center gap-2.5 w-full min-w-0">
-                                        <div className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 overflow-hidden ${
+                                    {/* Fila principal: Imagen + Nombre/Precio + Controles integrados (más productos visibles sin scroll) */}
+                                    <div className="flex items-center gap-2 w-full min-w-0">
+                                        <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 overflow-hidden ${
                                             isCashAdvance 
                                                 ? 'bg-amber-100 dark:bg-amber-900/40 text-amber-600 dark:text-amber-400'
                                                 : isCustomProduct 
@@ -568,14 +691,14 @@ export default function CartPanel({
                                             )}
                                         </div>
                                         <div className="flex-1 min-w-0">
-                                            <p className={`text-xs font-bold text-slate-800 dark:text-slate-100 leading-tight mb-0.5 break-words`}>{item.name}</p>
+                                            <p className="text-xs font-bold text-slate-800 dark:text-slate-100 leading-tight mb-0.5 break-words">{item.name}</p>
                                             {/* BULTOS-001: badge de presentación — distingue bulto de unidad suelta */}
                                             {!isCashAdvance && formatPresentationLabel(item) && (
                                                 <p className="flex items-center gap-1 text-[9px] font-black text-brand dark:text-brand leading-none mb-0.5">
                                                     <Package size={9} /> {formatPresentationLabel(item)}
                                                 </p>
                                             )}
-                                            <div className={`flex items-center flex-wrap ${isCashAdvance ? 'gap-1' : 'gap-1'}`}>
+                                            <div className="flex items-center flex-wrap gap-1">
                                                 {/* SYNC-CESTA-001: el producto salió del catálogo con la línea ya cargada. */}
                                                 {!isCashAdvance && item._productMissing && (
                                                     <p
@@ -588,10 +711,10 @@ export default function CartPanel({
                                                 {/* AVISO-REPRECIO: si el cliente paga en Bs, este ítem se cobra a su Ref. */}
                                                 {!isCashAdvance && item.pricingMode === 'dual_usd' && parseFloat(item.priceBsUsdRef) > 0 && (
                                                     <p
-                                                        title={`Si el cliente paga en Bs, este ticket se cobra a $${formatUsd(item.priceBsUsdRef)} Ref`}
+                                                        title={`Si el cliente paga en Bs, este artículo se cobra a $${formatUsd(item.priceBsUsdRef)}`}
                                                         className="text-[10px] font-black text-purple-600 dark:text-purple-400 bg-purple-50 dark:bg-purple-900/30 px-1 py-0.2 rounded cursor-help"
                                                     >
-                                                        Ref Bs
+                                                        Precio Bs aparte
                                                     </p>
                                                 )}
                                                 {isCashAdvance ? (
@@ -609,13 +732,13 @@ export default function CartPanel({
                                                             <>
                                                                 <p className="text-[10px] font-black text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/30 px-1 py-0.2 rounded">{formatCop(getCop(item, tasaCop))} COP</p>
                                                                 <p className="text-[10px] font-bold text-emerald-600">${formatUsd(item.priceUsd)}</p>
-                                                                <p className="text-[10px] font-bold text-brand dark:text-brand">{item.exactBs != null ? formatBs(item.exactBs) : formatBs(mulR(item.priceUsd, effectiveRate))} Bs</p>
+                                                                <p className="text-[10px] font-bold text-brand dark:text-brand">Bs {item.exactBs != null ? formatBs(item.exactBs) : formatBs(mulR(item.priceUsd, effectiveRate))}</p>
                                                             </>
                                                         ) : (
                                                             <>
                                                                 <p className="text-[10px] font-black text-emerald-600 bg-emerald-50 dark:bg-emerald-900/30 px-1 py-0.2 rounded">${formatUsd(item.priceUsd)}</p>
                                                                 <p className="text-[10px] font-bold text-amber-600 dark:text-amber-400">{formatCop(getCop(item, tasaCop))} COP</p>
-                                                                <p className="text-[10px] font-bold text-brand dark:text-brand">{item.exactBs != null ? formatBs(item.exactBs) : formatBs(mulR(item.priceUsd, effectiveRate))} Bs</p>
+                                                                <p className="text-[10px] font-bold text-brand dark:text-brand">Bs {item.exactBs != null ? formatBs(item.exactBs) : formatBs(mulR(item.priceUsd, effectiveRate))}</p>
                                                             </>
                                                         )
                                                     ) : (
@@ -623,8 +746,8 @@ export default function CartPanel({
                                                             <p className="text-[10px] font-black text-emerald-600 bg-emerald-50 dark:bg-emerald-900/30 px-1.5 py-0.5 rounded">${formatUsd(item.priceUsd)}</p>
                                                             <p className="text-[10px] font-bold text-brand dark:text-brand">
                                                                 {item.pricingMode === 'dual_usd' && parseFloat(item.priceBsUsdRef) > 0
-                                                                    ? `${formatBs(mulR(item.priceBsUsdRef, effectiveRate))} Bs`
-                                                                    : (item.exactBs != null ? formatBs(item.exactBs) : `${formatBs(mulR(item.priceUsd, effectiveRate))} Bs`)
+                                                                    ? `Bs ${formatBs(mulR(item.priceBsUsdRef, effectiveRate))}`
+                                                                    : `Bs ${item.exactBs != null ? formatBs(item.exactBs) : formatBs(mulR(item.priceUsd, effectiveRate))}`
                                                                 }
                                                             </p>
                                                         </>
@@ -632,33 +755,11 @@ export default function CartPanel({
                                                 )}
                                             </div>
                                         </div>
-                                    </div>
 
-                                    {/* Fila 2: Subtotal Dual ($ + Bs) si qty > 1, o Badge 1 un. si qty = 1 + Controles */}
-                                    <div className="flex items-center justify-between gap-1.5 w-full pt-1.5 border-t border-slate-100 dark:border-slate-800/60">
-                                        {itemIsGranel || item.qty > 1 ? (
-                                            <div className="flex items-center gap-1 flex-wrap min-w-0">
-                                                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider shrink-0">SUBTOTAL:</span>
-                                                <span className="text-xs font-black text-slate-800 dark:text-white shrink-0">${formatUsd(mulR(item.priceUsd, item.qty))}</span>
-                                                <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 truncate">
-                                                    ({formatBs(
-                                                        item.pricingMode === 'dual_usd' && parseFloat(item.priceBsUsdRef) > 0
-                                                            ? mulR(mulR(item.priceBsUsdRef, item.qty), effectiveRate)
-                                                            : (item.exactBs != null ? mulR(item.exactBs, item.qty) : mulR(mulR(item.priceUsd, item.qty), effectiveRate))
-                                                    )} Bs)
-                                                </span>
-                                            </div>
-                                        ) : (
-                                            <div className="flex items-center gap-1">
-                                                <span className="text-[10px] font-bold text-slate-400 bg-slate-100 dark:bg-slate-800/80 px-2 py-0.5 rounded-md">
-                                                    {itemIsGranel ? formatGranelDisplay(1, item, granelUnitMode) : formatSaleItemQuantity(item, granelUnitMode, { short: true })}
-                                                </span>
-                                            </div>
-                                        )}
-
-                                        <div className="flex items-center gap-1.5 ml-auto shrink-0">
+                                        {/* Controles alineados a la derecha */}
+                                        <div className="flex items-center gap-1 shrink-0">
                                             {isCashAdvance ? (
-                                                <div className="px-2.5 py-0.5 bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 rounded-lg text-[11px] font-black select-none border border-amber-200/40">
+                                                <div className="px-2 py-0.5 bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 rounded-lg text-[10px] font-black select-none border border-amber-200/40">
                                                     Único
                                                 </div>
                                             ) : (
@@ -669,7 +770,7 @@ export default function CartPanel({
                                                         onClick={() => updateQty(item.id, itemIsGranel ? -0.1 : -1)} 
                                                         className="w-7 h-7 min-h-[36px] min-w-[36px] lg:min-h-[28px] lg:min-w-[28px] lg:w-7 lg:h-7 flex items-center justify-center text-slate-500 hover:text-red-500 transition-colors rounded-md active:bg-slate-200 dark:active:bg-slate-700"
                                                     >
-                                                        <Minus size={14} strokeWidth={2.5} />
+                                                        <Minus size={13} strokeWidth={2.5} />
                                                     </button>
                                                     
                                                     {isEditing ? (
@@ -682,14 +783,14 @@ export default function CartPanel({
                                                             onBlur={() => submitCustomQty(item)}
                                                             onKeyDown={e => { if (e.key === 'Enter') submitCustomQty(item) }}
                                                             placeholder={itemIsGranel && granelUnitMode === 'gr_ml' ? String(Math.round((item.qty || 0) * 1000)) : String(item.qty ?? 1)}
-                                                            className="min-w-[3.5rem] w-auto h-7 px-1 text-center font-black text-slate-700 bg-white dark:bg-slate-900 dark:text-white border border-emerald-500 rounded-md text-xs outline-none"
+                                                            className="min-w-[3rem] w-14 h-7 px-1 text-center font-black text-slate-700 bg-white dark:bg-slate-900 dark:text-white border border-emerald-500 rounded-md text-xs outline-none"
                                                             inputMode={itemIsGranel ? "decimal" : "numeric"}
                                                         />
                                                     ) : (
                                                         <span
                                                             aria-label={`Cantidad de ${item.name}`}
                                                             onClick={() => handleQtyClick(item)}
-                                                            className="min-w-[2.5rem] px-1 text-center font-black text-slate-800 dark:text-white text-xs cursor-pointer hover:text-emerald-500 transition-colors whitespace-nowrap"
+                                                            className="min-w-[2rem] px-1 text-center font-black text-slate-800 dark:text-white text-xs cursor-pointer hover:text-emerald-500 transition-colors whitespace-nowrap"
                                                         >
                                                             {qtyDisplay}
                                                         </span>
@@ -701,7 +802,7 @@ export default function CartPanel({
                                                         onClick={() => updateQty(item.id, itemIsGranel ? 0.1 : 1)} 
                                                         className="w-7 h-7 min-h-[36px] min-w-[36px] lg:min-h-[28px] lg:min-w-[28px] lg:w-7 lg:h-7 flex items-center justify-center text-slate-500 hover:text-emerald-500 transition-colors rounded-md active:bg-slate-200 dark:active:bg-slate-700"
                                                     >
-                                                        <Plus size={14} strokeWidth={2.5} />
+                                                        <Plus size={13} strokeWidth={2.5} />
                                                     </button>
                                                 </div>
                                             )}
@@ -709,13 +810,30 @@ export default function CartPanel({
                                             <button 
                                                 type="button"
                                                 aria-label="Eliminar del carrito" 
-                                                onClick={() => removeFromCart(item.id)} 
-                                                className="w-7 h-7 min-w-[36px] min-h-[36px] lg:min-h-[28px] lg:min-w-[28px] lg:w-7 lg:h-7 flex items-center justify-center bg-rose-50 dark:bg-rose-950/30 text-rose-500 hover:bg-rose-100 dark:hover:bg-rose-900/50 transition-colors rounded-lg shrink-0"
+                                                onClick={() => handleRemoveItem(item, idx)} 
+                                                className="ml-0.5 w-7 h-7 min-w-[36px] min-h-[36px] lg:min-h-[28px] lg:min-w-[28px] lg:w-7 lg:h-7 flex items-center justify-center bg-rose-50 dark:bg-rose-950/30 text-rose-500 hover:bg-rose-100 dark:hover:bg-rose-900/50 transition-colors rounded-lg shrink-0"
                                             >
                                                 <X size={14} />
                                             </button>
                                         </div>
                                     </div>
+
+                                    {/* Fila 2: Subtotal Dual ($ + Bs) — solo cuando hay 2+ unidades o granel */}
+                                    {(itemIsGranel || item.qty > 1) && (
+                                        <div className="flex items-center justify-between gap-1.5 w-full pt-1 border-t border-slate-100 dark:border-slate-800/60">
+                                            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider shrink-0">Subtotal</span>
+                                            <div className="flex items-center gap-1.5 min-w-0">
+                                                <span className="text-xs font-black text-slate-800 dark:text-white shrink-0">${formatUsd(mulR(item.priceUsd, item.qty))}</span>
+                                                <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 truncate">
+                                                    (Bs {formatBs(
+                                                        item.pricingMode === 'dual_usd' && parseFloat(item.priceBsUsdRef) > 0
+                                                            ? mulR(mulR(item.priceBsUsdRef, item.qty), effectiveRate)
+                                                            : (item.exactBs != null ? mulR(item.exactBs, item.qty) : mulR(mulR(item.priceUsd, item.qty), effectiveRate))
+                                                    )})
+                                                </span>
+                                            </div>
+                                        </div>
+                                    )}
                                 </div>
                             );
                         })}
@@ -723,18 +841,40 @@ export default function CartPanel({
                 )}
             </div>
 
+            {/* Aviso temporal para deshacer el último producto eliminado */}
+            {lastRemoved && onRestoreItem && (
+                <div
+                    role="status"
+                    data-testid="cart-undo-bar"
+                    className="shrink-0 mx-2 sm:mx-3 mb-2 flex items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-800 dark:bg-slate-950 px-3 py-2 text-white shadow-md animate-in fade-in slide-in-from-bottom-1 duration-150"
+                >
+                    <span className="text-xs font-semibold truncate">
+                        Quitado: <strong className="font-black">{lastRemoved.item.name}</strong>
+                    </span>
+                    <button
+                        type="button"
+                        data-testid="cart-undo-btn"
+                        onClick={handleUndoRemove}
+                        className="shrink-0 flex items-center gap-1 rounded-lg bg-emerald-500 hover:bg-emerald-600 px-2.5 py-1.5 text-xs font-black text-white active:scale-95 transition-all"
+                    >
+                        <RotateCcw size={13} />
+                        Deshacer
+                    </button>
+                </div>
+            )}
+
             {/* Footer — shrink-0, always visible at bottom of flex container */}
-            <div className="shrink-0 p-3 sm:p-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:pb-[calc(1rem+env(safe-area-inset-bottom))] lg:pb-4 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 rounded-b-none lg:rounded-b-2xl lg:sm:rounded-b-3xl space-y-2.5">
+            <div className="shrink-0 p-3 sm:p-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:pb-[calc(1rem+env(safe-area-inset-bottom))] lg:pb-4 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 rounded-b-none lg:rounded-b-2xl lg:sm:rounded-b-3xl space-y-2">
                 
                 {/* Botón de Descuento */}
                 {onOpenDiscount && (
                 <button
                     onClick={() => { triggerHaptic && triggerHaptic(); onOpenDiscount(); }}
                     disabled={cart.length === 0}
-                    className={`w-full py-2 sm:py-2.5 px-3 sm:px-4 rounded-xl flex items-center justify-between transition-all outline-none focus:ring-2 focus:ring-brand/50 ${discountData?.active ? 'bg-amber-100/80 dark:bg-amber-900/40 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800/60' : 'bg-slate-50 dark:bg-slate-800/50 text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200 border border-slate-200 dark:border-slate-700 disabled:opacity-50 disabled:cursor-not-allowed'}`}
+                    className={`w-full rounded-xl flex items-center justify-between transition-all outline-none focus:ring-2 focus:ring-brand/50 ${discountData?.active ? 'py-2 sm:py-2.5 px-3 sm:px-4 bg-amber-100/80 dark:bg-amber-900/40 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800/60' : 'py-1.5 px-3 bg-slate-50 dark:bg-slate-800/50 text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200 border border-slate-200 dark:border-slate-700 disabled:opacity-50 disabled:cursor-not-allowed'}`}
                 >
                     <div className="flex items-center gap-2">
-                        <Percent size={15} className={discountData?.active ? 'text-amber-600 dark:text-amber-500' : ''} />
+                        <Percent size={14} className={discountData?.active ? 'text-amber-600 dark:text-amber-500' : ''} />
                         <span className="text-xs font-bold">
                             {discountData?.active ? 'Descuento Aplicado' : 'Añadir Descuento'}
                         </span>
@@ -762,8 +902,9 @@ export default function CartPanel({
                 </button>
                 )}
 
-                {/* Subtotal simple */}
-                <div className="flex justify-between items-center text-xs font-bold text-slate-500 px-1 pt-1">
+                {/* Subtotal: solo se muestra cuando aporta información nueva (descuento activo o diferencia con total) */}
+                {(Boolean(discountData?.active) || Math.abs((cartSubtotalUsd || 0) - (cartTotalUsd || 0)) > 0.004) && (
+                <div className="flex justify-between items-center text-xs font-bold text-slate-500 px-1 pt-0.5">
                     <span>Subtotal</span>
                     <span>
                         {copEnabled && tasaCop > 0
@@ -773,6 +914,7 @@ export default function CartPanel({
                             : `$${cartSubtotalUsd.toFixed(2)}`}
                     </span>
                 </div>
+                )}
 
                 {/* Desglose IVA: solo si la venta tiene IVA. Sin IVA, la cesta no cambia. */}
                 {cartIvaUsd > 0 && (
@@ -812,9 +954,15 @@ export default function CartPanel({
                         onClick={onCheckout}
                         className="w-full py-3 bg-emerald-500 hover:bg-emerald-600 disabled:opacity-50 disabled:cursor-not-allowed text-white font-black text-sm rounded-xl flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/20 active:scale-[0.98] transition-all"
                     >
-                        <CheckCircle size={18} className="opacity-80" />
-                        COBRAR
-                        {showShortcuts && <kbd className="bg-white/20 px-1.5 py-0.5 rounded text-[9px] font-mono leading-none">F9</kbd>}
+                        {cart.length > 0 && checkoutDisabled && checkoutDisabledReason ? (
+                            <span className="truncate px-2">{checkoutDisabledReason}</span>
+                        ) : (
+                            <>
+                                <CheckCircle size={18} className="opacity-80" />
+                                COBRAR
+                                {showShortcuts && <kbd className="bg-white/20 px-1.5 py-0.5 rounded text-[9px] font-mono leading-none">F9</kbd>}
+                            </>
+                        )}
                     </button>
                 </div>
             </div>

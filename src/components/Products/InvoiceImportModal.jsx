@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
     AlertTriangle,
     Camera,
@@ -20,9 +20,15 @@ import CustomSelect from '../CustomSelect';
 import SmartImage from '../SmartImage';
 import { formatUsd } from '../../utils/calculatorUtils';
 import { round2, mulR } from '../../utils/dinero';
+import { perUnitCostUsd, perUnitRetailUsd, packageFactor } from '../../utils/inventoryValuation';
+import { isGranelProduct, granelStockUnitLabel } from '../../utils/granel';
+import { resolveProductPresentations } from '../../utils/presentations';
 import {
+    buildCatalogMatchProfiles,
     buildImportTemplateCsv,
     parseDelimitedSpreadsheet,
+    rankProductsForImportRow,
+    recomputeImportRow,
     reconcileImportItems,
     summarizeImportBatch,
 } from '../../utils/invoiceImportEngine';
@@ -56,8 +62,8 @@ export default function InvoiceImportModal({
     const [busy, setBusy] = useState(false);
     const [saving, setSaving] = useState(false);
     const [errorMsg, setErrorMsg] = useState('');
-    const [photoPreview, setPhotoPreview] = useState('');
-    const [photoZoomOpen, setPhotoZoomOpen] = useState(false);
+    const [photoPreviews, setPhotoPreviews] = useState([]);
+    const [activeZoomPhoto, setActiveZoomPhoto] = useState('');
 
     // Metadatos de factura
     const [currency, setCurrency] = useState('USD');
@@ -76,6 +82,7 @@ export default function InvoiceImportModal({
     const [rows, setRows] = useState([]);
 
     const photoInputRef = useRef(null);
+    const appendPhotoRef = useRef(false);
     const excelInputRef = useRef(null);
     const abortRef = useRef(null);
 
@@ -85,8 +92,9 @@ export default function InvoiceImportModal({
             setBusy(false);
             setSaving(false);
             setErrorMsg('');
-            setPhotoPreview('');
-            setPhotoZoomOpen(false);
+            setPhotoPreviews([]);
+            setActiveZoomPhoto('');
+            appendPhotoRef.current = false;
             setRawItems([]);
             setRows([]);
             setInvoiceTotal(0);
@@ -99,16 +107,23 @@ export default function InvoiceImportModal({
         }
     }, [isOpen, effectiveRate]);
 
-    const applyReconciliation = async (items, { curr, rate, margin }) => {
+    const applyReconciliation = async (items, { curr, rate, margin, append = false }) => {
         const reconciled = reconcileImportItems(items, products, {
             currency: curr,
             rate: Number(rate) > 0 ? Number(rate) : (effectiveRate || 1),
             defaultMarginPct: Number(margin) >= 0 ? Number(margin) : 30,
         });
-        setRows(reconciled);
-        // Auto-foto en 0 s (catálogo local de 1.266 productos VE, sin internet)
-        const withPhotos = await enrichRowsWithAutoPhotos(reconciled);
-        setRows(withPhotos);
+        if (append) {
+            setRows((prev) => [...prev, ...reconciled]);
+            const withPhotos = await enrichRowsWithAutoPhotos(reconciled);
+            const photoById = new Map(withPhotos.map((r) => [r.rowId, r.autoImage]));
+            setRows((prev) => prev.map((r) => (photoById.has(r.rowId) && !r.autoImage ? { ...r, autoImage: photoById.get(r.rowId) } : r)));
+        } else {
+            setRows(reconciled);
+            // Auto-foto en 0 s (catálogo local de 1.266 productos VE, sin internet)
+            const withPhotos = await enrichRowsWithAutoPhotos(reconciled);
+            setRows(withPhotos);
+        }
     };
 
     const handlePhotoSelected = async (e) => {
@@ -116,25 +131,36 @@ export default function InvoiceImportModal({
         e.target.value = '';
         if (!file) return;
 
+        const isAppending = appendPhotoRef.current && rows.length > 0;
+        appendPhotoRef.current = false;
+
         setErrorMsg('');
         setBusy(true);
         triggerHaptic?.();
 
         try {
             const compressedUri = await compressInvoiceImageFile(file);
-            setPhotoPreview(compressedUri);
+            setPhotoPreviews((prev) => (isAppending ? [...prev, compressedUri] : [compressedUri]));
 
             abortRef.current = new AbortController();
             const parsed = await parseInvoicePhoto(compressedUri, { signal: abortRef.current.signal });
 
-            const nextCurr = parsed.currency === 'BS' ? 'BS' : 'USD';
-            setCurrency(nextCurr);
-            setInvoiceTotal(Number(parsed.invoiceTotal) || 0);
-            setInvoiceNumber(parsed.invoiceNumber || '');
-            setDetectedSupplierName(parsed.supplierName || '');
+            const nextCurr = isAppending ? currency : (parsed.currency === 'BS' ? 'BS' : 'USD');
+            if (!isAppending) {
+                setCurrency(nextCurr);
+                setInvoiceTotal(Number(parsed.invoiceTotal) || 0);
+                setInvoiceNumber(parsed.invoiceNumber || '');
+                setDetectedSupplierName(parsed.supplierName || '');
+            } else {
+                if (Number(parsed.invoiceTotal) > 0) {
+                    setInvoiceTotal((prev) => (prev > 0 ? Number(parsed.invoiceTotal) : Number(parsed.invoiceTotal)));
+                }
+                if (!invoiceNumber && parsed.invoiceNumber) setInvoiceNumber(parsed.invoiceNumber);
+                if (!detectedSupplierName && parsed.supplierName) setDetectedSupplierName(parsed.supplierName);
+            }
 
             // Intentar preseleccionar proveedor si coincide el nombre
-            if (parsed.supplierName && suppliers.length > 0) {
+            if (!selectedSupplierId && parsed.supplierName && suppliers.length > 0) {
                 const needle = parsed.supplierName.toLowerCase();
                 const foundSup = suppliers.find((s) => (s.name || '').toLowerCase().includes(needle) || needle.includes((s.name || '').toLowerCase()));
                 if (foundSup) {
@@ -144,17 +170,25 @@ export default function InvoiceImportModal({
             }
 
             if (!Array.isArray(parsed.items) || parsed.items.length === 0) {
-                setRawItems([]);
-                setRows([]);
+                if (!isAppending) {
+                    setRawItems([]);
+                    setRows([]);
+                }
                 setErrorMsg('No logramos detectar productos claros en esa foto. Intenta tomarla más de cerca y con buena luz, o agrega filas manualmente.');
             } else {
-                setRawItems(parsed.items);
+                setRawItems((prev) => (isAppending ? [...prev, ...parsed.items] : parsed.items));
                 await applyReconciliation(parsed.items, {
                     curr: nextCurr,
                     rate: invoiceRate || effectiveRate || 1,
                     margin: defaultMarginPct,
+                    append: isAppending,
                 });
-                showToast(`Leímos ${parsed.items.length} artículos. Revisa y confirma.`, 'success');
+                showToast(
+                    isAppending
+                        ? `Sumamos ${parsed.items.length} artículos de la página siguiente.`
+                        : `Leímos ${parsed.items.length} artículos. Revisa y confirma.`,
+                    'success'
+                );
             }
         } catch (err) {
             if (err?.name !== 'AbortError') {
@@ -182,7 +216,7 @@ export default function InvoiceImportModal({
                 setRawItems([]);
                 setRows([]);
             } else {
-                setPhotoPreview('');
+                setPhotoPreviews([]);
                 setCurrency(detectedCurrency);
                 setInvoiceTotal(0);
                 setRawItems(items);
@@ -227,26 +261,59 @@ export default function InvoiceImportModal({
         }
     };
 
-    const updateRow = (rowId, patch) => {
+    const marginNum = useMemo(() => {
+        const pct = Number(defaultMarginPct);
+        return Number.isFinite(pct) && pct >= 0 ? pct : 30;
+    }, [defaultMarginPct]);
+
+    const updateRow = useCallback((rowId, patch) => {
         setRows((prev) => prev.map((r) => {
             if (r.rowId !== rowId) return r;
-            const next = { ...r, ...patch };
-            const qty = Math.max(0, Number(next.qty) || 0);
-            const upp = Math.max(1, Math.trunc(Number(next.unitsPerPackage) || 1));
-            const cost = Math.max(0, Number(next.unitCostUsd) || 0);
-            next.totalUnits = round2(mulR(qty, upp));
-            next.lineTotalUsd = round2(mulR(next.totalUnits, cost));
-            // Si el usuario editó manualmente, limpiamos el estado de alerta si ya tiene datos válidos
-            if (next.name.trim() && qty > 0 && cost > 0) {
-                next.needsReview = false;
-            }
-            return next;
-        }));
-    };
+            const next = { ...r, ...patch, manualVerified: true };
 
-    const removeRow = (rowId) => {
+            // Si el usuario editó Costo c/u ($) directo, actualizamos el costo del bulto proporcionalmente
+            if (Object.prototype.hasOwnProperty.call(patch, 'unitCostUsd') && !Object.prototype.hasOwnProperty.call(patch, 'packageCostUsd')) {
+                const editedUnit = Math.max(0, Number(patch.unitCostUsd) || 0);
+                const upp = next.isGranel ? 1 : Math.max(1, Math.trunc(Number(next.unitsPerPackage) || 1));
+                next.packageCostUsd = round2(mulR(editedUnit, upp));
+            }
+            // Si el usuario cambió U/bulto (ej. de 1 a 20), mantenemos packageCostUsd del papel
+            // y recomputeImportRow divide automáticamente unitCostUsd = packageCostUsd / 20.
+            if (Object.prototype.hasOwnProperty.call(patch, 'unitsPerPackage')) {
+                const newUpp = Math.max(1, Math.trunc(Number(patch.unitsPerPackage) || 1));
+                next.unitsPerPackage = newUpp;
+                next.suggestedPackFactor = 0;
+                if (next.action === 'create' && !next.isGranel && newUpp > 1 && r.unitsPerPackage <= 1) {
+                    next.savePackPresentation = true;
+                }
+            }
+            if (Object.prototype.hasOwnProperty.call(patch, 'isGranel') && patch.isGranel) {
+                next.unitsPerPackage = 1;
+                next.unitLabel = 'kg';
+                next.savePackPresentation = false;
+            }
+
+            const recomputed = recomputeImportRow(next, { defaultMarginPct: marginNum });
+
+            // En productos nuevos, si cambió el costo unitario o el empaque y el usuario no tocó manualmente el precio de venta,
+            // actualizamos sugerido de venta automáticamente para no dejar precios desfasados.
+            const touchedCostOrPack = (
+                Object.prototype.hasOwnProperty.call(patch, 'packageCostUsd')
+                || Object.prototype.hasOwnProperty.call(patch, 'unitCostUsd')
+                || Object.prototype.hasOwnProperty.call(patch, 'unitsPerPackage')
+            );
+            if (touchedCostOrPack && next.action === 'create' && !Object.prototype.hasOwnProperty.call(patch, 'salePriceUsd') && recomputed.unitCostUsd > 0) {
+                const autoSale = round2(mulR(recomputed.unitCostUsd, 1 + marginNum / 100));
+                return recomputeImportRow({ ...recomputed, salePriceUsd: autoSale }, { defaultMarginPct: marginNum });
+            }
+
+            return recomputed;
+        }));
+    }, [marginNum]);
+
+    const removeRow = useCallback((rowId) => {
         setRows((prev) => prev.filter((r) => r.rowId !== rowId));
-    };
+    }, []);
 
     const handleMarginChange = (nextVal) => {
         setDefaultMarginPct(nextVal);
@@ -254,72 +321,134 @@ export default function InvoiceImportModal({
         if (!Number.isFinite(pct) || pct < 0) return;
         const factor = 1 + pct / 100;
         setRows((prev) => prev.map((r) => {
-            if (r.action !== 'create' || Number(r.unitCostUsd) <= 0) return r;
-            return { ...r, salePriceUsd: round2(mulR(Number(r.unitCostUsd), factor)) };
+            const nextSale = r.action === 'create' && Number(r.unitCostUsd) > 0
+                ? round2(mulR(Number(r.unitCostUsd), factor))
+                : r.salePriceUsd;
+            return recomputeImportRow({ ...r, salePriceUsd: nextSale }, { defaultMarginPct: pct });
         }));
     };
 
-    const handleLinkRowProduct = (rowId, productId) => {
+    const handleLinkRowProduct = useCallback((rowId, productId) => {
         if (!productId) {
             setRows((prev) => prev.map((r) => (
                 r.rowId === rowId
-                    ? { ...r, action: 'create', matchedProductId: null, matchedProductName: '', matchedCurrentStock: 0 }
+                    ? recomputeImportRow({
+                        ...r,
+                        action: 'create',
+                        matchedProductId: null,
+                        matchedProductName: '',
+                        matchedCurrentStock: 0,
+                        prevUnitCostUsd: 0,
+                        prevUnitRetailUsd: 0,
+                        knownPackFactors: [],
+                        suggestedPackFactor: 0,
+                        matchType: 'none',
+                        matchConfidence: 'none',
+                        savePackPresentation: !r.isGranel && r.unitsPerPackage > 1,
+                    }, { defaultMarginPct: marginNum })
                     : r
             )));
             return;
         }
         const found = products.find((p) => String(p.id) === String(productId));
         if (!found) return;
-        setRows((prev) => prev.map((r) => (
-            r.rowId === rowId
-                ? {
-                    ...r,
-                    action: 'restock',
-                    matchedProductId: found.id,
-                    matchedProductName: found.name,
-                    matchedCurrentStock: Number(found.stock) || 0,
-                    salePriceUsd: Number(found.priceUsd) > 0 ? round2(Number(found.priceUsd)) : r.salePriceUsd,
-                    autoImage: found.image || r.autoImage,
+        const foundGranel = isGranelProduct(found);
+        const prevUnitCost = round2(perUnitCostUsd(found));
+        const prevUnitRetail = round2(perUnitRetailUsd(found));
+        const factorSet = new Set();
+        let packName = 'Bulto';
+        if (!foundGranel && Array.isArray(found.presentations) && found.presentations.length > 0) {
+            for (const lvl of resolveProductPresentations(found)) {
+                if (lvl.factorToBase > 1) {
+                    factorSet.add(Math.trunc(lvl.factorToBase));
+                    if (lvl.name) packName = lvl.name;
                 }
-                : r
-        )));
-    };
+            }
+        }
+        const pf = Math.trunc(Number(packageFactor(found)) || 1);
+        if (!foundGranel && pf > 1) factorSet.add(pf);
+        const knownPackFactors = [...factorSet].sort((a, b) => a - b);
+        const primaryFactor = knownPackFactors.length > 0 ? knownPackFactors[knownPackFactors.length - 1] : 1;
 
-    const existingProductOptions = useMemo(() => {
+        setRows((prev) => prev.map((r) => {
+            if (r.rowId !== rowId) return r;
+            const suggestedPackFactor = (
+                !foundGranel
+                && r.unitsPerPackage === 1
+                && primaryFactor > 1
+                && prevUnitCost > 0
+                && r.packageCostUsd >= prevUnitCost * primaryFactor * 0.6
+            ) ? primaryFactor : 0;
+
+            return recomputeImportRow({
+                ...r,
+                action: 'restock',
+                matchedProductId: found.id,
+                matchedProductName: found.name,
+                matchedCurrentStock: Number(found.stock) || 0,
+                prevUnitCostUsd: prevUnitCost,
+                prevUnitRetailUsd: prevUnitRetail,
+                isGranel: foundGranel,
+                unitLabel: foundGranel ? granelStockUnitLabel(found) : 'unid.',
+                unitsPerPackage: foundGranel ? 1 : r.unitsPerPackage,
+                knownPackFactors,
+                knownPackName: packName,
+                suggestedPackFactor,
+                savePackPresentation: false,
+                matchType: 'manual',
+                matchConfidence: 'manual',
+                salePriceUsd: prevUnitRetail > 0 ? prevUnitRetail : r.salePriceUsd,
+                autoImage: found.image || r.autoImage,
+            }, { defaultMarginPct: marginNum });
+        }));
+    }, [products, marginNum]);
+
+    const catalogProfiles = useMemo(
+        () => buildCatalogMatchProfiles(products),
+        [products]
+    );
+
+    const sortedCatalogOptions = useMemo(() => {
         const sorted = [...(Array.isArray(products) ? products : [])]
             .filter((p) => p && p.name)
             .sort((a, b) => String(a.name).localeCompare(String(b.name), 'es'));
-        return [
-            { value: '', label: 'Crear como producto nuevo' },
-            ...sorted.map((p) => ({
+        return sorted.map((p) => {
+            const unitTxt = isGranelProduct(p) ? granelStockUnitLabel(p) : 'unid.';
+            return {
                 value: String(p.id),
-                label: `Reponer: ${p.name} (${Number(p.stock) || 0} uds)`,
-            })),
-        ];
+                label: `Reponer: ${p.name} (${Number(p.stock) || 0} ${unitTxt})`,
+            };
+        });
     }, [products]);
     const addEmptyRow = () => {
-        const newRow = {
+        const newRow = recomputeImportRow({
             rowId: `manual_${Date.now()}`,
             selected: true,
             name: '',
+            invoiceRawName: '',
             barcode: '',
             category: 'Viveres',
             qty: 1,
             unitsPerPackage: 1,
-            totalUnits: 1,
-            unitCostUsd: 0,
-            lineTotalUsd: 0,
+            packageCostUsd: 0,
             salePriceUsd: 0,
+            isGranel: false,
+            unitLabel: 'unid.',
+            savePackPresentation: false,
+            knownPackFactors: [],
+            knownPackName: 'Bulto',
+            suggestedPackFactor: 0,
+            prevUnitCostUsd: 0,
+            prevUnitRetailUsd: 0,
             action: 'create',
             matchedProductId: null,
             matchedProductName: '',
             matchedCurrentStock: 0,
             matchType: 'none',
             confidence: 'high',
-            needsReview: true,
-            warnings: ['Completa nombre y costo'],
+            manualVerified: false,
             autoImage: '',
-        };
+        }, { defaultMarginPct: marginNum });
         setRows((prev) => [...prev, newRow]);
     };
 
@@ -343,8 +472,13 @@ export default function InvoiceImportModal({
         triggerHaptic?.();
         try {
             const selectedRows = rows.filter((r) => r.selected);
+            const selectedSupObj = suppliers.find((s) => String(s.id) === String(selectedSupplierId));
             await onConfirmImport?.({
                 rows: selectedRows,
+                invoiceMeta: {
+                    invoiceNumber: invoiceNumber.trim(),
+                    supplierName: selectedSupObj?.name || detectedSupplierName.trim(),
+                },
                 supplierMeta: registerSupplierInvoice && selectedSupplierId
                     ? {
                         supplierId: selectedSupplierId,
@@ -457,18 +591,26 @@ export default function InvoiceImportModal({
                             )}
 
                             <div className="flex flex-col sm:flex-row items-center gap-4">
-                                {photoPreview ? (
-                                    <button
-                                        type="button"
-                                        onClick={() => setPhotoZoomOpen(true)}
-                                        className="relative group w-28 h-28 rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-white shrink-0 shadow-sm"
-                                        title="Ver foto grande para verificar números"
-                                    >
-                                        <img src={photoPreview} alt="Factura escaneada" className="w-full h-full object-cover" />
-                                        <span className="absolute inset-0 bg-slate-900/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white">
-                                            <ZoomIn size={20} />
-                                        </span>
-                                    </button>
+                                {photoPreviews.length > 0 ? (
+                                    <div className="flex items-center gap-2 shrink-0">
+                                        {photoPreviews.map((uri, idx) => (
+                                            <button
+                                                key={idx}
+                                                type="button"
+                                                onClick={() => setActiveZoomPhoto(uri)}
+                                                className="relative group w-20 h-20 sm:w-24 sm:h-24 rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-white shrink-0 shadow-sm"
+                                                title={`Ver página ${idx + 1} en grande`}
+                                            >
+                                                <img src={uri} alt={`Factura pág. ${idx + 1}`} className="w-full h-full object-cover" />
+                                                <span className="absolute bottom-1 left-1 text-[9px] font-black px-1.5 py-0.5 rounded-md bg-slate-900/70 text-white">
+                                                    Pág. {idx + 1}
+                                                </span>
+                                                <span className="absolute inset-0 bg-slate-900/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white">
+                                                    <ZoomIn size={18} />
+                                                </span>
+                                            </button>
+                                        ))}
+                                    </div>
                                 ) : (
                                     <div className="w-14 h-14 rounded-2xl bg-brand/10 text-brand flex items-center justify-center shrink-0">
                                         <Camera size={26} />
@@ -477,23 +619,44 @@ export default function InvoiceImportModal({
 
                                 <div className="flex-1 text-center sm:text-left min-w-0">
                                     <p className="text-sm font-black text-slate-800 dark:text-white">
-                                        {photoPreview ? 'Foto lista — puedes revisar los números abajo' : 'Toma o sube una foto clara de la factura'}
+                                        {photoPreviews.length > 0
+                                            ? `${photoPreviews.length === 1 ? 'Foto lista' : `${photoPreviews.length} páginas listas`} — revisa los números abajo`
+                                            : 'Toma o sube una foto clara de la factura'}
                                     </p>
                                     <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                                         La achicamos automáticamente para gastar pocos datos. Funciona con facturas en Bolívares o en Dólares.
                                     </p>
                                 </div>
 
-                                <button
-                                    type="button"
-                                    data-testid="import-pick-photo"
-                                    disabled={busy || !isOnline}
-                                    onClick={() => photoInputRef.current?.click()}
-                                    className="w-full sm:w-auto px-4 py-3 min-h-[46px] rounded-xl bg-brand hover:bg-brand-dark disabled:opacity-45 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-sm active:scale-95 transition-all shrink-0"
-                                >
-                                    {busy ? <Loader2 size={17} className="animate-spin" /> : <Camera size={17} />}
-                                    {busy ? 'Leyendo factura…' : photoPreview ? 'Tomar otra foto' : 'Elegir o tomar foto'}
-                                </button>
+                                <div className="flex flex-wrap gap-2 w-full sm:w-auto justify-center shrink-0">
+                                    {photoPreviews.length > 0 && rows.length > 0 && (
+                                        <button
+                                            type="button"
+                                            data-testid="import-append-photo"
+                                            disabled={busy || !isOnline}
+                                            onClick={() => {
+                                                appendPhotoRef.current = true;
+                                                photoInputRef.current?.click();
+                                            }}
+                                            className="w-full sm:w-auto px-3.5 py-3 min-h-[46px] rounded-xl bg-white dark:bg-slate-800 border border-brand/40 text-brand hover:bg-brand/5 disabled:opacity-45 font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 active:scale-95 transition-all shrink-0"
+                                        >
+                                            <Plus size={16} /> Sumar otra página
+                                        </button>
+                                    )}
+                                    <button
+                                        type="button"
+                                        data-testid="import-pick-photo"
+                                        disabled={busy || !isOnline}
+                                        onClick={() => {
+                                            appendPhotoRef.current = false;
+                                            photoInputRef.current?.click();
+                                        }}
+                                        className="w-full sm:w-auto px-4 py-3 min-h-[46px] rounded-xl bg-brand hover:bg-brand-dark disabled:opacity-45 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-sm active:scale-95 transition-all shrink-0"
+                                    >
+                                        {busy ? <Loader2 size={17} className="animate-spin" /> : <Camera size={17} />}
+                                        {busy ? 'Leyendo factura…' : photoPreviews.length > 0 ? 'Nueva factura' : 'Elegir o tomar foto'}
+                                    </button>
+                                </div>
                             </div>
                         </div>
                     ) : (
@@ -653,135 +816,16 @@ export default function InvoiceImportModal({
                             {/* Lista editable de filas */}
                             <div className="space-y-2.5">
                                 {rows.map((row) => (
-                                    <div
+                                    <InvoiceImportRowCard
                                         key={row.rowId}
-                                        className={`rounded-2xl p-3 border transition-colors ${
-                                            !row.selected
-                                                ? 'opacity-50 bg-slate-50 dark:bg-slate-900/50 border-slate-200 dark:border-slate-800'
-                                                : row.needsReview
-                                                    ? 'bg-amber-50/50 dark:bg-amber-950/15 border-amber-300 dark:border-amber-800/70'
-                                                    : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
-                                        }`}
-                                    >
-                                        <div className="flex items-start gap-2.5">
-                                            <input
-                                                type="checkbox"
-                                                checked={row.selected}
-                                                onChange={(e) => updateRow(row.rowId, { selected: e.target.checked })}
-                                                className="mt-2.5 w-4 h-4 accent-brand rounded cursor-pointer shrink-0"
-                                            />
-
-                                            {/* Miniatura auto-foto */}
-                                            <div className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center overflow-hidden shrink-0 mt-0.5">
-                                                {row.autoImage ? (
-                                                    <SmartImage
-                                                        src={row.autoImage}
-                                                        product={{ image: row.autoImage }}
-                                                        alt={row.name}
-                                                        className="w-full h-full object-contain p-0.5"
-                                                        fallbackIcon={<Package size={16} className="text-slate-400" />}
-                                                    />
-                                                ) : (
-                                                    <Package size={16} className="text-slate-400" />
-                                                )}
-                                            </div>
-
-                                            <div className="flex-1 min-w-0 space-y-2">
-                                                <div className="flex flex-wrap items-center gap-1.5">
-                                                    {row.action === 'restock' && row.matchedProductId ? (
-                                                        <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300">
-                                                            Reponer · Tenías {row.matchedCurrentStock || 0} → Quedan {round2((row.matchedCurrentStock || 0) + (row.totalUnits || 0))} uds
-                                                        </span>
-                                                    ) : (
-                                                        <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-brand/15 text-brand">
-                                                            Producto nuevo
-                                                        </span>
-                                                    )}
-                                                    <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 tabular-nums">
-                                                        +{row.totalUnits} uds
-                                                    </span>
-                                                    {row.warnings.map((w, wi) => (
-                                                        <span key={wi} className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300">
-                                                            {w}
-                                                        </span>
-                                                    ))}
-                                                </div>
-
-                                                {products.length > 0 && (
-                                                    <div className="max-w-sm">
-                                                        <CustomSelect
-                                                            value={row.action === 'restock' && row.matchedProductId ? String(row.matchedProductId) : ''}
-                                                            onChange={(val) => handleLinkRowProduct(row.rowId, val)}
-                                                            options={existingProductOptions}
-                                                        />
-                                                    </div>
-                                                )}
-
-                                                <div className="grid grid-cols-2 sm:grid-cols-12 gap-2">
-                                                    <div className="col-span-2 sm:col-span-5">
-                                                        <label className="block text-[9px] font-bold uppercase text-slate-400 mb-0.5">Nombre</label>
-                                                        <input
-                                                            type="text"
-                                                            value={row.name}
-                                                            onChange={(e) => updateRow(row.rowId, { name: e.target.value })}
-                                                            placeholder="Nombre del producto"
-                                                            className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-800 dark:text-white"
-                                                        />
-                                                    </div>
-                                                    <div className="col-span-1 sm:col-span-2">
-                                                        <label className="block text-[9px] font-bold uppercase text-slate-400 mb-0.5">Cantidad</label>
-                                                        <input
-                                                            type="number"
-                                                            inputMode="decimal"
-                                                            value={row.qty}
-                                                            onChange={(e) => updateRow(row.rowId, { qty: e.target.value })}
-                                                            className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-800 dark:text-white tabular-nums"
-                                                        />
-                                                    </div>
-                                                    <div className="col-span-1 sm:col-span-1">
-                                                        <label className="block text-[9px] font-bold uppercase text-slate-400 mb-0.5" title="Unidades por bulto o caja">U/emp</label>
-                                                        <input
-                                                            type="number"
-                                                            inputMode="numeric"
-                                                            min={1}
-                                                            value={row.unitsPerPackage}
-                                                            onChange={(e) => updateRow(row.rowId, { unitsPerPackage: e.target.value })}
-                                                            className="w-full px-2 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-800 dark:text-white tabular-nums"
-                                                        />
-                                                    </div>
-                                                    <div className="col-span-1 sm:col-span-2">
-                                                        <label className="block text-[9px] font-bold uppercase text-slate-400 mb-0.5">Costo ud. ($)</label>
-                                                        <input
-                                                            type="number"
-                                                            inputMode="decimal"
-                                                            value={row.unitCostUsd}
-                                                            onChange={(e) => updateRow(row.rowId, { unitCostUsd: e.target.value })}
-                                                            className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-800 dark:text-white tabular-nums"
-                                                        />
-                                                    </div>
-                                                    <div className="col-span-1 sm:col-span-2">
-                                                        <label className="block text-[9px] font-bold uppercase text-slate-400 mb-0.5">Venta ud. ($)</label>
-                                                        <input
-                                                            type="number"
-                                                            inputMode="decimal"
-                                                            value={row.salePriceUsd}
-                                                            onChange={(e) => updateRow(row.rowId, { salePriceUsd: e.target.value })}
-                                                            className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold text-emerald-700 dark:text-emerald-400 tabular-nums"
-                                                        />
-                                                    </div>
-                                                </div>
-                                            </div>
-
-                                            <button
-                                                type="button"
-                                                onClick={() => removeRow(row.rowId)}
-                                                aria-label="Quitar fila"
-                                                className="p-2 text-slate-400 hover:text-rose-500 rounded-lg transition-colors shrink-0"
-                                            >
-                                                <Trash2 size={15} />
-                                            </button>
-                                        </div>
-                                    </div>
+                                        row={row}
+                                        hasCatalog={products.length > 0}
+                                        catalogProfiles={catalogProfiles}
+                                        sortedCatalogOptions={sortedCatalogOptions}
+                                        onUpdateRow={updateRow}
+                                        onLinkProduct={handleLinkRowProduct}
+                                        onRemoveRow={removeRow}
+                                    />
                                 ))}
                             </div>
 
@@ -904,21 +948,21 @@ export default function InvoiceImportModal({
             </div>
 
             {/* Lightbox de foto original para verificar números cómodamente */}
-            {photoZoomOpen && photoPreview && (
+            {activeZoomPhoto && (
                 <div
-                    onClick={() => setPhotoZoomOpen(false)}
+                    onClick={() => setActiveZoomPhoto('')}
                     className="fixed inset-0 z-[120] bg-black/85 flex items-center justify-center p-4"
                 >
                     <button
                         type="button"
-                        onClick={() => setPhotoZoomOpen(false)}
+                        onClick={() => setActiveZoomPhoto('')}
                         className="absolute top-4 right-4 p-3 rounded-full bg-white/15 text-white hover:bg-white/25"
                         aria-label="Cerrar vista ampliada"
                     >
                         <X size={22} />
                     </button>
                     <img
-                        src={photoPreview}
+                        src={activeZoomPhoto}
                         alt="Factura ampliada"
                         className="max-w-full max-h-[90vh] rounded-2xl shadow-2xl object-contain"
                         onClick={(e) => e.stopPropagation()}
@@ -928,3 +972,422 @@ export default function InvoiceImportModal({
         </div>
     );
 }
+
+const PACK_QUICK_SIZES = [6, 12, 20, 24];
+
+const InvoiceImportRowCard = React.memo(function InvoiceImportRowCard({
+    row,
+    hasCatalog,
+    catalogProfiles,
+    sortedCatalogOptions,
+    onUpdateRow,
+    onLinkProduct,
+    onRemoveRow,
+}) {
+    const { topSuggested, selectOptions } = useMemo(() => {
+        if (!hasCatalog) {
+            return { topSuggested: [], selectOptions: [] };
+        }
+        const ranked = rankProductsForImportRow(
+            { name: row.invoiceRawName || row.name, barcode: row.barcode },
+            catalogProfiles,
+            { minScore: 0.28, topLimit: 5 }
+        );
+        const suggestedIds = new Set(ranked.topSuggested.map((entry) => String(entry.product.id)));
+        const suggestedOptions = ranked.topSuggested.map(({ product, score }) => {
+            const unitTxt = isGranelProduct(product) ? granelStockUnitLabel(product) : 'unid.';
+            return {
+                value: String(product.id),
+                label: `Reponer: ${product.name} (${Number(product.stock) || 0} ${unitTxt})`,
+                badge: `Parecido · ${Math.round(score * 100)}%`,
+                highlight: true,
+            };
+        });
+        const restOptions = sortedCatalogOptions.filter((opt) => !suggestedIds.has(opt.value));
+        return {
+            topSuggested: ranked.topSuggested,
+            selectOptions: [
+                { value: '', label: 'Crear como producto nuevo', keepOnSearch: true },
+                ...suggestedOptions,
+                ...restOptions,
+            ],
+        };
+    }, [hasCatalog, row.invoiceRawName, row.name, row.barcode, catalogProfiles, sortedCatalogOptions]);
+
+    const quickSuggestions = useMemo(
+        () => (row.action !== 'restock' ? topSuggested.filter((s) => s.score >= 0.42).slice(0, 2) : []),
+        [row.action, topSuggested]
+    );
+
+    const isRestock = row.action === 'restock' && Boolean(row.matchedProductId);
+    const isPackMode = !row.isGranel && Number(row.unitsPerPackage) > 1;
+    const unitTxt = row.unitLabel || (row.isGranel ? 'kg' : 'unid.');
+    const saleAlert = row.saleAlert || { level: 'ok', marginPct: 0, suggestedUsd: 0, label: '' };
+
+    const quickPackOptions = useMemo(() => {
+        const known = Array.isArray(row.knownPackFactors) ? row.knownPackFactors : [];
+        return [...new Set([...known, ...PACK_QUICK_SIZES])].sort((a, b) => a - b);
+    }, [row.knownPackFactors]);
+
+    return (
+        <div
+            className={`rounded-2xl p-3.5 border transition-colors ${
+                !row.selected
+                    ? 'opacity-50 bg-slate-50 dark:bg-slate-900/50 border-slate-200 dark:border-slate-800'
+                    : saleAlert.level === 'danger'
+                        ? 'bg-rose-50/40 dark:bg-rose-950/15 border-rose-300 dark:border-rose-800/70'
+                        : row.needsReview
+                            ? 'bg-amber-50/50 dark:bg-amber-950/15 border-amber-300 dark:border-amber-800/70'
+                            : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
+            }`}
+        >
+            <div className="flex items-start gap-2.5">
+                <input
+                    type="checkbox"
+                    checked={row.selected}
+                    onChange={(e) => onUpdateRow(row.rowId, { selected: e.target.checked })}
+                    className="mt-2.5 w-4 h-4 accent-brand rounded cursor-pointer shrink-0"
+                />
+
+                {/* Miniatura auto-foto */}
+                <div className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center overflow-hidden shrink-0 mt-0.5">
+                    {row.autoImage ? (
+                        <SmartImage
+                            src={row.autoImage}
+                            product={{ image: row.autoImage }}
+                            alt={isRestock ? row.matchedProductName : row.name}
+                            className="w-full h-full object-contain p-0.5"
+                            fallbackIcon={<Package size={16} className="text-slate-400" />}
+                        />
+                    ) : (
+                        <Package size={16} className="text-slate-400" />
+                    )}
+                </div>
+
+                <div className="flex-1 min-w-0 space-y-2.5">
+                    {/* Badges superiores */}
+                    <div className="flex flex-wrap items-center gap-1.5">
+                        {isRestock ? (
+                            <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300">
+                                Reponer · Tenías {row.matchedCurrentStock || 0} → Quedan {round2((row.matchedCurrentStock || 0) + (row.totalUnits || 0))} {unitTxt}
+                            </span>
+                        ) : (
+                            <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-brand/15 text-brand">
+                                Producto nuevo
+                            </span>
+                        )}
+                        {isRestock && row.matchConfidence === 'high' && row.matchType !== 'manual' && (
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60">
+                                Auto-detectado
+                            </span>
+                        )}
+                        <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 tabular-nums">
+                            +{row.totalUnits} {unitTxt}
+                        </span>
+                        {row.lineTotalUsd > 0 && (
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300 tabular-nums">
+                                Total línea: ${formatUsd(row.lineTotalUsd)}
+                            </span>
+                        )}
+                        {row.warnings.map((w, wi) => (
+                            <span key={wi} className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300">
+                                {w}
+                            </span>
+                        ))}
+                    </div>
+
+                    {/* Sugerencia 1-toque si el producto existente tiene presentación Bulto x N y el costo calza */}
+                    {row.suggestedPackFactor > 1 && Number(row.unitsPerPackage) === 1 && !row.isGranel && (
+                        <div className="flex flex-wrap items-center gap-2 px-2.5 py-1.5 rounded-xl bg-amber-100/70 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60">
+                            <span className="text-[11px] font-bold text-amber-900 dark:text-amber-200">
+                                Este producto usa {row.knownPackName || 'Bulto'} x{row.suggestedPackFactor}. ¿Dividir ${formatUsd(row.packageCostUsd)} entre {row.suggestedPackFactor}?
+                            </span>
+                            <button
+                                type="button"
+                                onClick={() => onUpdateRow(row.rowId, { unitsPerPackage: row.suggestedPackFactor })}
+                                className="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-black transition-colors active:scale-95"
+                            >
+                                Aplicar x{row.suggestedPackFactor}
+                            </button>
+                        </div>
+                    )}
+
+                    {/* Selector de vínculo con catálogo + sugerencias */}
+                    {hasCatalog && (
+                        <div className="space-y-1.5">
+                            <div className="max-w-md">
+                                <CustomSelect
+                                    searchable
+                                    searchPlaceholder="Buscar producto en inventario..."
+                                    value={isRestock ? String(row.matchedProductId) : ''}
+                                    onChange={(val) => onLinkProduct(row.rowId, val)}
+                                    options={selectOptions}
+                                />
+                            </div>
+                            {quickSuggestions.length > 0 && (
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                    <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                                        ¿Es parecido?
+                                    </span>
+                                    {quickSuggestions.map(({ product, score }) => (
+                                        <button
+                                            key={product.id}
+                                            type="button"
+                                            onClick={() => onLinkProduct(row.rowId, String(product.id))}
+                                            className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-full bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/50 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 transition-colors cursor-pointer"
+                                        >
+                                            <span>Reponer: {product.name}</span>
+                                            <span className="text-[10px] opacity-75">({Math.round(score * 100)}%)</span>
+                                        </button>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                    )}
+
+                    {/* Nombre limpio (fijo si repone; editable si es producto nuevo) + selector de cómo viene en factura */}
+                    <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2.5">
+                        <div className="flex-1 min-w-0">
+                            {isRestock ? (
+                                <div className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/70">
+                                    <p className="text-xs font-black text-slate-800 dark:text-white truncate">
+                                        {row.matchedProductName}
+                                    </p>
+                                    {row.invoiceRawName && row.invoiceRawName.toLowerCase() !== row.matchedProductName.toLowerCase() && (
+                                        <p className="text-[10px] font-medium text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                                            En factura: {row.invoiceRawName}
+                                        </p>
+                                    )}
+                                </div>
+                            ) : (
+                                <div>
+                                    <label className="block text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400 mb-0.5">
+                                        Nombre del producto nuevo
+                                    </label>
+                                    <input
+                                        type="text"
+                                        value={row.name}
+                                        onChange={(e) => onUpdateRow(row.rowId, { name: e.target.value })}
+                                        placeholder="Ej. Harina PAN 1 Kg"
+                                        className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-800 dark:text-white"
+                                    />
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Selector claro: Por Unidad | Por Bulto/Caja | Por Peso (Kg) */}
+                        <div className="shrink-0">
+                            <span className="block text-[9px] font-bold uppercase text-slate-400 mb-0.5">
+                                En la factura viene por
+                            </span>
+                            <div className="inline-flex bg-slate-100 dark:bg-slate-800 p-0.5 rounded-xl border border-slate-200/60 dark:border-slate-700 gap-0.5">
+                                <button
+                                    type="button"
+                                    disabled={isRestock && row.isGranel}
+                                    onClick={() => onUpdateRow(row.rowId, { isGranel: false, unitsPerPackage: 1 })}
+                                    className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-colors ${
+                                        !row.isGranel && !isPackMode
+                                            ? 'bg-white dark:bg-slate-700 text-brand shadow-xs'
+                                            : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 disabled:opacity-40'
+                                    }`}
+                                >
+                                    Unidad
+                                </button>
+                                <button
+                                    type="button"
+                                    disabled={isRestock && row.isGranel}
+                                    onClick={() => {
+                                        const defaultPack = (row.knownPackFactors && row.knownPackFactors[row.knownPackFactors.length - 1]) || 12;
+                                        onUpdateRow(row.rowId, {
+                                            isGranel: false,
+                                            unitsPerPackage: isPackMode ? row.unitsPerPackage : defaultPack,
+                                        });
+                                    }}
+                                    className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-colors ${
+                                        isPackMode
+                                            ? 'bg-white dark:bg-slate-700 text-brand shadow-xs'
+                                            : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 disabled:opacity-40'
+                                    }`}
+                                >
+                                    Bulto / Caja
+                                </button>
+                                {!isRestock && (
+                                    <button
+                                        type="button"
+                                        onClick={() => onUpdateRow(row.rowId, { isGranel: true, unitsPerPackage: 1, unitLabel: 'kg' })}
+                                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-colors ${
+                                            row.isGranel
+                                                ? 'bg-white dark:bg-slate-700 text-brand shadow-xs'
+                                                : 'text-slate-500 hover:text-slate-800 dark:text-slate-400'
+                                        }`}
+                                    >
+                                        Peso (Kg)
+                                    </button>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Atajos rápidos de unidades por bulto cuando está en modo Bulto/Caja */}
+                    {isPackMode && (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                                Trae por bulto:
+                            </span>
+                            {quickPackOptions.map((sz) => (
+                                <button
+                                    key={sz}
+                                    type="button"
+                                    onClick={() => onUpdateRow(row.rowId, { unitsPerPackage: sz })}
+                                    className={`px-2 py-0.5 rounded-lg text-[11px] font-black border transition-colors ${
+                                        Number(row.unitsPerPackage) === sz
+                                            ? 'bg-brand text-white border-brand'
+                                            : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-brand/50'
+                                    }`}
+                                >
+                                    x{sz}
+                                </button>
+                            ))}
+                            {!isRestock && (
+                                <label className="ml-auto inline-flex items-center gap-1.5 cursor-pointer text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                                    <input
+                                        type="checkbox"
+                                        checked={Boolean(row.savePackPresentation)}
+                                        onChange={(e) => onUpdateRow(row.rowId, { savePackPresentation: e.target.checked })}
+                                        className="w-3.5 h-3.5 accent-brand rounded"
+                                    />
+                                    Guardar presentación Bulto x{row.unitsPerPackage}
+                                </label>
+                            )}
+                        </div>
+                    )}
+
+                    {/* Grilla numérica clara y legible */}
+                    <div className={`grid gap-2 ${isPackMode ? 'grid-cols-2 sm:grid-cols-5' : 'grid-cols-3'}`}>
+                        <div>
+                            <label className="block text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400 mb-0.5">
+                                {isPackMode ? 'Bultos' : (row.isGranel ? `Peso (${unitTxt})` : 'Cantidad')}
+                            </label>
+                            <input
+                                type="number"
+                                inputMode="decimal"
+                                step={row.isGranel ? '0.05' : '1'}
+                                value={row.qty}
+                                onChange={(e) => onUpdateRow(row.rowId, { qty: e.target.value })}
+                                className="w-full px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-800 dark:text-white tabular-nums"
+                            />
+                        </div>
+
+                        {isPackMode && (
+                            <>
+                                <div>
+                                    <label className="block text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400 mb-0.5">
+                                        Unid. x bulto
+                                    </label>
+                                    <input
+                                        type="number"
+                                        inputMode="numeric"
+                                        min={2}
+                                        value={row.unitsPerPackage}
+                                        onChange={(e) => onUpdateRow(row.rowId, { unitsPerPackage: e.target.value })}
+                                        className="w-full px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-800 dark:text-white tabular-nums"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400 mb-0.5">
+                                        Costo bulto ($)
+                                    </label>
+                                    <input
+                                        type="number"
+                                        inputMode="decimal"
+                                        step="0.01"
+                                        value={row.packageCostUsd}
+                                        onChange={(e) => onUpdateRow(row.rowId, { packageCostUsd: e.target.value })}
+                                        className="w-full px-2.5 py-2 rounded-xl bg-white dark:bg-slate-800 border border-brand/40 dark:border-brand/50 text-xs font-black text-slate-900 dark:text-white tabular-nums"
+                                    />
+                                </div>
+                            </>
+                        )}
+
+                        <div>
+                            <label className="block text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400 mb-0.5">
+                                {row.isGranel ? `Costo / ${unitTxt} ($)` : 'Costo c/u ($)'}
+                            </label>
+                            <input
+                                type="number"
+                                inputMode="decimal"
+                                step="0.01"
+                                value={row.unitCostUsd}
+                                onChange={(e) => onUpdateRow(row.rowId, { unitCostUsd: e.target.value })}
+                                className="w-full px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-800 dark:text-white tabular-nums"
+                            />
+                        </div>
+
+                        <div>
+                            <div className="flex items-center justify-between gap-1 mb-0.5">
+                                <label className="block text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400">
+                                    {row.isGranel ? `Venta / ${unitTxt} ($)` : 'Venta c/u ($)'}
+                                </label>
+                                {saleAlert.level === 'ok' && saleAlert.label && (
+                                    <span className="text-[10px] font-black text-emerald-600 dark:text-emerald-400 tabular-nums">
+                                        {saleAlert.label}
+                                    </span>
+                                )}
+                            </div>
+                            <input
+                                type="number"
+                                inputMode="decimal"
+                                step="0.01"
+                                value={row.salePriceUsd}
+                                onChange={(e) => onUpdateRow(row.rowId, { salePriceUsd: e.target.value })}
+                                className={`w-full px-2.5 py-2 rounded-xl border text-xs font-black tabular-nums ${
+                                    saleAlert.level === 'danger'
+                                        ? 'bg-rose-50 dark:bg-rose-950/30 border-rose-400 text-rose-700 dark:text-rose-300'
+                                        : saleAlert.level === 'warn'
+                                            ? 'bg-amber-50 dark:bg-amber-950/30 border-amber-400 text-amber-800 dark:text-amber-200'
+                                            : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-emerald-700 dark:text-emerald-400'
+                                }`}
+                            />
+                        </div>
+                    </div>
+
+                    {/* Semáforo de precio de venta (alerta a pérdida o precio de bulto colado) con arreglo en 1 toque */}
+                    {(saleAlert.level === 'danger' || saleAlert.level === 'warn') && (
+                        <div className={`flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl border text-[11px] font-bold ${
+                            saleAlert.level === 'danger'
+                                ? 'bg-rose-50 dark:bg-rose-950/30 border-rose-200 dark:border-rose-800/60 text-rose-800 dark:text-rose-200'
+                                : 'bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800/60 text-amber-900 dark:text-amber-200'
+                        }`}>
+                            <span className="flex items-center gap-1.5">
+                                <AlertTriangle size={13} className="shrink-0" />
+                                {saleAlert.label}
+                            </span>
+                            {saleAlert.suggestedUsd > 0 && (
+                                <button
+                                    type="button"
+                                    onClick={() => onUpdateRow(row.rowId, { salePriceUsd: saleAlert.suggestedUsd })}
+                                    className={`px-2.5 py-1 rounded-lg text-[11px] font-black text-white active:scale-95 transition-colors ${
+                                        saleAlert.level === 'danger'
+                                            ? 'bg-rose-600 hover:bg-rose-700'
+                                            : 'bg-amber-600 hover:bg-amber-700'
+                                    }`}
+                                >
+                                    Usar sugerido (${formatUsd(saleAlert.suggestedUsd)})
+                                </button>
+                            )}
+                        </div>
+                    )}
+                </div>
+
+                <button
+                    type="button"
+                    onClick={() => onRemoveRow(row.rowId)}
+                    aria-label="Quitar fila"
+                    className="p-2 text-slate-400 hover:text-rose-500 rounded-lg transition-colors shrink-0"
+                >
+                    <Trash2 size={15} />
+                </button>
+            </div>
+        </div>
+    );
+});

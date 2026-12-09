@@ -6,7 +6,7 @@
 // descuentos, aportes y atajos de teclado. El avance de efectivo aparece si la
 // caja lo tiene activo (ajuste sincronizado; la caja lo vuelve a validar).
 import React, { useCallback, useEffect, useMemo, useRef, useState, useDeferredValue } from 'react';
-import { Printer, ShoppingCart, Store, Trash2, UserRound, X } from 'lucide-react';
+import { CheckCircle2, Printer, ShoppingCart, Store, Trash2, UserRound, X } from 'lucide-react';
 import SearchBar from '../Sales/SearchBar';
 import CategoryBar from '../Sales/CategoryBar';
 import CartPanel from '../Sales/CartPanel';
@@ -116,8 +116,9 @@ function OutcomeCard({ state, onNewSale, onBackToCart, onPrint, onCancel }) {
     if (phase === 'registered') {
         return (
             <div role="status" data-testid="remote-sale-status" className="rounded-2xl border border-emerald-300 bg-emerald-50 dark:bg-emerald-950/30 p-4 space-y-3">
-                <p className="text-base font-black text-emerald-800 dark:text-emerald-300">
-                    ✅ Venta #{outcome.saleNumber ?? '—'} registrada en la caja principal
+                <p className="text-base font-black text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
+                    <CheckCircle2 size={18} className="shrink-0 text-emerald-600 dark:text-emerald-400" />
+                    <span>Venta #{outcome.saleNumber ?? '—'} registrada en la caja principal</span>
                 </p>
                 {outcome.warnings?.length > 0 && (
                     <ul className="text-xs text-amber-700 list-disc pl-4">{outcome.warnings.map((w) => <li key={w}>{w}</li>)}</ul>
@@ -436,6 +437,15 @@ export default function RemoteSalePanel({ targetDeviceId, available = true, shif
 
     const busy = ['sending', 'waiting', 'received'].includes(saleState.phase);
     const checkoutBlocked = !available || !shiftOpen || busy || totals.totalUsd <= 0.01 || paymentMethods.length === 0;
+    const checkoutBlockedReason = !available
+        ? 'Sin conexión con Caja Principal'
+        : !shiftOpen
+            ? 'Caja principal cerrada'
+            : busy
+                ? 'Enviando venta…'
+                : paymentMethods.length === 0
+                    ? 'Sin métodos de pago'
+                    : '';
     const cartPanelProps = {
         cart,
         effectiveRate,
@@ -458,6 +468,7 @@ export default function RemoteSalePanel({ targetDeviceId, available = true, shif
         tasaCop,
         showShortcuts: false,
         checkoutDisabled: checkoutBlocked,
+        checkoutDisabledReason: checkoutBlockedReason,
     };
 
     return (

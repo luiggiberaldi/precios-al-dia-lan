@@ -94,7 +94,13 @@ export default function HoldsModal({ tickets = [], onRecuperar, onEliminar, onCl
                                                 <div className="flex items-center gap-2 mb-1.5 flex-wrap">
                                                     <span className="text-[9px] font-bold bg-amber-50 dark:bg-amber-950/20 text-amber-600 dark:text-amber-400 px-1.5 py-0.5 rounded-md border border-amber-200/50 dark:border-amber-900/30 flex items-center gap-1">
                                                         <Clock size={9} /> 
-                                                        {new Date(t.id).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+                                                        {(() => {
+                                                            const rawDate = t.createdAt || t.timestamp || t.id;
+                                                            const parsed = new Date(rawDate);
+                                                            return Number.isNaN(parsed.getTime())
+                                                                ? 'En espera'
+                                                                : parsed.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                                                        })()}
                                                     </span>
                                                     {t.cliente && (
                                                         <span className="text-[9px] font-bold bg-brand-light dark:bg-brand/10 text-brand-dark dark:text-brand px-1.5 py-0.5 rounded-md border border-brand/20 flex items-center gap-1">
