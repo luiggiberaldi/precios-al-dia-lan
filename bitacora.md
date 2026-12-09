@@ -1225,3 +1225,17 @@
 - Release `v2.3.26`: versión actualizada en `desktop/package.json`, `docs/ESTADO-ACTUAL.md` y `AGENT.md` (Compras/Proveedores UX, fix destello al cerrar sesión, vista previa en vivo en tarjeta de stock, ficha de 3 presentaciones y margen con IVA incluido).
 **Casos y errores:** mejoras UX de claridad, consistencia de marca, IVA en margen de precios y transición limpia al cerrar sesión; sin cambios de base de datos ni reglas de dinero.
 **Verificación:** `vitest` (`purchases`, `supplier`), ESLint (`0` errores), `bun run build` y `bun run docs:check`. No verificado aún con clic manual en pantalla.
+
+## 2026-12-09 — Caja: UX de productos con 3 presentaciones (1 toque directo, Bs /ud y selector centrado)
+
+**Contexto:** tras auditar la tarjeta de venta de productos con 3 presentaciones (`Unidad`, `Paquete ×10`, `Caja ×100`) con `/auditar-pestana`, el dueño aprobó aplicar las 5 mejoras propuestas.
+**Cambios:**
+- `src/components/Sales/CategoryBar.jsx`:
+  - Las tarjetas con 3 presentaciones ahora muestran **3 botones directos a 1 toque** ordenados por frecuencia de mostrador (`Unidad` primero como botón principal, `Paq ×N` segundo, `Caja ×N` tercero), eliminando `3 PRES. ▾`.
+  - Se agregó la referencia en Bolívares al pie (`Bs … /ud`) igual que en productos de 2 presentaciones.
+  - Se atenúan y deshabilitan las presentaciones que superan la mercancía disponible (en 2 y 3 presentaciones, salvo con venta en negativo activa).
+- `src/components/Sales/SearchBar.jsx` y `src/views/SalesView.jsx`:
+  - En el desplegable del buscador, los productos multi-presentación muestran `Desde $…` (precio base + Bs `/ud`) y la lista clara de presentaciones (`Unidad · Paquete · Caja`) en lugar del precio de la caja mayor.
+  - El selector `¿Cómo lo vendes?` ahora se muestra centrado con fondo atenuado, muestra la existencia disponible, atenúa niveles que no alcanzan, cierra con `Esc` y permite elegir con teclas `1`, `2`, `3`.
+- `tests/salesThreePresentations.test.jsx`: 3 pruebas unitarias cubriendo tarjeta 3 niveles, bloqueo por mercancía insuficiente y selector centrado con atajos.
+**Verificación:** `vitest` (`salesThreePresentations.test.jsx`), `eslint --quiet` y `docs:check`.

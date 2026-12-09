@@ -66,6 +66,44 @@ const SearchBar = forwardRef(function SearchBar({
         }
     }, [selectedIndex]);
 
+    // Atajos de teclado del selector "¿Cómo lo vendes?": Esc cierra, 1/2/3 elige presentación disponible
+    useEffect(() => {
+        if (!hierarchyPending) return undefined;
+        const onKeyDownModal = (e) => {
+            if (e.key === 'Escape') {
+                e.preventDefault();
+                setHierarchyPending(null);
+                return;
+            }
+            if (e.key === '1' || e.key === '2' || e.key === '3') {
+                const idx = Number(e.key) - 1;
+                const allLevels = resolveProductPresentations(hierarchyPending);
+                const sellables = getSellablePresentations(allLevels);
+                const allowNeg = localStorage.getItem('allow_negative_stock') === 'true';
+                const stockNum = parseFloat(hierarchyPending.stock) || 0;
+                if (sellables.length >= 2) {
+                    const target = sellables[idx];
+                    if (target && (allowNeg || stockNum >= (target.factorToBase || 1))) {
+                        e.preventDefault();
+                        addToCart(hierarchyPending, null, target.id);
+                    }
+                } else {
+                    const legacyModes = [
+                        { id: 'unit', factor: 1 },
+                        { id: 'package', factor: hierarchyPending.unitsPerPackage || 1 },
+                    ];
+                    const target = legacyModes[idx];
+                    if (target && (allowNeg || stockNum >= target.factor)) {
+                        e.preventDefault();
+                        addToCart(hierarchyPending, null, target.id);
+                    }
+                }
+            }
+        };
+        window.addEventListener('keydown', onKeyDownModal);
+        return () => window.removeEventListener('keydown', onKeyDownModal);
+    }, [hierarchyPending, setHierarchyPending, addToCart]);
+
     return (
         <div className="relative">
             <Search size={20} className="absolute left-3 sm:left-4 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -162,6 +200,11 @@ const SearchBar = forwardRef(function SearchBar({
                             const catColor = catInfo ? CATEGORY_COLORS[catInfo.color] : null;
                             const CatIcon = catInfo ? CATEGORY_ICONS[catInfo.id] : null;
                             const isSelected = index === selectedIndex;
+                            const rowSellables = isGranelProduct(p) ? [] : getSellablePresentations(p);
+                            const isMultiPres = rowSellables.length > 1;
+                            const baseSellable = isMultiPres ? rowSellables[0] : null;
+                            const baseUsd = baseSellable ? (Number(baseSellable.priceUsd) || 0) : 0;
+                            const baseCop = baseSellable ? (baseSellable.priceCop || Math.round(baseUsd * tasaCop)) : 0;
                             return (
                                 <button
                                     key={p.id}
@@ -200,11 +243,10 @@ const SearchBar = forwardRef(function SearchBar({
                                             {/* BULTOS-001: badge de presentación — distingue bulto / multinivel de unidad */}
                                             {(() => {
                                                 const presBadge = formatPresentationLabel(p);
-                                                const sellables = isGranelProduct(p) ? [] : getSellablePresentations(p);
-                                                if (sellables.length > 1) {
+                                                if (isMultiPres) {
                                                     return (
                                                         <span className="flex items-center gap-0.5 text-[9px] font-black text-brand dark:text-brand">
-                                                            <Package size={9} /> {sellables.length} pres. · {sellables[sellables.length - 1]?.name} ×{sellables[sellables.length - 1]?.factorToBase}
+                                                            <Package size={9} /> {rowSellables.map(l => l.name).join(' · ')}
                                                         </span>
                                                     );
                                                 }
@@ -230,7 +272,21 @@ const SearchBar = forwardRef(function SearchBar({
                                         </div>
                                     </div>
                                     <div className="text-right shrink-0">
-                                        {copEnabled && copPrimary && tasaCop > 0 ? (
+                                        {isMultiPres && baseUsd > 0 ? (
+                                            <>
+                                                <p className="text-sm font-black text-emerald-600 dark:text-emerald-400 tabular-nums">
+                                                    <span className="text-[10px] font-bold text-slate-400 mr-1">Desde</span>
+                                                    {copEnabled && copPrimary && tasaCop > 0
+                                                        ? `${formatCop(baseCop)} COP`
+                                                        : `$${baseUsd.toFixed(2)}`}
+                                                </p>
+                                                <p className="text-[10px] font-medium text-slate-400 tabular-nums">
+                                                    {copEnabled && tasaCop > 0 && !copPrimary
+                                                        ? `${formatCop(baseCop)} COP /ud`
+                                                        : `${formatBs(mulR(baseUsd, effectiveRate))} Bs /ud`}
+                                                </p>
+                                            </>
+                                        ) : copEnabled && copPrimary && tasaCop > 0 ? (
                                             <>
                                                 <p className="text-sm font-black text-amber-600 dark:text-amber-400">
                                                     {formatCop(getCop(p, tasaCop))} COP
@@ -303,99 +359,153 @@ const SearchBar = forwardRef(function SearchBar({
                 </div>
             )}
 
-            {/* ─── POPUP JERARQUÍA: 2 o 3 Presentaciones ─── */}
+            {/* ─── POPUP JERARQUÍA CENTRADO: 2 o 3 Presentaciones ─── */}
             {hierarchyPending && (() => {
                 const allLevels = resolveProductPresentations(hierarchyPending);
                 const baseUnitName = allLevels[0]?.name || 'Unidad';
-                const sellables = [...getSellablePresentations(allLevels)].reverse();
+                const sellables = getSellablePresentations(allLevels);
                 const hasCustomSellables = sellables.length >= 2;
+                const allowNeg = localStorage.getItem('allow_negative_stock') === 'true';
+                const stockNum = parseFloat(hierarchyPending.stock) || 0;
 
                 return (
-                    <div className="absolute top-full mt-2 left-0 right-0 z-50 bg-white dark:bg-slate-900 border-2 border-surface-300 dark:border-surface-800 rounded-2xl shadow-2xl shadow-primary/10 overflow-hidden">
-                        <div className="p-3 bg-brand-light dark:bg-surface-800/20 border-b border-surface-200 dark:border-surface-800">
-                            <div className="flex items-center justify-between">
-                                <div>
-                                    <p className="text-xs font-black text-brand-dark dark:text-brand uppercase tracking-wider">¿Cómo lo vendes?</p>
-                                    <p className="text-[11px] text-brand/70 dark:text-brand/50 font-medium mt-0.5">{hierarchyPending.name}</p>
+                    <div
+                        data-testid="hierarchy-picker-modal"
+                        className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/45 backdrop-blur-[2px] animate-in fade-in duration-150"
+                        onClick={() => setHierarchyPending(null)}
+                    >
+                        <div
+                            className="w-full max-w-md bg-white dark:bg-slate-900 border-2 border-surface-300 dark:border-surface-800 rounded-2xl shadow-2xl shadow-primary/15 overflow-hidden animate-in zoom-in-95 duration-150"
+                            onClick={(e) => e.stopPropagation()}
+                        >
+                            <div className="p-3.5 bg-brand-light dark:bg-surface-800/30 border-b border-surface-200 dark:border-surface-800">
+                                <div className="flex items-start justify-between gap-2">
+                                    <div className="min-w-0">
+                                        <p className="text-xs font-black text-brand-dark dark:text-brand uppercase tracking-wider">¿Cómo lo vendes?</p>
+                                        <p className="text-sm text-slate-800 dark:text-slate-100 font-bold mt-0.5 break-words">{hierarchyPending.name}</p>
+                                        <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
+                                            Disponible: {stockNum} {pluralizePresentationName(baseUnitName, stockNum)}
+                                        </p>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => setHierarchyPending(null)}
+                                        aria-label="Cerrar selector de presentación"
+                                        className="min-h-9 min-w-9 flex items-center justify-center p-1.5 rounded-xl text-brand hover:bg-brand/10 hover:text-brand-dark cursor-pointer transition-colors shrink-0"
+                                    >
+                                        <X size={18} />
+                                    </button>
                                 </div>
-                                <button type="button" onClick={() => setHierarchyPending(null)} className="min-h-8 min-w-8 flex items-center justify-center p-1 text-brand hover:text-brand-dark cursor-pointer"><X size={16} /></button>
+                            </div>
+
+                            {hasCustomSellables ? (
+                                <div className={`grid gap-2.5 p-3.5 ${sellables.length === 3 ? 'grid-cols-1 sm:grid-cols-3' : 'grid-cols-2'}`}>
+                                    {sellables.map((lvl, idx) => {
+                                        const isBase = lvl.id === 'unit' || idx === 0;
+                                        const isMid = idx === 1 && sellables.length === 3;
+                                        const factor = lvl.factorToBase || 1;
+                                        const unavailable = !allowNeg && stockNum < factor;
+                                        const usdVal = Number(lvl.priceUsd) || 0;
+                                        const copVal = lvl.priceCop || Math.round(usdVal * tasaCop);
+                                        const priceLabel = copEnabled && copPrimary && tasaCop > 0
+                                            ? `${formatCop(copVal)} COP`
+                                            : `$${usdVal.toFixed(2)}`;
+                                        return (
+                                            <button
+                                                key={lvl.id}
+                                                type="button"
+                                                data-testid={`hierarchy-option-${lvl.id}`}
+                                                disabled={unavailable}
+                                                onClick={() => {
+                                                    if (unavailable) return;
+                                                    addToCart(hierarchyPending, null, lvl.id);
+                                                }}
+                                                className={`relative min-h-[52px] flex flex-col items-center justify-center gap-1.5 p-3.5 rounded-xl border-2 transition-all ${
+                                                    unavailable
+                                                        ? 'opacity-45 cursor-not-allowed bg-slate-100 dark:bg-slate-800/40 border-slate-200 dark:border-slate-700'
+                                                        : isBase
+                                                            ? 'bg-brand-light dark:bg-surface-800/30 border-brand/40 dark:border-brand/50 hover:border-brand active:scale-95 cursor-pointer'
+                                                            : isMid
+                                                                ? 'bg-emerald-50 dark:bg-emerald-900/20 border-emerald-200 dark:border-emerald-800 hover:border-emerald-400 hover:bg-emerald-100/70 active:scale-95 cursor-pointer'
+                                                                : 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700 hover:border-brand/60 active:scale-95 cursor-pointer'
+                                                }`}
+                                            >
+                                                {!unavailable && (
+                                                    <kbd className="hidden sm:inline-flex absolute top-2 right-2 px-1.5 py-0.5 text-[9px] font-mono font-black rounded bg-white/80 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700 text-slate-500">
+                                                        {idx + 1}
+                                                    </kbd>
+                                                )}
+                                                {isBase
+                                                    ? <Box size={22} className={unavailable ? 'text-slate-400' : 'text-brand-dark dark:text-brand'} aria-hidden="true" />
+                                                    : <Package size={22} className={unavailable ? 'text-slate-400' : isMid ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-600 dark:text-slate-300'} aria-hidden="true" />
+                                                }
+                                                <span className={`text-xs font-black uppercase ${unavailable ? 'text-slate-400' : isBase ? 'text-brand-dark dark:text-brand' : isMid ? 'text-emerald-700 dark:text-emerald-300' : 'text-slate-700 dark:text-slate-200'}`}>
+                                                    {lvl.name}
+                                                </span>
+                                                <span className={`text-sm font-black font-mono tabular-nums ${unavailable ? 'text-slate-400' : isBase ? 'text-brand-dark dark:text-brand' : isMid ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-800 dark:text-slate-100'}`}>
+                                                    {priceLabel}
+                                                </span>
+                                                {effectiveRate > 0 && usdVal > 0 && (
+                                                    <span className="text-[11px] font-bold font-mono tabular-nums text-slate-600 dark:text-slate-300">
+                                                        {formatBs(mulR(usdVal, effectiveRate))} Bs
+                                                    </span>
+                                                )}
+                                                <span className={`text-[10px] font-bold ${unavailable ? 'text-rose-500 dark:text-rose-400' : 'text-slate-500 dark:text-slate-400'}`}>
+                                                    {unavailable
+                                                        ? `No alcanza (quedan ${stockNum})`
+                                                        : `${factor} ${pluralizePresentationName(baseUnitName, factor)}`}
+                                                </span>
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            ) : (() => {
+                                const pkgFactor = hierarchyPending.unitsPerPackage || 1;
+                                const pkgUnavailable = !allowNeg && stockNum < pkgFactor;
+                                return (
+                                <div className="grid grid-cols-2 gap-3 p-3.5">
+                                    <button type="button" onClick={() => addToCart(hierarchyPending, null, 'unit')}
+                                        className="relative min-h-[52px] flex flex-col items-center gap-1.5 p-4 rounded-xl bg-brand-light dark:bg-surface-800/30 border-2 border-brand/40 dark:border-brand/50 hover:border-brand transition-all active:scale-95 cursor-pointer">
+                                        <kbd className="hidden sm:inline-flex absolute top-2 right-2 px-1.5 py-0.5 text-[9px] font-mono font-black rounded bg-white/80 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700 text-slate-500">1</kbd>
+                                        <Box size={24} className="text-brand-dark dark:text-brand" />
+                                        <span className="text-xs font-black text-brand-dark dark:text-brand uppercase">Unidad</span>
+                                        <span className="text-sm font-black text-brand-dark dark:text-brand font-mono tabular-nums">{copEnabled && copPrimary && tasaCop > 0 ? `${formatCop(hierarchyPending.unitPriceUsd * tasaCop)} COP` : `$${hierarchyPending.unitPriceUsd?.toFixed(2)}`}</span>
+                                        {effectiveRate > 0 && Number(hierarchyPending.unitPriceUsd) > 0 && (
+                                            <span className="text-[11px] font-bold font-mono tabular-nums text-slate-600 dark:text-slate-300">
+                                                {formatBs(mulR(Number(hierarchyPending.unitPriceUsd), effectiveRate))} Bs
+                                            </span>
+                                        )}
+                                        <span className="text-[10px] text-slate-500 font-bold">1 ud</span>
+                                    </button>
+                                    <button type="button" disabled={pkgUnavailable} onClick={() => !pkgUnavailable && addToCart(hierarchyPending, null, 'package')}
+                                        className={`relative min-h-[52px] flex flex-col items-center gap-1.5 p-4 rounded-xl border-2 transition-all ${
+                                            pkgUnavailable
+                                                ? 'opacity-45 cursor-not-allowed bg-slate-100 dark:bg-slate-800/40 border-slate-200 dark:border-slate-700'
+                                                : 'bg-emerald-50 dark:bg-emerald-900/20 border-emerald-200 dark:border-emerald-800 hover:border-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 active:scale-95 cursor-pointer'
+                                        }`}>
+                                        {!pkgUnavailable && (
+                                            <kbd className="hidden sm:inline-flex absolute top-2 right-2 px-1.5 py-0.5 text-[9px] font-mono font-black rounded bg-white/80 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700 text-slate-500">2</kbd>
+                                        )}
+                                        <Package size={24} className={pkgUnavailable ? 'text-slate-400' : 'text-emerald-600 dark:text-emerald-400'} />
+                                        <span className={`text-xs font-black uppercase ${pkgUnavailable ? 'text-slate-400' : 'text-emerald-700 dark:text-emerald-300'}`}>Caja/Bulto</span>
+                                        <span className={`text-sm font-black font-mono tabular-nums ${pkgUnavailable ? 'text-slate-400' : 'text-emerald-600 dark:text-emerald-400'}`}>{copEnabled && copPrimary && tasaCop > 0 ? `${formatCop(getCop(hierarchyPending, tasaCop))} COP` : `$${hierarchyPending.priceUsdt?.toFixed(2)}`}</span>
+                                        {effectiveRate > 0 && Number(hierarchyPending.priceUsdt) > 0 && (
+                                            <span className="text-[11px] font-bold font-mono tabular-nums text-slate-600 dark:text-slate-300">
+                                                {formatBs(mulR(Number(hierarchyPending.priceUsdt), effectiveRate))} Bs
+                                            </span>
+                                        )}
+                                        <span className={`text-[10px] font-bold ${pkgUnavailable ? 'text-rose-500' : 'text-slate-500'}`}>
+                                            {pkgUnavailable ? `No alcanza (quedan ${stockNum})` : `${pkgFactor} uds`}
+                                        </span>
+                                    </button>
+                                </div>
+                                );
+                            })()}
+                            <div className="hidden sm:flex items-center justify-between px-3.5 py-2 bg-slate-50 dark:bg-slate-950 border-t border-slate-100 dark:border-slate-800 text-[10px] font-bold text-slate-400">
+                                <span>Presiona <kbd className="px-1 py-0.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded font-mono text-slate-600 dark:text-slate-300">1</kbd>–<kbd className="px-1 py-0.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded font-mono text-slate-600 dark:text-slate-300">{hasCustomSellables ? sellables.length : 2}</kbd> para elegir rápido</span>
+                                <span><kbd className="px-1 py-0.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded font-mono text-slate-600 dark:text-slate-300">Esc</kbd> cerrar</span>
                             </div>
                         </div>
-
-                        {hasCustomSellables ? (
-                            <div className={`grid gap-2.5 p-3 ${sellables.length === 3 ? 'grid-cols-1 sm:grid-cols-3' : 'grid-cols-2'}`}>
-                                {sellables.map((lvl, idx) => {
-                                    const isBase = lvl.id === 'unit';
-                                    const isPrimary = idx === 0;
-                                    const usdVal = Number(lvl.priceUsd) || 0;
-                                    const copVal = lvl.priceCop || Math.round(usdVal * tasaCop);
-                                    const priceLabel = copEnabled && copPrimary && tasaCop > 0
-                                        ? `${formatCop(copVal)} COP`
-                                        : `$${usdVal.toFixed(2)}`;
-                                    return (
-                                        <button
-                                            key={lvl.id}
-                                            type="button"
-                                            data-testid={`hierarchy-option-${lvl.id}`}
-                                            onClick={() => addToCart(hierarchyPending, null, lvl.id)}
-                                            className={`min-h-[48px] flex flex-col items-center justify-center gap-1.5 p-3.5 rounded-xl border-2 transition-all active:scale-95 cursor-pointer ${
-                                                isBase
-                                                    ? 'bg-emerald-50 dark:bg-emerald-900/20 border-emerald-200 dark:border-emerald-800 hover:border-emerald-400 hover:bg-emerald-100'
-                                                    : isPrimary
-                                                        ? 'bg-brand-light dark:bg-surface-800/30 border-surface-300 dark:border-surface-700 hover:border-brand'
-                                                        : 'bg-surface-50 dark:bg-surface-800/20 border-brand/30 hover:border-brand'
-                                            }`}
-                                        >
-                                            {isBase
-                                                ? <Box size={22} className="text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-                                                : <Package size={22} className="text-brand-dark dark:text-brand" aria-hidden="true" />
-                                            }
-                                            <span className={`text-xs font-black uppercase ${isBase ? 'text-emerald-700 dark:text-emerald-300' : 'text-brand-dark dark:text-brand'}`}>
-                                                {lvl.name}
-                                            </span>
-                                            <span className={`text-sm font-black font-mono tabular-nums ${isBase ? 'text-emerald-600 dark:text-emerald-400' : 'text-brand-dark dark:text-brand'}`}>
-                                                {priceLabel}
-                                            </span>
-                                            {effectiveRate > 0 && usdVal > 0 && (
-                                                <span className="text-[11px] font-bold font-mono tabular-nums text-slate-600 dark:text-slate-300">
-                                                    {formatBs(mulR(usdVal, effectiveRate))} Bs
-                                                </span>
-                                            )}
-                                            <span className="text-[10px] text-slate-500 dark:text-slate-400 font-bold">
-                                                {lvl.factorToBase} {pluralizePresentationName(baseUnitName, lvl.factorToBase)}
-                                            </span>
-                                        </button>
-                                    );
-                                })}
-                            </div>
-                        ) : (
-                            <div className="grid grid-cols-2 gap-3 p-3">
-                                <button type="button" onClick={() => addToCart(hierarchyPending, null, 'package')}
-                                    className="min-h-[48px] flex flex-col items-center gap-2 p-4 rounded-xl bg-brand-light dark:bg-surface-800/20 border-2 border-surface-300 dark:border-surface-800 hover:border-brand hover:bg-brand-light dark:hover:bg-surface-800/40 transition-all active:scale-95">
-                                    <Package size={24} className="text-brand-dark dark:text-brand" />
-                                    <span className="text-xs font-black text-brand-dark dark:text-brand uppercase">Caja/Bulto</span>
-                                    <span className="text-sm font-black text-brand-dark dark:text-brand">{copEnabled && copPrimary && tasaCop > 0 ? `${formatCop(getCop(hierarchyPending, tasaCop))} COP` : `$${hierarchyPending.priceUsdt?.toFixed(2)}`}</span>
-                                    {effectiveRate > 0 && Number(hierarchyPending.priceUsdt) > 0 && (
-                                        <span className="text-[11px] font-bold font-mono tabular-nums text-slate-600 dark:text-slate-300">
-                                            {formatBs(mulR(Number(hierarchyPending.priceUsdt), effectiveRate))} Bs
-                                        </span>
-                                    )}
-                                    <span className="text-[9px] text-slate-400 font-bold">{hierarchyPending.unitsPerPackage} uds</span>
-                                </button>
-                                <button type="button" onClick={() => addToCart(hierarchyPending, null, 'unit')}
-                                    className="min-h-[48px] flex flex-col items-center gap-2 p-4 rounded-xl bg-emerald-50 dark:bg-emerald-900/20 border-2 border-emerald-200 dark:border-emerald-800 hover:border-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition-all active:scale-95">
-                                    <Box size={24} className="text-emerald-600 dark:text-emerald-400" />
-                                    <span className="text-xs font-black text-emerald-700 dark:text-emerald-300 uppercase">Unidad</span>
-                                    <span className="text-sm font-black text-emerald-600 dark:text-emerald-400">{copEnabled && copPrimary && tasaCop > 0 ? `${formatCop(hierarchyPending.unitPriceUsd * tasaCop)} COP` : `$${hierarchyPending.unitPriceUsd?.toFixed(2)}`}</span>
-                                    {effectiveRate > 0 && Number(hierarchyPending.unitPriceUsd) > 0 && (
-                                        <span className="text-[11px] font-bold font-mono tabular-nums text-slate-600 dark:text-slate-300">
-                                            {formatBs(mulR(Number(hierarchyPending.unitPriceUsd), effectiveRate))} Bs
-                                        </span>
-                                    )}
-                                    <span className="text-[9px] text-slate-400 font-bold">1 ud</span>
-                                </button>
-                            </div>
-                        )}
                     </div>
                 );
             })()}

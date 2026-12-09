@@ -650,7 +650,8 @@ export default function SalesView({ triggerHaptic, isActive }) {
         if (isActive === false) return undefined;
         const handler = (e) => {
             if (e.key === 'Escape' && !e.defaultPrevented) {
-                if (showCheckout) { e.preventDefault(); setShowCheckout(false); }
+                if (hierarchyPending) { e.preventDefault(); setHierarchyPending(null); }
+                else if (showCheckout) { e.preventDefault(); setShowCheckout(false); }
                 else if (showReceipt) { e.preventDefault(); setShowReceipt(null); setSelectedCustomerId(''); }
                 else if (showHoldsModal) { e.preventDefault(); setShowHoldsModal(false); }
                 else if (showCustomAmountModal) { e.preventDefault(); setShowCustomAmountModal(false); }
@@ -659,7 +660,7 @@ export default function SalesView({ triggerHaptic, isActive }) {
         };
         window.addEventListener('keydown', handler);
         return () => window.removeEventListener('keydown', handler);
-    }, [isActive, showCheckout, showReceipt, showHoldsModal, showCustomAmountModal, showDiscountModal]);
+    }, [isActive, hierarchyPending, showCheckout, showReceipt, showHoldsModal, showCustomAmountModal, showDiscountModal]);
 
     // ── Checkout Flow Hook ──────────────────────────
     const { handleCheckout, handleCreateCustomer, handleSaveApertura, handleSaveAporte, isProcessing } = useCheckoutFlow({

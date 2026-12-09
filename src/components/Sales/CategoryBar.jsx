@@ -508,53 +508,95 @@ export default function CategoryBar({
                                     <p className="text-[11px] sm:text-[12px] lg:text-[13.5px] font-bold text-slate-800 dark:text-slate-100 leading-snug break-words mt-0.5 mb-1.5 min-h-[2.3em]" title={p.name}>{p.name}</p>
 
                                     {/* Sección de precios: 3+ Niveles, Dual o Estándar */}
-                                    {isThreePlus ? (
+                                    {isThreePlus ? (() => {
+                                        const stockNum = parseFloat(p.stock) || 0;
+                                        const shortPresLabel = (name) => {
+                                            const raw = String(name || '').trim();
+                                            const low = raw.toLowerCase();
+                                            if (low === 'paquete') return 'Paq';
+                                            if (low === 'display') return 'Disp';
+                                            if (low === 'blíster' || low === 'blister') return 'Blíst';
+                                            return raw;
+                                        };
+                                        return (
                                         <div className="mt-auto space-y-1 w-full pt-0.5">
-                                            <button
-                                                type="button"
-                                                data-testid={`pos-level-btn-${p.id}-${upperLvl.id}`}
-                                                onClick={(e) => {
-                                                    e.stopPropagation();
-                                                    triggerHaptic && triggerHaptic();
-                                                    handleAdd(p, null, upperLvl.id);
-                                                }}
-                                                disabled={isDisabled}
-                                                className="w-full flex items-center justify-between gap-1 px-1.5 sm:px-2 py-1 lg:py-2 min-h-[38px] bg-[#006A71] hover:bg-[#005B61] active:scale-95 text-white rounded-xl transition-all shadow-xs cursor-pointer"
-                                                title={`Agregar 1 ${upperLvl.name} (${upperLvl.factorToBase} unidades) al carrito`}
-                                            >
-                                                <span className="text-[8px] sm:text-[8.5px] font-black text-teal-950 bg-white px-1.5 py-0.5 rounded uppercase leading-none shadow-2xs truncate max-w-[68%]">
-                                                    {upperLvl.name} x{upperLvl.factorToBase}
-                                                </span>
-                                                <span className="text-[11px] sm:text-xs font-black leading-none text-white shrink-0">
-                                                    {copEnabled && copPrimary && tasaCop > 0
-                                                        ? `${formatCop(upperLvl.priceCop || Math.round(upperPriceUsd * tasaCop))}`
-                                                        : `$${upperPriceUsd.toFixed(2)}`}
-                                                </span>
-                                            </button>
+                                            {sellables.map((lvl, idx) => {
+                                                const lvlPriceUsd = Number(lvl.priceUsd) || 0;
+                                                const lvlPriceCop = lvl.priceCop || Math.round(lvlPriceUsd * tasaCop);
+                                                const factor = lvl.factorToBase || 1;
+                                                const isBase = idx === 0;
+                                                const isMid = idx === 1;
+                                                const levelUnavailable = !allowNegativeStock && stockNum < factor;
+                                                const btnDisabled = isDisabled || levelUnavailable;
+                                                const labelText = factor > 1
+                                                    ? `${shortPresLabel(lvl.name)} ×${factor}`
+                                                    : lvl.name;
 
-                                            <button
-                                                type="button"
-                                                data-testid={`pos-choose-pres-${p.id}`}
-                                                onClick={(e) => {
-                                                    e.stopPropagation();
-                                                    triggerHaptic && triggerHaptic();
-                                                    handleAdd(p);
-                                                }}
-                                                disabled={isDisabled}
-                                                className="w-full flex items-center justify-between gap-1 px-1.5 sm:px-2 py-1 lg:py-2 min-h-[38px] bg-emerald-50 hover:bg-emerald-100/90 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/60 text-emerald-950 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/60 rounded-xl active:scale-95 transition-all shadow-2xs cursor-pointer"
-                                                title="Elegir presentación"
-                                            >
-                                                <span className="text-[8.5px] sm:text-[9px] font-black text-emerald-700 dark:text-emerald-400 uppercase leading-none">
-                                                    {sellables.length} pres. ▾
+                                                return (
+                                                    <button
+                                                        key={lvl.id}
+                                                        type="button"
+                                                        data-testid={`pos-level-btn-${p.id}-${lvl.id}`}
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            if (btnDisabled) return;
+                                                            triggerHaptic && triggerHaptic();
+                                                            handleAdd(p, null, lvl.id);
+                                                        }}
+                                                        disabled={btnDisabled}
+                                                        className={`w-full flex items-center justify-between gap-1 px-1.5 sm:px-2 py-1 lg:py-1.5 min-h-[34px] rounded-xl transition-all shadow-2xs ${
+                                                            btnDisabled
+                                                                ? 'opacity-45 cursor-not-allowed bg-slate-100 dark:bg-slate-800/50 text-slate-400 dark:text-slate-500 border border-slate-200/70 dark:border-slate-700/60'
+                                                                : isBase
+                                                                    ? 'bg-[#006A71] hover:bg-[#005B61] active:scale-95 text-white cursor-pointer shadow-xs'
+                                                                    : isMid
+                                                                        ? 'bg-emerald-50 hover:bg-emerald-100/90 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/60 text-emerald-950 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/60 active:scale-95 cursor-pointer'
+                                                                        : 'bg-slate-50 hover:bg-slate-100 dark:bg-slate-800/70 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200 border border-slate-200/90 dark:border-slate-700 active:scale-95 cursor-pointer'
+                                                        }`}
+                                                        title={levelUnavailable
+                                                            ? `No alcanza la mercancía disponible (quedan ${stockNum} uds)`
+                                                            : `Agregar 1 ${lvl.name} (${factor} ${factor === 1 ? 'unidad' : 'unidades'}) al carrito`}
+                                                    >
+                                                        <span className={`text-[8px] sm:text-[8.5px] font-black uppercase leading-none truncate max-w-[65%] ${
+                                                            btnDisabled
+                                                                ? 'text-slate-400 dark:text-slate-500'
+                                                                : isBase
+                                                                    ? 'text-teal-950 bg-white px-1.5 py-0.5 rounded shadow-2xs'
+                                                                    : isMid
+                                                                        ? 'text-emerald-700 dark:text-emerald-400'
+                                                                        : 'text-slate-600 dark:text-slate-300'
+                                                        }`}>
+                                                            {labelText}
+                                                        </span>
+                                                        <span className={`text-[11px] sm:text-xs font-black leading-none shrink-0 tabular-nums ${
+                                                            btnDisabled
+                                                                ? 'text-slate-400 dark:text-slate-500'
+                                                                : isBase
+                                                                    ? 'text-white'
+                                                                    : isMid
+                                                                        ? 'text-emerald-800 dark:text-emerald-300'
+                                                                        : 'text-slate-800 dark:text-slate-100'
+                                                        }`}>
+                                                            {copEnabled && copPrimary && tasaCop > 0
+                                                                ? `${formatCop(lvlPriceCop)}`
+                                                                : `$${lvlPriceUsd.toFixed(2)}`}
+                                                        </span>
+                                                    </button>
+                                                );
+                                            })}
+
+                                            {/* Referencia Bs /ud al pie */}
+                                            <div className="text-center pt-0.5 leading-none">
+                                                <span className="text-[9px] sm:text-[10px] font-bold text-teal-600 dark:text-teal-400 truncate block tabular-nums">
+                                                    Bs {formatBs(unitBs)} <span className="text-[7.5px] sm:text-[8px] text-slate-400 font-normal">/ud</span>
                                                 </span>
-                                                <span className="text-[10px] sm:text-[11px] font-black leading-none text-emerald-800 dark:text-emerald-300 shrink-0">
-                                                    Desde {copEnabled && copPrimary && tasaCop > 0
-                                                        ? `${formatCop(lowerLvl.priceCop || Math.round(lowerPriceUsd * tasaCop))}`
-                                                        : `$${lowerPriceUsd.toFixed(2)}`}
-                                                </span>
-                                            </button>
+                                            </div>
                                         </div>
-                                    ) : hasDualPrice ? (
+                                        );
+                                    })() : hasDualPrice ? (() => {
+                                        const stockNum = parseFloat(p.stock) || 0;
+                                        const upperUnavailable = !allowNegativeStock && stockNum < (upperLvl.factorToBase || 1);
+                                        return (
                                         <div className="mt-auto space-y-1 w-full pt-0.5">
                                             {/* Botón Empaque Superior Rápido */}
                                             <button
@@ -562,17 +604,30 @@ export default function CategoryBar({
                                                 data-testid={`pos-level-btn-${p.id}-${upperLvl.id}`}
                                                 onClick={(e) => {
                                                     e.stopPropagation();
+                                                    if (isDisabled || upperUnavailable) return;
                                                     triggerHaptic && triggerHaptic();
                                                     handleAdd(p, null, upperLvl.id);
                                                 }}
-                                                disabled={isDisabled}
-                                                className="w-full flex items-center justify-between gap-1 px-1.5 sm:px-2 py-1 lg:py-2 min-h-[38px] bg-[#006A71] hover:bg-[#005B61] active:scale-95 text-white rounded-xl transition-all shadow-xs group cursor-pointer"
-                                                title={`Agregar 1 ${upperLvl.name} (${upperLvl.factorToBase} unidades) al carrito`}
+                                                disabled={isDisabled || upperUnavailable}
+                                                className={`w-full flex items-center justify-between gap-1 px-1.5 sm:px-2 py-1 lg:py-2 min-h-[38px] rounded-xl transition-all shadow-xs group ${
+                                                    isDisabled || upperUnavailable
+                                                        ? 'opacity-45 cursor-not-allowed bg-slate-100 dark:bg-slate-800/50 text-slate-400 border border-slate-200/70 dark:border-slate-700/60'
+                                                        : 'bg-[#006A71] hover:bg-[#005B61] active:scale-95 text-white cursor-pointer'
+                                                }`}
+                                                title={upperUnavailable
+                                                    ? `No alcanza la mercancía disponible (quedan ${stockNum} uds)`
+                                                    : `Agregar 1 ${upperLvl.name} (${upperLvl.factorToBase} unidades) al carrito`}
                                             >
-                                                <span className="text-[8px] sm:text-[8.5px] font-black text-teal-950 bg-white px-1.5 py-0.5 rounded uppercase leading-none shadow-2xs truncate max-w-[68%]">
-                                                    {upperLvl.name} x{upperLvl.factorToBase}
+                                                <span className={`text-[8px] sm:text-[8.5px] font-black px-1.5 py-0.5 rounded uppercase leading-none shadow-2xs truncate max-w-[68%] ${
+                                                    isDisabled || upperUnavailable
+                                                        ? 'text-slate-400 bg-white/70 dark:bg-slate-900/60'
+                                                        : 'text-teal-950 bg-white'
+                                                }`}>
+                                                    {upperLvl.name} ×{upperLvl.factorToBase}
                                                 </span>
-                                                <span className="text-[11px] sm:text-xs font-black leading-none text-white shrink-0">
+                                                <span className={`text-[11px] sm:text-xs font-black leading-none shrink-0 tabular-nums ${
+                                                    isDisabled || upperUnavailable ? 'text-slate-400' : 'text-white'
+                                                }`}>
                                                     {copEnabled && copPrimary && tasaCop > 0
                                                         ? `${formatCop(upperLvl.priceCop || getCop(p, tasaCop))}`
                                                         : `$${upperPriceUsd.toFixed(2)}`}
@@ -595,7 +650,7 @@ export default function CategoryBar({
                                                 <span className="text-[8px] sm:text-[8.5px] font-black text-emerald-700 dark:text-emerald-400 uppercase leading-none truncate max-w-[65%]">
                                                     {lowerLvl.name}
                                                 </span>
-                                                <span className="text-[11px] sm:text-xs font-black leading-none text-emerald-800 dark:text-emerald-300 shrink-0">
+                                                <span className="text-[11px] sm:text-xs font-black leading-none text-emerald-800 dark:text-emerald-300 shrink-0 tabular-nums">
                                                     {copEnabled && copPrimary && tasaCop > 0
                                                         ? `${formatCop(lowerLvl.priceCop || Math.round(lowerPriceUsd * tasaCop))}`
                                                         : `$${lowerPriceUsd.toFixed(2)}`}
@@ -604,12 +659,13 @@ export default function CategoryBar({
 
                                             {/* Referencia Bs /ud al pie */}
                                             <div className="text-center pt-0.5 leading-none">
-                                                <span className="text-[9px] sm:text-[10px] font-bold text-teal-600 dark:text-teal-400 truncate block">
+                                                <span className="text-[9px] sm:text-[10px] font-bold text-teal-600 dark:text-teal-400 truncate block tabular-nums">
                                                     Bs {formatBs(unitBs)} <span className="text-[7.5px] sm:text-[8px] text-slate-400 font-normal">/ud</span>
                                                 </span>
                                             </div>
                                         </div>
-                                    ) : (
+                                        );
+                                    })() : (
                                         <div className="mt-auto">
                                             {/* Precio USD: grande con badge si es dual */}
                                             <div className="flex items-center gap-1.5 flex-wrap mb-0.5">
