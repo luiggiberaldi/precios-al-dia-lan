@@ -83,7 +83,14 @@ export default function ProductCard({
         setIsEditingStock(false);
         const parsed = parseStockInput(stockDraft, isGranel);
         if (parsed !== null && parsed >= 0) {
-            onSetDirectStock?.(p.id, parsed);
+            const delta = adjustStockValue(parsed, -currentStock, isGranel);
+            if (delta !== 0) {
+                setPendingDelta(delta);
+                setSelectedReason(null);
+                setTouchedNonBaseLevel(false);
+            } else {
+                cancelPending();
+            }
         } else if (stockDraft.trim() !== '') {
             showToast('Valor de stock inválido', 'error');
         }
@@ -425,7 +432,9 @@ export default function ProductCard({
                                     {formatStockDisplay(p.stock ?? 0, isGranel)}
                                 </button>
                             )}
-                            <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 leading-none">{unitShort}</span>
+                            <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 leading-none">
+                                {isEditingStock ? `en ${unitShort}` : unitShort}
+                            </span>
                             <span className="text-[9px] text-slate-500 dark:text-slate-400 leading-tight mt-0.5">{formatLowStockAlert(p)}</span>
                             {stockDecomposition && (
                                 <span className="text-[9px] font-medium text-slate-500 dark:text-slate-400 leading-tight text-center mt-0.5">= {stockDecomposition.text}</span>

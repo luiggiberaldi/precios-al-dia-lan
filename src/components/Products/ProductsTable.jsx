@@ -109,7 +109,12 @@ function ProductsTableRow({
         setIsEditingStock(false);
         const parsed = parseStockInput(stockDraft, isGranel);
         if (parsed !== null && parsed >= 0) {
-            onSetDirectStock?.(p.id, parsed);
+            const delta = adjustStockValue(parsed, -currentStock, isGranel);
+            if (delta !== 0) {
+                setPendingDelta(delta);
+            } else {
+                setPendingDelta(0);
+            }
         } else if (stockDraft.trim() !== '') {
             showToast('Valor de stock inválido', 'error');
         }

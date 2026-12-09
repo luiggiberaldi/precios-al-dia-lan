@@ -158,4 +158,38 @@ describe('ProductCard · cambio de stock pendiente', () => {
             note: 'Compra / reposición (+2 Bultos · +24)',
         });
     });
+
+    it('al escribir un stock directo abre la barra de confirmación en vez de guardar silenciosamente', async () => {
+        const onAdjustStock = vi.fn().mockResolvedValue(undefined);
+        renderCard({ product: { stock: -10 }, onAdjustStock });
+
+        // Tocar el número (-10) y escribir 20
+        fireEvent.click(screen.getByTitle('Toca para editar el stock'));
+        const input = screen.getByRole('spinbutton');
+        fireEvent.change(input, { target: { value: '20' } });
+        fireEvent.blur(input);
+
+        // NO guarda directo ni llama a onAdjustStock antes de confirmar
+        expect(onAdjustStock).not.toHaveBeenCalled();
+        expect(pending().textContent).toContain('-10 → 20 (+30)');
+
+        // Al pulsar Cancelar se descarta sin guardar
+        fireEvent.click(screen.getByText('Cancelar'));
+        expect(screen.queryByTestId('stock-pending')).toBeNull();
+        expect(onAdjustStock).not.toHaveBeenCalled();
+
+        // Volver a escribir 20, elegir motivo Compra y Confirmar
+        fireEvent.click(screen.getByTitle('Toca para editar el stock'));
+        const input2 = screen.getByRole('spinbutton');
+        fireEvent.change(input2, { target: { value: '20' } });
+        fireEvent.blur(input2);
+        fireEvent.click(screen.getByText('Compra'));
+        await act(async () => { fireEvent.click(screen.getByText('Confirmar')); });
+
+        expect(onAdjustStock).toHaveBeenCalledTimes(1);
+        expect(onAdjustStock).toHaveBeenCalledWith('p1', 30, {
+            reason: 'COMPRA',
+            note: 'Compra / reposición',
+        });
+    });
 });

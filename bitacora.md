@@ -1189,3 +1189,24 @@
 - Release `v2.3.24`: versión actualizada en `desktop/package.json`, `docs/ESTADO-ACTUAL.md` y `AGENT.md` (RBAC 3 estados + aprobación al confirmar, nombre libre de caja en Equipos y limpieza de QR en Sistema).
 **Casos y errores:** mejoras de fondo 4 y 5 de la auditoría RBAC/Carnets (sin cambios de esquema SQL ni reglas de dinero).
 **Verificación:** `vitest` (`permissions`, `badgeAndOverrides`, `memberFormRolePack`), `ESLint` en archivos modificados, `bun run build` y `bun run docs:check`. No verificado aún con clics en pantalla real ni escáner láser USB físico.
+
+
+## 2026-12-09 — Cabeceras de seguridad HTTP en activos estáticos de Cloudflare (`public/_headers`)
+
+**Contexto:** al verificar en vivo el despliegue de `preciosaldia-lan-supervisor`, se confirmó que Cloudflare sirve `index.html` directo desde la caché estática sin pasar por el Worker; el dueño aprobó añadir `public/_headers` para blindar también la ruta `/` sin gastar invocaciones.
+**Cambios:**
+- `public/_headers` (nuevo): agrega `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy` (con `camera=(self)` para el escáner QR), `HSTS`, `CSP` y `Cache-Control: no-cache` en `index.html`, `sw.js` y `manifest.webmanifest`.
+**Casos y errores:** endurecimiento de cabeceras HTTP en Cloudflare; sin cambios de lógica ni base de datos.
+**Verificación:** `bun run build`, `wrangler deploy -c wrangler.lan-web.jsonc`, `HEAD` en vivo sobre `/` confirmando cabeceras activas y `bun run docs:check`.
+
+
+## 2026-12-09 — Confirmación obligatoria al escribir stock directo en Inventario (Tarjeta y Tabla)
+
+**Contexto:** el dueño notó que tocar el número de stock en una tarjeta de Inventario y escribir un valor guardaba silenciosamente al hacer clic afuera (`onBlur`), saltándose la confirmación y los motivos que sí piden `−` y `+`.
+**Cambios:**
+- `src/components/Products/ProductCard.jsx` y `src/components/Products/ProductsTable.jsx`: `commitStockEdit` convierte el nuevo valor en `pendingDelta` (`nuevo - actual`) y abre la misma barra ámbar de confirmación (`Anterior → Nuevo`, motivos rápidos y `Cancelar` / `Confirmar`), además de indicar `en uds` mientras se edita.
+- `tests/productCardPendingStock.test.jsx`: nueva prueba verificando que escribir stock directo no guarda hasta pulsar `Confirmar` y respeta `Cancelar` y el motivo elegido.
+- `src/components/Settings/tabs/SettingsTabSistema.jsx`: ocultado también el bloque legado «Generar ID único para esta estación» en modo LAN/Nube (`!isNubeAccountsEnabled()`).
+- Release `v2.3.25`: versión actualizada en `desktop/package.json`, `docs/ESTADO-ACTUAL.md` y `AGENT.md` (confirmación de stock directo en Inventario, limpieza de bloque de ID duplicado en Sistema y `public/_headers` en Cloudflare).
+**Casos y errores:** prevención de errores en ajuste manual de inventario y limpieza de Sistema; sin cambios de base de datos ni reglas de dinero.
+**Verificación:** `vitest` (`productCardPendingStock`, `productsTable`), ESLint (`0` errores) y `bun run docs:check`. No verificado aún con clic manual en pantalla.

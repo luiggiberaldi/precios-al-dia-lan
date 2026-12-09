@@ -768,24 +768,26 @@ export default function SettingsTabSistema({
                         </div>
                     )}
 
-                    {/* Dos equipos con el mismo ID: separar esta estación */}
-                    <div className="mt-3 p-3.5 rounded-2xl border border-amber-200/80 dark:border-amber-800/40 bg-amber-50/60 dark:bg-amber-950/20">
-                        <p className="text-xs font-bold text-amber-900 dark:text-amber-200 leading-snug">
-                            ¿Dos equipos muestran el mismo ID? Genera uno propio y único para esta estación.
-                        </p>
-                        <button
-                            type="button"
-                            onClick={() => { triggerHaptic?.(); setShowIdFixConfirm(true); }}
-                            disabled={fixingId}
-                            className="mt-2.5 w-full flex items-center justify-center gap-1.5 px-3.5 py-2.5 min-h-[44px] rounded-xl bg-amber-500 hover:bg-amber-600 disabled:opacity-60 text-white text-xs font-black uppercase tracking-wider transition-all active:scale-[0.98] cursor-pointer"
-                        >
-                            <Fingerprint size={14} className="shrink-0" />
-                            <span>{fixingId ? 'Generando ID único…' : 'Generar ID único para esta estación'}</span>
-                        </button>
-                        <p className="mt-2 text-[11px] font-medium text-amber-900/90 dark:text-amber-200/90 leading-snug">
-                            No borra ventas, inventario ni la licencia actual; solo cambia el ID de esta estación.
-                        </p>
-                    </div>
+                    {/* Dos equipos con el mismo ID: separar esta estación (solo modo legado sin cuentas) */}
+                    {!isNubeAccountsEnabled() && (
+                        <div className="mt-3 p-3.5 rounded-2xl border border-amber-200/80 dark:border-amber-800/40 bg-amber-50/60 dark:bg-amber-950/20">
+                            <p className="text-xs font-bold text-amber-900 dark:text-amber-200 leading-snug">
+                                ¿Dos equipos muestran el mismo ID? Genera uno propio y único para esta estación.
+                            </p>
+                            <button
+                                type="button"
+                                onClick={() => { triggerHaptic?.(); setShowIdFixConfirm(true); }}
+                                disabled={fixingId}
+                                className="mt-2.5 w-full flex items-center justify-center gap-1.5 px-3.5 py-2.5 min-h-[44px] rounded-xl bg-amber-500 hover:bg-amber-600 disabled:opacity-60 text-white text-xs font-black uppercase tracking-wider transition-all active:scale-[0.98] cursor-pointer"
+                            >
+                                <Fingerprint size={14} className="shrink-0" />
+                                <span>{fixingId ? 'Generando ID único…' : 'Generar ID único para esta estación'}</span>
+                            </button>
+                            <p className="mt-2 text-[11px] font-medium text-amber-900/90 dark:text-amber-200/90 leading-snug">
+                                No borra ventas, inventario ni la licencia actual; solo cambia el ID de esta estación.
+                            </p>
+                        </div>
+                    )}
                 </SectionCard>
             </div>
 
