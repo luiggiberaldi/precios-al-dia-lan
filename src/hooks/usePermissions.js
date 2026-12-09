@@ -15,6 +15,9 @@ import {
     can as canPerm,
     canAny as canAnyPerm,
     canAll as canAllPerm,
+    permissionMode as permissionModePerm,
+    canWithApproval as canWithApprovalPerm,
+    needsApproval as needsApprovalPerm,
     isOwnerRole,
     isManagerRole,
     isPrivilegedRole,
@@ -67,6 +70,30 @@ export function usePermissions() {
         [usuarioActivo, requireLogin, rbacRev],
     );
 
+    const permissionMode = useCallback(
+        (permission) => {
+            void rbacRev;
+            return permissionModePerm(usuarioActivo, permission, { requireLogin });
+        },
+        [usuarioActivo, requireLogin, rbacRev],
+    );
+
+    const canWithApproval = useCallback(
+        (permission) => {
+            void rbacRev;
+            return canWithApprovalPerm(usuarioActivo, permission, { requireLogin });
+        },
+        [usuarioActivo, requireLogin, rbacRev],
+    );
+
+    const needsApproval = useCallback(
+        (permission) => {
+            void rbacRev;
+            return needsApprovalPerm(usuarioActivo, permission, { requireLogin });
+        },
+        [usuarioActivo, requireLogin, rbacRev],
+    );
+
     return {
         role,
         usuarioActivo,
@@ -74,6 +101,9 @@ export function usePermissions() {
         can,
         canAny,
         canAll,
+        permissionMode,
+        canWithApproval,
+        needsApproval,
         isOwner: !requireLogin || isOwnerRole(usuarioActivo),
         isManager: !requireLogin || isManagerRole(usuarioActivo),
         isPrivileged: !requireLogin || isPrivilegedRole(usuarioActivo),

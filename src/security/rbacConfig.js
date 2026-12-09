@@ -26,6 +26,7 @@ export const RBAC_UPDATED_EVENT = 'pda_rbac_updated';
 
 const EMPTY_CONFIG = Object.freeze({
     rolePermissions: {},
+    roleApprovalPermissions: {},
     memberOverrides: {},
     memberBadges: {},
     allowQuickAuth: true,
@@ -52,6 +53,7 @@ export function readRbacConfig(storage) {
         if (!parsed || typeof parsed !== 'object') return { ...EMPTY_CONFIG };
         return {
             rolePermissions: parsed.rolePermissions && typeof parsed.rolePermissions === 'object' ? parsed.rolePermissions : {},
+            roleApprovalPermissions: parsed.roleApprovalPermissions && typeof parsed.roleApprovalPermissions === 'object' ? parsed.roleApprovalPermissions : {},
             memberOverrides: parsed.memberOverrides && typeof parsed.memberOverrides === 'object' ? parsed.memberOverrides : {},
             memberBadges: parsed.memberBadges && typeof parsed.memberBadges === 'object' ? parsed.memberBadges : {},
             allowQuickAuth: parsed.allowQuickAuth !== false,
@@ -97,12 +99,55 @@ export function setRolePermission(role, permission, allowed, defaultPermissionsS
     }, storage);
 }
 
+/**
+ * Define el modo de un permiso en un rol (`allow` = libre, `approval` = pide carnet/PIN, `deny` = oculto).
+ */
+export function setRolePermissionMode(role, permission, mode, defaultPermissionsSet, defaultApprovalSet, storage) {
+    if (!role || role === 'DUENO' || !permission) return;
+    if (!['allow', 'approval', 'deny'].includes(mode)) return;
+    const cfg = readRbacConfig(storage);
+
+    const currentAllow = Array.isArray(cfg.rolePermissions[role])
+        ? [...cfg.rolePermissions[role]]
+        : Array.from(defaultPermissionsSet || []);
+    const allowSet = new Set(currentAllow);
+
+    const currentApproval = Array.isArray(cfg.roleApprovalPermissions[role])
+        ? [...cfg.roleApprovalPermissions[role]]
+        : Array.from(defaultApprovalSet || []);
+    const approvalSet = new Set(currentApproval);
+
+    if (mode === 'allow') {
+        allowSet.add(permission);
+        approvalSet.delete(permission);
+    } else if (mode === 'approval') {
+        allowSet.delete(permission);
+        approvalSet.add(permission);
+    } else {
+        allowSet.delete(permission);
+        approvalSet.delete(permission);
+    }
+
+    saveRbacConfig({
+        ...cfg,
+        rolePermissions: {
+            ...cfg.rolePermissions,
+            [role]: [...allowSet],
+        },
+        roleApprovalPermissions: {
+            ...cfg.roleApprovalPermissions,
+            [role]: [...approvalSet],
+        },
+    }, storage);
+}
+
 /** Restaura la matriz de permisos de todos los roles a los valores recomendados de fábrica. */
 export function resetRolePermissions(storage) {
     const cfg = readRbacConfig(storage);
     saveRbacConfig({
         ...cfg,
         rolePermissions: {},
+        roleApprovalPermissions: {},
     }, storage);
 }
 

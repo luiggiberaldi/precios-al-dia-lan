@@ -355,7 +355,12 @@ export default function NubeTeamSettings({ autoLockMinutes, setAutoLockMinutes, 
                 const appUser = { id: m.id, nombre: m.display_name, rol: svc.toAppRole(m.role) };
                 const appRole = normalizeRole(appUser);
                 const cfg = readRbacConfig();
-                const roleBaseHas = (permKey) => {
+                const memberPack = getMemberPack(m.id, appRole);
+                const effectiveBaseHas = (permKey) => {
+                    if (memberPack) {
+                        if (Array.isArray(memberPack.deny) && memberPack.deny.includes(permKey)) return false;
+                        if (Array.isArray(memberPack.allow) && memberPack.allow.includes(permKey)) return true;
+                    }
                     const custom = cfg.rolePermissions?.[appRole];
                     if (Array.isArray(custom)) return custom.includes(permKey);
                     return Boolean(ROLE_PERMISSIONS[appRole]?.has(permKey));
@@ -393,7 +398,7 @@ export default function NubeTeamSettings({ autoLockMinutes, setAutoLockMinutes, 
                                                     key={item.key}
                                                     type="button"
                                                     onClick={() => {
-                                                        setMemberPermissionOverride(m.id, item.key, !active, roleBaseHas(item.key));
+                                                        setMemberPermissionOverride(m.id, item.key, !active, effectiveBaseHas(item.key));
                                                         triggerHaptic?.();
                                                     }}
                                                     className={`w-full flex items-center justify-between gap-3 px-3 py-2 rounded-xl border text-left transition-all ${active

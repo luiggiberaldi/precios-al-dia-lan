@@ -112,6 +112,7 @@ function PackForm({ pack, onSave, onCancel }) {
 export default function RolePacksEditor({ showToast, triggerHaptic }) {
     const [, setTick] = useState(0);
     const [editing, setEditing] = useState(null); // null | 'new' | pack
+    const [confirmDeleteId, setConfirmDeleteId] = useState(null);
     useEffect(() => {
         const bump = () => setTick((v) => v + 1);
         window.addEventListener(RBAC_UPDATED_EVENT, bump);
@@ -132,7 +133,11 @@ export default function RolePacksEditor({ showToast, triggerHaptic }) {
     };
     const remove = (p) => {
         const n = counts[p.id] || 0;
-        if (n && typeof window !== 'undefined' && !window.confirm(`${n} empleado(s) usan «${p.name}». Volverán a los permisos de su rol. ¿Borrar?`)) return;
+        if (n && confirmDeleteId !== p.id) {
+            setConfirmDeleteId(p.id);
+            return;
+        }
+        setConfirmDeleteId(null);
         deleteRolePack(p.id);
         showToast?.(`Paquete «${p.name}» borrado`, 'info');
     };
@@ -149,18 +154,31 @@ export default function RolePacksEditor({ showToast, triggerHaptic }) {
                     {packs.map((p) => (editing?.id === p.id ? (
                         <PackForm key={p.id} pack={p} onSave={save} onCancel={() => setEditing(null)} />
                     ) : (
-                        <div key={p.id} className="flex items-center gap-3 rounded-2xl border border-slate-100 dark:border-slate-800 px-3 py-2.5" data-testid={`role-pack-${p.name}`}>
-                            <div className="flex-1 min-w-0">
-                                <p className="text-sm font-black text-slate-800 dark:text-white truncate">{p.name}</p>
-                                <p className="text-[11px] text-slate-500">
-                                    {ROLE_META[p.baseRole]?.label}
-                                    {p.allow?.length ? ` · +${p.allow.length} permiso(s)` : ''}
-                                    {p.deny?.length ? ` · −${p.deny.length}` : ''}
-                                    {counts[p.id] ? ` · ${counts[p.id]} empleado(s)` : ''}
-                                </p>
+                        <div key={p.id} className="rounded-2xl border border-slate-100 dark:border-slate-800 px-3 py-2.5 space-y-2" data-testid={`role-pack-${p.name}`}>
+                            <div className="flex items-center gap-3">
+                                <div className="flex-1 min-w-0">
+                                    <p className="text-sm font-black text-slate-800 dark:text-white truncate">{p.name}</p>
+                                    <p className="text-[11px] text-slate-500">
+                                        {ROLE_META[p.baseRole]?.label}
+                                        {p.allow?.length ? ` · +${p.allow.length} permiso(s)` : ''}
+                                        {p.deny?.length ? ` · −${p.deny.length}` : ''}
+                                        {counts[p.id] ? ` · ${counts[p.id]} empleado(s)` : ''}
+                                    </p>
+                                </div>
+                                <button type="button" onClick={() => { setConfirmDeleteId(null); setEditing(p); }} title="Editar" className="p-2 rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"><Pencil size={15} /></button>
+                                <button type="button" onClick={() => remove(p)} title="Borrar" data-testid={`role-pack-delete-${p.name}`} className="p-2 rounded-xl text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30"><Trash2 size={15} /></button>
                             </div>
-                            <button type="button" onClick={() => setEditing(p)} title="Editar" className="p-2 rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"><Pencil size={15} /></button>
-                            <button type="button" onClick={() => remove(p)} title="Borrar" data-testid={`role-pack-delete-${p.name}`} className="p-2 rounded-xl text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30"><Trash2 size={15} /></button>
+                            {confirmDeleteId === p.id && (
+                                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/50 px-3 py-2 text-xs">
+                                    <span className="font-bold text-rose-700 dark:text-rose-300">
+                                        {counts[p.id]} empleado(s) usan «{p.name}» y volverán a los permisos de su puesto. ¿Borrar?
+                                    </span>
+                                    <div className="flex items-center gap-1.5">
+                                        <button type="button" onClick={() => setConfirmDeleteId(null)} className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 font-bold border border-slate-200 dark:border-slate-700">Cancelar</button>
+                                        <button type="button" onClick={() => remove(p)} data-testid={`role-pack-confirm-delete-${p.name}`} className="px-2.5 py-1 rounded-lg bg-rose-600 text-white font-black">Sí, borrar</button>
+                                    </div>
+                                </div>
+                            )}
                         </div>
                     )))}
                     {editing === 'new' ? (

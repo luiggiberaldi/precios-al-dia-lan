@@ -50,6 +50,7 @@ export default function SalesHistory({
     onRecycleSale,
     onPrintTicket,
     isAdmin,
+    canVoidDirect = null,
     copEnabled,
     copPrimary,
     tasaCop,
@@ -887,14 +888,17 @@ export default function SalesHistory({
                                             </button>
                                         )}
 
-                                        {!isAllCajas && !s._deviceId && !isCanceled && !s.cajaCerrada && onVoidSale && (
-                                            <button
-                                                onClick={(e) => { e.stopPropagation(); onVoidSale(s); }}
-                                                title={isAdmin ? 'Anular venta' : 'Anular venta (requiere PIN o carnet de encargado)'}
-                                                className="min-h-[44px] py-2.5 px-3 bg-slate-100 dark:bg-slate-900 text-red-600 dark:text-red-400 hover:bg-red-50 hover:dark:bg-red-900/30 font-bold rounded-xl transition-colors flex justify-center items-center gap-1.5 text-xs border border-slate-200 dark:border-slate-800 shadow-sm active:scale-95">
-                                                {isAdmin ? <Ban size={14} /> : <LockIcon size={13} />} Anular
-                                            </button>
-                                        )}
+                                        {!isAllCajas && !s._deviceId && !isCanceled && !s.cajaCerrada && onVoidSale && (() => {
+                                            const directVoid = canVoidDirect !== null ? Boolean(canVoidDirect) : Boolean(isAdmin);
+                                            return (
+                                                <button
+                                                    onClick={(e) => { e.stopPropagation(); onVoidSale(s); }}
+                                                    title={directVoid ? 'Anular venta' : 'Anular venta (requiere PIN o carnet de encargado)'}
+                                                    className="min-h-[44px] py-2.5 px-3 bg-slate-100 dark:bg-slate-900 text-red-600 dark:text-red-400 hover:bg-red-50 hover:dark:bg-red-900/30 font-bold rounded-xl transition-colors flex justify-center items-center gap-1.5 text-xs border border-slate-200 dark:border-slate-800 shadow-sm active:scale-95">
+                                                    {directVoid ? <Ban size={14} /> : <LockIcon size={13} />} Anular
+                                                </button>
+                                            );
+                                        })()}
                                         {!isCanceled && s.cajaCerrada && (
                                             <div title="Venta protegida por Cierre de Caja" className="min-h-[44px] py-2.5 px-3 bg-slate-50 dark:bg-slate-900 text-slate-400 font-bold rounded-xl flex justify-center items-center gap-1.5 text-[10px] uppercase border border-slate-100 dark:border-slate-800 tracking-wider cursor-not-allowed">
                                                 <LockIcon size={12} /> Cerrada

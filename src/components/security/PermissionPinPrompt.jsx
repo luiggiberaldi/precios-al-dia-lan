@@ -21,6 +21,8 @@ export default function PermissionPinPrompt({
     requiredPermission,
     actionLabel = 'esta acción',
     description = 'Un Dueño o Encargado puede aprobar con su PIN o pasando su carnet por el lector.',
+    // Resumen exacto de lo que se está aprobando (ej. monto y motivo) para no firmar cheques en blanco.
+    summary = '',
     // Anular: devuelve en `onAuthorized({ credential })` la firma de quien autorizó (CASO-011).
     keepCredential = false,
 }) {
@@ -139,6 +141,16 @@ export default function PermissionPinPrompt({
                         <X size={18} />
                     </button>
                 </div>
+
+                {/* Resumen exacto de la operación a aprobar */}
+                {summary && (
+                    <div
+                        data-testid="permission-pin-summary"
+                        className="px-3.5 py-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 text-amber-900 dark:text-amber-200 text-xs font-black leading-snug"
+                    >
+                        {summary}
+                    </div>
+                )}
 
                 {/* Indicador visual de escaneo por carnet */}
                 <div className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-800/40 text-emerald-700 dark:text-emerald-300 text-xs font-semibold">

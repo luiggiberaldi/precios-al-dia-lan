@@ -1,5 +1,5 @@
 import React from 'react';
-import { ShoppingCart, Plus, Minus, X, CheckCircle, Package, Trash2, DollarSign, Percent, Search, Pause, Wallet, UserPlus, UserCheck, Receipt, RotateCcw, List, LayoutList } from 'lucide-react';
+import { ShoppingCart, Plus, Minus, X, CheckCircle, Package, Trash2, DollarSign, Percent, Search, Pause, Wallet, UserPlus, UserCheck, Receipt, RotateCcw, List, LayoutList, Lock } from 'lucide-react';
 import { formatBs, formatCop, getCop, formatUsd } from '../../utils/calculatorUtils';
 import { mulR, round3 } from '../../utils/dinero';
 import SmartImage from '../SmartImage';
@@ -22,6 +22,7 @@ export default function CartPanel({
     cartItemCount,
     discountData,
     onOpenDiscount,
+    discountRequiresAuth = false,
     updateQty,
     removeFromCart,
     onRestoreItem = null,
@@ -871,6 +872,7 @@ export default function CartPanel({
                 <button
                     onClick={() => { triggerHaptic && triggerHaptic(); onOpenDiscount(); }}
                     disabled={cart.length === 0}
+                    title={discountRequiresAuth ? 'Requiere PIN o carnet de encargado para aplicar descuento' : undefined}
                     className={`w-full rounded-xl flex items-center justify-between transition-all outline-none focus:ring-2 focus:ring-brand/50 ${discountData?.active ? 'py-2 sm:py-2.5 px-3 sm:px-4 bg-amber-100/80 dark:bg-amber-900/40 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800/60' : 'py-1.5 px-3 bg-slate-50 dark:bg-slate-800/50 text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200 border border-slate-200 dark:border-slate-700 disabled:opacity-50 disabled:cursor-not-allowed'}`}
                 >
                     <div className="flex items-center gap-2">
@@ -879,6 +881,15 @@ export default function CartPanel({
                             {discountData?.active ? 'Descuento Aplicado' : 'Añadir Descuento'}
                         </span>
                     </div>
+                    {!discountData?.active && discountRequiresAuth && (
+                        <span
+                            data-testid="discount-requires-auth-badge"
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-100/90 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300 text-[10px] font-black"
+                        >
+                            <Lock size={11} />
+                            Carnet/PIN
+                        </span>
+                    )}
                     {discountData?.active && (
                         <div className="flex items-center gap-2">
                             <span className="text-[10px] sm:text-xs font-bold bg-amber-200 dark:bg-amber-800/80 px-2 py-0.5 rounded-md">

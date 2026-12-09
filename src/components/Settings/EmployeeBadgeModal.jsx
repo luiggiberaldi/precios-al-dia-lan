@@ -21,6 +21,11 @@ export default function EmployeeBadgeModal({
 }) {
     const [qrDataUrl, setQrDataUrl] = useState('');
     const [busy, setBusy] = useState(false);
+    const [confirmAction, setConfirmAction] = useState(null); // null | 'regenerate' | 'revoke'
+
+    useEffect(() => {
+        if (!isOpen) setConfirmAction(null);
+    }, [isOpen, user?.id]);
 
     const businessName = useMemo(() => {
         try { return localStorage.getItem('business_name') || 'Precios al Día'; } catch { return 'Precios al Día'; }
@@ -49,11 +54,21 @@ export default function EmployeeBadgeModal({
     const hasExistingBadge = Boolean(user.badgeHash || badgeCode);
 
     const handleGenerate = async () => {
+        if (hasExistingBadge && confirmAction !== 'regenerate') {
+            setConfirmAction('regenerate');
+            return;
+        }
+        setConfirmAction(null);
         setBusy(true);
         try { await onGenerate?.(user.id); } finally { setBusy(false); }
     };
 
     const handleRevoke = () => {
+        if (confirmAction !== 'revoke') {
+            setConfirmAction('revoke');
+            return;
+        }
+        setConfirmAction(null);
         onRevoke?.(user.id);
     };
 
@@ -166,6 +181,21 @@ export default function EmployeeBadgeModal({
                             <span>Imprime o guarda este carnet ahora. Por seguridad, el código no se vuelve a mostrar al cerrar (si se pierde, genera uno nuevo).</span>
                         </div>
 
+                        {confirmAction === 'regenerate' ? (
+                            <div className="rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/40 p-3 space-y-2">
+                                <p className="text-xs font-bold text-amber-800 dark:text-amber-200">
+                                    El carnet impreso anterior dejará de funcionar de inmediato. ¿Generar uno nuevo?
+                                </p>
+                                <div className="flex gap-2">
+                                    <button type="button" onClick={() => setConfirmAction(null)} className="flex-1 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-bold text-xs">
+                                        Cancelar
+                                    </button>
+                                    <button type="button" onClick={handleGenerate} disabled={busy} className="flex-1 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-black text-xs">
+                                        Sí, generar nuevo
+                                    </button>
+                                </div>
+                            </div>
+                        ) : (
                         <div className="flex gap-2">
                             <button
                                 type="button"
@@ -184,6 +214,7 @@ export default function EmployeeBadgeModal({
                                 <RefreshCw size={14} /> Nuevo
                             </button>
                         </div>
+                        )}
                     </>
                 ) : (
                     <div className="space-y-3 text-center py-2">
@@ -192,6 +223,28 @@ export default function EmployeeBadgeModal({
                                 ? 'Este empleado ya tiene un carnet activo. Puedes generar uno nuevo (el anterior dejará de funcionar) o revocarlo si se perdió.'
                                 : 'Crea un carnet con código de barras y QR para que este empleado pueda entrar o autorizar acciones mostrándolo al lector.'}
                         </p>
+                        {confirmAction ? (
+                            <div className="rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/40 p-3 space-y-2 text-left">
+                                <p className="text-xs font-bold text-amber-800 dark:text-amber-200">
+                                    {confirmAction === 'regenerate'
+                                        ? 'El carnet anterior dejará de funcionar en todas las cajas. ¿Generar uno nuevo?'
+                                        : 'Este carnet dejará de funcionar de inmediato en todas las cajas. ¿Revocarlo?'}
+                                </p>
+                                <div className="flex gap-2">
+                                    <button type="button" onClick={() => setConfirmAction(null)} className="flex-1 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-bold text-xs">
+                                        Cancelar
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={confirmAction === 'regenerate' ? handleGenerate : handleRevoke}
+                                        disabled={busy}
+                                        className={`flex-1 py-2 rounded-xl text-white font-black text-xs ${confirmAction === 'revoke' ? 'bg-rose-600 hover:bg-rose-700' : 'bg-amber-600 hover:bg-amber-700'}`}
+                                    >
+                                        {confirmAction === 'regenerate' ? 'Sí, regenerar' : 'Sí, revocar'}
+                                    </button>
+                                </div>
+                            </div>
+                        ) : (
                         <div className="flex flex-col gap-2">
                             <button
                                 type="button"
@@ -212,6 +265,7 @@ export default function EmployeeBadgeModal({
                                 </button>
                             )}
                         </div>
+                        )}
                     </div>
                 )}
             </div>

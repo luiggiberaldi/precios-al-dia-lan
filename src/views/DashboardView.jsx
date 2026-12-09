@@ -102,14 +102,17 @@ export default function DashboardView({ rates, triggerHaptic, onNavigate, theme,
     const { deviceId } = useSecurity();
     const requireLogin = useAuthStore(s => s.requireLogin);
     const usuarioActivo = useAuthStore(s => s.usuarioActivo);
-    const { can, isCajero, isManager } = usePermissions();
+    const { can, canWithApproval, needsApproval, isCajero, isManager } = usePermissions();
     const isAdmin = isManager;
     const canManageCash = can(PERMISSIONS.CASH_MANAGE);
-    const canRegisterExpenses = can(PERMISSIONS.CASH_EXPENSES);
-    const canEditRate = can(PERMISSIONS.RATES_ADJUST);
+    const canRegisterExpenses = canWithApproval(PERMISSIONS.CASH_EXPENSES);
+    const needsExpensesApproval = needsApproval(PERMISSIONS.CASH_EXPENSES);
+    const canEditRate = canWithApproval(PERMISSIONS.RATES_ADJUST);
+    const needsRateApproval = needsApproval(PERMISSIONS.RATES_ADJUST);
     const canViewProfit = can(PERMISSIONS.REPORTS_PROFIT);
     const canViewAllCajas = can(PERMISSIONS.SALES_VIEW_ALL_CAJAS);
     const canViewSuppliers = can(PERMISSIONS.TAB_SUPPLIERS);
+    const [pendingDashboardAuth, setPendingDashboardAuth] = useState(null);
     const { log: auditLog } = useAudit();
     const { products, setProducts, isLoadingProducts, effectiveRate: bcvRate, copEnabled, copPrimary, tasaCop } = useProductContext();
     const { rateMode } = useRateContext();
@@ -370,7 +373,7 @@ export default function DashboardView({ rates, triggerHaptic, onNavigate, theme,
         dropVoidAuth();
         setVoidReason('');
         if (!can(PERMISSIONS.SALES_VOID)) {
-            if (!readRbacConfig().allowQuickAuth) {
+            if (!needsApproval(PERMISSIONS.SALES_VOID)) {
                 showToast('No tienes permiso para anular ventas.', 'error');
                 return;
             }
@@ -759,7 +762,20 @@ export default function DashboardView({ rates, triggerHaptic, onNavigate, theme,
             {/* Encabezado persistente fuera del scroll: 0 fugas arriba del header, techo visual limpio (NN/g). */}
             <DashboardSummary {...{
                 isScrolled, logoSrc, logoIsCustom, triggerHaptic,
-                onOpenRateModal: canEditRate ? () => setIsRateModalOpen(true) : null,
+                onOpenRateModal: canEditRate
+                    ? () => {
+                        if (needsRateApproval) {
+                            setPendingDashboardAuth({
+                                permission: PERMISSIONS.RATES_ADJUST,
+                                actionLabel: 'ajustar tasa manual',
+                                summary: 'Cambiar la tasa de cambio manual',
+                                onConfirm: () => setIsRateModalOpen(true),
+                            });
+                            return;
+                        }
+                        setIsRateModalOpen(true);
+                    }
+                    : null,
                 canEditRate,
                 bcvRate, rateMode, onNavigate,
                 requireLogin, usuarioActivo, logout: () => useAuthStore.getState().logout(), timeString, formattedDate, copEnabled, tasaCop
@@ -791,7 +807,8 @@ export default function DashboardView({ rates, triggerHaptic, onNavigate, theme,
                         bcvRate={bcvRate}
                         totalSalesCount={sales.filter(s => s.tipo === 'VENTA' || s.tipo === 'VENTA_FIADA' || s.tipo === 'VENTA_CASHEA').length}
                         isAdmin={!isCajero || canViewAllCajas}
-                        onVoidSale={handleVoidSale}
+                        canVoidDirect={can(PERMISSIONS.SALES_VOID)}
+                        onVoidSale={canWithApproval(PERMISSIONS.SALES_VOID) ? handleVoidSale : null}
                         onShareWhatsApp={handleShareWhatsApp}
                         onDownloadPDF={handleDownloadPDF}
                         onOpenDeleteModal={() => setIsDeleteModalOpen(true)}
@@ -1070,6 +1087,9 @@ export default function DashboardView({ rates, triggerHaptic, onNavigate, theme,
                 onClose={() => setPendingVoidAuthSale(null)}
                 requiredPermission={PERMISSIONS.SALES_VOID}
                 actionLabel="anular venta"
+                summary={pendingVoidAuthSale
+                    ? `Anular venta ${formatSaleCode(pendingVoidAuthSale)} · $${Number(pendingVoidAuthSale.totalUsd || 0).toFixed(2)}`
+                    : ''}
                 keepCredential
                 onAuthorized={({ authorizer, credential }) => {
                     const sale = pendingVoidAuthSale;
@@ -1077,6 +1097,20 @@ export default function DashboardView({ rates, triggerHaptic, onNavigate, theme,
                     setVoidAuth(credential ? { credential, authorizer } : null);
                     showToast(`Autorizado por ${authorizer?.nombre || 'Encargado'}`, 'success');
                     if (sale) setVoidSaleTarget(sale);
+                }}
+            />
+
+            <PermissionPinPrompt
+                isOpen={Boolean(pendingDashboardAuth)}
+                onClose={() => setPendingDashboardAuth(null)}
+                requiredPermission={pendingDashboardAuth?.permission || PERMISSIONS.CASH_EXPENSES}
+                actionLabel={pendingDashboardAuth?.actionLabel || 'esta acción'}
+                summary={pendingDashboardAuth?.summary || ''}
+                onAuthorized={({ authorizer }) => {
+                    const action = pendingDashboardAuth;
+                    setPendingDashboardAuth(null);
+                    showToast(`Autorizado por ${authorizer?.nombre || 'Encargado'}`, 'success');
+                    action?.onConfirm?.(authorizer);
                 }}
             />
 
@@ -1154,8 +1188,38 @@ export default function DashboardView({ rates, triggerHaptic, onNavigate, theme,
                 bcvRate={bcvRate}
                 tasaCop={tasaCop}
                 copEnabled={copEnabled}
-                registrarGasto={registrarGasto}
-                registrarAutoconsumo={registrarAutoconsumo}
+                registrarGasto={(params) => {
+                    if (!needsExpensesApproval) return registrarGasto(params);
+                    return new Promise((resolve) => {
+                        const desc = String(params?.description || 'Gasto de caja').trim();
+                        const usd = Math.abs(Number(params?.amountUsd) || 0).toFixed(2);
+                        setPendingDashboardAuth({
+                            permission: PERMISSIONS.CASH_EXPENSES,
+                            actionLabel: 'registrar gasto',
+                            summary: `Gasto: «${desc}» · $${usd}`,
+                            onConfirm: async (authorizer) => {
+                                const ok = await registrarGasto({ ...params, approvedBy: authorizer || { nombre: 'Encargado' } });
+                                resolve(ok);
+                            },
+                        });
+                    });
+                }}
+                registrarAutoconsumo={(params) => {
+                    if (!needsExpensesApproval) return registrarAutoconsumo(params);
+                    return new Promise((resolve) => {
+                        const desc = String(params?.description || 'Retiro de mercancía').trim();
+                        const usd = Math.abs(Number(params?.totalUsd) || 0).toFixed(2);
+                        setPendingDashboardAuth({
+                            permission: PERMISSIONS.CASH_EXPENSES,
+                            actionLabel: 'registrar retiro',
+                            summary: `Retiro / Autoconsumo: «${desc}» · $${usd}`,
+                            onConfirm: async (authorizer) => {
+                                const ok = await registrarAutoconsumo({ ...params, approvedBy: authorizer || { nombre: 'Encargado' } });
+                                resolve(ok);
+                            },
+                        });
+                    });
+                }}
                 anularGasto={anularGasto}
                 triggerHaptic={triggerHaptic}
             />

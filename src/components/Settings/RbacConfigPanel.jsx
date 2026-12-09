@@ -8,21 +8,26 @@
  * Todos los cambios se guardan en `pda_rbac_config_v1` y se sincronizan en todas las cajas LAN.
  */
 import { useState, useEffect } from 'react';
-import { ShieldCheck, RotateCcw, ScanBarcode, ChevronDown, ChevronUp } from 'lucide-react';
+import { ShieldCheck, RotateCcw, ScanBarcode, ChevronDown, ChevronUp, Lock } from 'lucide-react';
 import { SectionCard } from '../SettingsShared';
 import {
     ROLES,
     ROLE_META,
     ROLE_PERMISSIONS,
+    DEFAULT_ROLE_APPROVAL_PERMISSIONS,
     PERMISSION_GROUPS,
+    isApprovablePermission,
 } from '../../security/permissions';
 import {
     readRbacConfig,
     setRolePermission,
+    setRolePermissionMode,
     resetRolePermissions,
     setAllowQuickAuth,
     RBAC_UPDATED_EVENT,
 } from '../../security/rbacConfig';
+import { readBadgeVerifiers, BADGES_CHANGED_EVENT } from '../../nube/badgeAuth';
+import { useAuthStore } from '../../hooks/store/useAuthStore';
 
 const EDITABLE_ROLES = [ROLES.ENCARGADO, ROLES.INVENTARIO, ROLES.CAJERO];
 
@@ -30,16 +35,27 @@ export default function RbacConfigPanel({ showToast, triggerHaptic }) {
     const [selectedRole, setSelectedRole] = useState(ROLES.CAJERO);
     const [expanded, setExpanded] = useState(true);
     const [cfg, setCfg] = useState(() => readRbacConfig());
+    const [badgeCount, setBadgeCount] = useState(() => readBadgeVerifiers().length);
+    const localUsuarios = useAuthStore((s) => s.usuarios);
 
     useEffect(() => {
-        const sync = () => setCfg(readRbacConfig());
+        const sync = () => {
+            setCfg(readRbacConfig());
+            setBadgeCount(readBadgeVerifiers().length);
+        };
         window.addEventListener(RBAC_UPDATED_EVENT, sync);
+        window.addEventListener(BADGES_CHANGED_EVENT, sync);
         window.addEventListener('app_storage_update', sync);
         return () => {
             window.removeEventListener(RBAC_UPDATED_EVENT, sync);
+            window.removeEventListener(BADGES_CHANGED_EVENT, sync);
             window.removeEventListener('app_storage_update', sync);
         };
     }, []);
+
+    const hasAnyBadge = badgeCount > 0
+        || Object.keys(cfg.memberBadges || {}).length > 0
+        || (Array.isArray(localUsuarios) && localUsuarios.some((u) => Boolean(u?.badgeHash)));
 
     const isRolePermEnabled = (role, permKey) => {
         const custom = cfg.rolePermissions?.[role];
@@ -47,9 +63,32 @@ export default function RbacConfigPanel({ showToast, triggerHaptic }) {
         return Boolean(ROLE_PERMISSIONS[role]?.has(permKey));
     };
 
+    const getRolePermMode = (role, permKey) => {
+        if (isRolePermEnabled(role, permKey)) return 'allow';
+        if (isApprovablePermission(permKey)) {
+            const customApproval = cfg.roleApprovalPermissions?.[role];
+            const isApproval = Array.isArray(customApproval)
+                ? customApproval.includes(permKey)
+                : Boolean(DEFAULT_ROLE_APPROVAL_PERMISSIONS[role]?.has(permKey));
+            if (isApproval) return 'approval';
+        }
+        return 'deny';
+    };
+
     const handleToggle = (permKey) => {
         const current = isRolePermEnabled(selectedRole, permKey);
         setRolePermission(selectedRole, permKey, !current, ROLE_PERMISSIONS[selectedRole]);
+        triggerHaptic?.();
+    };
+
+    const handleSetMode = (permKey, mode) => {
+        setRolePermissionMode(
+            selectedRole,
+            permKey,
+            mode,
+            ROLE_PERMISSIONS[selectedRole],
+            DEFAULT_ROLE_APPROVAL_PERMISSIONS[selectedRole],
+        );
         triggerHaptic?.();
     };
 
@@ -71,7 +110,8 @@ export default function RbacConfigPanel({ showToast, triggerHaptic }) {
         );
     };
 
-    const hasCustomMatrix = Object.keys(cfg.rolePermissions || {}).length > 0;
+    const hasCustomMatrix = Object.keys(cfg.rolePermissions || {}).length > 0
+        || Object.keys(cfg.roleApprovalPermissions || {}).length > 0;
 
     return (
         <div className="col-span-full">
@@ -90,8 +130,13 @@ export default function RbacConfigPanel({ showToast, triggerHaptic }) {
                                 Autorización rápida con PIN o Carnet en caja
                             </p>
                             <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-snug">
-                                Permite que un cajero solicite aprobación (ej. anular venta) pasando el carnet de barras/QR o escribiendo el PIN de un encargado, sin cerrar su sesión.
+                                Permite configurar acciones de caja en modo <strong>Carnet/PIN</strong>: el botón aparece con candado y pide aprobación de un encargado al confirmar, sin cerrar la sesión del cajero.
                             </p>
+                            {cfg.allowQuickAuth && !hasAnyBadge && (
+                                <p className="text-[11px] font-semibold text-amber-700 dark:text-amber-300 mt-1 leading-snug">
+                                    Aún no hay carnets creados: toca el ícono de carnet en tu usuario arriba para imprimir el primero (mientras tanto pueden aprobar con PIN).
+                                </p>
+                            )}
                         </div>
                     </div>
                     <button
@@ -163,7 +208,74 @@ export default function RbacConfigPanel({ showToast, triggerHaptic }) {
                                     </h4>
                                     <div className="space-y-1.5">
                                         {group.items.map((item) => {
-                                            const active = isRolePermEnabled(selectedRole, item.key);
+                                            const approvable = isApprovablePermission(item.key);
+                                            const mode = getRolePermMode(selectedRole, item.key);
+                                            const active = mode === 'allow';
+                                            const isApproval = mode === 'approval';
+
+                                            if (approvable) {
+                                                return (
+                                                    <div
+                                                        key={item.key}
+                                                        data-testid={`rbac-perm-${selectedRole}-${item.key}`}
+                                                        className={`w-full flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 px-3 py-2 rounded-xl border transition-all ${active
+                                                            ? 'bg-white dark:bg-slate-900 border-emerald-200 dark:border-emerald-800/50 shadow-2xs'
+                                                            : isApproval
+                                                                ? 'bg-amber-50/70 dark:bg-amber-950/20 border-amber-200/80 dark:border-amber-800/40'
+                                                                : 'bg-slate-100/60 dark:bg-slate-900/40 border-transparent opacity-80'
+                                                        }`}
+                                                    >
+                                                        <div className="min-w-0 flex-1">
+                                                            <p className="text-xs font-bold text-slate-800 dark:text-white leading-tight">{item.label}</p>
+                                                            <p className="text-[10px] text-slate-500 dark:text-slate-400 leading-snug">{item.description}</p>
+                                                        </div>
+                                                        <div
+                                                            className="inline-flex items-center rounded-lg bg-slate-200/70 dark:bg-slate-800 p-0.5 shrink-0"
+                                                            role="group"
+                                                            aria-label={`Modo de ${item.label}`}
+                                                        >
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleSetMode(item.key, 'allow')}
+                                                                data-testid={`rbac-mode-${selectedRole}-${item.key}-allow`}
+                                                                className={`px-2 py-1 rounded-md text-[10px] font-black uppercase transition-all cursor-pointer ${active
+                                                                    ? 'bg-emerald-600 text-white shadow-xs'
+                                                                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white'
+                                                                }`}
+                                                            >
+                                                                Sí
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                disabled={!cfg.allowQuickAuth}
+                                                                onClick={() => handleSetMode(item.key, 'approval')}
+                                                                data-testid={`rbac-mode-${selectedRole}-${item.key}-approval`}
+                                                                title={cfg.allowQuickAuth
+                                                                    ? 'Visible con candado: pide Carnet o PIN de encargado al ejecutar'
+                                                                    : 'Activa primero la autorización rápida arriba'}
+                                                                className={`px-2 py-1 rounded-md text-[10px] font-black uppercase transition-all inline-flex items-center gap-0.5 ${isApproval && cfg.allowQuickAuth
+                                                                    ? 'bg-amber-500 text-white shadow-xs'
+                                                                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white disabled:opacity-40 disabled:cursor-not-allowed'
+                                                                }`}
+                                                            >
+                                                                <Lock size={9} /> Carnet
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleSetMode(item.key, 'deny')}
+                                                                data-testid={`rbac-mode-${selectedRole}-${item.key}-deny`}
+                                                                className={`px-2 py-1 rounded-md text-[10px] font-black uppercase transition-all cursor-pointer ${mode === 'deny' || (isApproval && !cfg.allowQuickAuth)
+                                                                    ? 'bg-slate-700 dark:bg-slate-600 text-white shadow-xs'
+                                                                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white'
+                                                                }`}
+                                                            >
+                                                                No
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                );
+                                            }
+
                                             return (
                                                 <button
                                                     key={item.key}

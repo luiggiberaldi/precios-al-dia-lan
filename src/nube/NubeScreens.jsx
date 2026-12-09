@@ -694,7 +694,7 @@ export function ManagePanel({
             )}
 
             <NubeError message={error} />
-            <DaySummary rows={summary} />
+            <DaySummary rows={summary} devices={devices} />
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start mb-5">
             <section className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/55 dark:bg-slate-950/40 p-4">
@@ -724,8 +724,11 @@ export function ManagePanel({
                                 ? summary.find((r) => (r.device_id && r.device_id === d.id) || (d.caja_letter && r.caja_letter === d.caja_letter))
                                 : null;
                             const isOpen = Boolean(dayRow?.caja_abierta);
+                            const customLabel = String(d.label || '').trim();
+                            const displayTitle = customLabel || (d.caja_letter ? `Caja ${d.caja_letter}` : 'Equipo de consulta');
+                            const receiptSuffix = d.role === 'caja' && d.caja_letter ? ` · Recibos #${d.caja_letter}` : '';
                             const roleSubtitle = d.role === 'caja'
-                                ? (dayRow ? (isOpen ? 'Caja de ventas · Turno abierto' : 'Caja de ventas · Cerrada') : 'Caja de ventas')
+                                ? `${dayRow ? (isOpen ? 'Caja de ventas · Turno abierto' : 'Caja de ventas · Cerrada') : 'Caja de ventas'}${receiptSuffix}`
                                 : 'Equipo de consulta';
                             return (
                                 <li key={d.id} className="flex items-center gap-3 rounded-xl border border-slate-200/75 dark:border-slate-800 bg-white dark:bg-slate-900 px-3.5 py-3 shadow-xs hover:border-slate-300 dark:hover:border-slate-700 transition-colors">
@@ -735,7 +738,7 @@ export function ManagePanel({
                                     <div className="flex-1 min-w-0">
                                         <div className="flex items-center gap-2 flex-wrap">
                                             <p className="text-sm font-black text-slate-800 dark:text-white truncate">
-                                                {describeDeviceLocation({ device: d }).device}
+                                                {displayTitle}
                                             </p>
                                             {isThis && (
                                                 <span className="inline-flex items-center rounded-full bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 text-[10px] font-extrabold text-emerald-700 dark:text-emerald-300">
@@ -768,7 +771,7 @@ export function ManagePanel({
                                                 );
                                             })()}
                                         </div>
-                                        <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium truncate mt-0.5 flex items-center gap-1.5" title={`ID técnico: ${d.id}`}>
+                                        <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium truncate mt-0.5 flex items-center gap-1.5">
                                             {d.role === 'caja' && dayRow && (
                                                 <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${isOpen ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-600'}`} aria-hidden="true" />
                                             )}
@@ -964,13 +967,20 @@ export function ManagePanel({
 const usd = (n) => `$${(Number(n) || 0).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 /** F5: hoy en todas las cajas, por sede y en total (lo calcula el servidor). */
-export function DaySummary({ rows }) {
+export function DaySummary({ rows, devices = [] }) {
     if (!Array.isArray(rows) || !rows.length) return null;
     const total = rows.reduce((t, r) => ({
         ventas: t.ventas + (r.ventas || 0), ventas_usd: t.ventas_usd + Number(r.ventas_usd || 0),
         cobros_usd: t.cobros_usd + Number(r.cobros_usd || 0), egresos_usd: t.egresos_usd + Number(r.egresos_usd || 0),
     }), { ventas: 0, ventas_usd: 0, cobros_usd: 0, egresos_usd: 0 });
-    const abiertas = rows.filter((r) => r.caja_abierta).map((r) => `Caja ${r.caja_letter}`);
+    const resolveCajaName = (r) => {
+        const matched = Array.isArray(devices)
+            ? devices.find((d) => (r.device_id && d.id === r.device_id) || (r.caja_letter && d.caja_letter === r.caja_letter))
+            : null;
+        const lbl = String(matched?.label || '').trim();
+        return lbl || (r.caja_letter ? `Caja ${r.caja_letter}` : '—');
+    };
+    const abiertas = rows.filter((r) => r.caja_abierta).map((r) => resolveCajaName(r));
     return (
         <section className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/55 dark:bg-slate-950/40 p-4 mb-5" data-testid="nube-day-summary">
             <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
@@ -989,7 +999,7 @@ export function DaySummary({ rows }) {
                         <div className="flex items-center justify-between gap-2 min-w-0">
                             <span className="inline-flex items-center gap-2 font-black text-xs text-slate-800 dark:text-white min-w-0">
                                 <span className={`w-2 h-2 rounded-full shrink-0 ${r.caja_abierta ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-600'}`} aria-hidden="true" />
-                                <span className="truncate">Caja {r.caja_letter || '—'}{r.sede_name ? ` · ${r.sede_name}` : ''}</span>
+                                <span className="truncate">{resolveCajaName(r)}{r.sede_name ? ` · ${r.sede_name}` : ''}</span>
                             </span>
                             <span className={`text-[10px] font-black px-2 py-0.5 rounded-full shrink-0 ${r.caja_abierta ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300' : 'bg-slate-100 dark:bg-slate-800 text-slate-500'}`}>
                                 {r.caja_abierta ? 'Abierta' : 'Cerrada'}
@@ -1041,7 +1051,7 @@ export function DaySummary({ rows }) {
                                 <td className="px-3 py-2.5 font-bold whitespace-nowrap">
                                     <span className="inline-flex items-center gap-2">
                                         <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${r.caja_abierta ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-600'}`} aria-hidden="true" />
-                                        <span>{r.caja_letter || '—'}</span>
+                                        <span>{resolveCajaName(r)}</span>
                                         {r.sede_name && <span className="text-slate-400 font-medium">· {r.sede_name}</span>}
                                     </span>
                                 </td>

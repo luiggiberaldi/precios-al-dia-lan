@@ -12,7 +12,7 @@ import { normalizeBarcode, isLikelyBarcode } from '../utils/barcodeNormalizer';
 import { findProductAndPresentationByCode } from '../utils/barcodeAssign';
 import { getSellablePresentations, resolveProductPresentations } from '../utils/presentations';
 import { showToast } from '../components/Toast';
-import { ShoppingCart, X, DollarSign, CheckCircle2, Trash2, ShoppingBag, MoreHorizontal, Wallet, PackagePlus, TrendingDown } from 'lucide-react';
+import { ShoppingCart, X, DollarSign, CheckCircle2, Trash2, ShoppingBag, MoreHorizontal, Wallet, PackagePlus, TrendingDown, Lock } from 'lucide-react';
 import { useCart } from '../context/CartContext';
 import { useProductContext } from '../context/ProductContext';
 import { isGranelProduct, parseCartQuantity, adjustStockValue, parseEan13ScaleBarcode, calculateItemStockDeduction } from '../utils/granel'; // GRANEL-001
@@ -114,7 +114,7 @@ export default function SalesView({ triggerHaptic, isActive }) {
     // Cart (from global context)
     const { cart, setCart, cartRef, pendingNavigate, setPendingNavigate, discount, setDiscount } = useCart();
     const [showDiscountModal, setShowDiscountModal] = useState(false);
-    const [pendingDiscountAuth, setPendingDiscountAuth] = useState(false);
+    const [pendingActionAuth, setPendingActionAuth] = useState(null);
 
     // Search
     const searchInputRef = useRef(null);
@@ -208,10 +208,12 @@ export default function SalesView({ triggerHaptic, isActive }) {
             return true;
         }) || null;
     }, [salesData, todayAperturaData]);
-    const { can } = usePermissions();
+    const { can, canWithApproval, needsApproval } = usePermissions();
     const canRegistrarAporte = !!todayAperturaData && can(PERMISSIONS.CASH_MANAGE);
-    const canRegisterExpenses = can(PERMISSIONS.CASH_EXPENSES);
-    const canEditRate = can(PERMISSIONS.RATES_ADJUST);
+    const canRegisterExpenses = canWithApproval(PERMISSIONS.CASH_EXPENSES);
+    const needsExpensesApproval = needsApproval(PERMISSIONS.CASH_EXPENSES);
+    const canEditRate = canWithApproval(PERMISSIONS.RATES_ADJUST);
+    const needsRateApproval = needsApproval(PERMISSIONS.RATES_ADJUST);
 
     const {
         isAddGastoOpen,
@@ -227,27 +229,81 @@ export default function SalesView({ triggerHaptic, isActive }) {
         auditLog,
         setSales: setSalesData,
     });
-    const canStaffGoods = can(PERMISSIONS.SALES_STAFF_GOODS);
-    const canFreeAmount = can(PERMISSIONS.SALES_FREE_AMOUNT);
-    const canCashAdvance = allowCashAdvance && can(PERMISSIONS.SALES_CASH_ADVANCE);
+    const canStaffGoods = canWithApproval(PERMISSIONS.SALES_STAFF_GOODS);
+    const needsStaffGoodsApproval = needsApproval(PERMISSIONS.SALES_STAFF_GOODS);
+    const canFreeAmount = canWithApproval(PERMISSIONS.SALES_FREE_AMOUNT);
+    const needsFreeAmountApproval = needsApproval(PERMISSIONS.SALES_FREE_AMOUNT);
+    const canCashAdvance = allowCashAdvance && canWithApproval(PERMISSIONS.SALES_CASH_ADVANCE);
+    const needsCashAdvanceApproval = allowCashAdvance && needsApproval(PERMISSIONS.SALES_CASH_ADVANCE);
     const canDiscount = can(PERMISSIONS.SALES_DISCOUNT);
-    const canCredit = can(PERMISSIONS.CUSTOMERS_CREDIT);
+    const canRequestDiscount = canWithApproval(PERMISSIONS.SALES_DISCOUNT);
+    const needsDiscountApproval = needsApproval(PERMISSIONS.SALES_DISCOUNT);
+    const canCredit = canWithApproval(PERMISSIONS.CUSTOMERS_CREDIT);
+    const needsCreditApproval = needsApproval(PERMISSIONS.CUSTOMERS_CREDIT);
     const canSell = can(PERMISSIONS.SALES_CREATE);
     const canAdjustInventory = can(PERMISSIONS.INVENTORY_ADJUST);
     const canEditProducts = can(PERMISSIONS.PRODUCTS_EDIT);
-    const canRequestDiscount = canDiscount || readRbacConfig().allowQuickAuth;
+
+    // Pide autorización con carnet/PIN al confirmar, mostrando el resumen exacto de la operación.
+    const requestActionApproval = useCallback(({ permission, actionLabel, summary, onConfirm }) => {
+        setPendingActionAuth({ permission, actionLabel, summary, onConfirm });
+    }, []);
 
     const handleRequestDiscount = () => {
-        if (canDiscount) {
-            setShowDiscountModal(true);
-            return;
-        }
-        if (!readRbacConfig().allowQuickAuth) {
+        if (!canRequestDiscount) {
             showToast('No tienes permiso para aplicar descuentos.', 'warning');
             return;
         }
-        setPendingDiscountAuth(true);
+        setShowDiscountModal(true);
     };
+
+    const handleToggleRateConfig = (next) => {
+        const wantOpen = typeof next === 'function' ? next(showRateConfig) : Boolean(next);
+        if (wantOpen && needsRateApproval) {
+            requestActionApproval({
+                permission: PERMISSIONS.RATES_ADJUST,
+                actionLabel: 'ajustar tasa manual',
+                summary: 'Cambiar la tasa de cambio manual en caja',
+                onConfirm: () => setShowRateConfig(true),
+            });
+            return;
+        }
+        setShowRateConfig(wantOpen);
+    };
+
+    const registrarGastoConAprobacion = useCallback((params) => {
+        if (!needsExpensesApproval) return registrarGasto(params);
+        return new Promise((resolve) => {
+            const desc = String(params?.description || 'Gasto de caja').trim();
+            const usd = Math.abs(Number(params?.amountUsd) || 0).toFixed(2);
+            requestActionApproval({
+                permission: PERMISSIONS.CASH_EXPENSES,
+                actionLabel: 'registrar gasto',
+                summary: `Gasto: «${desc}» · $${usd}`,
+                onConfirm: async (authorizer) => {
+                    const ok = await registrarGasto({ ...params, approvedBy: authorizer || { nombre: 'Encargado' } });
+                    resolve(ok);
+                },
+            });
+        });
+    }, [needsExpensesApproval, registrarGasto, requestActionApproval]);
+
+    const registrarAutoconsumoConAprobacion = useCallback((params) => {
+        if (!needsExpensesApproval) return registrarAutoconsumo(params);
+        return new Promise((resolve) => {
+            const desc = String(params?.description || 'Retiro de mercancía').trim();
+            const usd = Math.abs(Number(params?.totalUsd) || 0).toFixed(2);
+            requestActionApproval({
+                permission: PERMISSIONS.CASH_EXPENSES,
+                actionLabel: 'registrar retiro',
+                summary: `Retiro / Autoconsumo: «${desc}» · $${usd}`,
+                onConfirm: async (authorizer) => {
+                    const ok = await registrarAutoconsumo({ ...params, approvedBy: authorizer || { nombre: 'Encargado' } });
+                    resolve(ok);
+                },
+            });
+        });
+    }, [needsExpensesApproval, registrarAutoconsumo, requestActionApproval]);
 
     // Auto-select last item when cart length changes (if user was already interacting with the cart)
     useEffect(() => {
@@ -1025,7 +1081,7 @@ export default function SalesView({ triggerHaptic, isActive }) {
                 useAutoRate={useAutoRate} setUseAutoRate={setUseAutoRate}
                 customRate={customRate} setCustomRate={setCustomRate}
                 rates={rates}
-                showRateConfig={showRateConfig} setShowRateConfig={setShowRateConfig}
+                showRateConfig={showRateConfig} setShowRateConfig={handleToggleRateConfig}
                 setShowKeyboardHelp={setShowKeyboardHelp}
                 triggerHaptic={triggerHaptic}
                 copEnabled={copEnabled} copPrimary={copPrimary} tasaCop={tasaCop}
@@ -1151,8 +1207,11 @@ export default function SalesView({ triggerHaptic, isActive }) {
                                                         className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-rose-50 dark:hover:bg-rose-950/30 hover:text-rose-700 dark:hover:text-rose-300 transition-colors cursor-pointer"
                                                     >
                                                         <TrendingDown size={15} className="text-rose-600 shrink-0" />
-                                                        <div>
-                                                            <div>Registrar Gasto</div>
+                                                        <div className="flex-1 min-w-0">
+                                                            <div className="flex items-center gap-1.5">
+                                                                <span>Registrar Gasto</span>
+                                                                {needsExpensesApproval && <Lock size={11} className="text-amber-500 shrink-0" />}
+                                                            </div>
                                                             <div className="text-[10px] font-medium text-slate-400">Salida de gaveta o autoconsumo</div>
                                                         </div>
                                                     </button>
@@ -1187,8 +1246,11 @@ export default function SalesView({ triggerHaptic, isActive }) {
                                                         className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-amber-50 dark:hover:bg-amber-950/30 hover:text-amber-700 dark:hover:text-amber-300 transition-colors"
                                                     >
                                                         <DollarSign size={15} className="text-amber-600 shrink-0" />
-                                                        <div>
-                                                            <div>Avance de Efectivo</div>
+                                                        <div className="flex-1 min-w-0">
+                                                            <div className="flex items-center gap-1.5">
+                                                                <span>Avance de Efectivo</span>
+                                                                {needsCashAdvanceApproval && <Lock size={11} className="text-amber-500 shrink-0" />}
+                                                            </div>
                                                             <div className="text-[10px] font-medium text-slate-400">Registrar entrega con comisión</div>
                                                         </div>
                                                     </button>
@@ -1205,8 +1267,11 @@ export default function SalesView({ triggerHaptic, isActive }) {
                                                         className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-amber-50 dark:hover:bg-amber-950/30 hover:text-amber-700 dark:hover:text-amber-300 transition-colors"
                                                     >
                                                         <ShoppingBag size={15} className="text-amber-600 shrink-0" />
-                                                        <div>
-                                                            <div>Personal (Con sueldo)</div>
+                                                        <div className="flex-1 min-w-0">
+                                                            <div className="flex items-center gap-1.5">
+                                                                <span>Personal (Con sueldo)</span>
+                                                                {needsStaffGoodsApproval && <Lock size={11} className="text-amber-500 shrink-0" />}
+                                                            </div>
                                                             <div className="text-[10px] font-medium text-slate-400">Mercancía a descontar</div>
                                                         </div>
                                                     </button>
@@ -1221,7 +1286,8 @@ export default function SalesView({ triggerHaptic, isActive }) {
                                 <button
                                     type="button"
                                     data-testid="pos-rate-chip"
-                                    onClick={() => setShowRateConfig(v => !v)}
+                                    onClick={() => handleToggleRateConfig(v => !v)}
+                                    title={needsRateApproval ? 'Ajustar tasa (requiere Carnet o PIN de encargado)' : undefined}
                                     className="hidden lg:flex shrink-0 flex-col items-center justify-center bg-white dark:bg-slate-900 rounded-2xl sm:rounded-3xl px-5 border border-slate-100 dark:border-slate-800 shadow-sm hover:border-brand/40 transition-all min-w-[100px] gap-0.5"
                                 >
                                     {copEnabled && copPrimary ? (
@@ -1286,6 +1352,7 @@ export default function SalesView({ triggerHaptic, isActive }) {
                         cartBaseUsd={cartBaseUsd} cartIvaUsd={cartIvaUsd}
                         cartTotalUsd={cartTotalUsd} cartTotalBs={cartTotalBs} cartTotalCop={cartTotalCop} cartItemCount={cartItemCount}
                         discountData={discountData} onOpenDiscount={canRequestDiscount ? handleRequestDiscount : null}
+                        discountRequiresAuth={!canDiscount && canRequestDiscount}
                         checkoutDisabled={!canSell}
                         checkoutDisabledReason={!canSell ? 'Sin permiso para cobrar' : ''}
                         updateQty={updateQty} removeFromCart={removeFromCart} onRestoreItem={restoreCartItem}
@@ -1382,6 +1449,7 @@ export default function SalesView({ triggerHaptic, isActive }) {
                                 cartBaseUsd={cartBaseUsd} cartIvaUsd={cartIvaUsd}
                                 cartTotalUsd={cartTotalUsd} cartTotalBs={cartTotalBs} cartTotalCop={cartTotalCop} cartItemCount={cartItemCount}
                                 discountData={discountData} onOpenDiscount={canRequestDiscount ? handleRequestDiscount : null}
+                                discountRequiresAuth={!canDiscount && canRequestDiscount}
                                 checkoutDisabled={!canSell}
                                 checkoutDisabledReason={!canSell ? 'Sin permiso para cobrar' : ''}
                                 updateQty={updateQty} removeFromCart={removeFromCart} onRestoreItem={restoreCartItem}
@@ -1419,7 +1487,25 @@ export default function SalesView({ triggerHaptic, isActive }) {
                     discountData, effectiveRate,
                     customers, selectedCustomerId, setSelectedCustomerId,
                     paymentMethods,
-                    onConfirmSale: handleCheckout, onCreateCustomer: handleCreateCustomer,
+                    onConfirmSale: (payments, changeBreakdown, imprimir) => {
+                        const hasCreditPayment = Boolean(changeBreakdown?.isCredit)
+                            || (Array.isArray(payments) && payments.some((p) => (
+                                p?.isCredit
+                                || p?.methodId === 'fiado'
+                                || p?.methodId === 'credito'
+                                || String(p?.methodLabel || '').toLowerCase().includes('fiado')
+                            )));
+                        if (hasCreditPayment && needsCreditApproval) {
+                            requestActionApproval({
+                                permission: PERMISSIONS.CUSTOMERS_CREDIT,
+                                actionLabel: 'vender fiado',
+                                summary: `Venta fiada por $${Number(cartTotalUsd || 0).toFixed(2)}`,
+                                onConfirm: () => handleCheckout(payments, changeBreakdown, imprimir),
+                            });
+                            return;
+                        }
+                        return handleCheckout(payments, changeBreakdown, imprimir);
+                    }, onCreateCustomer: handleCreateCustomer,
                     triggerHaptic,
                     copEnabled, copPrimary, tasaCop,
                     currentFloatUsd: currentFloat.usd,
@@ -1455,7 +1541,21 @@ export default function SalesView({ triggerHaptic, isActive }) {
             {showCustomAmountModal && (
                 <CustomAmountModal
                     onClose={() => setShowCustomAmountModal(false)}
-                    onConfirm={handleAddCustomAmount}
+                    onConfirm={(amount, currency) => {
+                        if (needsFreeAmountApproval) {
+                            const formatted = currency === 'USD'
+                                ? `$${Number(amount || 0).toFixed(2)}`
+                                : `${Number(amount || 0).toLocaleString('es-VE')} ${currency || 'Bs'}`;
+                            requestActionApproval({
+                                permission: PERMISSIONS.SALES_FREE_AMOUNT,
+                                actionLabel: 'agregar venta libre',
+                                summary: `Venta libre por ${formatted}`,
+                                onConfirm: () => handleAddCustomAmount(amount, currency),
+                            });
+                            return;
+                        }
+                        handleAddCustomAmount(amount, currency);
+                    }}
                     effectiveRate={effectiveRate}
                     triggerHaptic={triggerHaptic}
                 />
@@ -1518,7 +1618,21 @@ export default function SalesView({ triggerHaptic, isActive }) {
             {showCashAdvanceModal && (
                 <CashAdvanceModal
                     onClose={() => setShowCashAdvanceModal(false)}
-                    onConfirm={handleConfirmCashAdvance}
+                    onConfirm={(advanceData) => {
+                        if (needsCashAdvanceApproval) {
+                            const curr = advanceData?.currency || 'Bs';
+                            const amt = Number(advanceData?.amount ?? advanceData?.monto ?? 0);
+                            const formatted = curr === 'USD' ? `$${amt.toFixed(2)}` : `${amt.toLocaleString('es-VE')} ${curr}`;
+                            requestActionApproval({
+                                permission: PERMISSIONS.SALES_CASH_ADVANCE,
+                                actionLabel: 'registrar avance de efectivo',
+                                summary: `Avance de efectivo por ${formatted}`,
+                                onConfirm: () => handleConfirmCashAdvance(advanceData),
+                            });
+                            return;
+                        }
+                        handleConfirmCashAdvance(advanceData);
+                    }}
                     effectiveRate={effectiveRate}
                     paymentMethods={paymentMethods}
                     defaultCommissionPct={cashAdvanceDefaultPct}
@@ -1539,16 +1653,18 @@ export default function SalesView({ triggerHaptic, isActive }) {
                 variant="cart"
             />
 
-            {/* Autorización puntual de Descuento (PIN o Carnet) */}
+            {/* Autorización puntual de acciones de caja (PIN o Carnet al confirmar) */}
             <PermissionPinPrompt
-                isOpen={pendingDiscountAuth}
-                onClose={() => setPendingDiscountAuth(false)}
-                requiredPermission={PERMISSIONS.SALES_DISCOUNT}
-                actionLabel="aplicar descuento"
+                isOpen={Boolean(pendingActionAuth)}
+                onClose={() => setPendingActionAuth(null)}
+                requiredPermission={pendingActionAuth?.permission || PERMISSIONS.SALES_DISCOUNT}
+                actionLabel={pendingActionAuth?.actionLabel || 'esta acción'}
+                summary={pendingActionAuth?.summary || ''}
                 onAuthorized={({ authorizer }) => {
-                    setPendingDiscountAuth(false);
+                    const action = pendingActionAuth;
+                    setPendingActionAuth(null);
                     showToast(`Autorizado por ${authorizer?.nombre || 'Encargado'}`, 'success');
-                    setShowDiscountModal(true);
+                    action?.onConfirm?.(authorizer);
                 }}
             />
 
@@ -1557,6 +1673,22 @@ export default function SalesView({ triggerHaptic, isActive }) {
                 <DiscountModal
                     currentDiscount={discount}
                     onApply={(newDiscount) => {
+                        const val = Number(newDiscount?.value) || 0;
+                        if (needsDiscountApproval && val > 0) {
+                            const label = newDiscount.type === 'percentage'
+                                ? `${val}%`
+                                : `$${val.toFixed(2)}`;
+                            requestActionApproval({
+                                permission: PERMISSIONS.SALES_DISCOUNT,
+                                actionLabel: 'aplicar descuento',
+                                summary: `Aplicar descuento de ${label} sobre cesta de $${Number(cartSubtotalUsd || 0).toFixed(2)}`,
+                                onConfirm: () => {
+                                    setDiscount(newDiscount);
+                                    setShowDiscountModal(false);
+                                },
+                            });
+                            return;
+                        }
                         setDiscount(newDiscount);
                         setShowDiscountModal(false);
                     }}
@@ -1598,8 +1730,8 @@ export default function SalesView({ triggerHaptic, isActive }) {
                 bcvRate={effectiveRate}
                 tasaCop={tasaCop}
                 copEnabled={copEnabled}
-                registrarGasto={registrarGasto}
-                registrarAutoconsumo={registrarAutoconsumo}
+                registrarGasto={registrarGastoConAprobacion}
+                registrarAutoconsumo={registrarAutoconsumoConAprobacion}
                 anularGasto={anularGasto}
                 triggerHaptic={triggerHaptic}
             />
@@ -1624,21 +1756,37 @@ export default function SalesView({ triggerHaptic, isActive }) {
                 rate={effectiveRate}
                 allowCashierWithinBalance
                 onSubmit={async (input, pin) => {
-                    const legacyAuth = useAuthStore.getState().verifyAdminPin;
-                    const res = await registerGoods(input, {
-                        allowCashierWithinBalance: true,
-                        actor: usuarioActivo || { nombre: 'Cajero', rol: 'CAJERO' },
-                        authorize: (p) => verifyNubeAdminPin(p, { fallbackAuthorize: legacyAuth }),
-                        pin,
-                        getRate: () => effectiveRate,
-                    });
-                    if (Array.isArray(res?.updatedProducts)) {
-                        setProducts(res.updatedProducts);
+                    const runGoods = async () => {
+                        const legacyAuth = useAuthStore.getState().verifyAdminPin;
+                        const res = await registerGoods(input, {
+                            allowCashierWithinBalance: true,
+                            actor: usuarioActivo || { nombre: 'Cajero', rol: 'CAJERO' },
+                            authorize: (p) => verifyNubeAdminPin(p, { fallbackAuthorize: legacyAuth }),
+                            pin,
+                            getRate: () => effectiveRate,
+                        });
+                        if (Array.isArray(res?.updatedProducts)) {
+                            setProducts(res.updatedProducts);
+                        }
+                        if (Array.isArray(res?.sales)) {
+                            setSalesData(res.sales);
+                        }
+                        return res;
+                    };
+                    if (needsStaffGoodsApproval) {
+                        return new Promise((resolve, reject) => {
+                            const total = Number(input?.totalUsd ?? 0).toFixed(2);
+                            requestActionApproval({
+                                permission: PERMISSIONS.SALES_STAFF_GOODS,
+                                actionLabel: 'registrar mercancía al personal',
+                                summary: `Mercancía al personal (cargo a sueldo) · $${total}`,
+                                onConfirm: () => {
+                                    runGoods().then(resolve).catch(reject);
+                                },
+                            });
+                        });
                     }
-                    if (Array.isArray(res?.sales)) {
-                        setSalesData(res.sales);
-                    }
-                    return res;
+                    return runGoods();
                 }}
                 onReceipt={(entry, kind, emp) => {
                     if (!emp) return;

@@ -25,10 +25,10 @@ export function useGastosInternos({ bcvRate, tasaCop, copEnabled, triggerHaptic,
     const [isAddGastoOpen, setIsAddGastoOpen] = useState(false);
 
     // ─── Gasto de caja normal (sin movimiento de inventario) ────────────────
-    const registrarGasto = useCallback(async ({ description, category, amountUsd, amountBs, methodId, currency, note, keepOpen = false }) => {
+    const registrarGasto = useCallback(async ({ description, category, amountUsd, amountBs, methodId, currency, note, keepOpen = false, approvedBy = null }) => {
         triggerHaptic && triggerHaptic();
         const authState = useAuthStore.getState();
-        if (!canPerm(authState?.usuarioActivo, PERMISSIONS.CASH_EXPENSES, { requireLogin: authState?.requireLogin })) {
+        if (!approvedBy && !canPerm(authState?.usuarioActivo, PERMISSIONS.CASH_EXPENSES, { requireLogin: authState?.requireLogin })) {
             showToast('No tienes permiso para registrar gastos o retiros.', 'warning');
             return false;
         }
@@ -53,7 +53,8 @@ export function useGastosInternos({ bcvRate, tasaCop, copEnabled, triggerHaptic,
         }
 
         showToast('Gasto registrado con éxito', 'success');
-        auditLog('CAJA', 'REGISTRO_GASTO', `Gasto registrado: "${record.description}" - $${Math.abs(record.totalUsd).toFixed(2)}`);
+        const authNote = approvedBy?.nombre ? ` (autorizado por ${approvedBy.nombre})` : '';
+        auditLog('CAJA', 'REGISTRO_GASTO', `Gasto registrado: "${record.description}" - $${Math.abs(record.totalUsd).toFixed(2)}${authNote}`);
         if (!keepOpen) setIsAddGastoOpen(false);
         return true;
     }, [setSales, bcvRate, tasaCop, copEnabled, triggerHaptic, auditLog]);
@@ -68,10 +69,10 @@ export function useGastosInternos({ bcvRate, tasaCop, copEnabled, triggerHaptic,
      * @param {number}  params.totalUsd      - Total ya calculado externamente
      * @param {number}  params.totalBs       - Total ya calculado externamente
      */
-    const registrarAutoconsumo = useCallback(async ({ description, items, valoracion = 'costo', retiroReason = 'consumo_propio', retiroReasonLabel = 'Consumo propio', note, totalUsd, totalBs, keepOpen = false }) => {
+    const registrarAutoconsumo = useCallback(async ({ description, items, valoracion = 'costo', retiroReason = 'consumo_propio', retiroReasonLabel = 'Consumo propio', note, totalUsd, totalBs, keepOpen = false, approvedBy = null }) => {
         triggerHaptic && triggerHaptic();
         const authState = useAuthStore.getState();
-        if (!canPerm(authState?.usuarioActivo, PERMISSIONS.CASH_EXPENSES, { requireLogin: authState?.requireLogin })) {
+        if (!approvedBy && !canPerm(authState?.usuarioActivo, PERMISSIONS.CASH_EXPENSES, { requireLogin: authState?.requireLogin })) {
             showToast('No tienes permiso para registrar retiros de inventario.', 'warning');
             return false;
         }

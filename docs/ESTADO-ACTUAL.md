@@ -1,6 +1,6 @@
 # Memoria Viva — Cómo funciona Precios al Día hoy
 
-**Última actualización:** 2026-12-09 · **Versión actual:** `v2.3.23` · **Ficha técnica completa:** [FICHA-TECNICA.md](sistema/FICHA-TECNICA.md) · **Diagramas de flujo:** [FLUJOS-DEL-SISTEMA.md](sistema/FLUJOS-DEL-SISTEMA.md) · **Manual por pantallas:** [INICIO.md](sistema/INICIO.md)
+**Última actualización:** 2026-12-09 · **Versión actual:** `v2.3.24` · **Ficha técnica completa:** [FICHA-TECNICA.md](sistema/FICHA-TECNICA.md) · **Diagramas de flujo:** [FLUJOS-DEL-SISTEMA.md](sistema/FLUJOS-DEL-SISTEMA.md) · **Manual por pantallas:** [INICIO.md](sistema/INICIO.md)
 
 ## En resumen
 
@@ -47,7 +47,7 @@
 ## 6. Seguridad, Carnets y Paquetes de Rol (`CASO-010`, `CASO-011`, `CASO-012`)
 
 - **Vinculación segura:** el código de vinculación LAN tiene límite de intentos, las sesiones del dueño vencen automáticamente y el pasaporte sin conexión no expone la huella del dueño/administrador.
-- **Carnets y autorización offline:** los empleados pueden usar carnet o PIN reconocidos incluso sin conexión; el servidor valida las reglas al sincronizar.
+- **Carnets y permisos de 3 estados (`Libre` · `Con Carnet/PIN` · `Oculto`):** los empleados pueden usar carnet o PIN reconocidos incluso sin conexión; el servidor valida las reglas al sincronizar. Las 8 acciones operativas de mostrador (*Anular, Descuentos, Venta Libre, Avance de efectivo, Mercancía al personal, Gastos/retiros, Fiado y Tasa manual*) se configuran en 3 estados y piden el carnet/PIN **al confirmar**, mostrando al encargado el monto y concepto exactos antes de aprobar.
 - **Paquetes de rol:** el dueño puede crear variantes de un rol (sumando o quitando permisos puntuales) y asignarlas al crear empleados.
 
 ## 7. Licencias, Respaldos y Despliegue

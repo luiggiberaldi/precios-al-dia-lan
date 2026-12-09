@@ -570,48 +570,53 @@ export default function SettingsTabSistema({
                 </SectionCard>
             </div>
 
-            {/* COLUMNA 3: Dispositivo */}
+            {/* COLUMNA 3: Dispositivo / Actualizaciones */}
             <div className="space-y-4 min-w-0">
-                <SectionCard icon={Fingerprint} title="Dispositivo" subtitle="Información técnica" iconColor="text-slate-500">
-                    <div className="flex flex-col sm:flex-row items-center gap-3.5 p-3.5 bg-slate-50 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 rounded-2xl">
-                        <div className="p-2 bg-white dark:bg-slate-950 rounded-xl border border-slate-200/70 dark:border-slate-800 shadow-xs shrink-0">
-                            <canvas ref={qrCanvasRef} className="w-[112px] h-[112px] block rounded-lg" />
-                        </div>
-                        <div className="min-w-0 flex-1 w-full">
-                            <div className="flex items-start justify-between gap-2">
-                                <div className="min-w-0 flex-1">
-                                    <p className="text-[11px] uppercase tracking-wider font-extrabold text-slate-500 dark:text-slate-400 mb-1">ID de instalación</p>
-                                    <p className="font-mono text-xs font-black text-slate-800 dark:text-slate-100 select-all break-all leading-relaxed">{deviceId || '...'}</p>
-                                </div>
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        if (!deviceId) return;
-                                        navigator.clipboard.writeText(deviceId).then(() => {
-                                            setIdCopied(true);
-                                            triggerHaptic?.();
-                                            setTimeout(() => setIdCopied(false), 2000);
-                                        });
-                                    }}
-                                    className={`shrink-0 px-3 py-2 min-h-[44px] flex items-center justify-center gap-1.5 rounded-xl border text-[11px] font-bold transition-all active:scale-95 cursor-pointer ${
-                                        idCopied
-                                            ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300'
-                                            : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-brand/40 hover:text-brand'
-                                    }`}
-                                    title={idCopied ? '¡Copiado!' : 'Copiar ID completo'}
-                                    aria-label="Copiar ID de instalación"
-                                >
-                                    {idCopied ? <Check size={14} className="text-emerald-600 dark:text-emerald-400 shrink-0" /> : <Copy size={14} className="shrink-0" />}
-                                    <span>{idCopied ? 'Copiado' : 'Copiar'}</span>
-                                </button>
+                <SectionCard
+                    icon={isNubeAccountsEnabled() ? RefreshCw : Fingerprint}
+                    title={isNubeAccountsEnabled() ? 'Actualizaciones' : 'Dispositivo'}
+                    subtitle={isNubeAccountsEnabled() ? 'Versión instalada y novedades' : 'Información técnica'}
+                    iconColor="text-slate-500"
+                >
+                    {!isNubeAccountsEnabled() && (
+                        <div className="flex flex-col sm:flex-row items-center gap-3.5 p-3.5 bg-slate-50 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 rounded-2xl">
+                            <div className="p-2 bg-white dark:bg-slate-950 rounded-xl border border-slate-200/70 dark:border-slate-800 shadow-xs shrink-0">
+                                <canvas ref={qrCanvasRef} className="w-[112px] h-[112px] block rounded-lg" />
                             </div>
-                            <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-2 leading-snug">
-                                {isNubeAccountsEnabled()
-                                    ? 'Identifica esta computadora en soporte técnico. Para activar tu licencia usa el Código del Negocio en la pestaña Licencia.'
-                                    : 'Comparte este ID o escanea su código QR para soporte técnico o activación de licencia.'}
-                            </p>
+                            <div className="min-w-0 flex-1 w-full">
+                                <div className="flex items-start justify-between gap-2">
+                                    <div className="min-w-0 flex-1">
+                                        <p className="text-[11px] uppercase tracking-wider font-extrabold text-slate-500 dark:text-slate-400 mb-1">ID de instalación</p>
+                                        <p className="font-mono text-xs font-black text-slate-800 dark:text-slate-100 select-all break-all leading-relaxed">{deviceId || '...'}</p>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            if (!deviceId) return;
+                                            navigator.clipboard.writeText(deviceId).then(() => {
+                                                setIdCopied(true);
+                                                triggerHaptic?.();
+                                                setTimeout(() => setIdCopied(false), 2000);
+                                            });
+                                        }}
+                                        className={`shrink-0 px-3 py-2 min-h-[44px] flex items-center justify-center gap-1.5 rounded-xl border text-[11px] font-bold transition-all active:scale-95 cursor-pointer ${
+                                            idCopied
+                                                ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300'
+                                                : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-brand/40 hover:text-brand'
+                                        }`}
+                                        title={idCopied ? '¡Copiado!' : 'Copiar ID completo'}
+                                        aria-label="Copiar ID de instalación"
+                                    >
+                                        {idCopied ? <Check size={14} className="text-emerald-600 dark:text-emerald-400 shrink-0" /> : <Copy size={14} className="shrink-0" />}
+                                        <span>{idCopied ? 'Copiado' : 'Copiar'}</span>
+                                    </button>
+                                </div>
+                                <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-2 leading-snug">
+                                    Comparte este ID o escanea su código QR para soporte técnico o activación de licencia.
+                                </p>
+                            </div>
                         </div>
-                    </div>
+                    )}
 
                     {electronUpdater ? (() => {
                         const st = desktopUpdateState;
@@ -626,7 +631,7 @@ export default function SettingsTabSistema({
                         return (
                             <div
                                 data-testid="lan-settings-updates"
-                                className="mt-3 rounded-2xl border border-slate-200/80 dark:border-slate-700/70 bg-slate-50/90 dark:bg-slate-800/50 p-3.5 space-y-3"
+                                className={`${isNubeAccountsEnabled() ? '' : 'mt-3 '}rounded-2xl border border-slate-200/80 dark:border-slate-700/70 bg-slate-50/90 dark:bg-slate-800/50 p-3.5 space-y-3`}
                             >
                                 <div className="flex flex-wrap items-center justify-between gap-2.5">
                                     <div className="min-w-0">
@@ -745,7 +750,7 @@ export default function SettingsTabSistema({
                             </div>
                         );
                     })() : (
-                        <div className="mt-3 flex items-center justify-between gap-3 p-3 bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800 rounded">
+                        <div className={`${isNubeAccountsEnabled() ? '' : 'mt-3 '}flex items-center justify-between gap-3 p-3 bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800 rounded-2xl`}>
                             <div className="min-w-0">
                                 <p className="text-[11px] uppercase tracking-wider font-extrabold text-slate-500 dark:text-slate-400">Versión de la app</p>
                                 <p data-testid="app-version" className="font-mono text-xs font-black text-slate-700 dark:text-slate-200">v{import.meta.env.VITE_APP_VERSION}</p>

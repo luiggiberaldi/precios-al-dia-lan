@@ -1,7 +1,10 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeEach } from 'vitest';
 import {
     ROLES,
     PERMISSIONS,
+    ROLE_PERMISSIONS,
+    DEFAULT_ROLE_APPROVAL_PERMISSIONS,
+    APPROVABLE_PERMISSIONS,
     normalizeRole,
     toNubeRole,
     getRoleLabel,
@@ -11,10 +14,19 @@ import {
     can,
     canAny,
     canAll,
+    permissionMode,
+    canWithApproval,
+    needsApproval,
     defaultTabForUser,
     assignableAppRoles,
     canManageTargetUser,
 } from '../src/security/permissions';
+import {
+    setRolePermissionMode,
+    resetRolePermissions,
+    setAllowQuickAuth,
+    RBAC_CONFIG_KEY,
+} from '../src/security/rbacConfig';
 
 describe('RBAC permissions engine', () => {
     describe('normalizeRole & legacy backwards compatibility', () => {
@@ -180,6 +192,61 @@ describe('RBAC permissions engine', () => {
             expect(isPrivilegedRole('CAJERO')).toBe(false);
             expect(getRoleLabel('ENCARGADO')).toBe('Encargado');
             expect(getRoleLabel('administrador')).toBe('Encargado');
+        });
+    });
+
+    describe('3-state permissionMode (allow / approval / deny)', () => {
+        beforeEach(() => {
+            try { localStorage.removeItem(RBAC_CONFIG_KEY); } catch { /* noop */ }
+        });
+
+        it('returns default approval mode for CAJERO on SALES_VOID and SALES_DISCOUNT', () => {
+            expect(APPROVABLE_PERMISSIONS).toHaveLength(8);
+            expect(permissionMode({ rol: 'CAJERO' }, PERMISSIONS.SALES_VOID)).toBe('approval');
+            expect(permissionMode({ rol: 'CAJERO' }, PERMISSIONS.SALES_DISCOUNT)).toBe('approval');
+            expect(needsApproval({ rol: 'CAJERO' }, PERMISSIONS.SALES_VOID)).toBe(true);
+            expect(canWithApproval({ rol: 'CAJERO' }, PERMISSIONS.SALES_VOID)).toBe(true);
+            expect(permissionMode({ rol: 'CAJERO' }, PERMISSIONS.CASH_EXPENSES)).toBe('deny');
+            expect(permissionMode({ rol: 'CAJERO' }, PERMISSIONS.SALES_FREE_AMOUNT)).toBe('allow');
+            // Pantallas confidenciales nunca entran en modo approval
+            expect(permissionMode({ rol: 'CAJERO' }, PERMISSIONS.REPORTS_PROFIT)).toBe('deny');
+        });
+
+        it('switches any of the 8 approvable permissions between allow, approval and deny', () => {
+            setRolePermissionMode(
+                ROLES.CAJERO,
+                PERMISSIONS.SALES_FREE_AMOUNT,
+                'approval',
+                ROLE_PERMISSIONS.CAJERO,
+                DEFAULT_ROLE_APPROVAL_PERMISSIONS.CAJERO,
+            );
+            expect(can({ rol: 'CAJERO' }, PERMISSIONS.SALES_FREE_AMOUNT)).toBe(false);
+            expect(permissionMode({ rol: 'CAJERO' }, PERMISSIONS.SALES_FREE_AMOUNT)).toBe('approval');
+            expect(needsApproval({ rol: 'CAJERO' }, PERMISSIONS.SALES_FREE_AMOUNT)).toBe(true);
+
+            setRolePermissionMode(
+                ROLES.CAJERO,
+                PERMISSIONS.SALES_FREE_AMOUNT,
+                'deny',
+                ROLE_PERMISSIONS.CAJERO,
+                DEFAULT_ROLE_APPROVAL_PERMISSIONS.CAJERO,
+            );
+            expect(permissionMode({ rol: 'CAJERO' }, PERMISSIONS.SALES_FREE_AMOUNT)).toBe('deny');
+            expect(canWithApproval({ rol: 'CAJERO' }, PERMISSIONS.SALES_FREE_AMOUNT)).toBe(false);
+
+            resetRolePermissions();
+            expect(permissionMode({ rol: 'CAJERO' }, PERMISSIONS.SALES_FREE_AMOUNT)).toBe('allow');
+        });
+
+        it('degrades approval to deny when allowQuickAuth is off or member has explicit deny', () => {
+            expect(permissionMode({ rol: 'CAJERO' }, PERMISSIONS.SALES_VOID)).toBe('approval');
+
+            const cajeroBloqueado = { rol: 'CAJERO', permisos: { deny: [PERMISSIONS.SALES_VOID] } };
+            expect(permissionMode(cajeroBloqueado, PERMISSIONS.SALES_VOID)).toBe('deny');
+
+            setAllowQuickAuth(false);
+            expect(permissionMode({ rol: 'CAJERO' }, PERMISSIONS.SALES_VOID)).toBe('deny');
+            expect(canWithApproval({ rol: 'CAJERO' }, PERMISSIONS.SALES_VOID)).toBe(false);
         });
     });
 });

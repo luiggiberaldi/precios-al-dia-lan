@@ -50,7 +50,7 @@ export const ROLE_META = Object.freeze({
         label: 'Inventario',
         shortLabel: 'Inventario',
         nubeRole: 'inventario',
-        description: 'Catálogo, precios, ajustes de stock, compras y proveedores. Sin acceso a caja.',
+        description: 'Catálogo, precios, ajustes de mercancía, compras y proveedores. Sin acceso a caja.',
         rank: 20,
     }),
     [ROLES.CAJERO]: Object.freeze({
@@ -105,6 +105,43 @@ export const PERMISSIONS = Object.freeze({
 });
 
 const ALL_PERMISSION_VALUES = Object.freeze(Object.values(PERMISSIONS));
+
+/**
+ * Las 8 acciones operativas de mostrador que soportan el modelo de 3 estados:
+ *   - 'allow'    (Libre: ejecuta directo)
+ *   - 'approval' (Con Carnet/PIN: se ve el botón con candado, pero pide aprobación al ejecutar)
+ *   - 'deny'     (Oculto: no aparece en pantalla)
+ */
+export const APPROVABLE_PERMISSIONS = Object.freeze([
+    PERMISSIONS.SALES_VOID,
+    PERMISSIONS.SALES_DISCOUNT,
+    PERMISSIONS.SALES_FREE_AMOUNT,
+    PERMISSIONS.SALES_CASH_ADVANCE,
+    PERMISSIONS.SALES_STAFF_GOODS,
+    PERMISSIONS.CASH_EXPENSES,
+    PERMISSIONS.CUSTOMERS_CREDIT,
+    PERMISSIONS.RATES_ADJUST,
+]);
+
+const APPROVABLE_SET = new Set(APPROVABLE_PERMISSIONS);
+
+/** Permisos que por defecto piden Carnet/PIN cuando el puesto no los tiene directos. */
+export const DEFAULT_ROLE_APPROVAL_PERMISSIONS = Object.freeze({
+    [ROLES.DUENO]: Object.freeze(new Set()),
+    [ROLES.ENCARGADO]: Object.freeze(new Set([
+        PERMISSIONS.SALES_VOID,
+        PERMISSIONS.SALES_DISCOUNT,
+    ])),
+    [ROLES.INVENTARIO]: Object.freeze(new Set()),
+    [ROLES.CAJERO]: Object.freeze(new Set([
+        PERMISSIONS.SALES_VOID,
+        PERMISSIONS.SALES_DISCOUNT,
+    ])),
+});
+
+export function isApprovablePermission(permission) {
+    return APPROVABLE_SET.has(permission);
+}
 
 /** Mapa oficial de permisos por rol normalizado. */
 export const ROLE_PERMISSIONS = Object.freeze({
@@ -290,6 +327,55 @@ export function can(userOrRole, permission, { requireLogin = true } = {}) {
     return Boolean(base && base.has(permission));
 }
 
+/**
+ * Evalúa el modo efectivo de un permiso para un usuario o rol:
+ *   - `'allow'`    → puede ejecutar directo sin aprobación
+ *   - `'approval'` → ve el botón con candado y pide Carnet/PIN de un encargado al ejecutar
+ *   - `'deny'`     → bloqueado / oculto
+ */
+export function permissionMode(userOrRole, permission, { requireLogin = true } = {}) {
+    if (!requireLogin) return 'allow';
+    if (!permission) return 'deny';
+    if (can(userOrRole, permission, { requireLogin })) return 'allow';
+    if (!APPROVABLE_SET.has(permission)) return 'deny';
+
+    const role = normalizeRole(userOrRole);
+    if (!role) return 'deny';
+
+    const cfg = readRbacConfig();
+    if (!cfg.allowQuickAuth) return 'deny';
+
+    // Si hay un bloqueo explícito por empleado o paquete, respetarlo como 'deny'.
+    const userId = typeof userOrRole === 'object' && userOrRole !== null ? (userOrRole.id ?? userOrRole.memberId) : null;
+    const storedOverrides = userId !== null && userId !== undefined ? cfg.memberOverrides?.[String(userId)] : null;
+    const inlineOverrides = typeof userOrRole === 'object' && userOrRole !== null ? userOrRole.permisos : null;
+    for (const ov of [inlineOverrides, storedOverrides]) {
+        if (ov && Array.isArray(ov.deny) && ov.deny.includes(permission)) return 'deny';
+    }
+    const packId = userId !== null && userId !== undefined ? cfg.memberPacks?.[String(userId)] : null;
+    const pack = packId ? cfg.rolePacks?.[packId] : null;
+    if (pack && pack.baseRole === role && Array.isArray(pack.deny) && pack.deny.includes(permission)) {
+        return 'deny';
+    }
+
+    const customApproval = cfg.roleApprovalPermissions?.[role];
+    if (Array.isArray(customApproval)) {
+        return customApproval.includes(permission) ? 'approval' : 'deny';
+    }
+    const defaultApproval = DEFAULT_ROLE_APPROVAL_PERMISSIONS[role];
+    return defaultApproval && defaultApproval.has(permission) ? 'approval' : 'deny';
+}
+
+/** ¿Debe mostrarse el control en pantalla (ya sea libre o pidiendo Carnet/PIN)? */
+export function canWithApproval(userOrRole, permission, options) {
+    return permissionMode(userOrRole, permission, options) !== 'deny';
+}
+
+/** ¿Requiere Carnet/PIN de un encargado para ejecutar esta acción? */
+export function needsApproval(userOrRole, permission, options) {
+    return permissionMode(userOrRole, permission, options) === 'approval';
+}
+
 /** Catálogo agrupado en español para el editor 100% configurable de RBAC en Ajustes. */
 export const PERMISSION_GROUPS = Object.freeze([
     {
@@ -314,8 +400,8 @@ export const PERMISSION_GROUPS = Object.freeze([
             { key: PERMISSIONS.SALES_STAFF_GOODS, label: 'Ventas al personal en caja', description: 'Registrar mercancía a empleados con cargo a su sueldo.' },
             { key: PERMISSIONS.SALES_FREE_AMOUNT, label: 'Monto libre en caja', description: 'Cobrar montos manuales fuera del catálogo (Venta Libre).' },
             { key: PERMISSIONS.SALES_CASH_ADVANCE, label: 'Avances de efectivo', description: 'Entregar avances de efectivo desde la caja.' },
-            { key: PERMISSIONS.SALES_VOID, label: 'Anular ventas', description: 'Anular tickets sin pedir PIN o carnet.' },
-            { key: PERMISSIONS.SALES_DISCOUNT, label: 'Aplicar descuentos', description: 'Dar rebajas al cobrar.' },
+            { key: PERMISSIONS.SALES_VOID, label: 'Anular ventas', description: 'Anular recibos directo, sin pedir PIN ni carnet.' },
+            { key: PERMISSIONS.SALES_DISCOUNT, label: 'Aplicar descuentos', description: 'Dar rebajas directo al cobrar (en No pide PIN o carnet si la autorización rápida está activa).' },
             { key: PERMISSIONS.SALES_VIEW_ALL_CAJAS, label: 'Ver ventas de todas las cajas', description: 'Consultar historial consolidado.' },
             { key: PERMISSIONS.CASH_MANAGE, label: 'Abrir / cerrar caja y aportes', description: 'Arqueo completo, aportes de efectivo y anular gastos.' },
             { key: PERMISSIONS.CASH_EXPENSES, label: 'Registrar gastos y retiros', description: 'Anotar gastos internos o autoconsumo desde Inicio.' },
@@ -329,7 +415,7 @@ export const PERMISSION_GROUPS = Object.freeze([
             { key: PERMISSIONS.PRODUCTS_EDIT, label: 'Crear / editar productos y precios', description: 'Modificar catálogo y precios de venta.' },
             { key: PERMISSIONS.PRODUCTS_DELETE, label: 'Eliminar productos', description: 'Borrar productos del catálogo.' },
             { key: PERMISSIONS.PRODUCTS_VIEW_COST, label: 'Ver costos y valoración', description: 'Ver precios de costo y márgenes.' },
-            { key: PERMISSIONS.INVENTORY_ADJUST, label: 'Ajustar stock y compras', description: 'Entradas, salidas y compras por lote.' },
+            { key: PERMISSIONS.INVENTORY_ADJUST, label: 'Ajustar mercancía y compras', description: 'Entradas, salidas y compras por lote.' },
         ],
     },
     {
@@ -425,7 +511,7 @@ export const OVERRIDABLE_PERMISSIONS = Object.freeze([
     Object.freeze({
         key: PERMISSIONS.SALES_VOID,
         label: 'Anular ventas',
-        description: 'Puede anular tickets sin pedir PIN de encargado.',
+        description: 'Puede anular recibos sin pedir PIN ni carnet de encargado.',
     }),
     Object.freeze({
         key: PERMISSIONS.CASH_MANAGE,

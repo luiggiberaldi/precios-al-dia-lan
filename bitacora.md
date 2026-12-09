@@ -1134,3 +1134,58 @@
 - Release `v2.3.23`: versión actualizada en `desktop/package.json`, `docs/ESTADO-ACTUAL.md` y `AGENT.md` (victorias rápidas de ciberseguridad 1–4 + blindaje de licencias 5–6).
 **Casos y errores:** blindaje de licencias (puntos 5 y 6 de la auditoría); sin cambios de esquema SQL ni reglas de dinero.
 **Verificación:** `vitest` (`lanRestoreAndLicense` + `lanAuditoriaFlujos`), ESLint en archivos modificados, `bun run build` y `bun run docs:check`. No verificado aún en prueba manual atrasando el reloj real de Windows.
+
+
+## 2026-12-09 — Limpieza de Ajustes › Sistema (ocultar QR de ID de instalación heredado en LAN)
+
+**Contexto:** el dueño notó que la tarjeta «Dispositivo — Información técnica» mostraba un QR grande con el `ID de instalación` heredado del modo Bodega, innecesario en LAN (donde la licencia usa el Código del Negocio) y propenso a confundir clientes.
+**Cambios:**
+- `src/components/Settings/tabs/SettingsTabSistema.jsx`: en modo LAN/Nube (`isNubeAccountsEnabled()`), se oculta el bloque del QR + `ID de instalación` y la tarjeta queda dedicada a **Actualizaciones** (*Versión instalada y novedades*); en modo legado sin cuentas se conserva tal cual.
+**Casos y errores:** ajuste visual menor en Ajustes › Sistema; sin cambios de lógica ni base de datos.
+**Verificación:** ESLint en `SettingsTabSistema.jsx` (`0` errores) y `bun run docs:check` (`0` errores). No verificado aún con clic manual en pantalla.
+
+
+## 2026-12-09 — Nombre libre de caja en Equipos y empleados (separar prefijo de recibos)
+
+**Contexto:** el dueño reportó que la tarjeta de equipo mostraba `Caja B · Caja 1` sin poder cambiar `Caja B`, más un tooltip técnico `ID técnico: PDN-...`. Tras auditar el flujo (`/auditar-pestana`), aprobó aplicar las 3 victorias rápidas.
+**Cambios:**
+- `src/nube/NubeScreens.jsx`:
+  - La tarjeta de cada equipo muestra ahora únicamente el nombre elegido por el dueño (ej. `Caja 1`), pasando la letra fija de correlativo como dato discreto en la línea inferior (`Recibos #B`) sin alterar la numeración interna.
+  - Eliminado el tooltip técnico `ID técnico: PDN-...` de la línea de estado.
+  - `DaySummary` (*Hoy en todas las cajas*) usa el nombre real del equipo si está disponible, cayendo a `Caja X` solo como respaldo.
+**Casos y errores:** mejora UX de claridad en Equipos y empleados; sin cambios de base de datos ni correlativos.
+**Verificación:** ESLint (`0` errores), `vitest` (`ownerDashboard`, `nubeTeamScreens`, `teamService`) y `bun run docs:check`. No verificado aún con clic manual en pantalla.
+
+
+
+## 2026-12-09 — Victorias rápidas de auditoría RBAC y Carnets (puntos 1, 2 y 3)
+
+**Contexto:** tras auditar el sistema de permisos (RBAC) y la lógica de carnets (`/auditar-pestana`), el dueño aprobó aplicar las 3 victorias rápidas (puntos 1, 2 y 3).
+**Cambios:**
+- `src/components/Sales/CartPanel.jsx` y `src/views/SalesView.jsx`: el botón «Añadir Descuento» muestra ahora una etiqueta con candado (`Carnet/PIN`) cuando el operador no tiene permiso directo pero puede solicitar aprobación rápida.
+- `src/components/Dashboard/SalesHistory.jsx` y `src/views/DashboardView.jsx`: el botón «Anular» usa ahora el permiso real `SALES_VOID` (`canVoidDirect`) para mostrar candado o ícono normal, y se oculta si el usuario no tiene permiso y la autorización rápida está apagada.
+- `src/hooks/useNotifications.js`: corregido permiso inexistente `PERMISSIONS.INVENTORY_EDIT` → `PRODUCTS_EDIT` / `INVENTORY_ADJUST` para que Encargados e Inventario reciban alertas de mercancía.
+- `src/nube/NubeTeamSettings.jsx`: al editar excepciones individuales de un empleado con Paquete de rol, ahora se compara contra el permiso efectivo (rol + paquete) en lugar de ignorar el paquete.
+- `src/components/Settings/RolePacksEditor.jsx`: reemplazado `window.confirm` nativo al borrar paquetes en uso por confirmación integrada en la tarjeta.
+- `src/components/Settings/EmployeeBadgeModal.jsx`: añadida confirmación en 2 pasos antes de regenerar o revocar un carnet activo para evitar invalidar carnets impresos por accidente.
+- `src/security/permissions.js` y `src/components/Settings/RbacConfigPanel.jsx`: limpiados textos a español de mostrador (*mercancía*, *recibos*), añadida etiqueta ámbar `Carnet/PIN` en la matriz para permisos con autorización rápida activa y aviso de primer día si aún no se ha creado ningún carnet.
+**Casos y errores:** victorias rápidas de auditoría RBAC/Carnets (sin cambios de esquema SQL ni reglas de dinero).
+**Verificación:** `vitest` (pruebas de permisos, carnets y paquetes de rol), `bun run lint`, `bun run build` y `bun run docs:check`. No verificado aún con clics en pantalla real ni con escáner físico USB.
+
+
+
+## 2026-12-09 — Permisos RBAC de 3 estados (`Sí` / `Carnet` / `No`) y aprobación al confirmar con resumen
+
+**Contexto:** el dueño aprobó aplicar las mejoras de fondo (puntos 4 y 5 de la auditoría RBAC/Carnets) para que las acciones sensibles de mostrador puedan mostrarse con candado y pedir carnet/PIN al confirmar con el monto exacto visible.
+**Cambios:**
+- `src/security/rbacConfig.js`, `src/security/permissions.js` y `src/hooks/usePermissions.js`:
+  - Nuevo catálogo `APPROVABLE_PERMISSIONS` (8 acciones: `SALES_VOID`, `SALES_DISCOUNT`, `SALES_FREE_AMOUNT`, `SALES_CASH_ADVANCE`, `SALES_STAFF_GOODS`, `CASH_EXPENSES`, `CUSTOMERS_CREDIT`, `RATES_ADJUST`) y campo sincronizable `roleApprovalPermissions` en `pda_rbac_config_v1`.
+  - Nuevos helpers `permissionMode()` (`allow` / `approval` / `deny`), `canWithApproval()`, `needsApproval()` y `setRolePermissionMode()`. Las pantallas confidenciales se mantienen en 2 estados (`Sí` / `No`).
+- `src/components/Settings/RbacConfigPanel.jsx`: selector de 3 botones (`Sí` | `🔒 Carnet` | `No`) para las 8 acciones de mostrador, respetando el interruptor global `allowQuickAuth`.
+- `src/components/security/PermissionPinPrompt.jsx`: nueva caja de resumen (`summary`) que muestra el monto y concepto exacto antes de pasar el carnet o escribir el PIN.
+- `src/views/SalesView.jsx`, `src/views/DashboardView.jsx` y `src/hooks/useGastosInternos.js`: las 8 acciones conectadas a `canWithApproval` / `needsApproval` con candado visual y solicitud de carnet/PIN **al confirmar** (descuento, venta libre, avance, mercancía al personal, gastos/autoconsumo, fiado, tasa y anulación).
+- `tests/permissions.test.js`: 3 pruebas nuevas para el modelo de 3 estados (`allow` / `approval` / `deny`, `setRolePermissionMode`, `allowQuickAuth = false` y bloqueo explícito por empleado).
+- `docs/ESTADO-ACTUAL.md`: actualizada la sección 6 con el modelo de 3 estados y aprobación al confirmar.
+- Release `v2.3.24`: versión actualizada en `desktop/package.json`, `docs/ESTADO-ACTUAL.md` y `AGENT.md` (RBAC 3 estados + aprobación al confirmar, nombre libre de caja en Equipos y limpieza de QR en Sistema).
+**Casos y errores:** mejoras de fondo 4 y 5 de la auditoría RBAC/Carnets (sin cambios de esquema SQL ni reglas de dinero).
+**Verificación:** `vitest` (`permissions`, `badgeAndOverrides`, `memberFormRolePack`), `ESLint` en archivos modificados, `bun run build` y `bun run docs:check`. No verificado aún con clics en pantalla real ni escáner láser USB físico.

@@ -30,7 +30,7 @@ function canReceiveInventoryAlerts() {
         // Sin login por usuario activo (modo estación única), el dueño opera directo.
         if (!user) return true;
         if (user.rol === 'ADMIN' || user.rol === 'DUENO' || user.role === 'ADMIN') return true;
-        return Boolean(canPerm(user, PERMISSIONS.INVENTORY_EDIT));
+        return Boolean(canPerm(user, PERMISSIONS.PRODUCTS_EDIT) || canPerm(user, PERMISSIONS.INVENTORY_ADJUST));
     } catch {
         return true;
     }
