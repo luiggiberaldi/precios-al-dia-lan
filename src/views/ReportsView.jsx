@@ -476,7 +476,7 @@ export default function ReportsView({ rates, triggerHaptic, onNavigate, isActive
                     ))}
                 </div>
 
-                {cashierOptions.length > 0 && (
+                {cashierOptions.length > 0 && activeTab !== 'purchases' && (
                     <div className="w-full sm:w-52 shrink-0" data-testid="reports-cashier-filter">
                         <CustomSelect
                             value={selectedCashier}
@@ -701,6 +701,7 @@ export default function ReportsView({ rates, triggerHaptic, onNavigate, isActive
             {activeTab === 'purchases' && (
                 <ReportsPurchasesTab
                     purchases={purchases}
+                    supplierNames={suppliers.map((s) => s?.name).filter(Boolean)}
                     from={from}
                     to={to}
                     rate={bcvRate}
@@ -708,6 +709,19 @@ export default function ReportsView({ rates, triggerHaptic, onNavigate, isActive
                     businessName={localStorage.getItem('business_name') || ''}
                     onSave={savePurchase}
                     onDelete={deletePurchase}
+                    onJumpToDate={(isoDate) => {
+                        if (!isoDate) return;
+                        const todayIso = getLocalISODate(new Date());
+                        if (isoDate === todayIso) {
+                            setSelectedRange('today');
+                        } else if (isoDate.slice(0, 7) === todayIso.slice(0, 7)) {
+                            setSelectedRange('month');
+                        } else {
+                            setSelectedRange('custom');
+                            setCustomFrom(isoDate);
+                            setCustomTo(isoDate);
+                        }
+                    }}
                     triggerHaptic={triggerHaptic}
                 />
             )}

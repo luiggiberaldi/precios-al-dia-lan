@@ -47,12 +47,14 @@ export default function PricingLevelsMatrix({
     const safeRate = effectiveRate > 0 ? effectiveRate : 1;
     const taxCfg = loadTaxConfig();
     const includedIvaRate = taxCfg.ivaEnabled && taxCfg.ivaIncluded && ivaMode !== 'exento' ? taxCfg.ivaRate : 0;
+    const ivaMultiplier = includedIvaRate > 0 ? (1 + includedIvaRate / 100) : 1;
 
     // ─── MODO GRANEL (flujo 1:1 existente) ────────────────────────────────
     if (packagingMode === 'granel') {
         const parsedPrice = parseFloat(priceUsd) || 0;
         const parsedCost = parseFloat(costUsd) || 0;
-        const marginPct = parsedPrice > 0 && parsedCost > 0 ? ((parsedPrice - parsedCost) / parsedPrice) * 100 : null;
+        const netGranelPrice = includedIvaRate > 0 && parsedPrice > 0 ? round2(parsedPrice / ivaMultiplier) : parsedPrice;
+        const marginPct = netGranelPrice > 0 && parsedCost > 0 ? ((netGranelPrice - parsedCost) / netGranelPrice) * 100 : null;
         const unitLabel = isLiquidProduct(granelUnit) ? 'Litro' : 'Kilo';
 
         return (
@@ -208,7 +210,8 @@ export default function PricingLevelsMatrix({
 
         const factorNum = parseFloat(costFactor) || 0;
         if (factorNum > 0 && nextCost > 0 && activeCostLevel.sellable) {
-            const { price: derivedSell } = roundDerivedPrice(nextCost / factorNum, nextCost, factorNum);
+            const targetGross = (nextCost / factorNum) * ivaMultiplier;
+            const { price: derivedSell } = roundDerivedPrice(targetGross, nextCost * ivaMultiplier, factorNum);
             const pricedLevels = cascaded.map((l) => (
                 l.id === activeCostLevel.id
                     ? { ...l, priceUsd: derivedSell, priceCop: copEnabled && tasaCop > 0 ? Math.round(derivedSell * tasaCop) : l.priceCop }
@@ -229,7 +232,8 @@ export default function PricingLevelsMatrix({
         const factor = parseFloat(nextFactorStr);
         const targetLvl = activeCostLevel.sellable ? activeCostLevel : (sellableDesc[0] || levels[0]);
         if (!(factor > 0) || !(targetLvl?.costUsd > 0)) return;
-        const { price: sellPrice } = roundDerivedPrice(targetLvl.costUsd / factor, targetLvl.costUsd, factor);
+        const targetGross = (targetLvl.costUsd / factor) * ivaMultiplier;
+        const { price: sellPrice } = roundDerivedPrice(targetGross, targetLvl.costUsd * ivaMultiplier, factor);
         const next = levels.map((l) => (
             l.id === targetLvl.id
                 ? {
@@ -466,6 +470,9 @@ export default function PricingLevelsMatrix({
                                     {costVal > 0 && (
                                         <span className="text-[10px] font-mono tabular-nums text-surface-500">
                                             Costo: ${fmtUsd(costVal)}
+                                            {includedIvaRate > 0 && priceVal > 0 && (
+                                                <span className="ml-1.5 text-surface-400">· Neto s/IVA: ${fmtUsd(netPrice)}</span>
+                                            )}
                                         </span>
                                     )}
                                 </div>
@@ -495,7 +502,7 @@ export default function PricingLevelsMatrix({
                                                     : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300'
                                         }`}>
                                             <TrendingUp size={10} aria-hidden="true" />
-                                            {marginPct.toFixed(1)}%
+                                            {marginPct.toFixed(1)}%{includedIvaRate > 0 ? ' s/IVA' : ''}
                                         </span>
                                     )}
                                 </div>

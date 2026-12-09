@@ -24,6 +24,7 @@ const EMPTY_FORM = { supplier: '', amount: '', currency: 'USD', note: '' };
 
 export default function ReportsPurchasesTab({
     purchases = [],
+    supplierNames = [],
     from,
     to,
     rate = 0,
@@ -34,12 +35,14 @@ export default function ReportsPurchasesTab({
     formDisabledReason = null,
     onSave,
     onDelete,
+    onJumpToDate,
     triggerHaptic,
 }) {
     const [date, setDate] = useState(() => getLocalISODate(new Date()));
     const [form, setForm] = useState(EMPTY_FORM);
     const [editing, setEditing] = useState(null);
     const [error, setError] = useState(null);
+    const [outOfRangeNotice, setOutOfRangeNotice] = useState(null);
     const [saving, setSaving] = useState(false);
     const [deleteTarget, setDeleteTarget] = useState(null);
     // Días abiertos por defecto: los botones de editar/borrar quedan a la vista.
@@ -47,7 +50,18 @@ export default function ReportsPurchasesTab({
     const supplierRef = useRef(null);
 
     const summary = useMemo(() => summarizePurchases(purchases, from, to), [purchases, from, to]);
-    const suggestions = useMemo(() => purchaseSupplierSuggestions(purchases), [purchases]);
+    const suggestions = useMemo(() => {
+        const fromPurchases = purchaseSupplierSuggestions(purchases);
+        const seen = new Set(fromPurchases.map((n) => n.toLowerCase()));
+        const merged = [...fromPurchases];
+        for (const raw of supplierNames || []) {
+            const clean = String(raw || '').trim();
+            if (!clean || seen.has(clean.toLowerCase())) continue;
+            seen.add(clean.toLowerCase());
+            merged.push(clean);
+        }
+        return merged;
+    }, [purchases, supplierNames]);
     const maxSupplier = summary.suppliers[0]?.totalUsd || 1;
 
     const setField = (field) => (event) => setForm((prev) => ({ ...prev, [field]: event.target.value }));
@@ -72,6 +86,14 @@ export default function ReportsPurchasesTab({
             // conserva lo escrito para reintentar.
             const saved = await onSave?.(result.purchase, { isEdit: Boolean(editing) });
             if (saved === false) return;
+            const savedDate = result.purchase?.date;
+            const fromIso = from ? getLocalISODate(new Date(from)) : null;
+            const toIso = to ? getLocalISODate(new Date(to)) : null;
+            if (savedDate && fromIso && toIso && (savedDate < fromIso || savedDate > toIso)) {
+                setOutOfRangeNotice({ date: savedDate, supplier: result.purchase.supplier });
+            } else {
+                setOutOfRangeNotice(null);
+            }
             resetForm();
             supplierRef.current?.focus();
         } catch (saveError) {
@@ -220,6 +242,29 @@ export default function ReportsPurchasesTab({
                         {error && <span role="alert" className="font-bold text-red-600">{error}</span>}
                         {!error && formDisabledReason && <span role="alert" className="font-bold text-amber-700">{formDisabledReason}</span>}
                     </div>
+                    {outOfRangeNotice && (
+                        <div
+                            data-testid="purchase-out-of-range-notice"
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 dark:border-amber-800/50 bg-amber-50 dark:bg-amber-950/30 px-3 py-2 text-xs text-amber-900 dark:text-amber-200"
+                        >
+                            <span>
+                                Guardada para el <strong>{fmtDay(outOfRangeNotice.date)}</strong> (fuera del período que estás viendo ahora).
+                            </span>
+                            {onJumpToDate && (
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        triggerHaptic?.();
+                                        onJumpToDate(outOfRangeNotice.date);
+                                        setOutOfRangeNotice(null);
+                                    }}
+                                    className="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11px] transition-colors cursor-pointer"
+                                >
+                                    Ver en la lista
+                                </button>
+                            )}
+                        </div>
+                    )}
                 </form>
             )}
 

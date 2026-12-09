@@ -1210,3 +1210,18 @@
 - Release `v2.3.25`: versión actualizada en `desktop/package.json`, `docs/ESTADO-ACTUAL.md` y `AGENT.md` (confirmación de stock directo en Inventario, limpieza de bloque de ID duplicado en Sistema y `public/_headers` en Cloudflare).
 **Casos y errores:** prevención de errores en ajuste manual de inventario y limpieza de Sistema; sin cambios de base de datos ni reglas de dinero.
 **Verificación:** `vitest` (`productCardPendingStock`, `productsTable`), ESLint (`0` errores) y `bun run docs:check`. No verificado aún con clic manual en pantalla.
+
+
+## 2026-12-09 — Victorias rápidas UX en Compras y Proveedores (puntos 1, 2 y 3)
+
+**Contexto:** tras auditar *Reportes › Compras* y *Gestión › Proveedores* (`/auditar-pestana`), el dueño aprobó aplicar las 3 victorias rápidas.
+**Cambios:**
+- `src/views/ReportsView.jsx`: ocultado el filtro «Todos los cajeros» en la pestaña *Compras*; pasados los nombres de `bodega_suppliers_v1` (`supplierNames`) y `onJumpToDate` a `ReportsPurchasesTab`.
+- `src/components/Reports/ReportsPurchasesTab.jsx`: autocompletado combinado con los nombres reales de *Proveedores*; aviso ámbar con botón **«Ver en la lista»** si se registra una compra con fecha fuera del rango visible actual.
+- `src/components/Suppliers/SuppliersList.jsx` y `src/components/EmptyState.jsx`: ocultos buscador y filtros en primer día vacío (`0` proveedores); botón de estado vacío unificado al turquesa de marca (`bg-brand`) y texto limpio (`Nuevo proveedor`).
+- `src/App.jsx`: bloqueado el montaje del `LockScreen` legado (`Administrador` / `Cajero`) cuando `isNubeAccountsEnabled()` está activo, eliminando el destello visual que ocurría al cerrar sesión mientras `NubeGate` sincroniza antes de pasar a «¿Quién está operando?».
+- `src/components/Products/ProductCard.jsx`: al tocar `+`/`−` o editar stock pendiente, el número central y la equivalencia en bultos se actualizan en vivo en color ámbar (`previewStock`) y se oculta temporalmente la línea `mín.` para bajar el ruido visual; en fichas de 3 presentaciones se muestran los precios de las otras presentaciones sin repetir la activa ni ocultar `Caja`, se evita el corte `Paquete ×...` abreviando a `Paq ×10` y dando ancho compacto a `Ud`, y la pastilla de rotación se topa en `+90 días de mercancía`.
+- `src/components/Products/form/PricingLevelsMatrix.jsx`: alineado el cálculo de precio sugerido por margen con el IVA incluido (`ivaMultiplier`) para que el margen de ganancia no quede en pérdida después de IVA, y agregadas etiquetas `Neto s/IVA: $…` y `% s/IVA` cuando aplica.
+- Release `v2.3.26`: versión actualizada en `desktop/package.json`, `docs/ESTADO-ACTUAL.md` y `AGENT.md` (Compras/Proveedores UX, fix destello al cerrar sesión, vista previa en vivo en tarjeta de stock, ficha de 3 presentaciones y margen con IVA incluido).
+**Casos y errores:** mejoras UX de claridad, consistencia de marca, IVA en margen de precios y transición limpia al cerrar sesión; sin cambios de base de datos ni reglas de dinero.
+**Verificación:** `vitest` (`purchases`, `supplier`), ESLint (`0` errores), `bun run build` y `bun run docs:check`. No verificado aún con clic manual en pantalla.

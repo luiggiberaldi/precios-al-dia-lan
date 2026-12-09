@@ -53,9 +53,6 @@ export default function ProductCard({
     const sellables = isGranel ? [] : getSellablePresentations(levels);
     const baseName = levels[0]?.name || 'Unidad';
     const hasHierarchy = !isGranel && levels.length > 1;
-    const stockDecomposition = hasHierarchy && (p.stock ?? 0) > 0
-        ? decomposeStockByLevels(p.stock ?? 0, levels)
-        : null;
     // El stock granel vive en kg/L aunque el producto se rotule en g/ml.
     const unitShort = isGranel
         ? granelStockUnitLabel(p)
@@ -103,6 +100,10 @@ export default function ProductCard({
     const [selectedReason, setSelectedReason] = useState(null);
     const [confirming, setConfirming] = useState(false);
     const currentStock = Number(p.stock ?? 0) || 0;
+    const previewStock = pendingDelta !== 0 ? adjustStockValue(currentStock, pendingDelta, isGranel) : currentStock;
+    const stockDecomposition = hasHierarchy && previewStock > 0
+        ? decomposeStockByLevels(previewStock, levels)
+        : null;
     const allowNegStock = typeof window !== 'undefined' && localStorage.getItem('allow_negative_stock') === 'true';
     const canDecrement = allowNegStock || adjustStockValue(currentStock, adjustStockValue(pendingDelta, -activeStep, isGranel), isGranel) >= 0;
 
@@ -323,20 +324,28 @@ export default function ProductCard({
                                 {activeLevel.name}: solo compra / inventario
                             </p>
                         )}
-                        {sellables.length > 1 ? (
-                            <p className="text-[10px] font-bold text-brand dark:text-brand mt-0.5 flex items-center gap-1 flex-wrap">
-                                <Layers size={10} className="shrink-0" />
-                                {[...sellables].slice(0, -1).reverse().map((lvl, idx) => (
-                                    <span key={lvl.id}>
-                                        {idx > 0 ? ' · ' : ''}
-                                        {lvl.name}{' '}
-                                        {copEnabled && tasaCop > 0 && copPrimary
-                                            ? `${formatCop(lvl.priceCop || Math.round((lvl.priceUsd || 0) * tasaCop))} COP`
-                                            : `$${(lvl.priceUsd || 0).toFixed(2)}`}
-                                    </span>
-                                ))}
-                            </p>
-                        ) : p.unit === 'paquete' && p.sellByUnit && (
+                        {sellables.length > 1 ? (() => {
+                            const shownLevelId = previewingLevelPrice
+                                ? activeLevel?.id
+                                : sellables[sellables.length - 1]?.id;
+                            const otherSellables = [...sellables]
+                                .filter((lvl) => lvl.id !== shownLevelId)
+                                .reverse();
+                            return otherSellables.length > 0 ? (
+                                <p className="text-[10px] font-bold text-brand dark:text-brand mt-0.5 flex items-center gap-1 flex-wrap">
+                                    <Layers size={10} className="shrink-0" />
+                                    {otherSellables.map((lvl, idx) => (
+                                        <span key={lvl.id}>
+                                            {idx > 0 ? ' · ' : ''}
+                                            {lvl.name}{' '}
+                                            {copEnabled && tasaCop > 0 && copPrimary
+                                                ? `${formatCop(lvl.priceCop || Math.round((lvl.priceUsd || 0) * tasaCop))} COP`
+                                                : `$${(lvl.priceUsd || 0).toFixed(2)}`}
+                                        </span>
+                                    ))}
+                                </p>
+                            ) : null;
+                        })() : p.unit === 'paquete' && p.sellByUnit && (
                             <p className="text-[10px] font-bold text-brand dark:text-brand mt-0.5 flex items-center gap-0.5">
                                 <Layers size={10} />
                                 {copEnabled && tasaCop > 0
@@ -367,9 +376,14 @@ export default function ProductCard({
                         >
                             {levels.map((lvl) => {
                                 const isActive = activeLevel?.id === lvl.id;
+                                const isCompact3 = levels.length >= 3;
+                                const compactName = isCompact3
+                                    ? (lvl.name === 'Paquete' ? 'Paq' : lvl.name === 'Display' ? 'Disp' : lvl.name === 'Blíster' ? 'Blíst' : lvl.name)
+                                    : lvl.name;
                                 const shortLabel = lvl.factorToBase > 1
-                                    ? `${lvl.name} ×${lvl.factorToBase}`
-                                    : (lvl.name === 'Unidad' ? 'Ud' : lvl.name);
+                                    ? `${compactName} ×${lvl.factorToBase}`
+                                    : (lvl.name === 'Unidad' ? 'Ud' : compactName);
+                                const isShortBase = isCompact3 && lvl.factorToBase === 1 && shortLabel.length <= 3;
                                 return (
                                     <button
                                         key={lvl.id}
@@ -377,7 +391,7 @@ export default function ProductCard({
                                         aria-pressed={isActive}
                                         data-testid={`stock-level-pill-${lvl.id}`}
                                         onClick={() => setSelectedLevelId(lvl.id)}
-                                        className={`flex-1 min-w-0 px-1.5 py-1 rounded-lg text-[10px] font-bold truncate transition-all cursor-pointer ${
+                                        className={`${isShortBase ? 'shrink-0 px-2.5' : 'flex-1 min-w-0 px-1.5'} py-1 rounded-lg text-[10px] font-bold truncate transition-all cursor-pointer ${
                                             isActive
                                                 ? 'bg-white dark:bg-slate-700 text-brand dark:text-brand shadow-2xs'
                                                 : 'text-slate-600 dark:text-slate-300 hover:text-slate-800 dark:hover:text-white'
@@ -427,17 +441,19 @@ export default function ProductCard({
                                     disabled={readOnly}
                                     onClick={() => { setStockDraft(''); setIsEditingStock(true); }}
                                     title="Toca para editar el stock"
-                                    className={`text-base font-black leading-none mb-0.5 ${stockTextClass} ${readOnly ? '' : 'cursor-text hover:text-brand'}`}
+                                    className={`text-base font-black leading-none mb-0.5 ${pendingDelta !== 0 ? 'text-amber-600 dark:text-amber-400' : stockTextClass} ${readOnly ? '' : 'cursor-text hover:text-brand'}`}
                                 >
-                                    {formatStockDisplay(p.stock ?? 0, isGranel)}
+                                    {formatStockDisplay(previewStock, isGranel)}
                                 </button>
                             )}
                             <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 leading-none">
                                 {isEditingStock ? `en ${unitShort}` : unitShort}
                             </span>
-                            <span className="text-[9px] text-slate-500 dark:text-slate-400 leading-tight mt-0.5">{formatLowStockAlert(p)}</span>
+                            {pendingDelta === 0 && (
+                                <span className="text-[9px] text-slate-500 dark:text-slate-400 leading-tight mt-0.5">{formatLowStockAlert(p)}</span>
+                            )}
                             {stockDecomposition && (
-                                <span className="text-[9px] font-medium text-slate-500 dark:text-slate-400 leading-tight text-center mt-0.5">= {stockDecomposition.text}</span>
+                                <span className={`text-[9px] font-medium leading-tight text-center mt-0.5 ${pendingDelta !== 0 ? 'text-amber-700 dark:text-amber-300 font-bold' : 'text-slate-500 dark:text-slate-400'}`}>= {stockDecomposition.text}</span>
                             )}
                         </div>
                         {!readOnly && (
@@ -502,7 +518,9 @@ export default function ProductCard({
                             <Clock size={10} />
                             {daysRemaining <= 3
                                 ? `Agotado en ~${daysRemaining}d`
-                                : `~${daysRemaining} días de stock`
+                                : daysRemaining > 90
+                                    ? '+90 días de mercancía'
+                                    : `~${daysRemaining} días de mercancía`
                             }
                         </div>
                     )}

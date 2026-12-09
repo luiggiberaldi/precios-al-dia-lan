@@ -110,7 +110,8 @@ export default function SuppliersList({
                 </div>
             </div>
 
-            {/* Búsqueda y Filtros */}
+            {/* Búsqueda y Filtros (ocultos en primer día vacío para pantalla limpia) */}
+            {suppliers.length > 0 && (
             <div className="mt-5 px-3 sm:px-6 shrink-0 flex flex-col gap-3">
                 <div className="relative">
                     <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={20} />
@@ -163,13 +164,14 @@ export default function SuppliersList({
                                     console.error('Error al preparar el reporte global de proveedores:', e);
                                 }
                             }}
-                            className="px-4 py-2 min-h-[40px] rounded-full text-sm font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm shadow-emerald-500/20 flex items-center gap-1.5 active:scale-95 transition-all whitespace-nowrap"
+                            className="px-4 py-2 min-h-[40px] rounded-full text-sm font-bold bg-brand hover:bg-brand-dark text-white shadow-sm shadow-brand/20 flex items-center gap-1.5 active:scale-95 transition-all whitespace-nowrap cursor-pointer"
                         >
                             <FileText size={14} /> Reporte Global
                         </button>
                     )}
                 </div>
             </div>
+            )}
 
             {/* Listado */}
             <div className="flex-1 space-y-3 mt-4 px-3 sm:px-6 pb-20 lg:pb-6">
@@ -178,7 +180,7 @@ export default function SuppliersList({
                         icon={Truck}
                         title="Sin Proveedores"
                         description="Registra a tus distribuidores y proveedores para llevar control de cuentas por pagar."
-                        actionLabel={isAdmin ? "NUEVO PROVEEDOR" : undefined}
+                        actionLabel={isAdmin ? 'Nuevo proveedor' : undefined}
                         onAction={isAdmin ? () => { triggerHaptic && triggerHaptic(); onAddSupplier(); } : undefined}
                     />
                 ) : filteredSuppliers.length === 0 ? (

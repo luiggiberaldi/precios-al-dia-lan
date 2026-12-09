@@ -423,8 +423,8 @@ export default function App() {
       <TermsOverlay onAccept={forceHeartbeat} />
 
 
-      {/* Lock Screen — solo si login está activado y no hay sesión activa */}
-      {requireLogin && !usuarioActivo && (
+      {/* Lock Screen — solo modo legado (en LAN/Nube el login lo maneja NubeGate sin destellar Administrador/Cajero) */}
+      {requireLogin && !usuarioActivo && !isNubeAccountsEnabled() && (
         <LockScreen
           onOpenPairing={() => setShowPairingScan(true)}
           onOpenPairingIssuer={() => setShowPairingIssuer(true)}
