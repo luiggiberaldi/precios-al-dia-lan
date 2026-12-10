@@ -109,7 +109,7 @@ export default function SupervisorSaleDetailModal({
                     <div className="flex items-center gap-1.5">
                         {sale.offline && (
                             <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 text-[10px] font-black px-2 py-0.5">
-                                <WifiOff size={10} />Offline
+                                <WifiOff size={10} />Sin internet
                             </span>
                         )}
                         <span className={`inline-flex items-center gap-1 rounded-full text-[10px] font-black uppercase px-2.5 py-1 ${

@@ -128,10 +128,15 @@ export default defineConfig(({ mode }) => {
           { src: 'pwa-maskable-192.png', sizes: '192x192', type: 'image/png', purpose: 'maskable' },
           { src: 'pwa-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
-        shortcuts: [
-          { name: 'Vender Rápido', short_name: 'Vender', description: 'Abrir directamente el Punto de Venta', url: '/?view=ventas', icons: [{ src: 'pwa-192x192.png', sizes: '192x192' }] },
-          { name: 'Revisar Inventario', short_name: 'Inventario', description: 'Abrir catálogo de productos', url: '/?view=catalogo', icons: [{ src: 'pwa-192x192.png', sizes: '192x192' }] },
-        ],
+        shortcuts: isLanBuild
+          ? [
+              { name: 'Resumen de Hoy', short_name: 'Hoy', description: 'Ver ventas y cajas del día en Modo Supervisor', url: '/?supervisor=cloud', icons: [{ src: 'pwa-192x192.png', sizes: '192x192' }] },
+              { name: 'Revisar Productos', short_name: 'Productos', description: 'Consultar precios y existencias en Modo Supervisor', url: '/?supervisor=cloud', icons: [{ src: 'pwa-192x192.png', sizes: '192x192' }] },
+            ]
+          : [
+              { name: 'Vender Rápido', short_name: 'Vender', description: 'Abrir directamente el Punto de Venta', url: '/?view=ventas', icons: [{ src: 'pwa-192x192.png', sizes: '192x192' }] },
+              { name: 'Revisar Inventario', short_name: 'Inventario', description: 'Abrir catálogo de productos', url: '/?view=catalogo', icons: [{ src: 'pwa-192x192.png', sizes: '192x192' }] },
+            ],
       },
     }),
 

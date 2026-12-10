@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Loader2, Save, History } from 'lucide-react';
+import { Loader2, Save, History, Trash2 } from 'lucide-react';
 import { Modal } from '../../components/Modal';
 import CustomSelect from '../../components/CustomSelect';
 import { showToast } from '../../components/Toast';
@@ -111,6 +111,7 @@ export default function SupervisorLanProductModal({
     saving = false,
     resumeDraft = null,
     onDraftChange = null,
+    onDelete = null,
     onSave,
     onClose,
 }) {
@@ -399,6 +400,60 @@ export default function SupervisorLanProductModal({
         };
     }, [isOpen, flushDraftNow]);
 
+    const handleAutoSearchImage = useCallback(async (productName, options = {}) => {
+        const cleanName = String(productName || '').trim();
+        const cleanBarcode = String(options?.barcode || barcode || '').replace(/\D/g, '');
+        const forceWeb = Boolean(options?.forceWeb);
+        if (cleanName.length < 2 && cleanBarcode.length < 8) {
+            showToast('Escribe el nombre del producto o su código de barras para buscar la foto', 'warning');
+            return;
+        }
+        setIsSearchingImage(true);
+        try {
+            const matches = await searchProductImages(cleanName, { barcode: cleanBarcode, forceWeb });
+            if (matches.length > 0) {
+                setImageMatches(matches);
+                showToast(
+                    forceWeb
+                        ? `Encontramos ${matches.length} opciones en internet. Elige la correcta.`
+                        : `Encontramos ${matches.length} fotos. Elige la correcta.`,
+                    'info',
+                );
+            } else {
+                setImageMatches([]);
+                const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+                showToast(
+                    isOffline
+                        ? 'Sin internet: solo buscamos en las 1.143 fotos guardadas.'
+                        : 'No encontramos foto para este nombre. Prueba con marca y tipo (ej: Harina Pan).',
+                    'info',
+                );
+            }
+        } catch (err) {
+            console.error('[SupervisorAutoPhoto] Error:', err);
+            showToast('No se pudo buscar la foto automáticamente', 'error');
+        } finally {
+            setIsSearchingImage(false);
+        }
+    }, [barcode]);
+
+    const handleSelectImage = useCallback(async (rawChoice) => {
+        if (!rawChoice) return;
+        setSelectingImageUri(rawChoice);
+        try {
+            const compressed = await resolveImageChoiceToDataUri(rawChoice);
+            setImage(compressed);
+            setImageMatches([]);
+            showToast('¡Foto lista! Se guardará liviana para todas las cajas.', 'success');
+        } catch (err) {
+            console.error('[SupervisorSelectPhoto] Error:', err);
+            setImageMatches((prev) => prev.filter((m) => m.dataUri !== rawChoice));
+            showToast(err?.message || 'No se pudo cargar esa foto; elige otra opción.', 'error');
+        } finally {
+            setSelectingImageUri('');
+        }
+    }, []);
+
     if (!isOpen) return null;
 
     const applyPricingRule = (editedField, cost, price, factor) => {
@@ -584,60 +639,6 @@ export default function SupervisorLanProductModal({
         onClose?.();
     };
 
-    const handleAutoSearchImage = useCallback(async (productName, options = {}) => {
-        const cleanName = String(productName || '').trim();
-        const cleanBarcode = String(options?.barcode || barcode || '').replace(/\D/g, '');
-        const forceWeb = Boolean(options?.forceWeb);
-        if (cleanName.length < 2 && cleanBarcode.length < 8) {
-            showToast('Escribe el nombre del producto o su código de barras para buscar la foto', 'warning');
-            return;
-        }
-        setIsSearchingImage(true);
-        try {
-            const matches = await searchProductImages(cleanName, { barcode: cleanBarcode, forceWeb });
-            if (matches.length > 0) {
-                setImageMatches(matches);
-                showToast(
-                    forceWeb
-                        ? `Encontramos ${matches.length} opciones en internet. Elige la correcta.`
-                        : `Encontramos ${matches.length} fotos. Elige la correcta.`,
-                    'info',
-                );
-            } else {
-                setImageMatches([]);
-                const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
-                showToast(
-                    isOffline
-                        ? 'Sin internet: solo buscamos en las 1.143 fotos guardadas.'
-                        : 'No encontramos foto para este nombre. Prueba con marca y tipo (ej: Harina Pan).',
-                    'info',
-                );
-            }
-        } catch (err) {
-            console.error('[SupervisorAutoPhoto] Error:', err);
-            showToast('No se pudo buscar la foto automáticamente', 'error');
-        } finally {
-            setIsSearchingImage(false);
-        }
-    }, [barcode]);
-
-    const handleSelectImage = useCallback(async (rawChoice) => {
-        if (!rawChoice) return;
-        setSelectingImageUri(rawChoice);
-        try {
-            const compressed = await resolveImageChoiceToDataUri(rawChoice);
-            setImage(compressed);
-            setImageMatches([]);
-            showToast('¡Foto lista! Se guardará liviana para todas las cajas.', 'success');
-        } catch (err) {
-            console.error('[SupervisorSelectPhoto] Error:', err);
-            setImageMatches((prev) => prev.filter((m) => m.dataUri !== rawChoice));
-            showToast(err?.message || 'No se pudo cargar esa foto; elige otra opción.', 'error');
-        } finally {
-            setSelectingImageUri('');
-        }
-    }, []);
-
     return (
         <Modal
             isOpen={isOpen}
@@ -722,7 +723,7 @@ export default function SupervisorLanProductModal({
                     priceCop={priceCop}
                     costUsd={costUsd} handleCostUsdChange={handleCostUsdChange}
                     costBs={costBs} handleCostBsChange={handleCostBsChange}
-                    costCop={setCostCop} handleCostCopChange={setCostCop}
+                    costCop={costCop} handleCostCopChange={setCostCop}
                     costFactor={costFactor}
                     handleCostFactorChange={handleCostFactorChange}
                     stock={stock} setStock={setStock}
@@ -752,6 +753,21 @@ export default function SupervisorLanProductModal({
                     handleSelectImage={handleSelectImage}
                     />
                 </ProductContext.Provider>
+
+                {productToEdit && onDelete && (
+                    <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
+                        <button
+                            type="button"
+                            disabled={saving}
+                            data-testid={`supervisor-delete-${productToEdit.id}`}
+                            onClick={() => onDelete(productToEdit)}
+                            className="w-full min-h-11 py-2.5 px-4 rounded-xl border border-rose-200 dark:border-rose-900/60 bg-rose-50/70 hover:bg-rose-100 dark:bg-rose-950/30 dark:hover:bg-rose-950/50 text-rose-600 dark:text-rose-300 font-black text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
+                        >
+                            <Trash2 size={15} />
+                            <span>Eliminar este producto del catálogo</span>
+                        </button>
+                    </div>
+                )}
 
                 <div className="sticky bottom-0 -mx-4 -mb-8 sm:-mx-6 sm:-mb-10 px-4 pt-3 pb-[max(0.85rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-4 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-100 dark:border-slate-800 flex gap-2.5 sm:gap-3 z-10">
                     <button

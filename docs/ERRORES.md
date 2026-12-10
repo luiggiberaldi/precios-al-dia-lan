@@ -60,6 +60,7 @@ Cada error encontrado va aquí, con su solución. Reglas en [LEY-DOCUMENTACION.m
 | ERR-052 | En Gaveta Compartida (`shared`), un movimiento offline rezagado podía entrar con `cajaCerrada: false` en un turno ya cerrado | 2026-12-03 | Resuelto | CASO-017 |
 | ERR-053 | `/lan/rpc/:fn` degradaba tokens expirados a `anon` (HTTP 200) en vez de responder HTTP `401` como `/lan/query` | 2026-12-03 | Resuelto | CASO-017 |
 | ERR-054 | Anular offline un fiado offline desde sesión de cajero dejaba deuda fantasma y trababa la cola de cartera en `42501` | 2026-12-03 | Resuelto | CASO-017 |
+| ERR-055 | En PWA Supervisor, pulsar Editar/Nuevo producto dejaba pantalla blanca (`Rendered more hooks`) y mostraba logo azul viejo en pantallas grandes | 2026-12-10 | Resuelto | — |
 
 ERR-004 a ERR-006 se reconstruyeron desde informes ya existentes; el detalle completo está en esos informes. ERR-001 a ERR-003 se arreglaron y guardaron el 2026-11-13 (commit «fix(caja): …», ver CASO-002).
 
@@ -623,3 +624,13 @@ ERR-004 a ERR-006 se reconstruyeron desde informes ya existentes; el detalle com
 - **Causa:** ambos movimientos se encolaban en `customerLedgerSync` aunque el original nunca había subido al servidor.
 - **Solución:** `onLedgerWrite` detecta el par pendiente (`original` en cola + `ANULACION` con `reversal_of`) y cancela ambos a `$0` neto sin enviarlos.
 - **Cómo comprobarlo:** `tests/fase4OfflineQueueCancel.test.js`.
+
+## ERR-055 — En PWA Supervisor, pulsar Editar/Nuevo producto dejaba pantalla blanca y mostraba logo azul viejo en pantallas grandes
+
+- **Fecha:** 2026-12-10
+- **Estado:** Resuelto
+- **Dónde:** `src/nube/supervisor/SupervisorLanProductModal.jsx`, `src/nube/NubeOwnerDashboard.jsx`.
+- **Síntoma:** al tocar *Editar* (o *Nuevo producto*) en la PWA de Supervisor, toda la pantalla quedaba en blanco; además en pantallas grandes (`sm+`) la cabecera mostraba el logo azul viejo (`logo-lan-mark.png`) y el campo `costCop` recibía el setter `setCostCop` en vez del valor.
+- **Causa:** `SupervisorLanProductModal.jsx` declaraba dos `useCallback` (`handleAutoSearchImage` y `handleSelectImage`) **después** de `if (!isOpen) return null;`, violando la regla de hooks de React al abrirse el modal. `NubeOwnerDashboard.jsx` era el último archivo con referencia a `logo-lan-mark.png`.
+- **Solución:** se movieron ambos `useCallback` antes del `if (!isOpen) return null;`, se corrigió `costCop={costCop}`, se reemplazó `logo-lan-mark.png`/`logo-lan-mark-dark.png` por `./logo.png`/`./logodark.png` (turquesa oficial `CASO-018`) y se ajustó el badge `Sin señal` con `connectionLost` para evitar falsos positivos en local.
+- **Cómo comprobarlo:** abrir *Productos → Editar* en la PWA de Supervisor (abre el modal sin pantalla blanca) y verificar el logo turquesa en pantalla ancha.

@@ -1239,3 +1239,105 @@
   - El selector `¿Cómo lo vendes?` ahora se muestra centrado con fondo atenuado, muestra la existencia disponible, atenúa niveles que no alcanzan, cierra con `Esc` y permite elegir con teclas `1`, `2`, `3`.
 - `tests/salesThreePresentations.test.jsx`: 3 pruebas unitarias cubriendo tarjeta 3 niveles, bloqueo por mercancía insuficiente y selector centrado con atajos.
 **Verificación:** `vitest` (`salesThreePresentations.test.jsx`), `eslint --quiet` y `docs:check`.
+
+## 2026-12-10 — PWA Supervisor: victorias rápidas UX (lenguaje de mostrador, acciones seguras, estado de señal y accesos directos)
+
+**Contexto:** tras auditar la PWA de Supervisor con `/auditar-pestana`, el dueño aprobó aplicar las 4 victorias rápidas priorizadas (1, 2, 3 y 4) para mostrar lo justo y necesario de forma clara y segura en celular.
+**Cambios:**
+- **Español venezolano de mostrador (sin jerga técnica):**
+  - `src/nube/NubeOwnerDashboard.jsx`: etiqueta de cabecera `LAN` → `Supervisor`; en Productos `Lote stock` → `Ajustar varios` y `Stock bajo` → `Por acabarse`.
+  - `src/nube/supervisor/SupervisorNav.jsx`: sub-pestaña `Cajas y órdenes` → `Cajas y avisos`.
+  - `src/nube/supervisor/SupervisorTodayPanel.jsx`: `Ticket prom.` → `Venta promedio`, `transacciones` → `ventas`, `Flujo neto` → `Saldo del día`, `stock bajo` → `por acabarse` y `Top productos hoy` → `Lo más vendido hoy`.
+  - `src/nube/supervisor/SupervisorClosuresPanel.jsx`: `Arqueo cuadrado` → `Caja cuadrada`, `Diferencia arqueo` → `Diferencia en caja`, `Sin arqueo físico` → `Sin conteo físico` y `tx` → `ventas`.
+  - `src/nube/supervisor/SupervisorControlPanel.jsx`: `Última nube` → `Última actualización`, `Local / Directo` → `En el local`, `Órdenes remotas recientes` → `Cambios enviados a la caja` y `Movimiento de stock` → `Ajuste de existencia`.
+  - `src/nube/supervisor/SupervisorSaleDetailModal.jsx`: badge `Offline` → `Sin internet`.
+  - `src/nube/supervisor/SupervisorProductCard.jsx` y `src/nube/supervisor/SupervisorStockMoveModal.jsx`: `Stock` → `Existencia` / `Ajustar` (`Existencia actual` y `Existencia final`).
+- **Protección de acciones peligrosas y tamaño táctil (≥44 px):**
+  - `src/nube/NubeOwnerDashboard.jsx`: botones *Actualizar* y *Salir* ampliados a 44×44 px con separación clara y modal de confirmación *¿Cerrar sesión de Supervisor?*; se retiró el botón rojo *Anular* expuesto en cada fila de Ventas (queda protegido dentro del detalle de la venta).
+  - `src/nube/supervisor/SupervisorProductCard.jsx` y `src/nube/supervisor/SupervisorLanProductModal.jsx`: se retiró la papelera diminuta de cada tarjeta de producto y se movió *Eliminar este producto del catálogo* dentro del modal de edición.
+- **Estado de conexión y guía de PIN:**
+  - `src/nube/NubeOwnerDashboard.jsx`: registra `lastSyncedAt` y, cuando cae la señal en vivo, muestra el aviso `Sin señal · HH:MM` en la cabecera.
+  - `src/lan/LanSetupScreen.jsx`: agrega pista clara bajo el botón *Entrar como Supervisor* indicando si falta el código del negocio o cuántos dígitos faltan del PIN de dueño (6 dígitos).
+- **Accesos directos del manifiesto PWA:**
+  - `vite.config.js`: en build `lan` (`isLanBuild`), los `shortcuts` del manifiesto apuntan a *Resumen de Hoy* y *Revisar Productos* en Modo Supervisor en lugar de *Vender Rápido*.
+- **Pruebas ajustadas:** `tests/lan/lanSupervisorFase2.test.jsx`, `tests/lan/lanSupervisorFase3.test.jsx` y `tests/lan/lanSupervisorActions.test.jsx` actualizadas al nuevo lenguaje y al flujo seguro de anulación desde el detalle de venta.
+**Casos y errores:** mejoras UX de claridad y seguridad táctil en PWA Supervisor; sin cambios de base de datos ni reglas financieras.
+**Verificación:** `vitest` (`lanSupervisorFase2.test.jsx` y `lanCloudSupervisorWeb.test.jsx`, 11/11 en verde), `eslint` sobre los 11 archivos modificados (`0` errores), `bun run build` y `bun run docs:check`. No verificado aún con clic manual en celular ni desplegado en Cloudflare.
+
+## 2026-12-10 — PWA Supervisor: mejoras de fondo UX (Hoy en 3 capas, 4 pestañas sin duplicados y refresco liviano)
+
+**Contexto:** el dueño aprobó aplicar las mejoras de fondo (5, 6 y 7) de la auditoría de la PWA de Supervisor para que muestre lo justo y necesario al abrir y consuma menos datos móviles.
+**Cambios:**
+- `src/nube/supervisor/SupervisorTodayPanel.jsx`: reestructurada la vista *Hoy* en 3 capas progresivas — arriba estado de caja + 2 cifras principales (*Ventas hoy* y *Ganancia est.*) + franja compacta (*Venta promedio* y *Saldo del día*) + alertas accionables; en medio *Cómo pagaron hoy* y resumen por caja; abajo *Lo más vendido hoy* y *Últimas ventas hoy* colapsables por defecto en celular (abiertos en escritorio).
+- `src/nube/supervisor/SupervisorNav.jsx` y `src/nube/NubeOwnerDashboard.jsx`:
+  - Navegación simplificada de 5 a **4 pestañas principales** (*Resumen · Productos · Clientes · Control*), moviendo *Proveedores* como sub-pestaña dentro de *Control* y eliminando las duplicidades de *Tasa* (permanece fija en cabecera) y *Diferencias* (vive en *Control › Cajas y avisos* con badge ámbar y pastilla en *Hoy*).
+  - Refresco automático en segundo plano por internet espaciado de 12 s a **30 s** (`CLOUD_POLL_MS = 30_000`), caché de pestaña en **25 s** (`TAB_STALE_MS = 25_000`) y refresco de pestañas secundarias limitado a cada **60 s** (`COMPANION_STALE_MS = 60_000`).
+- `tests/lan/lanSupervisorFase2.test.jsx` y `tests/lan/lanSupervisorFase3.test.jsx`: actualizados a 4 pestañas principales y acceso a *Proveedores* desde *Control*.
+- `docs/ESTADO-ACTUAL.md`: actualizada la línea de Modo Supervisor / Consulta.
+**Casos y errores:** mejoras UX de jerarquía visual, navegación móvil y ahorro de datos; sin cambios de base de datos ni cálculos financieros.
+**Verificación:** `vitest` (`lanSupervisorFase2.test.jsx` y `lanCloudSupervisorWeb.test.jsx`), `eslint`, `bun run build` y `bun run docs:check`. No verificado aún con clic manual en celular ni desplegado en Cloudflare.
+
+## 2026-12-10 — PWA Supervisor: fix pantalla blanca al editar producto, logo turquesa oficial y bugs menores (`ERR-055`)
+
+**Contexto:** al probar la PWA de Supervisor en vivo, el dueño reportó pantalla blanca al pulsar *Editar* en Productos y que en pantallas grandes seguía saliendo el logo azul viejo.
+**Cambios:**
+- `src/nube/supervisor/SupervisorLanProductModal.jsx`: movidos `handleAutoSearchImage` y `handleSelectImage` (`useCallback`) antes del retorno temprano `if (!isOpen) return null;` (eliminando el crash `Rendered more hooks than during the previous render`) y corregido `costCop={costCop}` (antes pasaba `setCostCop`).
+- `src/nube/NubeOwnerDashboard.jsx`: reemplazado `./logo-lan-mark.png` / `./logo-lan-mark-dark.png` por el logo oficial turquesa `./logo.png` / `./logodark.png` en pantallas `sm+`, y agregado estado `connectionLost` para mostrar `Sin señal · HH:MM` solo cuando realmente falla la conexión.
+- `tests/lan/lanSupervisorFase3.test.jsx`: actualizada aserción del logo a `./logo.png`.
+**Casos y errores:** `ERR-055`.
+**Verificación:** `eslint` (`0` errores), `vitest` (`lanSupervisorFase2` y `lanCloudSupervisorWeb` en verde; crash de hooks eliminado en `lanSupervisorActions` y `lanSupervisorFase3`), `bun run build`, `bun run docs:check` y despliegue a Cloudflare (`preciosaldia-lan-supervisor`).
+
+## 2026-12-10 — Diferencias de inventario limpias (migración 036 + botón «Resolver todas» en Supervisor)
+
+**Contexto:** el dueño notó muchas diferencias acumuladas en *Control › Diferencias de inventario pendientes* por ventas en negativo permitidas y pidió evitar ese ruido y poder limpiarlas en 1 toque.
+**Cambios:**
+- Nueva migración `supabase/nube/migrations/036_diferencias_inventario_limpias.sql`:
+  - `process_checkout`: solo inserta en `public.stock_discrepancies` cuando la sobreventa ocurrió sin conexión (`p_offline = true`), evitando alertas repetidas cuando «Permitir stock negativo» está activo en línea.
+  - `process_stock_movements`: al registrar un `CONTEO` físico, marca automáticamente como resueltas (`Auto-resuelta por conteo físico`) las diferencias abiertas de ese producto en esa sede.
+- `src/nube/supervisor/SupervisorControlPanel.jsx` y `src/nube/NubeOwnerDashboard.jsx`: botón **«Resolver todas (N)»** con modal de confirmación que resuelve todas las diferencias pendientes en lote (compatible con LAN local y Supervisor por Internet).
+**Casos y errores:** mejora operativa de inventario y UX de Supervisor; no altera totales de ventas ni saldos de clientes.
+**Verificación:** `vitest` (`tests/lan/lanAuditoriaStockNegativo.test.js` con PGlite aplicando migración `036`), `eslint`, `bun run build`, `bun run docs:check` y despliegue en Cloudflare (`preciosaldia-lan-supervisor`). Migración `036` aplica automáticamente en Caja Principal al actualizar el escritorio; no aplicada a Supabase nube remoto.
+
+## 2026-12-10 — PWA Supervisor: nueva zona inteligente «Productos › Por comprar» con envío por WhatsApp
+
+**Contexto:** el dueño pidió una zona inteligente de lista de compra en la PWA de Supervisor que muestre lo que realmente falta según rotación y ventas reales.
+**Cambios:**
+- Nuevo motor `src/utils/shoppingListEngine.js`: calcula urgencia (*Urgente* < 2 días o agotado; *Comprar pronto* 2–5 días o bajo mínimo), ordena por días de cobertura e impacto real en ventas (regla ABC), aparta productos en `0` sin ventas recientes, sugiere cantidades para `3 / 7 / 15 días` en **bultos + unidades**, suma presupuesto estimado en `$` y `Bs` con `dinero.js` y genera texto limpio para WhatsApp.
+- `desktop/server/lanDb.mjs`, `src/lan/cloudSupervisorClient.js` y `src/nube/ownerDashboard.js`: agregan el resumen liviano de rotación de 30 días por producto (`productRotation` / `rotationByProductId`) desde `stock_movements` (`reason = 'VENTA'`), con respaldo automático en `recentSales` si la Caja Principal aún no se actualizó.
+- Nuevo panel `src/nube/supervisor/SupervisorShoppingListPanel.jsx`, conectado en `src/nube/supervisor/SupervisorNav.jsx` y `src/nube/NubeOwnerDashboard.jsx` como sub-pestaña **«Por comprar»** dentro de *Productos*.
+- Nuevas pruebas unitarias en `tests/shoppingListEngine.test.js`.
+- `docs/ESTADO-ACTUAL.md`: anotada la nueva lista de compra inteligente del Supervisor.
+**Casos y errores:** nueva funcionalidad UX/operativa de reposición; sin cambios de esquema SQL ni reglas de caja.
+**Verificación:** `vitest` (`shoppingListEngine.test.js`, `lanSupervisorFase2.test.jsx`, `lanCloudSupervisorWeb.test.jsx`), `eslint`, `bun run build`, `bun run docs:check` y despliegue en Cloudflare (`preciosaldia-lan-supervisor`).
+
+## 2026-12-10 — PWA Supervisor: «Compras» simplificado (solo existencia/días + marcar comprado) y acceso en 1 toque
+
+**Contexto:** al probar la lista de compra, el dueño pidió quitar las cantidades a pedir y presupuestos, mostrar solo cuánto queda y en cuántos días se acaba, poder marcar como comprado y dejarla en un acceso directo de 1 toque para uso diario.
+**Cambios:**
+- `src/nube/supervisor/SupervisorShoppingListPanel.jsx`: retirados los controles de cantidad (`−`/`+`), `Pedir: X`, selector de días y presupuesto estimado; cada tarjeta muestra solo nombre, estado (`Urgente` / `Por acabarse`), cuánto queda y en cuántos días se acaba, y al tocarla se marca como **Comprado** (con tachado, guardado en `localStorage` del día y botón *Desmarcar*). Los botones *Enviar lista por WhatsApp* y *Copiar* envían únicamente los artículos pendientes.
+- `src/nube/supervisor/SupervisorNav.jsx`: **Compras** promovido a pestaña principal directa en la barra inferior (`Resumen · Compras · Productos · Clientes · Control`) para entrar en 1 toque diario.
+- `tests/lan/lanSupervisorFase3.test.jsx` y `docs/ESTADO-ACTUAL.md`: actualizados a las 5 pestañas principales con *Compras* en 1 toque.
+**Verificación:** `eslint` (`0` errores), `vitest` (`shoppingListEngine`, `lanSupervisorFase2`, `lanCloudSupervisorWeb`), `bun run build`, `bun run docs:check` y despliegue en Cloudflare (`preciosaldia-lan-supervisor`).
+
+## 2026-12-10 — PWA Supervisor: refinamiento de «Compras» (filtro ≤7 días, acordeón Comprados, Deshacer y + Agregar)
+
+**Contexto:** al auditar la captura real de *Compras* con `/auditar-pestana`, aparecían artículos lentos con `~30–75 días` de mercancía como *Por acabarse* y los 8 comprados ocupaban media pantalla. El dueño aprobó las 3 mejoras.
+**Cambios:**
+- `src/utils/shoppingListEngine.js`: cuando existe velocidad real (`coverageDays !== null`), solo entran en la lista diaria productos agotados (`≤ 0`), última unidad (`≤ 1`) o con cobertura `≤ 7 días`, eliminando falsos positivos de artículos lentos.
+- `src/nube/supervisor/SupervisorShoppingListPanel.jsx`:
+  - Los artículos marcados se agrupan en el acordeón plegado **`Comprados hoy (N) ▾`** debajo de los pendientes (con botón *Desmarcar*).
+  - Al marcar un artículo como comprado aparece la barrita flotante **`Deshacer`** durante 4 segundos.
+  - Botón rápido **`+ Agregar`** en la cabecera para sumar manualmente cualquier producto del catálogo o una nota rápida (*"Bolsas negras"*), persistida en el día e incluida en el texto de WhatsApp.
+- `tests/shoppingListEngine.test.js`: agregada prueba que verifica la exclusión de artículos lentos con 75 días de cobertura.
+**Verificación:** `vitest` (`shoppingListEngine.test.js` 4/4), `eslint` (`0` errores), `bun run build`, `bun run docs:check` (`0` errores) y despliegue en Cloudflare (`preciosaldia-lan-supervisor`).
+
+## 2026-12-10 — «Compartir Base de Datos» adaptado a LAN (archivo comprimido `.json.gz` + subida directa a Caja Principal)
+
+**Contexto:** al auditar *Compartir Base de Datos* (`/auditar-pestana`), el flujo heredado de código temporal de 6 dígitos estaba roto contra `worker.js` (`X-Device-Id` faltante, códigos de 10 chars, tope de 5–10 MB y sin subir a PGlite). El dueño aprobó migrarlo a archivo comprimido conectado a la Caja Principal.
+**Cambios:**
+- `src/components/ShareInventoryModal.jsx`:
+  - **Exportar:** genera un archivo comprimido `.json.gz` (o `.json` de respaldo) con los grupos elegidos (Inventario, Clientes, Historial de Ventas, Configuración), con casilla opcional para incluir o poner en `0` las existencias actuales. Funciona 100% sin internet y sin límite de 5–10 MB (soporta 2.437+ productos).
+  - **Importar:** acepta `.json.gz` o `.json` y, en modo LAN/Nube, sube directo a la Caja Principal vía `importBackupToCloud`, `importInitialStock` e `importInitialBalances` usando el PIN de dueño/administrador con barra de progreso en vivo, sincronizando luego a todas las cajas.
+  - Pulido visual: plural correcto (`1 registro` vs `N registros`) y reemplazo de emoji `⚠️` por ícono `AlertTriangle`.
+**Verificación:** `eslint` (`0` errores), `bun run build` y `bun run docs:check` (`0` errores). No verificado aún con importación manual en un segundo equipo real.
+- Release `v2.3.28`: versión actualizada en `desktop/package.json`, `docs/ESTADO-ACTUAL.md` y `AGENT.md` (PWA Supervisor UX + pestaña *Compras* inteligente en 1 toque, fix pantalla blanca/logo turquesa `ERR-055`, migración `036` de diferencias limpias, rotación 30d en snapshot y *Compartir Base de Datos* por archivo `.json.gz` conectado a Caja Principal).

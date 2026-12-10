@@ -523,8 +523,17 @@ export function createCloudSupervisorClient({
                     stockBySedeName: stockInfo.bySedeName,
                 };
             }).sort((a, b) => a.name.localeCompare(b.name));
+            const rotationRows = Array.isArray(st.snapshot?.productRotation) ? st.snapshot.productRotation : [];
+            const rotationByProductId = {};
+            for (const r of rotationRows) {
+                if (!r?.product_id) continue;
+                rotationByProductId[String(r.product_id)] = {
+                    sold30d: Number(r.sold_30d) || 0,
+                    salesCount: Number(r.sales_count_30d) || 0,
+                };
+            }
             const categories = extractCategoriesList(st.snapshot?.categoriesRecord || null, products);
-            return { products, sedes, categories };
+            return { products, sedes, categories, rotationByProductId };
         },
         async loadSupervisorClosures(_client, opts = {}) {
             const st = await ensureSnapshot({ force: Boolean(opts?.force) });

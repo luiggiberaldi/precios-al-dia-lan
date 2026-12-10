@@ -97,16 +97,16 @@ describe('NubeOwnerDashboard v2.0 - Navegacion 5 pestanas, Logo, Modal Caja Prin
         );
 
         await screen.findByTestId('supervisor-today-kpis');
-        // Logo oficial del sistema LAN en el header
-        expect(container.querySelector('img[src="./logo-lan-mark.png"]')).toBeTruthy();
+        // Logo oficial unificado en turquesa en el header
+        expect(container.querySelector('img[src="./logo.png"]')).toBeTruthy();
 
-        // 5 pestañas principales en la barra
+        // 5 pestañas principales en la barra (Resumen, Compras, Productos, Clientes, Control)
         const nav = screen.getByTestId('supervisor-primary-nav');
         expect(nav.querySelectorAll('button').length).toBe(5);
         expect(screen.getByTestId('owner-primary-resumen')).toBeTruthy();
+        expect(screen.getByTestId('owner-tab-comprar')).toBeTruthy();
         expect(screen.getByTestId('owner-tab-productos')).toBeTruthy();
         expect(screen.getByTestId('owner-tab-clientes')).toBeTruthy();
-        expect(screen.getByTestId('owner-tab-proveedores')).toBeTruthy();
         expect(screen.getByTestId('owner-tab-control')).toBeTruthy();
 
         // Chip rápido de tasa en header muestra Bs 95,50 y abre Tasa
@@ -250,7 +250,7 @@ describe('NubeOwnerDashboard v2.0 - Navegacion 5 pestanas, Logo, Modal Caja Prin
         await screen.findByTestId('supervisor-control-panel');
 
         expect(screen.getByTestId('supervisor-control-devices').textContent).toContain('Caja 1');
-        expect(screen.getByTestId('supervisor-control-commands').textContent).toContain('Movimiento de stock');
+        expect(screen.getByTestId('supervisor-control-commands').textContent).toContain('Ajuste de existencia');
         expect(screen.getByTestId('supervisor-control-discrepancies').textContent).toContain('Harina PAN 1kg');
         expect(screen.getByTestId('supervisor-control-resolve-disc1')).toBeTruthy();
 
@@ -273,7 +273,7 @@ describe('NubeOwnerDashboard v2.0 - Navegacion 5 pestanas, Logo, Modal Caja Prin
         await screen.findByTestId('supervisor-control-panel');
 
         expect(screen.getByTestId('supervisor-control-devices').textContent).toContain('Caja 1');
-        expect(screen.getByTestId('supervisor-control-commands').textContent).toContain('Movimiento de stock');
+        expect(screen.getByTestId('supervisor-control-commands').textContent).toContain('Ajuste de existencia');
         expect(screen.queryByTestId('supervisor-control-resolve-disc1')).toBeNull();
     });
 

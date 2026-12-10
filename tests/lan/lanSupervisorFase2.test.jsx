@@ -168,7 +168,7 @@ describe('Fase 2 · Paridad completa Supervisor y Modo Consulta', () => {
         expect(payments?.textContent).toContain('Efectivo $');
         expect(payments?.textContent).toContain('Pago Móvil');
         expect(alerts?.textContent).toContain('1 agotado');
-        expect(alerts?.textContent).toContain('1 stock bajo');
+        expect(alerts?.textContent).toContain('1 por acabarse');
         expect(alerts?.textContent).toContain('1 diferencia');
         expect(container.textContent).toContain('Hoy en todas las cajas');
     });
@@ -251,9 +251,13 @@ describe('Fase 2 · Paridad completa Supervisor y Modo Consulta', () => {
         });
         await flush(50);
         expect(container.querySelector('[data-testid="supervisor-closures-panel"]')?.textContent).toContain('Cierre #4');
-        expect(container.textContent).toContain('Arqueo cuadrado');
+        expect(container.textContent).toContain('Caja cuadrada');
 
-        // Proveedores y Compras
+        // Proveedores y Compras (dentro de Control)
+        await act(async () => {
+            container.querySelector('[data-testid="owner-tab-control"]').click();
+        });
+        await flush(30);
         await act(async () => {
             container.querySelector('[data-testid="owner-tab-proveedores"]').click();
         });

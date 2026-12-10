@@ -158,7 +158,7 @@ export default function SupervisorClosuresPanel({ closures = [] }) {
                                                             : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300'
                                                     }`}>
                                                         {hasDiff ? <AlertTriangle size={11} /> : <CheckCircle2 size={11} />}
-                                                        {hasDiff ? `Diferencia arqueo: ${usd(c.diffUsd)}` : 'Arqueo cuadrado'}
+                                                        {hasDiff ? `Diferencia en caja: ${usd(c.diffUsd)}` : 'Caja cuadrada'}
                                                     </span>
                                                 )}
                                                 {c.profitUsd > 0 && (
@@ -226,7 +226,7 @@ export default function SupervisorClosuresPanel({ closures = [] }) {
                                                 ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300'
                                                 : 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300'
                                     }`}>
-                                        {declaredUsd === null ? 'Sin arqueo físico' : isCuadrado ? 'Arqueo cuadrado' : 'Con diferencia'}
+                                        {declaredUsd === null ? 'Sin conteo físico' : isCuadrado ? 'Caja cuadrada' : 'Con diferencia'}
                                     </span>
                                 </div>
 
@@ -329,7 +329,7 @@ export default function SupervisorClosuresPanel({ closures = [] }) {
                                                     <div className="min-w-0 flex-1">
                                                         <p className="font-black text-slate-800 dark:text-white truncate">{data.label}</p>
                                                         <p className="text-[10px] text-slate-400 font-bold">
-                                                            {data.count} tx{pct > 0 ? ` · ${pct}%` : ''}
+                                                            {data.count} venta{data.count === 1 ? '' : 's'}{pct > 0 ? ` · ${pct}%` : ''}
                                                         </p>
                                                     </div>
                                                     <div className="text-right shrink-0 tabular-nums">

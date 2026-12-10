@@ -13,7 +13,7 @@ function commandLabel(action) {
     const labels = {
         save_product: 'Guardar producto',
         delete_product: 'Eliminar producto',
-        adjust_stock: 'Movimiento de stock',
+        adjust_stock: 'Ajuste de existencia',
         update_rate: 'Actualizar tasa',
         void_sale: 'Anular venta',
         customer_payment: 'Abono de cliente',
@@ -22,7 +22,7 @@ function commandLabel(action) {
     return labels[action] || action;
 }
 
-export default function SupervisorControlPanel({ data, canEdit = true, onResolveDiscrepancy }) {
+export default function SupervisorControlPanel({ data, canEdit = true, onResolveDiscrepancy, onResolveAllDiscrepancies }) {
     const devices = Array.isArray(data?.devices) ? data.devices : [];
     const discrepancies = Array.isArray(data?.discrepancies) ? data.discrepancies : [];
     const recentCommands = Array.isArray(data?.recentCommands) ? data.recentCommands : [];
@@ -42,9 +42,9 @@ export default function SupervisorControlPanel({ data, canEdit = true, onResolve
                     </p>
                 </div>
                 <div className="col-span-2 sm:col-span-1 rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 p-3 min-w-0">
-                    <p className="text-[10px] font-black uppercase text-slate-400 truncate">Última nube</p>
+                    <p className="text-[10px] font-black uppercase text-slate-400 truncate">Última actualización</p>
                     <p className="text-sm font-black text-slate-800 dark:text-white mt-1 truncate">
-                        {pushedAt ? hora(pushedAt) : 'Local / Directo'}
+                        {pushedAt ? hora(pushedAt) : 'En el local'}
                     </p>
                 </div>
             </div>
@@ -76,7 +76,7 @@ export default function SupervisorControlPanel({ data, canEdit = true, onResolve
             <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 p-4 space-y-2.5" data-testid="supervisor-control-commands">
                 <div className="flex items-center gap-2">
                     <Clock size={16} className="text-brand" />
-                    <h3 className="text-xs font-black uppercase tracking-wider text-slate-500">Órdenes remotas recientes</h3>
+                    <h3 className="text-xs font-black uppercase tracking-wider text-slate-500">Cambios enviados a la caja</h3>
                 </div>
                 {recentCommands.length > 0 ? (
                     <ul className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -108,18 +108,30 @@ export default function SupervisorControlPanel({ data, canEdit = true, onResolve
                         ))}
                     </ul>
                 ) : (
-                    <p className="text-xs text-slate-400">Sin órdenes remotas recientes en la cola.</p>
+                    <p className="text-xs text-slate-400">Sin cambios pendientes por aplicar.</p>
                 )}
             </div>
 
             <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 p-4 space-y-2.5" data-testid="supervisor-control-discrepancies">
-                <div className="flex items-center gap-2">
-                    {discrepancies.length > 0 ? (
-                        <AlertTriangle size={16} className="text-amber-500" />
-                    ) : (
-                        <CheckCircle2 size={16} className="text-emerald-600" />
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                        {discrepancies.length > 0 ? (
+                            <AlertTriangle size={16} className="text-amber-500" />
+                        ) : (
+                            <CheckCircle2 size={16} className="text-emerald-600" />
+                        )}
+                        <h3 className="text-xs font-black uppercase tracking-wider text-slate-500">Diferencias de inventario pendientes</h3>
+                    </div>
+                    {canEdit && onResolveAllDiscrepancies && discrepancies.length > 1 && (
+                        <button
+                            type="button"
+                            data-testid="supervisor-control-resolve-all"
+                            onClick={() => onResolveAllDiscrepancies(discrepancies)}
+                            className="px-3 py-1.5 rounded-xl bg-brand/10 hover:bg-brand/20 text-brand text-xs font-black shrink-0 cursor-pointer"
+                        >
+                            Resolver todas ({discrepancies.length})
+                        </button>
                     )}
-                    <h3 className="text-xs font-black uppercase tracking-wider text-slate-500">Diferencias de inventario pendientes</h3>
                 </div>
                 {discrepancies.length > 0 ? (
                     <ul className="divide-y divide-slate-100 dark:divide-slate-800">

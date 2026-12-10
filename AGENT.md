@@ -1,6 +1,6 @@
 # AGENT.md — Guía rápida para asistentes de IA (`precios al dia lan`)
 
-> **Última actualización:** 2026-12-09 · **Versión actual:** `v2.3.27`
+> **Última actualización:** 2026-12-10 · **Versión actual:** `v2.3.28`
 > **Cómo funciona el sistema HOY (leer primero):** [docs/ESTADO-ACTUAL.md](docs/ESTADO-ACTUAL.md)
 
 ---

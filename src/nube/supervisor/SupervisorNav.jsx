@@ -1,10 +1,10 @@
-import { LayoutDashboard, Package, Users, Truck, SlidersHorizontal } from 'lucide-react';
+import { LayoutDashboard, ShoppingCart, Package, Users, SlidersHorizontal } from 'lucide-react';
 
 export const PRIMARY_TABS = [
     { id: 'resumen', label: 'Resumen', icon: LayoutDashboard, defaultLeaf: 'hoy', testId: 'owner-primary-resumen' },
+    { id: 'comprar', label: 'Compras', icon: ShoppingCart, defaultLeaf: 'comprar', testId: 'owner-tab-comprar' },
     { id: 'productos', label: 'Productos', icon: Package, defaultLeaf: 'productos', testId: 'owner-tab-productos' },
     { id: 'clientes', label: 'Clientes', icon: Users, defaultLeaf: 'clientes', testId: 'owner-tab-clientes' },
-    { id: 'proveedores', label: 'Proveedores', icon: Truck, defaultLeaf: 'proveedores', testId: 'owner-tab-proveedores' },
     { id: 'control', label: 'Control', icon: SlidersHorizontal, defaultLeaf: 'control', testId: 'owner-tab-control' },
 ];
 
@@ -19,24 +19,23 @@ export const SUB_TABS = {
         { id: 'inventario', label: 'Por sede', testId: 'owner-tab-inventario' },
     ],
     control: [
-        { id: 'control', label: 'Cajas y órdenes', testId: 'owner-subtab-cajas' },
-        { id: 'tasa', label: 'Tasa', testId: 'owner-tab-tasa-sub' },
-        { id: 'diferencias', label: 'Diferencias', testId: 'owner-tab-diferencias' },
+        { id: 'control', label: 'Cajas y avisos', testId: 'owner-subtab-cajas' },
+        { id: 'proveedores', label: 'Proveedores', testId: 'owner-tab-proveedores' },
     ],
 };
 
 export function getPrimaryTabForLeaf(leaf) {
     if (leaf === 'hoy' || leaf === 'ventas' || leaf === 'cierres') return 'resumen';
+    if (leaf === 'comprar') return 'comprar';
     if (leaf === 'productos' || leaf === 'inventario') return 'productos';
     if (leaf === 'clientes') return 'clientes';
-    if (leaf === 'proveedores') return 'proveedores';
-    if (leaf === 'control' || leaf === 'tasa' || leaf === 'diferencias') return 'control';
+    if (leaf === 'control' || leaf === 'proveedores' || leaf === 'tasa' || leaf === 'diferencias') return 'control';
     return 'resumen';
 }
 
 export default function SupervisorNav({ activeLeaf, discrepanciesCount = 0, sedesCount = 0, onSelectTab }) {
     const activePrimary = getPrimaryTabForLeaf(activeLeaf);
-    const hideProductosSub = activePrimary === 'productos' && sedesCount === 1 && activeLeaf === 'productos';
+    const hideProductosSub = activePrimary === 'productos' && sedesCount <= 1 && activeLeaf === 'productos';
     const subs = hideProductosSub ? null : (SUB_TABS[activePrimary] || null);
 
     return (
@@ -80,8 +79,8 @@ export default function SupervisorNav({ activeLeaf, discrepanciesCount = 0, sede
                         data-testid={`supervisor-subnav-${activePrimary}`}
                     >
                         {subs.map((sub) => {
-                            const selected = activeLeaf === sub.id;
-                            const showSubBadge = sub.id === 'diferencias' && discrepanciesCount > 0;
+                            const selected = activeLeaf === sub.id || (sub.id === 'control' && activeLeaf === 'diferencias');
+                            const showSubBadge = sub.id === 'control' && discrepanciesCount > 0;
                             return (
                                 <button
                                     key={sub.id}

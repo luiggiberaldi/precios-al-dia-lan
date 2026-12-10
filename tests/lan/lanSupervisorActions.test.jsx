@@ -237,9 +237,12 @@ describe('Modo Supervisor editable (LAN)', () => {
         await act(async () => {
             container.querySelector('[data-testid="owner-tab-ventas"]').click();
         });
-        const voidBtn = await waitForSelector(container, `[data-testid="supervisor-void-${saleId}"]`);
-        expect(voidBtn).not.toBeNull();
+        const saleRow = await waitForSelector(container, `[data-testid="supervisor-sale-row-${saleId}"]`);
+        expect(saleRow).not.toBeNull();
         expect(container.textContent).toContain('#A-00001');
+        await act(async () => { saleRow.click(); });
+        const voidBtn = await waitForSelector(container, '[data-testid="supervisor-detail-void"]');
+        expect(voidBtn).not.toBeNull();
         await act(async () => { voidBtn.click(); });
         await setFieldValue(await waitForSelector(container, '[data-testid="supervisor-void-reason"]'), 'Error del cajero');
         await act(async () => {

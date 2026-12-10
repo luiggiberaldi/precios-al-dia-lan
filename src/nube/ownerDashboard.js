@@ -149,7 +149,8 @@ export async function loadSedes(client) {
 
 /** Catálogo completo de productos junto con niveles de stock por sede. */
 export async function loadSupervisorProducts(client) {
-    const [records, levels, sedes, catRecords] = await Promise.all([
+    const cutoff30dIso = new Date(Date.now() - (30 * 24 * 60 * 60 * 1000)).toISOString();
+    const [records, levels, sedes, catRecords, saleMovements] = await Promise.all([
         rows(
             client.from('account_records')
                 .select('id, data, version, updated_at')
@@ -169,7 +170,25 @@ export async function loadSupervisorProducts(client) {
                 .limit(1),
             'las categorías',
         ).catch(() => []),
+        rows(
+            client.from('stock_movements')
+                .select('product_id, qty, reference')
+                .eq('reason', 'VENTA')
+                .gte('server_at', cutoff30dIso)
+                .limit(2000),
+            'la rotación de ventas',
+        ).catch(() => []),
     ]);
+
+    const rotationByProductId = {};
+    for (const m of (Array.isArray(saleMovements) ? saleMovements : [])) {
+        const pid = String(m?.product_id || '').trim();
+        const qty = Math.abs(Number(m?.qty) || 0);
+        if (!pid || qty <= 0) continue;
+        if (!rotationByProductId[pid]) rotationByProductId[pid] = { sold30d: 0, salesCount: 0 };
+        rotationByProductId[pid].sold30d += qty;
+        rotationByProductId[pid].salesCount += 1;
+    }
 
     const sedeMap = new Map(sedes.map((s) => [s.id, s.name]));
     const stockByProduct = new Map();
@@ -213,7 +232,7 @@ export async function loadSupervisorProducts(client) {
     }).sort((a, b) => a.name.localeCompare(b.name));
 
     const categories = extractCategoriesList(catRecords[0] || null, products);
-    return { products, sedes, categories };
+    return { products, sedes, categories, rotationByProductId };
 }
 
 /** Lista todos los clientes (con o sin deuda) para poder registrar abonos. */

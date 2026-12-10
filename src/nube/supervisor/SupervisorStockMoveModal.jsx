@@ -285,7 +285,7 @@ export default function SupervisorStockMoveModal({
                                 <span className="truncate">{selectedSede?.name || 'Seleccionar sede'}</span>
                                 <span className="flex items-center gap-2 shrink-0">
                                     <span className="text-[11px] font-black text-slate-400 tabular-nums">
-                                        Stock: {currentStock}
+                                        Existencia: {currentStock}
                                     </span>
                                     <ChevronDown size={16} className={`text-slate-400 transition-transform ${sedeMenuOpen ? 'rotate-180' : ''}`} />
                                 </span>
@@ -459,7 +459,7 @@ export default function SupervisorStockMoveModal({
                         data-testid="supervisor-stock-preview"
                     >
                         <div className="min-w-0">
-                            <span className="text-[10px] font-black uppercase opacity-75 block">Stock actual</span>
+                            <span className="text-[10px] font-black uppercase opacity-75 block">Existencia actual</span>
                             <strong className="text-base font-black block truncate">
                                 {currentStock} {pluralizePresentationName(baseUnitName, currentStock)}
                             </strong>
@@ -469,7 +469,7 @@ export default function SupervisorStockMoveModal({
                         </div>
                         <div className="min-w-0 text-right">
                             <span className="text-[10px] font-black uppercase opacity-75 block">
-                                Stock resultante ({signedDelta > 0 ? `+${signedDelta}` : signedDelta})
+                                Existencia final ({signedDelta > 0 ? `+${signedDelta}` : signedDelta})
                             </span>
                             <strong className={`text-base font-black block truncate ${resultingStock < 0 ? 'text-rose-600' : ''}`}>
                                 {resultingStock} {pluralizePresentationName(baseUnitName, Math.abs(resultingStock))}

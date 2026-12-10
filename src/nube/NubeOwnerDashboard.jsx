@@ -6,7 +6,7 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
     RefreshCw, LogOut, Loader2, Plus, PackagePlus, AlertTriangle,
-    Ban, Wallet, DollarSign, Wifi, CheckCircle2, Search, X, ChevronRight, History,
+    Wallet, DollarSign, Wifi, WifiOff, CheckCircle2, Search, X, ChevronRight, History,
 } from 'lucide-react';
 import { NUBE_BRAND } from './brand';
 import { keepChannel } from './realtimeChannel';
@@ -24,6 +24,7 @@ import SupervisorLanProductModal from './supervisor/SupervisorLanProductModal';
 import SupervisorSaleDetailModal from './supervisor/SupervisorSaleDetailModal';
 import SupervisorProductCard from './supervisor/SupervisorProductCard';
 import SupervisorStockMoveModal from './supervisor/SupervisorStockMoveModal';
+import SupervisorShoppingListPanel from './supervisor/SupervisorShoppingListPanel';
 import { LoadMoreFooter, PAGE_SIZE, usd, bs, hora } from './supervisor/SupervisorPagination';
 import {
     loadDaySummary,
@@ -47,7 +48,9 @@ import {
     resolveSupervisorDiscrepancy,
 } from './ownerDashboard';
 
-const TAB_STALE_MS = 12_000;
+const TAB_STALE_MS = 25_000;
+const CLOUD_POLL_MS = 30_000;
+const COMPANION_STALE_MS = 60_000;
 
 function ModalFrame({ title, onClose, children }) {
     return (
@@ -116,6 +119,8 @@ export default function NubeOwnerDashboard({
     const [error, setError] = useState(null);
     const [notice, setNotice] = useState(null);
     const [liveUp, setLiveUp] = useState(false);
+    const [connectionLost, setConnectionLost] = useState(false);
+    const [lastSyncedAt, setLastSyncedAt] = useState(null);
     const [search, setSearch] = useState('');
     const deferredSearch = useDeferredValue(search);
     const [stockFilter, setStockFilter] = useState('all'); // all | low | out
@@ -163,6 +168,7 @@ export default function NubeOwnerDashboard({
             ventas: () => L.loadRecentSales(client, opts),
             cierres: () => L.loadSupervisorClosures(client, opts),
             productos: () => L.loadSupervisorProducts(client, opts),
+            comprar: () => L.loadSupervisorProducts(client, opts),
             inventario: () => L.loadStock(client, opts),
             clientes: () => (hasCustomLoaders || typeof client?.rpc !== 'function' ? L.loadCustomers(client, opts) : L.loadSupervisorCustomers(client, opts)),
             proveedores: () => L.loadSupervisorSuppliers(client, opts),
@@ -195,12 +201,17 @@ export default function NubeOwnerDashboard({
         try {
             const value = await fetchTabData(which, { force, forceRateReset });
             if (value !== undefined) {
-                loadedAtRef.current[which] = Date.now();
+                const now = Date.now();
+                loadedAtRef.current[which] = now;
+                setLastSyncedAt(now);
                 setData((d) => ({ ...d, [which]: value }));
             }
             refreshSyncFeedback();
+            setConnectionLost(false);
             if (client?.isCloudSupervisor) setLiveUp(true);
         } catch (e) {
+            setConnectionLost(true);
+            if (client?.isCloudSupervisor) setLiveUp(false);
             setError(e?.message || 'No se pudieron cargar los datos.');
         } finally {
             setBusy(false);
@@ -218,8 +229,11 @@ export default function NubeOwnerDashboard({
                 ['diferencias', Boolean(loaders.loadDiscrepancies || canQuery)],
                 ['tasa', Boolean(loaders.loadCurrentRate || canQuery)],
             ]
-            : tab === 'productos'
-                ? [['tasa', Boolean(loaders.loadCurrentRate || canQuery)]]
+            : tab === 'productos' || tab === 'comprar'
+                ? [
+                    ['tasa', Boolean(loaders.loadCurrentRate || canQuery)],
+                    ...(tab === 'comprar' ? [['ventas', Boolean(loaders.loadRecentSales || canQuery)]] : []),
+                ]
                 : [];
         for (const [bgTab, allowed] of background) {
             if (!allowed) continue;
@@ -295,11 +309,12 @@ export default function NubeOwnerDashboard({
                     diferencias: Boolean(ld.loadDiscrepancies || canQuery),
                 };
 
+                const nowMs = Date.now();
                 const companionTabs = (
                     activeTab === 'hoy'
                         ? ['ventas', 'productos', 'clientes', 'diferencias', 'tasa']
                         : ['diferencias', 'tasa'].filter((t) => t !== activeTab)
-                ).filter((t) => hasTabLoader[t]);
+                ).filter((t) => hasTabLoader[t] && (nowMs - (loadedAtRef.current[t] || 0)) >= COMPANION_STALE_MS);
 
                 if (companionTabs.length > 0) {
                     const bgResults = await Promise.allSettled(
@@ -316,18 +331,23 @@ export default function NubeOwnerDashboard({
                 }
 
                 if (Object.keys(updates).length > 0) {
+                    setLastSyncedAt(Date.now());
                     setData((d) => ({ ...d, ...updates }));
                 }
                 refreshSyncFeedbackRef.current?.();
+                setConnectionLost(false);
                 setLiveUp(true);
             } catch {
-                if (!disposed) setLiveUp(false);
+                if (!disposed) {
+                    setLiveUp(false);
+                    setConnectionLost(true);
+                }
             } finally {
                 inFlight = false;
             }
         };
 
-        const interval = setInterval(silentPoll, 12000);
+        const interval = setInterval(silentPoll, CLOUD_POLL_MS);
         return () => {
             disposed = true;
             clearInterval(interval);
@@ -370,10 +390,16 @@ export default function NubeOwnerDashboard({
             loadedAtRef.current = {};
             loadRef.current?.(tabRef.current, { force: true });
         };
+        const handleOffline = () => {
+            setLiveUp(false);
+            setConnectionLost(true);
+        };
         window?.addEventListener?.('online', refreshOnWake);
+        window?.addEventListener?.('offline', handleOffline);
         document?.addEventListener?.('visibilitychange', refreshOnWake);
         return () => {
             window?.removeEventListener?.('online', refreshOnWake);
+            window?.removeEventListener?.('offline', handleOffline);
             document?.removeEventListener?.('visibilitychange', refreshOnWake);
         };
     }, []);
@@ -429,12 +455,16 @@ export default function NubeOwnerDashboard({
             {
                 onUp: ({ reconnected } = {}) => {
                     setLiveUp(true);
+                    setConnectionLost(false);
                     if (reconnected) {
                         loadedAtRef.current = {};
                         loadRef.current?.(tabRef.current, { force: true });
                     }
                 },
-                onDown: () => setLiveUp(false),
+                onDown: () => {
+                    setLiveUp(false);
+                    setConnectionLost(true);
+                },
             },
         );
         return () => {
@@ -596,13 +626,13 @@ export default function NubeOwnerDashboard({
                 <div className="order-1 shrink-0 flex items-center">
                     <img src={APP_ICON_SRC} alt={NUBE_BRAND.name} className="h-8 w-8 rounded-xl object-contain sm:hidden select-none" />
                     <SafeImg
-                        src="./logo-lan-mark.png"
+                        src="./logo.png"
                         alt={NUBE_BRAND.name}
                         className="hidden sm:block h-8 w-auto object-contain dark:hidden select-none"
                         fallback={<img src={APP_ICON_SRC} alt={NUBE_BRAND.name} className="h-8 w-8 rounded-xl object-contain" />}
                     />
                     <SafeImg
-                        src="./logo-lan-mark-dark.png"
+                        src="./logodark.png"
                         alt={NUBE_BRAND.name}
                         className="hidden sm:dark:block h-8 w-auto object-contain select-none"
                         fallback={<img src={APP_ICON_SRC} alt={NUBE_BRAND.name} className="h-8 w-8 rounded-xl object-contain" />}
@@ -610,35 +640,28 @@ export default function NubeOwnerDashboard({
                 </div>
                 <div className="order-2 flex-1 min-w-0">
                     <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="text-[10px] font-black uppercase tracking-widest text-brand">LAN</span>
-                        {liveUp && (
+                        <span className="text-[10px] font-black uppercase tracking-widest text-brand">Supervisor</span>
+                        {liveUp ? (
                             <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 text-[10px] font-black px-2 py-0.5" data-testid="supervisor-live-badge">
                                 <Wifi size={10} />En vivo
+                            </span>
+                        ) : connectionLost && lastSyncedAt && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 text-[10px] font-black px-2 py-0.5" data-testid="supervisor-offline-badge">
+                                <WifiOff size={10} />Sin señal · {hora(new Date(lastSyncedAt).toISOString())}
                             </span>
                         )}
                     </div>
                     <p className="text-xs sm:text-sm font-black text-slate-800 dark:text-white truncate">{accountName} · {memberName}</p>
                 </div>
-                <div className="order-3 sm:order-4 flex items-center gap-0.5 shrink-0">
-                    <button type="button" aria-label="Actualizar" onClick={() => { rateDirtyRef.current = false; load(tab, { forceRateReset: true, force: true }); }} className="p-2 rounded-full text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer shrink-0">
+                <div className="order-3 sm:order-4 flex items-center gap-2 shrink-0">
+                    <button type="button" aria-label="Actualizar" onClick={() => { rateDirtyRef.current = false; load(tab, { forceRateReset: true, force: true }); }} className="min-h-11 min-w-11 flex items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer shrink-0">
                         {busy ? <Loader2 size={18} className="animate-spin" /> : <RefreshCw size={18} />}
                     </button>
-                    <button type="button" aria-label="Salir" onClick={onLogout} className="p-2 rounded-full text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer shrink-0">
+                    <button type="button" aria-label="Salir" data-testid="supervisor-logout-btn" onClick={() => setModal({ kind: 'confirmLogout' })} className="min-h-11 min-w-11 flex items-center justify-center rounded-full text-slate-500 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-slate-800 cursor-pointer shrink-0">
                         <LogOut size={18} />
                     </button>
                 </div>
                 <div className="order-4 sm:order-3 w-full sm:w-auto flex flex-wrap items-center gap-1.5 pt-1.5 sm:pt-0 border-t border-slate-100 dark:border-slate-800/70 sm:border-0">
-                    {discrepanciesCount > 0 && tab !== 'control' && tab !== 'tasa' && tab !== 'diferencias' && (
-                        <button
-                            type="button"
-                            onClick={() => handleJumpTab('diferencias')}
-                            data-testid="owner-tab-diferencias"
-                            className="px-2.5 py-1 rounded-full bg-amber-50 dark:bg-amber-950/50 border border-amber-200/80 dark:border-amber-800/50 text-amber-800 dark:text-amber-300 text-[11px] font-black flex items-center gap-1 shrink-0 cursor-pointer"
-                            title="Diferencias de stock pendientes"
-                        >
-                            <AlertTriangle size={12} />{discrepanciesCount} dif.
-                        </button>
-                    )}
                     <button
                         type="button"
                         onClick={() => handleJumpTab('tasa')}
@@ -804,7 +827,7 @@ export default function NubeOwnerDashboard({
                                         <span className={`font-bold tabular-nums ${s.status === 'anulada' ? 'line-through text-slate-400' : 'text-slate-700 dark:text-slate-200'}`}>
                                             {usd(s.total_usd)}
                                         </span>
-                                        {s.status === 'anulada' ? (
+                                        {s.status === 'anulada' && (
                                             <span
                                                 title={s.void_reason || ''}
                                                 data-testid={`supervisor-voided-${s.id}`}
@@ -814,15 +837,6 @@ export default function NubeOwnerDashboard({
                                                     ? `Anulada sin conexión${s.void_auth_method === 'badge' ? ' · carnet' : s.void_auth_method === 'pin' ? ' · PIN' : ''}`
                                                     : 'Anulada'}
                                             </span>
-                                        ) : canEdit && typeof client?.rpc === 'function' && (
-                                            <button
-                                                type="button"
-                                                data-testid={`supervisor-void-${s.id}`}
-                                                onClick={(e) => { e.stopPropagation(); setModal({ kind: 'void', sale: s, reason: '' }); }}
-                                                className="px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-black flex items-center gap-1 cursor-pointer"
-                                            >
-                                                <Ban size={13} />Anular
-                                            </button>
                                         )}
                                         <ChevronRight size={15} className="text-slate-300 dark:text-slate-600 shrink-0" aria-hidden="true" />
                                     </div>
@@ -877,7 +891,7 @@ export default function NubeOwnerDashboard({
                                         onClick={() => setModal({ kind: 'batchStock' })}
                                         className="rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-black px-3.5 py-2.5 text-xs flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
                                     >
-                                        <PackagePlus size={16} />Lote stock
+                                        <PackagePlus size={16} />Ajustar varios
                                     </button>
                                     <button
                                         type="button"
@@ -908,7 +922,7 @@ export default function NubeOwnerDashboard({
                             <div className="flex gap-1.5 flex-wrap">
                                 {[
                                     ['all', `Todos (${current.products.length})`, 'supervisor-filter-all'],
-                                    ['low', `Stock bajo (${inventoryValuation?.lowStockCount || 0})`, 'supervisor-filter-low'],
+                                    ['low', `Por acabarse (${inventoryValuation?.lowStockCount || 0})`, 'supervisor-filter-low'],
                                     ['out', `Agotados (${inventoryValuation?.outOfStockCount || 0})`, 'supervisor-filter-out'],
                                 ].map(([id, label, tid]) => (
                                     <button
@@ -973,7 +987,7 @@ export default function NubeOwnerDashboard({
                                                         note: `Edición rápida desde Supervisor (${currentQty} → ${targetQty})`,
                                                         sedeId: current.sedes?.[0]?.id || sedeId || null,
                                                     }),
-                                                    `Stock de «${prod.name}» ajustado (${delta > 0 ? `+${delta}` : delta}).`,
+                                                    `Existencia de «${prod.name}» ajustada (${delta > 0 ? `+${delta}` : delta}).`,
                                                     ['productos'],
                                                 );
                                             }}
@@ -991,7 +1005,6 @@ export default function NubeOwnerDashboard({
                                                 initialStock: '',
                                                 sedeId: current.sedes?.[0]?.id || sedeId || '',
                                             })}
-                                            onDelete={(prod) => setModal({ kind: 'deleteProduct', product: prod })}
                                         />
                                     ))}
                                 </ul>
@@ -1005,6 +1018,16 @@ export default function NubeOwnerDashboard({
                             </>
                         ) : <Empty text="No hay productos que coincidan con el filtro." />}
                     </div>
+                )}
+
+                {tab === 'comprar' && (data.comprar || data.productos) && (
+                    <SupervisorShoppingListPanel
+                        products={(data.comprar || data.productos)?.products || []}
+                        rotationByProductId={(data.comprar || data.productos)?.rotationByProductId || null}
+                        recentSales={data.ventas || []}
+                        bcvRate={rateChipNum}
+                        accountName={accountName}
+                    />
                 )}
 
                 {tab === 'inventario' && current && (current.products.length ? (
@@ -1291,6 +1314,11 @@ export default function NubeOwnerDashboard({
                         data={current}
                         canEdit={canEdit && typeof client?.rpc === 'function'}
                         onResolveDiscrepancy={(d) => setModal({ kind: 'discrepancy', discrepancy: d, note: '' })}
+                        onResolveAllDiscrepancies={(list) => setModal({
+                            kind: 'resolveAllDiscrepancies',
+                            discrepancies: list,
+                            note: 'Diferencias revisadas y limpiadas desde Supervisor',
+                        })}
                     />
                 )}
             </main>
@@ -1308,6 +1336,7 @@ export default function NubeOwnerDashboard({
                 saving={saving}
                 resumeDraft={modal?.kind === 'product' ? (modal.resumeDraft || null) : null}
                 onDraftChange={refreshSavedDraft}
+                onDelete={canEdit ? (prod) => setModal({ kind: 'deleteProduct', product: prod }) : null}
                 onClose={() => setModal(null)}
                 onSave={(payload) => runAction(
                     async () => {
@@ -1445,6 +1474,70 @@ export default function NubeOwnerDashboard({
                         <button type="submit" disabled={saving} data-testid="supervisor-abono-save" className={BTN_PRIMARY}>
                             {saving && <Loader2 size={16} className="animate-spin" />}
                             Registrar abono
+                        </button>
+                    </form>
+                </ModalFrame>
+            )}
+
+            {modal?.kind === 'confirmLogout' && (
+                <ModalFrame title="¿Cerrar sesión de Supervisor?" onClose={() => setModal(null)}>
+                    <p className="text-xs text-slate-500 mb-4">Tendrás que ingresar de nuevo tu PIN de 6 dígitos para volver a entrar.</p>
+                    <div className="flex gap-2.5">
+                        <button
+                            type="button"
+                            onClick={() => setModal(null)}
+                            className="flex-1 min-h-11 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold text-sm cursor-pointer"
+                        >
+                            Cancelar
+                        </button>
+                        <button
+                            type="button"
+                            data-testid="supervisor-logout-confirm"
+                            onClick={() => {
+                                setModal(null);
+                                onLogout?.();
+                            }}
+                            className="flex-1 min-h-11 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-black text-sm cursor-pointer"
+                        >
+                            Cerrar sesión
+                        </button>
+                    </div>
+                </ModalFrame>
+            )}
+
+            {modal?.kind === 'resolveAllDiscrepancies' && (
+                <ModalFrame title={`Resolver ${modal.discrepancies.length} diferencias`} onClose={() => setModal(null)}>
+                    <form
+                        data-testid="supervisor-resolve-all-form"
+                        onSubmit={(e) => {
+                            e.preventDefault();
+                            const items = Array.isArray(modal.discrepancies) ? modal.discrepancies : [];
+                            const cleanNote = String(modal.note || '').trim() || 'Diferencias revisadas desde Supervisor';
+                            runAction(async () => {
+                                for (const d of items) {
+                                    await L.resolveSupervisorDiscrepancy(client, sessionToken, {
+                                        discrepancyId: d.id,
+                                        note: cleanNote,
+                                    });
+                                }
+                            }, `${items.length} diferencias marcadas como resueltas.`, ['control', 'diferencias']);
+                        }}
+                        className="space-y-3"
+                    >
+                        <p className="text-xs text-slate-500">
+                            Se marcarán como resueltas las {modal.discrepancies.length} diferencias pendientes. Esto no cambia las existencias actuales; solo limpia los avisos revisados.
+                        </p>
+                        <input
+                            required
+                            placeholder="Nota de cierre (ej. Conteo verificado)"
+                            value={modal.note}
+                            onChange={(e) => setModal((m) => ({ ...m, note: e.target.value }))}
+                            className={INPUT}
+                            data-testid="supervisor-resolve-all-note"
+                        />
+                        <button type="submit" disabled={saving} data-testid="supervisor-resolve-all-confirm" className={BTN_PRIMARY}>
+                            {saving && <Loader2 size={16} className="animate-spin" />}
+                            Resolver todas ({modal.discrepancies.length})
                         </button>
                     </form>
                 </ModalFrame>

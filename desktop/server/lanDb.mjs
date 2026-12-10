@@ -1650,7 +1650,7 @@ export async function createLanDb({
             const ownerUser = { id: acc.owner_user_id, anonymous: false };
 
             const data = await asUser(ownerUser, async (tx) => {
-                const [daySummary, sales, sedes, products, customers, stockLevels, balances, discrepancies, settings, categoriesRec, closures, suppliers, supplierBalances, purchases, devices] = await Promise.all([
+                const [daySummary, sales, sedes, products, customers, stockLevels, balances, discrepancies, settings, categoriesRec, closures, suppliers, supplierBalances, purchases, devices, productRotation] = await Promise.all([
                     tx.query('select * from public.cash_day_summary()', [], { parsers: TIMESTAMP_AS_TEXT }),
                     tx.query(
                         'select id, number, total_usd, total_bs, rate, payload, status, offline, server_at, device_id, sede_id, voided_offline, void_auth_method, void_reason from public.sales order by server_at desc limit 50',
@@ -1706,6 +1706,10 @@ export async function createLanDb({
                         [],
                         { parsers: TIMESTAMP_AS_TEXT },
                     ),
+                    tx.query(
+                        "select product_id, round(sum(abs(qty))::numeric, 4) as sold_30d, count(distinct reference)::int as sales_count_30d from public.stock_movements where reason = 'VENTA' and qty < 0 and server_at >= now() - interval '30 days' group by product_id",
+                        [],
+                    ).catch(() => ({ rows: [] })),
                 ]);
 
                 return {
@@ -1727,6 +1731,11 @@ export async function createLanDb({
                     supplierBalances: supplierBalances.rows.map((s) => ({ ...s, debt_usd: Number(s.debt_usd) || 0 })),
                     purchases: purchases.rows,
                     devices: devices.rows,
+                    productRotation: (productRotation?.rows || []).map((r) => ({
+                        product_id: r.product_id,
+                        sold_30d: Number(r.sold_30d) || 0,
+                        sales_count_30d: Number(r.sales_count_30d) || 0,
+                    })),
                 };
             });
             return data;

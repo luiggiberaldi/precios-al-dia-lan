@@ -298,6 +298,13 @@ export default function LanSetupScreen({ onConfigured, onCloudSupervisorLogin, i
                             </>
                         )}
                     </button>
+                    {!busy && (!cloudForm.code || cloudForm.pin.length !== 6) && (
+                        <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 text-center" data-testid="lan-cloud-login-hint">
+                            {!cloudForm.code
+                                ? 'Escribe el código de tu negocio para continuar.'
+                                : `Faltan ${6 - cloudForm.pin.length} dígito${6 - cloudForm.pin.length === 1 ? '' : 's'} de tu PIN de dueño (son 6 dígitos).`}
+                        </p>
+                    )}
                 </form>
 
                 {!electronLan && !pwaInstall.standalone && (

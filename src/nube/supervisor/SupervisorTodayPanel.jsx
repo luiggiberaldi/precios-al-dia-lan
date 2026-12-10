@@ -1,7 +1,7 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import {
     TrendingUp, DollarSign, Receipt, Wallet, AlertTriangle, PackageX,
-    Clock, ShoppingBag, ChevronRight, Users,
+    Clock, ShoppingBag, ChevronRight, ChevronDown, Users,
 } from 'lucide-react';
 import { DaySummary } from '../NubeScreens';
 import { calculateSalesProfit } from '../../services/supervisorMetrics';
@@ -146,12 +146,15 @@ export default function SupervisorTodayPanel({
         };
     }, [daySummary, sales, products, customers, bcvRate]);
 
+    const [showTopProducts, setShowTopProducts] = useState(false);
+    const [showLatestSales, setShowLatestSales] = useState(false);
+
     const hasAlerts = metrics.outOfStockCount > 0 || metrics.lowStockCount > 0 || discrepanciesCount > 0 || metrics.receivablesUsd > 0;
     const shiftOpen = metrics.openRegisters.length > 0;
 
     return (
-        <div className="space-y-4">
-            {/* Barra de Estado de Turno / Cajas */}
+        <div className="space-y-3.5">
+            {/* Capa 1 (Arriba, sin scroll): Estado de cajas + 2 cifras clave + alertas */}
             <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2" data-testid="supervisor-today-shift-bar">
                 <div className="flex items-center gap-2.5 min-w-0">
                     <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${shiftOpen ? 'bg-emerald-500 animate-pulse' : 'bg-slate-300 dark:bg-slate-600'}`} aria-hidden="true" />
@@ -177,52 +180,54 @@ export default function SupervisorTodayPanel({
                 </span>
             </div>
 
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3" data-testid="supervisor-today-kpis">
-                <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 p-3.5 min-w-0">
-                    <div className="flex items-center justify-between text-slate-400 text-[11px] font-black uppercase">
-                        <span className="truncate">Ventas hoy</span>
-                        <DollarSign size={14} className="text-brand shrink-0" />
+            <div className="space-y-2.5" data-testid="supervisor-today-kpis">
+                <div className="grid grid-cols-2 gap-3">
+                    <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 p-4 min-w-0">
+                        <div className="flex items-center justify-between text-slate-400 text-[11px] font-black uppercase">
+                            <span className="truncate">Ventas hoy</span>
+                            <DollarSign size={15} className="text-brand shrink-0" />
+                        </div>
+                        <p className="text-2xl font-black text-slate-900 dark:text-white mt-1 tabular-nums truncate">{usd(metrics.totalSalesUsd)}</p>
+                        <p className="text-xs font-bold text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums truncate">
+                            {metrics.totalSalesBs > 0 ? bs(metrics.totalSalesBs) : `${metrics.txCount} venta${metrics.txCount === 1 ? '' : 's'}`}
+                        </p>
                     </div>
-                    <p className="text-xl font-black text-slate-800 dark:text-white mt-1 tabular-nums truncate">{usd(metrics.totalSalesUsd)}</p>
-                    <p className="text-[11px] font-bold text-slate-400 mt-0.5 tabular-nums truncate">
-                        {metrics.totalSalesBs > 0 ? bs(metrics.totalSalesBs) : `${metrics.txCount} venta${metrics.txCount === 1 ? '' : 's'}`}
-                    </p>
+
+                    <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 p-4 min-w-0">
+                        <div className="flex items-center justify-between text-slate-400 text-[11px] font-black uppercase">
+                            <span className="truncate">Ganancia est.</span>
+                            <TrendingUp size={15} className="text-emerald-600 shrink-0" />
+                        </div>
+                        <p className="text-2xl font-black text-emerald-600 mt-1 tabular-nums truncate">
+                            {metrics.hasDetailedItems ? usd(metrics.profitUsd) : '—'}
+                        </p>
+                        <p className="text-xs font-bold text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                            {metrics.hasDetailedItems ? `Margen: ${metrics.marginPct}%` : 'Según ventas con detalle'}
+                        </p>
+                    </div>
                 </div>
 
-                <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 p-3.5 min-w-0">
-                    <div className="flex items-center justify-between text-slate-400 text-[11px] font-black uppercase">
-                        <span className="truncate">Ganancia est.</span>
-                        <TrendingUp size={14} className="text-emerald-600 shrink-0" />
+                {/* Franja secundaria compacta: Venta promedio + Cobros/Egresos */}
+                <div className="grid grid-cols-2 gap-2.5">
+                    <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 px-3.5 py-2.5 min-w-0 flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                            <p className="text-[10px] font-black uppercase text-slate-400 truncate">Venta promedio</p>
+                            <p className="text-sm font-black text-slate-800 dark:text-white tabular-nums truncate">{usd(metrics.avgTicketUsd)}</p>
+                        </div>
+                        <Receipt size={15} className="text-sky-600 shrink-0" />
                     </div>
-                    <p className="text-xl font-black text-emerald-600 mt-1 tabular-nums truncate">
-                        {metrics.hasDetailedItems ? usd(metrics.profitUsd) : '—'}
-                    </p>
-                    <p className="text-[11px] font-bold text-slate-400 mt-0.5 truncate">
-                        {metrics.hasDetailedItems ? `Margen: ${metrics.marginPct}%` : 'Según ventas con detalle'}
-                    </p>
-                </div>
-
-                <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 p-3.5 min-w-0">
-                    <div className="flex items-center justify-between text-slate-400 text-[11px] font-black uppercase">
-                        <span className="truncate">Ticket prom.</span>
-                        <Receipt size={14} className="text-sky-600 shrink-0" />
+                    <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 px-3.5 py-2.5 min-w-0">
+                        <div className="flex items-center justify-between text-slate-400 text-[10px] font-black uppercase">
+                            <span className="truncate">Saldo del día</span>
+                            <Wallet size={13} className="text-amber-600 shrink-0" />
+                        </div>
+                        <p className="text-sm font-black text-slate-800 dark:text-white tabular-nums truncate">{usd(metrics.netFlowUsd)}</p>
+                        {(metrics.cobrosUsd > 0 || metrics.egresosUsd > 0) && (
+                            <p className="text-[10px] font-bold text-slate-400 tabular-nums truncate">
+                                +{usd(metrics.cobrosUsd)} cobros · -{usd(metrics.egresosUsd)} egresos
+                            </p>
+                        )}
                     </div>
-                    <p className="text-xl font-black text-slate-800 dark:text-white mt-1 tabular-nums truncate">{usd(metrics.avgTicketUsd)}</p>
-                    <p className="text-[11px] font-bold text-slate-400 mt-0.5 truncate">
-                        {metrics.txCount} transacción{metrics.txCount === 1 ? '' : 'es'}
-                    </p>
-                </div>
-
-                <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 p-3.5 min-w-0">
-                    <div className="flex items-center justify-between text-slate-400 text-[11px] font-black uppercase">
-                        <span className="truncate">Cobros / Egresos</span>
-                        <Wallet size={14} className="text-amber-600 shrink-0" />
-                    </div>
-                    <p className="text-xs sm:text-sm font-black text-emerald-600 mt-1 tabular-nums truncate">+{usd(metrics.cobrosUsd)} cobros</p>
-                    <p className="text-xs sm:text-sm font-black text-rose-600 tabular-nums truncate">-{usd(metrics.egresosUsd)} egresos</p>
-                    <p className="text-[10px] font-bold text-slate-400 mt-0.5 tabular-nums truncate">
-                        Flujo neto: {usd(metrics.netFlowUsd)}
-                    </p>
                 </div>
             </div>
 
@@ -243,13 +248,13 @@ export default function SupervisorTodayPanel({
                             onClick={() => onJumpTab?.('productos', 'low')}
                             className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 px-3 py-1.5 text-xs font-black text-amber-700 dark:text-amber-300 cursor-pointer"
                         >
-                            <AlertTriangle size={13} /> {metrics.lowStockCount} stock bajo
+                            <AlertTriangle size={13} /> {metrics.lowStockCount} por acabarse
                         </button>
                     )}
                     {discrepanciesCount > 0 && (
                         <button
                             type="button"
-                            onClick={() => onJumpTab?.('diferencias')}
+                            onClick={() => onJumpTab?.('control')}
                             className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-900 px-3 py-1.5 text-xs font-black text-indigo-700 dark:text-indigo-300 cursor-pointer"
                         >
                             <AlertTriangle size={13} /> {discrepanciesCount} diferencia{discrepanciesCount === 1 ? '' : 's'}
@@ -268,9 +273,10 @@ export default function SupervisorTodayPanel({
                 </div>
             )}
 
+            {/* Capa 2 (1 deslizamiento): Cómo pagaron hoy + Resumen por caja */}
             {metrics.paymentBreakdown.length > 0 && (
                 <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 p-4 space-y-2.5" data-testid="supervisor-today-payments">
-                    <p className="text-[11px] font-black uppercase tracking-wider text-slate-400">Desglose por método de pago (hoy)</p>
+                    <p className="text-[11px] font-black uppercase tracking-wider text-slate-400">Cómo pagaron hoy</p>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                         {metrics.paymentBreakdown.map(([id, item]) => {
                             const pct = metrics.totalPaymentsUsd > 0 && item.totalUsd > 0
@@ -301,14 +307,29 @@ export default function SupervisorTodayPanel({
                 </div>
             )}
 
+            {daySummary.length ? (
+                <DaySummary rows={daySummary} />
+            ) : (
+                <p className="text-center py-8 text-sm font-bold text-slate-400">Todavía no hay cajas registradas.</p>
+            )}
+
+            {/* Capa 3 (Bajo demanda): Lo más vendido + Últimas ventas colapsables en móvil */}
             {(metrics.topProducts.length > 0 || metrics.latestSales.length > 0) && (
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
                     {metrics.topProducts.length > 0 && (
-                        <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 p-4 space-y-2.5 min-w-0" data-testid="supervisor-today-top-products">
-                            <p className="text-[11px] font-black uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-                                <ShoppingBag size={13} className="text-brand" /> Top productos hoy
-                            </p>
-                            <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+                        <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 p-3.5 min-w-0" data-testid="supervisor-today-top-products">
+                            <button
+                                type="button"
+                                onClick={() => setShowTopProducts((v) => !v)}
+                                aria-expanded={showTopProducts}
+                                className="w-full flex items-center justify-between gap-2 text-left cursor-pointer"
+                            >
+                                <span className="text-[11px] font-black uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                                    <ShoppingBag size={13} className="text-brand" /> Lo más vendido hoy ({metrics.topProducts.length})
+                                </span>
+                                <ChevronDown size={15} className={`text-slate-400 transition-transform lg:hidden ${showTopProducts ? 'rotate-180' : ''}`} />
+                            </button>
+                            <ul className={`divide-y divide-slate-100 dark:divide-slate-800 mt-2.5 ${showTopProducts ? 'block' : 'hidden lg:block'}`}>
                                 {metrics.topProducts.map((tp, idx) => (
                                     <li key={tp.id} className="py-2 flex items-center justify-between gap-2 text-xs min-w-0">
                                         <div className="flex items-center gap-2 min-w-0 flex-1">
@@ -328,22 +349,31 @@ export default function SupervisorTodayPanel({
                     )}
 
                     {metrics.latestSales.length > 0 && (
-                        <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 p-4 space-y-2.5 min-w-0" data-testid="supervisor-today-recent-sales">
+                        <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 p-3.5 min-w-0" data-testid="supervisor-today-recent-sales">
                             <div className="flex items-center justify-between gap-2">
-                                <p className="text-[11px] font-black uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-                                    <Receipt size={13} className="text-brand" /> Últimas ventas hoy
-                                </p>
+                                <button
+                                    type="button"
+                                    onClick={() => setShowLatestSales((v) => !v)}
+                                    aria-expanded={showLatestSales}
+                                    className="flex-1 flex items-center gap-1.5 text-left cursor-pointer"
+                                >
+                                    <Receipt size={13} className="text-brand shrink-0" />
+                                    <span className="text-[11px] font-black uppercase tracking-wider text-slate-500">
+                                        Últimas ventas hoy ({metrics.latestSales.length})
+                                    </span>
+                                    <ChevronDown size={15} className={`text-slate-400 transition-transform lg:hidden ${showLatestSales ? 'rotate-180' : ''}`} />
+                                </button>
                                 {onJumpTab && (
                                     <button
                                         type="button"
                                         onClick={() => onJumpTab('ventas')}
-                                        className="text-[11px] font-black text-brand hover:underline cursor-pointer"
+                                        className="text-[11px] font-black text-brand hover:underline cursor-pointer shrink-0"
                                     >
                                         Ver todas
                                     </button>
                                 )}
                             </div>
-                            <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+                            <ul className={`divide-y divide-slate-100 dark:divide-slate-800 mt-2.5 ${showLatestSales ? 'block' : 'hidden lg:block'}`}>
                                 {metrics.latestSales.map((sale) => (
                                     <li key={sale.id}>
                                         <button
@@ -367,12 +397,6 @@ export default function SupervisorTodayPanel({
                         </div>
                     )}
                 </div>
-            )}
-
-            {daySummary.length ? (
-                <DaySummary rows={daySummary} />
-            ) : (
-                <p className="text-center py-8 text-sm font-bold text-slate-400">Todavía no hay cajas registradas.</p>
             )}
         </div>
     );
