@@ -9,6 +9,10 @@ import {
   fetchExternalImageSafe,
 } from './desktop/server/imageSearchCore.mjs';
 import { parseInvoiceWithGroq } from './desktop/server/invoiceParserCore.mjs';
+import {
+  sendWebPushNotification,
+  shouldSendPushForEvent,
+} from './desktop/server/webPushCore.mjs';
 
 let catalogCache = null;
 
@@ -94,6 +98,34 @@ function jsonResp(body, status = 200, extraHeaders = {}) {
     status,
     headers: { 'Content-Type': 'application/json', ...extraHeaders },
   }));
+}
+
+async function callLanSupabaseRpc(cloudUrl, cloudAnonKey, fn, args) {
+  const base = String(cloudUrl || '').trim().replace(/\/+$/, '');
+  const key = String(cloudAnonKey || '').trim();
+  if (!base || !key || !/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(base)) {
+    throw new Error('URL de Supabase del puente inválida.');
+  }
+  const res = await fetch(`${base}/rest/v1/rpc/${fn}`, {
+    method: 'POST',
+    headers: {
+      apikey: key,
+      Authorization: `Bearer ${key}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(args || {}),
+  });
+  const text = await res.text();
+  let data = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    data = null;
+  }
+  if (!res.ok) {
+    throw new Error(data?.message || data?.error || `Error Supabase (${res.status})`);
+  }
+  return data;
 }
 
 export default {
@@ -182,6 +214,114 @@ export default {
         return jsonResp({ success: true, invoice: result.invoice, model: result.model }, 200, corsHeaders);
       } catch {
         return jsonResp({ error: 'No se pudo procesar la solicitud de factura.' }, 400, corsHeaders);
+      }
+    }
+
+    if (url.pathname === '/api/push/public-key') {
+      if (request.method === 'OPTIONS') {
+        return withSecurityHeaders(new Response(null, { status: 204, headers: corsHeaders }));
+      }
+      if (request.method !== 'GET') {
+        return jsonResp({ error: 'Method not allowed' }, 405, corsHeaders);
+      }
+      const publicKey = String(env.VAPID_PUBLIC_KEY || '').trim();
+      const hasPrivate = Boolean(String(env.VAPID_PRIVATE_KEY || '').trim());
+      return jsonResp({ configured: Boolean(publicKey && hasPrivate), publicKey }, 200, corsHeaders);
+    }
+
+    if (url.pathname === '/api/push/test') {
+      if (request.method === 'OPTIONS') {
+        return withSecurityHeaders(new Response(null, { status: 204, headers: corsHeaders }));
+      }
+      if (request.method !== 'POST') {
+        return jsonResp({ error: 'Method not allowed' }, 405, corsHeaders);
+      }
+      const vapidPublicKey = String(env.VAPID_PUBLIC_KEY || '').trim();
+      const vapidPrivateKey = String(env.VAPID_PRIVATE_KEY || '').trim();
+      if (!vapidPublicKey || !vapidPrivateKey) {
+        return jsonResp({ error: 'Alertas push aún no configuradas en el servidor (faltan llaves VAPID).' }, 503, corsHeaders);
+      }
+      try {
+        const body = await request.json();
+        const rows = await callLanSupabaseRpc(body?.cloudUrl, body?.cloudAnonKey, 'lan_supervisor_get_push_sub', {
+          p_session: body?.sessionToken,
+          p_endpoint: body?.endpoint,
+        });
+        const sub = Array.isArray(rows) ? rows[0] : rows;
+        if (!sub?.endpoint || !sub?.p256dh || !sub?.auth) {
+          return jsonResp({ error: 'Este teléfono aún no está suscrito a alertas.' }, 404, corsHeaders);
+        }
+        const sent = await sendWebPushNotification({
+          subscription: sub,
+          payload: {
+            title: 'Precios al Día · Alerta de prueba',
+            body: '¡Listo! Tus alertas llegarán aquí incluso con la app cerrada.',
+            url: '/?tab=control',
+            tag: 'pda-push-test',
+          },
+          vapidPublicKey,
+          vapidPrivateKey,
+          vapidSubject: env.VAPID_SUBJECT || 'mailto:soporte@preciosaldia.app',
+        });
+        if (!sent.ok) {
+          return jsonResp({ error: sent.error || 'No se pudo entregar la alerta de prueba.', status: sent.status, gone: sent.gone }, 502, corsHeaders);
+        }
+        return jsonResp({ success: true, status: sent.status }, 200, corsHeaders);
+      } catch (err) {
+        return jsonResp({ error: err?.message || 'No se pudo enviar la alerta de prueba.' }, 400, corsHeaders);
+      }
+    }
+
+    if (url.pathname === '/api/push/dispatch') {
+      if (request.method === 'OPTIONS') {
+        return withSecurityHeaders(new Response(null, { status: 204, headers: corsHeaders }));
+      }
+      if (request.method !== 'POST') {
+        return jsonResp({ error: 'Method not allowed' }, 405, corsHeaders);
+      }
+      const vapidPublicKey = String(env.VAPID_PUBLIC_KEY || '').trim();
+      const vapidPrivateKey = String(env.VAPID_PRIVATE_KEY || '').trim();
+      if (!vapidPublicKey || !vapidPrivateKey) {
+        return jsonResp({ success: false, skipped: true, reason: 'missing_vapid' }, 200, corsHeaders);
+      }
+      try {
+        const body = await request.json();
+        const eventType = String(body?.eventType || '').trim();
+        const rows = await callLanSupabaseRpc(body?.cloudUrl, body?.cloudAnonKey, 'lan_bridge_list_push_subs', {
+          p_account_id: body?.accountId,
+          p_master_secret: body?.masterSecret,
+        });
+        const subs = Array.isArray(rows) ? rows : [];
+        let sentCount = 0;
+        let prunedCount = 0;
+        for (const sub of subs) {
+          if (!shouldSendPushForEvent(sub.prefs, eventType)) continue;
+          const res = await sendWebPushNotification({
+            subscription: sub,
+            payload: {
+              title: String(body?.title || 'Precios al Día'),
+              body: String(body?.body || 'Tienes una novedad en tu negocio.'),
+              url: String(body?.url || '/?tab=control'),
+              tag: String(body?.tag || `pda-${eventType || 'alert'}`),
+            },
+            vapidPublicKey,
+            vapidPrivateKey,
+            vapidSubject: env.VAPID_SUBJECT || 'mailto:soporte@preciosaldia.app',
+          });
+          if (res.ok) {
+            sentCount += 1;
+          } else if (res.gone) {
+            prunedCount += 1;
+            await callLanSupabaseRpc(body?.cloudUrl, body?.cloudAnonKey, 'lan_bridge_prune_push_sub', {
+              p_account_id: body?.accountId,
+              p_master_secret: body?.masterSecret,
+              p_endpoint: sub.endpoint,
+            }).catch(() => {});
+          }
+        }
+        return jsonResp({ success: true, sent: sentCount, pruned: prunedCount, total: subs.length }, 200, corsHeaders);
+      } catch (err) {
+        return jsonResp({ error: err?.message || 'No se pudo despachar el aviso push.' }, 400, corsHeaders);
       }
     }
 

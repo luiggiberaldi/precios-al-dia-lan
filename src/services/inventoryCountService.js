@@ -195,6 +195,57 @@ export function reviewCountRecord(existingRecord, { decision, user = null, revie
     };
 }
 
+/**
+ * Calcula los ajustes reales al aprobar un conteo usando la regla de diferencia (Delta Approach):
+ * si hubo ventas o movimientos entre el momento del conteo y la aprobación del jefe,
+ * aplica la diferencia encontrada (`diffQty`) sobre la existencia actual en vez de sobrescribir
+ * con el número viejo y borrar ventas recientes.
+ */
+export function computeApprovalAdjustments(countRecord, productsById = new Map(), { allowNegative = false } = {}) {
+    const items = Array.isArray(countRecord?.items) ? countRecord.items : [];
+    const adjustments = [];
+    let movedItemsCount = 0;
+
+    for (const it of items) {
+        if (it?.countedQty === null || it?.countedQty === undefined || it?.countedQty === '') continue;
+        const granel = Boolean(it.isGranel);
+        const productId = String(it.productId || '');
+        const liveProduct = productsById instanceof Map
+            ? productsById.get(productId)
+            : productsById?.[productId];
+        const expectedAtCount = normalizeStockValue(it.expectedQty ?? 0, granel);
+        const liveStock = liveProduct
+            ? normalizeStockValue(liveProduct.stock ?? 0, granel)
+            : expectedAtCount;
+        const movedSinceCount = roundQty(subR(liveStock, expectedAtCount), granel);
+        const hasMoved = Math.abs(movedSinceCount) >= 0.0005;
+        if (hasMoved) movedItemsCount += 1;
+
+        const diffQty = roundQty(Number(it.diffQty) || 0, granel);
+        const rawFinal = roundQty(sumR(liveStock, diffQty), granel);
+        const finalStock = allowNegative ? rawFinal : Math.max(0, rawFinal);
+
+        adjustments.push({
+            productId,
+            name: String(it.name || liveProduct?.name || 'Producto'),
+            isGranel: granel,
+            expectedAtCount,
+            countedQty: normalizeStockValue(it.countedQty, granel),
+            diffQty,
+            liveStock,
+            movedSinceCount,
+            hasMoved,
+            finalStock,
+        });
+    }
+
+    return {
+        adjustments,
+        movedItemsCount,
+        hasLiveDrift: movedItemsCount > 0,
+    };
+}
+
 export async function readInventoryCounts(storage = storageService) {
     const list = await storage.getItem(INVENTORY_COUNTS_KEY, []);
     if (!Array.isArray(list)) return [];

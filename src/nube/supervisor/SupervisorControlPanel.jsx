@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { AlertTriangle, CheckCircle2, ClipboardCheck, ChevronDown, ChevronUp, Clock, EyeOff, Eye, Monitor } from 'lucide-react';
 import { hora, usd } from './SupervisorPagination';
+import SupervisorPushCard from './SupervisorPushCard';
 
 function roleLabel(role) {
     if (role === 'principal') return 'Caja principal';
@@ -58,6 +59,8 @@ export default function SupervisorControlPanel({ data, canEdit = true, onResolve
                     </p>
                 </div>
             </div>
+
+            <SupervisorPushCard />
 
             <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 p-4 space-y-2.5" data-testid="supervisor-control-devices">
                 <div className="flex items-center gap-2">

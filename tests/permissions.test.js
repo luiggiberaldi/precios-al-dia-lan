@@ -14,6 +14,7 @@ import {
     can,
     canAny,
     canAll,
+    canViewStock,
     permissionMode,
     canWithApproval,
     needsApproval,
@@ -23,6 +24,7 @@ import {
 } from '../src/security/permissions';
 import {
     setRolePermissionMode,
+    setRoleCountMode,
     resetRolePermissions,
     setAllowQuickAuth,
     RBAC_CONFIG_KEY,
@@ -122,8 +124,31 @@ describe('RBAC permissions engine', () => {
             expect(can(cajero, PERMISSIONS.TAB_PAYROLL)).toBe(false);
             expect(can(cajero, PERMISSIONS.SALES_VOID)).toBe(false);
             expect(can(cajero, PERMISSIONS.PRODUCTS_EDIT)).toBe(false);
+            expect(can(cajero, PERMISSIONS.INVENTORY_VIEW_STOCK)).toBe(true);
             expect(can(cajero, PERMISSIONS.CASH_MANAGE)).toBe(false);
             expect(can(cajero, PERMISSIONS.CASH_EXPENSES)).toBe(false);
+        });
+
+        it('canViewStock respects INVENTORY_VIEW_STOCK and enforces blind-count lock globally', () => {
+            expect(canViewStock({ rol: 'DUENO' })).toBe(true);
+            expect(canViewStock({ rol: 'ENCARGADO' })).toBe(true);
+            expect(canViewStock({ rol: 'CAJERO' })).toBe(true);
+            expect(canViewStock({ rol: 'CAJERO', permisos: { deny: [PERMISSIONS.INVENTORY_VIEW_STOCK] } })).toBe(false);
+            expect(canViewStock({ rol: 'CAJERO', permisos: { deny: [PERMISSIONS.INVENTORY_VIEW_STOCK] } }, { requireLogin: false })).toBe(true);
+
+            // Cajero con permiso de ver cantidades PERO con conteo ciego activo -> bloqueado globalmente
+            const cajeroCiego = {
+                id: 'c-blind',
+                rol: 'CAJERO',
+                permisos: { allow: [PERMISSIONS.INVENTORY_VIEW_STOCK, PERMISSIONS.INVENTORY_COUNT] },
+            };
+            setRoleCountMode(ROLES.CAJERO, 'blind');
+            expect(canViewStock(cajeroCiego)).toBe(false);
+
+            // Si cambia a conteo visible, vuelve a ver cantidades
+            setRoleCountMode(ROLES.CAJERO, 'visible');
+            expect(canViewStock(cajeroCiego)).toBe(true);
+            setRoleCountMode(ROLES.CAJERO, 'blind');
         });
 
         it('allows disabling staff goods and free amount per user or role via overrides', () => {

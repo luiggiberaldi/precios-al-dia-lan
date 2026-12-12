@@ -24,8 +24,9 @@ export function useDashboardData(isActive, requestPermission) {
             }
         };
         load();
-        // Solicitar permiso de notificaciones al primer uso
-        if (!hasRequestedPermRef.current) { hasRequestedPermRef.current = true; requestPermission(); }
+        // No pedimos permiso de notificaciones automáticamente al montar (Chrome y Safari iOS lo bloquean sin clic).
+        void hasRequestedPermRef;
+        void requestPermission;
         return () => { mounted = false; };
     }, [isActive]);
 

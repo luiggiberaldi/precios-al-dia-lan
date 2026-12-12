@@ -756,6 +756,16 @@ export function createLanClient({
                 if (!res.ok) throw new Error(res.error?.message || 'No se pudo activar la licencia');
                 return res.data;
             },
+            async getPromoStatus() {
+                const res = await requestJson('/lan/promo/status', { method: 'GET' });
+                if (!res.ok) throw new Error(res.error?.message || 'No se pudo consultar el estado promocional');
+                return res.data;
+            },
+            async redeemPromoCode(promoCode) {
+                const res = await requestJson('/lan/promo/redeem', { method: 'POST', body: { promoCode } });
+                if (!res.ok) throw new Error(res.error?.message || 'No se pudo canjear el código promocional');
+                return res.data;
+            },
             async getBridgeStatus() {
                 const res = await requestJson('/lan/bridge/status', { method: 'GET' });
                 if (!res.ok) throw new Error(res.error?.message || 'No se pudo consultar el puente');

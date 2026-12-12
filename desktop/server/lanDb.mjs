@@ -13,6 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
+import { parsePromoCode } from './promoCodes.mjs';
 
 const scryptAsync = promisify(crypto.scrypt);
 export const DEFAULT_LAN_MASTER_KEY = '24457713';
@@ -1300,6 +1301,92 @@ export async function createLanDb({
         });
     }
 
+    async function getRedeemedPromoCode() {
+        return enqueue(async () => {
+            const row = (await db.query("select value from lan_auth.meta where key = 'promo_code_redeemed' limit 1")).rows[0];
+            return row?.value?.code ? row.value : null;
+        });
+    }
+
+    async function redeemPromoCode(user, rawCode, { allowLocalAdmin = false } = {}) {
+        const isOwnerUser = Boolean(user?.id && !user.anonymous);
+        if (!isOwnerUser && !allowLocalAdmin) {
+            throw Object.assign(new Error('Solo el dueño puede canjear un código promocional.'), { status: 401 });
+        }
+
+        const parsed = parsePromoCode(rawCode);
+        if (!parsed.valid) {
+            throw Object.assign(new Error(parsed.error), { status: 400 });
+        }
+
+        return enqueue(async () => {
+            const existingRow = (await db.query("select value from lan_auth.meta where key = 'promo_code_redeemed' limit 1")).rows[0];
+            if (existingRow?.value?.code) {
+                throw Object.assign(
+                    new Error(`Este negocio ya canjeó un código promocional (${existingRow.value.code}). Solo se permite un canje por negocio.`),
+                    { status: 409 },
+                );
+            }
+
+            const liveClock = await advanceClockHighWaterUnsafe({ forcePersist: true });
+            const accRows = isOwnerUser
+                ? (await db.query('select id from public.accounts where owner_user_id = $1 limit 1', [user.id])).rows
+                : (await db.query('select id from public.accounts order by created_at asc limit 1')).rows;
+            const accountId = accRows[0]?.id;
+            if (!accountId) throw Object.assign(new Error('Primero crea el negocio.'), { status: 400 });
+
+            const licRes = await db.query(
+                'select account_id, product, status, max_cajas, max_sedes, expires_at from public.account_licenses where account_id = $1 limit 1',
+                [accountId],
+                { parsers: TIMESTAMP_AS_TEXT },
+            );
+            const currentLic = licRes.rows[0];
+            if (!currentLic) throw Object.assign(new Error('No se encontró la licencia del negocio.'), { status: 404 });
+            if (currentLic.status === 'suspended') {
+                throw Object.assign(new Error('Esta licencia está suspendida. Contacta a soporte para reactivarla.'), { status: 403 });
+            }
+            const currentExpMs = currentLic.expires_at ? Date.parse(currentLic.expires_at) : null;
+            const isActivePaid = currentLic.status === 'active' && (currentExpMs === null || currentExpMs > liveClock.effectiveNowMs);
+            if (isActivePaid) {
+                throw Object.assign(new Error('Tu negocio ya cuenta con una licencia activa. Los códigos promocionales solo aplican en período de prueba.'), { status: 400 });
+            }
+
+            const baseMs = (Number.isFinite(currentExpMs) && currentExpMs > liveClock.effectiveNowMs)
+                ? currentExpMs
+                : liveClock.effectiveNowMs;
+            const maxAllowedMs = liveClock.effectiveNowMs + MAX_UNVERIFIED_TRIAL_DAYS * 86_400_000;
+            const nextExpMs = Math.min(baseMs + parsed.days * 86_400_000, maxAllowedMs);
+            const nextExpiresAt = new Date(nextExpMs).toISOString();
+
+            const { rows } = await db.query(
+                `update public.account_licenses
+                    set status = 'trial', expires_at = $2, updated_at = now()
+                  where account_id = $1
+                 returning account_id, product, status, max_cajas, max_sedes, expires_at`,
+                [accountId, nextExpiresAt],
+                { parsers: TIMESTAMP_AS_TEXT },
+            );
+
+            const promoMeta = {
+                code: parsed.code,
+                days: parsed.days,
+                campaign: parsed.campaign,
+                label: parsed.label,
+                accountId,
+                redeemedAt: new Date(liveClock.effectiveNowMs).toISOString(),
+                expiresAt: nextExpiresAt,
+            };
+            await db.query(
+                `insert into lan_auth.meta (key, value, updated_at)
+                 values ('promo_code_redeemed', $1::jsonb, now())
+                 on conflict (key) do update set value = excluded.value, updated_at = now()`,
+                [JSON.stringify(promoMeta)],
+            );
+
+            return { license: rows[0] || null, promo: promoMeta };
+        });
+    }
+
     async function setAccountLicense(accountId, { status = 'active', maxCajas = 5, maxSedes = 2, expiresAt = null } = {}) {
         return enqueue(async () => {
             const { rows } = await db.query(
@@ -1356,6 +1443,7 @@ export async function createLanDb({
             const offlineVerifiers = (await db.query('select member_id, salt, hash, no_pin, iterations, proof_key, updated_at from lan_auth.offline_pin_verifiers', [], { parsers: TIMESTAMP_AS_TEXT })).rows;
             const masterKeyRow = (await db.query("select value from lan_auth.meta where key = 'owner_master_key' limit 1")).rows[0];
             const licenseTokenRow = (await db.query("select value from lan_auth.meta where key = 'license_signed_token' limit 1")).rows[0];
+            const promoRow = (await db.query("select value from lan_auth.meta where key = 'promo_code_redeemed' limit 1")).rows[0];
             const clock = await advanceClockHighWaterUnsafe();
             return {
                 format: 'preciosaldia-lan-snapshot-v1',
@@ -1368,6 +1456,7 @@ export async function createLanDb({
                 offlineVerifiers,
                 ownerMasterKey: masterKeyRow?.value?.custom ? masterKeyRow.value : null,
                 licenseSignedToken: licenseTokenRow?.value?.token ? licenseTokenRow.value : null,
+                promoCodeRedeemed: promoRow?.value?.code ? promoRow.value : null,
             };
         });
     }
@@ -1579,6 +1668,14 @@ export async function createLanDb({
                             custom: true,
                             updatedAt: snapshot.ownerMasterKey.updatedAt || new Date().toISOString(),
                         })],
+                    );
+                }
+                if (snapshot.promoCodeRedeemed?.code) {
+                    await tx.query(
+                        `insert into lan_auth.meta (key, value, updated_at)
+                         values ('promo_code_redeemed', $1::jsonb, now())
+                         on conflict (key) do nothing`,
+                        [JSON.stringify(snapshot.promoCodeRedeemed)],
                     );
                 }
 
@@ -2361,6 +2458,8 @@ export async function createLanDb({
         runRpc,
         buildOfflinePassport,
         applyOfflineLicenseToken,
+        getRedeemedPromoCode,
+        redeemPromoCode,
         setAccountLicense,
         getClockStatus,
         dumpArchive,

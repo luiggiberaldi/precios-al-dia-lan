@@ -15,6 +15,7 @@ import {
     can as canPerm,
     canAny as canAnyPerm,
     canAll as canAllPerm,
+    canViewStock as canViewStockPerm,
     permissionMode as permissionModePerm,
     canWithApproval as canWithApprovalPerm,
     needsApproval as needsApprovalPerm,
@@ -94,6 +95,11 @@ export function usePermissions() {
         [usuarioActivo, requireLogin, rbacRev],
     );
 
+    const canViewStock = useMemo(() => {
+        void rbacRev;
+        return canViewStockPerm(usuarioActivo, { requireLogin });
+    }, [usuarioActivo, requireLogin, rbacRev]);
+
     return {
         role,
         usuarioActivo,
@@ -101,6 +107,7 @@ export function usePermissions() {
         can,
         canAny,
         canAll,
+        canViewStock,
         permissionMode,
         canWithApproval,
         needsApproval,

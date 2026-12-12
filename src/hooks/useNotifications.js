@@ -110,10 +110,10 @@ export function useNotifications() {
             const p = newlyOut[0];
             dispatchAlert({
                 title: 'Producto recién agotado',
-                body: `${p.name} quedó sin stock tras esta venta.`,
+                body: `${p.name} se quedó sin mercancía tras esta venta.`,
                 tag: `agotado-${p.id}`,
                 toastType: 'warning',
-                toastText: `Se agotó ${p.name} (0 en stock)`,
+                toastText: `Se agotó ${p.name} (sin mercancía)`,
             });
         } else if (newlyOut.length > 1) {
             const names = newlyOut.slice(0, 3).map(p => p.name).join(', ');
@@ -130,21 +130,21 @@ export function useNotifications() {
         if (newlyLow.length === 1) {
             const p = newlyLow[0];
             dispatchAlert({
-                title: 'Stock bajo',
+                title: 'Poca mercancía',
                 body: `${p.name} bajó a ${stockText(p)}.`,
                 tag: `low-stock-${p.id}`,
                 toastType: 'info',
-                toastText: `Stock bajo: ${p.name} (${stockText(p)})`,
+                toastText: `Poca mercancía: ${p.name} (${stockText(p)})`,
             });
         } else if (newlyLow.length > 1) {
             const names = newlyLow.slice(0, 3).map(p => `${p.name} (${stockText(p)})`).join(', ');
             const extra = newlyLow.length > 3 ? ` y ${newlyLow.length - 3} más` : '';
             dispatchAlert({
-                title: `${newlyLow.length} productos con stock bajo`,
+                title: `${newlyLow.length} productos con poca mercancía`,
                 body: `${names}${extra}`,
                 tag: 'low-stock-batch',
                 toastType: 'info',
-                toastText: `Stock bajo en ${newlyLow.length} productos: ${names}${extra}`,
+                toastText: `Poca mercancía en ${newlyLow.length} productos: ${names}${extra}`,
             });
         }
     }, [dispatchAlert]);

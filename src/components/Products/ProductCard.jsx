@@ -43,6 +43,7 @@ export default function ProductCard({
     onPrint,
     onOpenKardex,
     readOnly = false,
+    canViewStock = true,
 
     onEdit,
     onDelete
@@ -211,8 +212,9 @@ export default function ProductCard({
         ? (activeLevel.priceCop || (tasaCop > 0 ? round0(mulR(displayUsd, tasaCop)) : 0))
         : getCop(p, tasaCop);
     const stockStatus = getInventoryStockStatus(p, daysRemaining);
-    const cardBorderClass =
-        stockStatus === 'negative'
+    const cardBorderClass = !canViewStock
+        ? 'border-slate-100 dark:border-slate-800'
+        : stockStatus === 'negative'
             ? 'border-red-400 dark:border-red-700'
             : stockStatus === 'out'
                 ? 'border-rose-300 dark:border-rose-800'
@@ -259,17 +261,17 @@ export default function ProductCard({
                     </div>
                 )}
                 {/* Stock status alert */}
-                {stockStatus === 'negative' && (
+                {canViewStock && stockStatus === 'negative' && (
                     <div className="absolute top-1 right-1 bg-red-600 text-white text-[9px] font-black px-1.5 py-0.5 rounded flex items-center gap-0.5">
                         <AlertTriangle size={9} /> Negativo
                     </div>
                 )}
-                {stockStatus === 'out' && (
+                {canViewStock && stockStatus === 'out' && (
                     <div className="absolute top-1 right-1 bg-rose-500 text-white text-[9px] font-black px-1.5 py-0.5 rounded flex items-center gap-0.5">
                         <AlertTriangle size={9} /> Agotado
                     </div>
                 )}
-                {stockStatus === 'low' && (
+                {canViewStock && stockStatus === 'low' && (
                     <div className="absolute top-1 right-1 bg-amber-500 text-white text-[9px] font-black px-1.5 py-0.5 rounded flex items-center gap-0.5">
                         <AlertTriangle size={9} /> Bajo
                     </div>
@@ -414,6 +416,7 @@ export default function ProductCard({
                         </div>
                     )}
 
+                    {canViewStock && (
                     <div className="flex items-center justify-between bg-slate-50 dark:bg-slate-800/50 rounded-xl p-1">
                         {!readOnly && (
                         <button
@@ -477,6 +480,7 @@ export default function ProductCard({
                         </button>
                         )}
                     </div>
+                    )}
 
                     {!readOnly && pendingDelta !== 0 && (
                         <div data-testid="stock-pending" className="mt-1.5 rounded-xl border border-amber-200 dark:border-amber-800/50 bg-amber-50 dark:bg-amber-900/20 p-1.5">
@@ -516,7 +520,7 @@ export default function ProductCard({
                     )}
 
                     {/* Days Remaining Badge */}
-                    {daysRemaining !== null && daysRemaining !== undefined && (
+                    {canViewStock && daysRemaining !== null && daysRemaining !== undefined && (
                         <div className={`flex items-center justify-center gap-1 mt-1.5 py-1 rounded-lg text-[10px] font-bold ${
                             daysRemaining <= 3
                                 ? 'bg-red-50 dark:bg-red-900/20 text-red-500'
@@ -549,7 +553,7 @@ export default function ProductCard({
                     <span className="text-[9px] font-bold leading-none">Etiqueta</span>
                 </button>
 
-                {onOpenKardex && (
+                {canViewStock && onOpenKardex && (
                     <button
                         type="button"
                         onClick={() => onOpenKardex(p)}

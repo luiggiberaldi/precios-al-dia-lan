@@ -38,6 +38,9 @@ export default defineConfig(({ mode }) => {
       },
     VitePWA({
       disable: process.env.ELECTRON_BUILD === 'true',
+      strategies: 'injectManifest',
+      srcDir: 'src',
+      filename: 'sw.js',
       registerType: mode === 'lan' ? 'autoUpdate' : 'prompt', // En Web LAN auto-actualiza al instante; en POS de escritorio/prompt evita recargas abruptas.
       includeAssets: [
         'pwa-splash-transparent-512.png',
@@ -54,59 +57,10 @@ export default defineConfig(({ mode }) => {
         'logodark.png',
         'bot-avatar.png',
       ],
-      workbox: {
-        cleanupOutdatedCaches: true,
+      injectManifest: {
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         // Letras autoalojadas (@fontsource) y sonidos de estudio (.wav) en el precache: funcionan sin internet desde la primera carga.
         globPatterns: ['**/*.{js,css,html,woff2,wav}'],
-        skipWaiting: mode === 'lan', // Auto-activar SW nuevo en Web Supervisor LAN; en POS Bodega requiere confirmación.
-        clientsClaim: true,
-        cacheId: isLanBuild ? `preciosaldia-lan-v${appVersion}` : `preciosaldia-bodega-v${appVersion}`,
-        navigateFallback: 'index.html',
-        navigateFallbackDenylist: [/^\/api\//],
-        // Las letras ya no vienen de Google Fonts (van en el precache): no hacen falta reglas para ellas.
-        runtimeCaching: [
-          {
-            urlPattern: /\/storage\/v1\/object\/public\/product-images\/.*/i,
-            handler: 'CacheFirst',
-            options: {
-              cacheName: 'product-images-cache',
-              // OFFLINE-IMG (F2): 500 desalojaba imágenes en inventarios grandes.
-              // maxAge se mantiene en 90 días a propósito: la ruta en Storage es
-              // determinística con upsert, así que sin la Fase 4 una imagen
-              // re-subida solo se refresca al expirar.
-              expiration: { maxEntries: 1200, maxAgeSeconds: 60 * 60 * 24 * 90 },
-              cacheableResponse: { statuses: [0, 200] },
-            },
-          },
-          {
-            urlPattern: /\/images\/catalog\/catalog\.json/i,
-            handler: 'StaleWhileRevalidate',
-            options: {
-              cacheName: 'catalog-index-cache',
-              expiration: { maxEntries: 4, maxAgeSeconds: 60 * 60 * 24 * 90 },
-              cacheableResponse: { statuses: [0, 200] },
-            },
-          },
-          {
-            // OFFLINE-IMG (F1): catálogo base servido desde public/images/catalog/.
-            // NO entra al precache: el globPatterns por defecto de vite-plugin-pwa
-            // no incluye .webp, y precargar los 612 archivos (23MB) al instalar
-            // bloquearía la activación del SW en equipos de gama baja. Con
-            // CacheFirst de runtime solo se persisten las que el negocio abre.
-            // Sin regex anclado con `$`: así también matchea si algún día llega
-            // con querystring.
-            urlPattern: /\/images\/catalog\/.*\.(?:webp|png|jpe?g)$/i,
-            handler: 'CacheFirst',
-            options: {
-              cacheName: 'catalog-images-cache',
-              // 1.143 archivos en el catálogo → 1.400 deja margen sin desalojar.
-              // Son inmutables (el nombre es el slug del producto) → 1 año.
-              expiration: { maxEntries: 1400, maxAgeSeconds: 60 * 60 * 24 * 365 },
-              cacheableResponse: { statuses: [0, 200] },
-            },
-          },
-        ],
       },
       manifest: {
         name: 'Precios al Día',

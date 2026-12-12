@@ -823,6 +823,38 @@ export async function createLanServer({
                 return;
             }
 
+            if (req.method === 'GET' && pathname === '/lan/promo/status') {
+                const token = bearerToken(req, urlObj);
+                const session = await lanDb.getSessionByToken(token);
+                if (!session && !hasValidLocalSecret(req)) {
+                    sendJson(res, 401, { error: 'Sesión requerida.' });
+                    return;
+                }
+                const redeemed = await lanDb.getRedeemedPromoCode();
+                sendJson(res, 200, { ok: true, redeemed });
+                return;
+            }
+
+            if (req.method === 'POST' && pathname === '/lan/promo/redeem') {
+                const token = bearerToken(req, urlObj);
+                const session = await lanDb.getSessionByToken(token);
+                if (!isAdminAuthorized(req, session)) {
+                    sendJson(res, 401, { error: 'Solo el dueño o la Caja Principal autenticada pueden canjear códigos promocionales.' });
+                    return;
+                }
+                const { promoCode } = await readJsonBody(req);
+                const result = await lanDb.redeemPromoCode(
+                    session?.user || null,
+                    promoCode,
+                    { allowLocalAdmin: hasValidLocalSecret(req) },
+                );
+                if (result?.license?.account_id) {
+                    broadcastEvents([{ table: 'account_licenses', account_id: result.license.account_id, new: result.license }]);
+                }
+                sendJson(res, 200, { ok: true, license: result.license, promo: result.promo });
+                return;
+            }
+
             if (req.method === 'GET' && pathname === '/lan/backup/snapshot') {
                 const token = bearerToken(req, urlObj);
                 const session = await lanDb.getSessionByToken(token);

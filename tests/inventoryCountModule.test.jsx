@@ -11,6 +11,7 @@ import {
 } from '../src/security/rbacConfig';
 import {
     COUNT_STATUS,
+    computeApprovalAdjustments,
     createCountRecord,
     INVENTORY_COUNTS_KEY,
 } from '../src/services/inventoryCountService';
@@ -182,5 +183,94 @@ describe('Módulo de Conteo de Mercancía (ciego/visible, revisión jefe y PWA S
         expect(section.textContent).toContain('Aceite 1L');
         expect(section.textContent).toContain('-2');
         expect(section.textContent).toContain('+2');
+    });
+
+    it('ajuste por diferencia (Delta): si hubo ventas después del conteo, aplica solo la diferencia y avisa al jefe', async () => {
+        // Al momento del conteo el sistema decía 30 y el cajero contó 28 (faltante -2).
+        const pendingRecord = createCountRecord({
+            id: 'cnt-delta-1',
+            title: 'Conteo con tienda abierta',
+            status: COUNT_STATUS.PENDING_REVIEW,
+            mode: 'blind',
+            products: [SAMPLE_PRODUCTS[0]],
+            countedMap: { 'p-1': 28 },
+            user: { id: 'c1', nombre: 'María', rol: 'CAJERO' },
+        });
+        mockStorage.set(INVENTORY_COUNTS_KEY, [pendingRecord]);
+
+        // Antes de que el jefe apruebe, se vendieron 3 unidades: existencia actual = 27.
+        const liveProducts = [{ ...SAMPLE_PRODUCTS[0], stock: 27 }];
+        const res = computeApprovalAdjustments(pendingRecord, new Map([['p-1', liveProducts[0]]]));
+        expect(res.hasLiveDrift).toBe(true);
+        expect(res.movedItemsCount).toBe(1);
+        expect(res.adjustments[0]).toMatchObject({
+            productId: 'p-1',
+            expectedAtCount: 30,
+            countedQty: 28,
+            diffQty: -2,
+            liveStock: 27,
+            movedSinceCount: -3,
+            finalStock: 25, // 27 + (-2) = 25, sin borrar las 3 ventas
+        });
+
+        render(
+            <InventoryCountModal
+                isOpen
+                onClose={vi.fn()}
+                products={liveProducts}
+                categories={[{ id: 'alimentos', label: 'Alimentos' }]}
+                currentUser={{ id: 'boss-1', nombre: 'Luigi', rol: 'DUENO' }}
+                isBoss
+                countMode="visible"
+                onApplyApprovedCount={vi.fn(async () => {})}
+            />,
+        );
+
+        await waitFor(() => expect(screen.getByTestId('count-tab-review').textContent).toContain('1'));
+        fireEvent.click(screen.getByTestId('count-tab-review'));
+
+        const driftBanner = await screen.findByTestId('count-live-drift-cnt-delta-1');
+        expect(driftBanner.textContent).toContain('Hubo movimientos en 1 artículo(s)');
+        const card = screen.getByTestId('count-review-card-cnt-delta-1');
+        expect(card.textContent).toContain('25');
+    });
+
+    it('lista asignada en modo ciego mantiene oculto el stock aunque el empleado tenga conteo visible', async () => {
+        const assignedRecord = createCountRecord({
+            id: 'cnt-assigned-blind',
+            title: 'Pasillo 1 ciego',
+            status: COUNT_STATUS.ASSIGNED,
+            mode: 'blind',
+            products: [SAMPLE_PRODUCTS[0]],
+            countedMap: {},
+            user: { id: 'boss-1', nombre: 'Luigi', rol: 'DUENO' },
+            assignedBy: { id: 'boss-1', nombre: 'Luigi', rol: 'DUENO' },
+        });
+        mockStorage.set(INVENTORY_COUNTS_KEY, [assignedRecord]);
+
+        render(
+            <InventoryCountModal
+                isOpen
+                onClose={vi.fn()}
+                products={SAMPLE_PRODUCTS}
+                categories={[{ id: 'alimentos', label: 'Alimentos' }]}
+                currentUser={{ id: 'c1', nombre: 'María', rol: 'CAJERO' }}
+                isBoss={false}
+                countMode="visible"
+                onApplyApprovedCount={vi.fn(async () => {})}
+            />,
+        );
+
+        await waitFor(() => expect(screen.getByTestId('count-tab-assigned').textContent).toContain('1'));
+        fireEvent.click(screen.getByTestId('count-tab-assigned'));
+        fireEvent.click(await screen.findByTestId('count-start-assigned-cnt-assigned-blind'));
+
+        expect(screen.getByTestId('inventory-count-mode-badge').textContent).toContain('Conteo ciego');
+        expect(screen.getByTestId('count-tray-row-p-1').textContent).not.toContain('Sistema: 30');
+        // En lista asignada el cajero ve vista enfocada sin catálogo completo ni botón de quitar artículo
+        expect(screen.queryByTestId('count-search-input')).toBeNull();
+        expect(screen.getByTestId('count-assigned-search-input')).toBeTruthy();
+        expect(screen.queryByLabelText('Quitar Harina PAN 1Kg del conteo')).toBeNull();
+        expect(screen.getByTestId('count-submit-review-btn').textContent).toContain('Enviar al jefe para revisión');
     });
 });

@@ -23,6 +23,7 @@ const ProductsToolbar = ({
     onChangeViewMode,
     isCajero,
     canViewCost = !isCajero,
+    canViewStock = true,
     categoryScrollRef,
     // Handlers
     handleSetSearchTerm,
@@ -142,21 +143,24 @@ const ProductsToolbar = ({
     const duplicateCodeCount = useMemo(() => findDuplicateCodeIndex(products).size, [products]);
     const hasDupCodeAlert = duplicateCodeCount > 0 && !isCajero;
     const hasDupGroupAlert = duplicateGroupCount > 0 && !isCajero && Boolean(onOpenDuplicateMerge);
-    const hasAnyAlert = negativeCount > 0 || hasDupCodeAlert || hasDupGroupAlert || outOfStockCount > 0 || lowStockCount > 0;
+    const visibleNegativeCount = canViewStock ? negativeCount : 0;
+    const visibleOutOfStockCount = canViewStock ? outOfStockCount : 0;
+    const visibleLowStockCount = canViewStock ? lowStockCount : 0;
+    const hasAnyAlert = visibleNegativeCount > 0 || hasDupCodeAlert || hasDupGroupAlert || visibleOutOfStockCount > 0 || visibleLowStockCount > 0;
     const totalAlertTypes = [
-        negativeCount > 0,
+        visibleNegativeCount > 0,
         hasDupCodeAlert,
         hasDupGroupAlert,
-        outOfStockCount > 0,
-        lowStockCount > 0,
+        visibleOutOfStockCount > 0,
+        visibleLowStockCount > 0,
     ].filter(Boolean).length;
-    const criticalAlertCount = negativeCount + (hasDupCodeAlert ? duplicateCodeCount : 0);
+    const criticalAlertCount = visibleNegativeCount + (hasDupCodeAlert ? duplicateCodeCount : 0);
     const isAnyAlertFilterActive = isNegativeActive || isDupActive || isOutActive || isLowStockActive;
 
     const alertChipsContent = (
         <>
             {/* 1. Crítico: Existencia negativa */}
-            {negativeCount > 0 && (
+            {visibleNegativeCount > 0 && (
                 <button
                     type="button"
                     onClick={() => {
@@ -215,7 +219,7 @@ const ProductsToolbar = ({
             )}
 
             {/* 4. Informativo: Agotados (suave para evitar fatiga visual) */}
-            {outOfStockCount > 0 && (
+            {visibleOutOfStockCount > 0 && (
                 <button
                     type="button"
                     onClick={() => {
@@ -236,7 +240,7 @@ const ProductsToolbar = ({
             )}
 
             {/* 5. Informativo: Por agotarse (suave) */}
-            {lowStockCount > 0 && (
+            {visibleLowStockCount > 0 && (
                 <button
                     type="button"
                     onClick={() => {
@@ -324,7 +328,7 @@ const ProductsToolbar = ({
                             )}
                         </button>
                     )}
-                    {onOpenMovements && (
+                    {canViewStock && onOpenMovements && (
                         <button
                             type="button"
                             onClick={() => { triggerHaptic && triggerHaptic(); onOpenMovements(); }}
@@ -713,8 +717,10 @@ const ProductsToolbar = ({
                                 { value: 'name:desc', label: 'Nombre (Z–A)' },
                                 { value: 'updatedAt:desc', label: 'Últimos modificados' },
                                 { value: 'createdAt:desc', label: 'Más nuevos' },
-                                { value: 'stock:asc', label: 'Menor existencia' },
-                                { value: 'stock:desc', label: 'Mayor existencia' },
+                                ...(canViewStock ? [
+                                    { value: 'stock:asc', label: 'Menor existencia' },
+                                    { value: 'stock:desc', label: 'Mayor existencia' },
+                                ] : []),
                                 { value: 'price:asc', label: 'Menor precio' },
                                 { value: 'price:desc', label: 'Mayor precio' },
                                 ...(canViewCost ? [

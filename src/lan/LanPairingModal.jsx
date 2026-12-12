@@ -6,9 +6,10 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
-import { QrCode, RefreshCw, Download, Upload, Wifi, Loader2, CheckCircle2, KeyRound, Smartphone, Globe, Copy, ShieldCheck, AlertTriangle, ClipboardPaste, MessageCircle } from 'lucide-react';
+import { QrCode, RefreshCw, Download, Upload, Wifi, Loader2, CheckCircle2, KeyRound, Smartphone, Globe, Copy, ShieldCheck, AlertTriangle, ClipboardPaste, MessageCircle, Tag } from 'lucide-react';
 import { NubeModal, ConfirmModal, PinInput } from '../nube/NubeTeamUI';
 import { NubeError } from '../nube/NubeScreens';
+import { setNubeLicense } from '../nube/nubeLicense';
 import { buildCloudSupervisorUrl, getLanCloudBridgeConfig } from './cloudSupervisorClient';
 import { getElectronLanApi } from './lanConfig';
 
@@ -72,6 +73,9 @@ export default function LanPairingModal({ client, accountId, initialTab = 'conec
     const copyTimerRef = useRef(null);
     const [licenseToken, setLicenseToken] = useState('');
     const [isDraggingLicense, setIsDraggingLicense] = useState(false);
+    const [promoCode, setPromoCode] = useState('');
+    const [promoBusy, setPromoBusy] = useState(false);
+    const [promoRedeemed, setPromoRedeemed] = useState(null);
     const [pendingRestoreFile, setPendingRestoreFile] = useState(null);
     const [autoStart, setAutoStart] = useState({ loaded: false, supported: false, enabled: false });
     const [autoStartBusy, setAutoStartBusy] = useState(false);
@@ -306,6 +310,36 @@ export default function LanPairingModal({ client, accountId, initialTab = 'conec
             setStatusMsg('Código pegado. Revisa el resumen y pulsa Activar licencia.');
         } catch {
             setError('No se pudo leer el portapapeles automáticamente. Pégalo con Ctrl+V en el cuadro.');
+        }
+    };
+
+    useEffect(() => {
+        if (tab !== 'licencia' || !client?.lan?.getPromoStatus) return;
+        let cancelled = false;
+        client.lan.getPromoStatus()
+            .then((res) => { if (!cancelled) setPromoRedeemed(res?.redeemed || null); })
+            .catch(() => {});
+        return () => { cancelled = true; };
+    }, [tab, client]);
+
+    const handleRedeemPromo = async () => {
+        const clean = String(promoCode || '').trim().toUpperCase();
+        if (!clean || !client?.lan?.redeemPromoCode) return;
+        setPromoBusy(true);
+        setError(null);
+        setStatusMsg(null);
+        try {
+            const res = await client.lan.redeemPromoCode(clean);
+            if (res?.license) setNubeLicense(res.license);
+            setPromoRedeemed(res?.promo || { code: clean });
+            setPromoCode('');
+            const days = res?.promo?.days;
+            setStatusMsg(`¡Código ${res?.promo?.code || clean} canjeado!${days ? ` Se sumaron +${days} días a tu prueba.` : ''}`);
+            onLicenseApplied?.(res?.license);
+        } catch (err) {
+            setError(err?.message || 'No se pudo canjear el código promocional.');
+        } finally {
+            setPromoBusy(false);
         }
     };
 
@@ -892,6 +926,55 @@ export default function LanPairingModal({ client, accountId, initialTab = 'conec
                     window.open(`https://wa.me/584124051793?text=${encodeURIComponent(parts.join('\n'))}`, '_blank');
                 };
                 return (
+                <div className="space-y-4">
+                <div className="rounded-xl border border-brand/25 bg-brand-light/20 dark:bg-brand/10 p-3 space-y-2" data-testid="lan-promo-card">
+                    <div className="flex items-center gap-1.5">
+                        <Tag size={14} className="text-brand shrink-0" />
+                        <span className="text-xs font-black text-slate-800 dark:text-white">
+                            ¿Tienes un código promocional?
+                        </span>
+                    </div>
+                    {promoRedeemed?.code ? (
+                        <div className="flex items-center gap-2 rounded-lg bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 px-2.5 py-2 text-[11px] font-bold text-emerald-700 dark:text-emerald-300" data-testid="lan-promo-redeemed">
+                            <CheckCircle2 size={14} className="shrink-0" />
+                            <span>
+                                Código canjeado: <strong className="font-mono">{promoRedeemed.code}</strong>
+                                {promoRedeemed.days ? ` (+${promoRedeemed.days} días)` : ''}
+                            </span>
+                        </div>
+                    ) : (
+                        <>
+                            <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
+                                Canjea códigos de promociones o de la Ruleta de Precios al Día para sumar días gratis (1 canje por negocio).
+                            </p>
+                            <div className="flex items-center gap-2">
+                                <input
+                                    type="text"
+                                    value={promoCode}
+                                    onChange={(e) => setPromoCode(e.target.value.toUpperCase())}
+                                    onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleRedeemPromo(); } }}
+                                    placeholder="Ej. PAD-7D-XXXX"
+                                    spellCheck={false}
+                                    autoCapitalize="characters"
+                                    disabled={promoBusy || busy}
+                                    data-testid="lan-promo-input"
+                                    className="min-w-0 flex-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-xs font-mono font-bold uppercase text-slate-800 dark:text-white outline-none focus:border-brand"
+                                />
+                                <button
+                                    type="button"
+                                    onClick={handleRedeemPromo}
+                                    disabled={promoBusy || busy || !promoCode.trim()}
+                                    data-testid="lan-promo-submit"
+                                    className="shrink-0 rounded-lg bg-brand hover:bg-brand-dark disabled:opacity-50 text-white px-3.5 py-2 text-xs font-black flex items-center gap-1.5 cursor-pointer transition-colors"
+                                >
+                                    {promoBusy ? <Loader2 size={13} className="animate-spin" /> : <Tag size={13} />}
+                                    {promoBusy ? 'Canjeando…' : 'Canjear'}
+                                </button>
+                            </div>
+                        </>
+                    )}
+                </div>
+
                 <form
                     onSubmit={handleActivateLicense}
                     onDragOver={(e) => { e.preventDefault(); if (!isDraggingLicense) setIsDraggingLicense(true); }}
@@ -1027,6 +1110,7 @@ export default function LanPairingModal({ client, accountId, initialTab = 'conec
                         {busy ? 'Activando…' : 'Activar licencia'}
                     </button>
                 </form>
+                </div>
                 );
             })()}
             {pendingRestoreFile && (

@@ -67,6 +67,7 @@ function ProductsTableRow({
     onDelete,
     readOnly,
     canViewCost,
+    canViewStock = true,
 }) {
     const isGranel = isGranelProduct(p);
     const unitShort = isGranel ? granelStockUnitLabel(p) : 'uds';
@@ -205,6 +206,7 @@ function ProductsTableRow({
             </td>
 
             {/* Estado */}
+            {canViewStock && (
             <td className="px-2 py-2 align-middle whitespace-nowrap">
                 <div className="flex items-center gap-1 flex-wrap">
                     {stockStatus === 'negative' && (
@@ -240,6 +242,7 @@ function ProductsTableRow({
                     )}
                 </div>
             </td>
+            )}
 
             {/* Precio */}
             <td className="px-2 py-2 align-middle text-right whitespace-nowrap">
@@ -287,6 +290,7 @@ function ProductsTableRow({
             )}
 
             {/* Stock inline */}
+            {canViewStock && (
             <td className="px-2 py-2 align-middle whitespace-nowrap">
                 <div className="flex items-center justify-center gap-1">
                     {!readOnly && (
@@ -373,6 +377,7 @@ function ProductsTableRow({
                     )}
                 </div>
             </td>
+            )}
 
             {/* Acciones */}
             <td className="pl-2 pr-3 py-2 align-middle text-right whitespace-nowrap">
@@ -434,6 +439,7 @@ export default function ProductsTable({
     onDelete,
     readOnly = false,
     canViewCost = true,
+    canViewStock = true,
     sortField = null,
     sortDir = 'asc',
     onSortColumn,
@@ -460,7 +466,7 @@ export default function ProductsTable({
                         <th className="px-2 py-2.5">
                             <SortHeaderButton label="Producto" field="name" sortField={sortField} sortDir={sortDir} onSortColumn={onSortColumn} />
                         </th>
-                        <th className="px-2 py-2.5">Estado</th>
+                        {canViewStock && <th className="px-2 py-2.5">Estado</th>}
                         <th className="px-2 py-2.5 text-right">
                             <SortHeaderButton label="Precio" field="price" sortField={sortField} sortDir={sortDir} onSortColumn={onSortColumn} align="right" />
                         </th>
@@ -469,9 +475,11 @@ export default function ProductsTable({
                                 <SortHeaderButton label="Costo / Margen" field="margin" sortField={sortField} sortDir={sortDir} onSortColumn={onSortColumn} align="right" />
                             </th>
                         )}
-                        <th className="px-2 py-2.5 text-center">
-                            <SortHeaderButton label="Stock" field="stock" sortField={sortField} sortDir={sortDir} onSortColumn={onSortColumn} align="center" />
-                        </th>
+                        {canViewStock && (
+                            <th className="px-2 py-2.5 text-center">
+                                <SortHeaderButton label="Existencia" field="stock" sortField={sortField} sortDir={sortDir} onSortColumn={onSortColumn} align="center" />
+                            </th>
+                        )}
                         <th className="pl-2 pr-3 py-2.5 text-right">Acciones</th>
                     </tr>
                 </thead>
@@ -495,6 +503,7 @@ export default function ProductsTable({
                             onDelete={onDelete}
                             readOnly={readOnly}
                             canViewCost={canViewCost}
+                            canViewStock={canViewStock}
                         />
                     ))}
                 </tbody>

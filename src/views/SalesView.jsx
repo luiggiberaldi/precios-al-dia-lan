@@ -214,7 +214,7 @@ export default function SalesView({ triggerHaptic, isActive }) {
             return true;
         }) || null;
     }, [salesData, todayAperturaData]);
-    const { can, canWithApproval, needsApproval } = usePermissions();
+    const { can, canWithApproval, needsApproval, canViewStock } = usePermissions();
     const canRegistrarAporte = !!todayAperturaData && can(PERMISSIONS.CASH_MANAGE);
     const canRegisterExpenses = canWithApproval(PERMISSIONS.CASH_EXPENSES);
     const needsExpensesApproval = needsApproval(PERMISSIONS.CASH_EXPENSES);
@@ -712,7 +712,7 @@ export default function SalesView({ triggerHaptic, isActive }) {
             if (canAdjustInventory) {
                 setStockRescueProduct(product);
             } else {
-                showToast(`${product.name}: sin stock`, 'warning');
+                showToast(`${product.name}: sin mercancía`, 'warning');
             }
             return;
         }
@@ -793,7 +793,7 @@ export default function SalesView({ triggerHaptic, isActive }) {
 
             if (stockNeeded + otherStockUsed > currentStock) {
                 playError();
-                showToast(`${product.name}: stock maximo alcanzado`, 'warning');
+                showToast(`${product.name}: no alcanza para esa cantidad`, 'warning');
                 return;
             }
         }
@@ -819,7 +819,7 @@ export default function SalesView({ triggerHaptic, isActive }) {
             );
 
             if (stockNeeded + otherStockUsed > currentStock) {
-                showToast(`${product.name}: stock agotado, vendiendo sin inventario`, 'info');
+                showToast(`${product.name}: sin existencia registrada, vendiendo igual`, 'info');
             }
         }
 
@@ -1231,6 +1231,7 @@ export default function SalesView({ triggerHaptic, isActive }) {
                                         searchResults={searchResults}
                                         selectedIndex={selectedIndex} setSelectedIndex={setSelectedIndex}
                                         posSearchViewMode={posSearchViewMode}
+                                        canViewStock={canViewStock}
                                         onViewModeChange={handleSetPosSearchViewMode}
                                         effectiveRate={effectiveRate}
                                         addToCart={addToCart}
@@ -1413,6 +1414,7 @@ export default function SalesView({ triggerHaptic, isActive }) {
                                     searchTerm={searchTerm}
                                     deferredSearchTerm={deferredSearchTerm}
                                     posSearchViewMode={posSearchViewMode}
+                                    canViewStock={canViewStock}
                                     onOpenCustomAmount={canFreeAmount ? () => setShowCustomAmountModal(true) : null}
                                     copEnabled={copEnabled}
                                     copPrimary={copPrimary}

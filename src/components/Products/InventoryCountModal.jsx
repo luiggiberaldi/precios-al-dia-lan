@@ -16,6 +16,7 @@ import {
 } from '../../utils/granel';
 import {
     COUNT_STATUS,
+    computeApprovalAdjustments,
     createCountRecord,
     readInventoryCounts,
     reviewCountRecord,
@@ -55,12 +56,12 @@ export default function InventoryCountModal({
     onCountsChanged,
     triggerHaptic,
 }) {
-    const isBlind = !isBoss && countMode === 'blind';
-
     const [viewTab, setViewTab] = useState('count'); // 'count' | 'assigned' | 'review'
     const [mobilePane, setMobilePane] = useState('catalog'); // 'catalog' | 'tray'
     const [counts, setCounts] = useState([]);
     const [activeAssigned, setActiveAssigned] = useState(null);
+    const isBlind = !isBoss && (countMode === 'blind' || activeAssigned?.mode === 'blind');
+    const isEmployeeAssignedMode = !isBoss && Boolean(activeAssigned);
     const [title, setTitle] = useState('');
     const [note, setNote] = useState('');
     const [search, setSearch] = useState('');
@@ -127,6 +128,11 @@ export default function InventoryCountModal({
             .filter(Boolean)
     ), [selectedIds, productsById]);
 
+    const visibleTrayProducts = useMemo(() => {
+        if (!isEmployeeAssignedMode || !search.trim()) return selectedProducts;
+        return selectedProducts.filter((p) => matchesSearchFields([p.name, p.barcode], search));
+    }, [isEmployeeAssignedMode, selectedProducts, search]);
+
     const resetDraft = () => {
         setActiveAssigned(null);
         setTitle('');
@@ -157,12 +163,16 @@ export default function InventoryCountModal({
     const addByCodeOrQuery = (rawCode) => {
         const term = String(rawCode || '').trim();
         if (!term) return false;
-        const barcodeHit = findProductAndPresentationByCode(allProducts, term);
-        const target = barcodeHit?.product || (catalogProducts.length === 1 ? catalogProducts[0] : null);
+        const pool = isEmployeeAssignedMode ? selectedProducts : allProducts;
+        const barcodeHit = findProductAndPresentationByCode(pool, term);
+        const fallbackList = isEmployeeAssignedMode ? visibleTrayProducts : catalogProducts;
+        const target = barcodeHit?.product || (fallbackList.length === 1 ? fallbackList[0] : null);
         if (!target) return false;
         const id = String(target.id);
         triggerHaptic?.();
-        setSelectedIds((prev) => (prev.includes(id) ? prev : [id, ...prev]));
+        if (!isEmployeeAssignedMode) {
+            setSelectedIds((prev) => (prev.includes(id) ? prev : [id, ...prev]));
+        }
         setCountedValues((prev) => {
             const cur = prev[id];
             const base = cur === '' || cur === undefined || cur === null ? 0 : (Number(cur) || 0);
@@ -456,7 +466,8 @@ export default function InventoryCountModal({
                 {/* VISTA 1: NUEVO CONTEO / CONTANDO LISTA */}
                 {viewTab === 'count' && (
                     <>
-                        {/* Sub-tabs móvil Catálogo / Bandeja */}
+                        {/* Sub-tabs móvil Catálogo / Bandeja (oculto cuando el cajero cuenta una lista asignada) */}
+                        {!isEmployeeAssignedMode && (
                         <div className="flex lg:hidden border-b border-slate-100 dark:border-slate-800 px-4 shrink-0 bg-white dark:bg-slate-900">
                             <button
                                 type="button"
@@ -477,9 +488,11 @@ export default function InventoryCountModal({
                                 En conteo ({selectedProducts.length})
                             </button>
                         </div>
+                        )}
 
                         <div className="flex-1 min-h-0 overflow-hidden grid grid-cols-1 lg:grid-cols-12">
-                            {/* IZQUIERDA: CATÁLOGO */}
+                            {/* IZQUIERDA: CATÁLOGO (oculto cuando el cajero cuenta una lista cerrada asignada por el jefe) */}
+                            {!isEmployeeAssignedMode && (
                             <div className={`${mobilePane === 'catalog' ? 'flex' : 'hidden lg:flex'} flex-col lg:col-span-6 p-4 sm:p-5 lg:border-r border-slate-100 dark:border-slate-800 min-h-0 gap-3`}>
                                 <div className="flex items-center gap-2 shrink-0">
                                     <div className="relative flex-1">
@@ -629,9 +642,64 @@ export default function InventoryCountModal({
                                     )}
                                 </div>
                             </div>
+                            )}
 
                             {/* DERECHA: BANDEJA DE CONTEO */}
-                            <div className={`${mobilePane === 'tray' ? 'flex' : 'hidden lg:flex'} flex-col lg:col-span-6 p-4 sm:p-5 bg-slate-50/50 dark:bg-slate-950/40 min-h-0 gap-3`}>
+                            <div className={`${isEmployeeAssignedMode ? 'flex lg:col-span-12' : (mobilePane === 'tray' ? 'flex lg:col-span-6' : 'hidden lg:flex lg:col-span-6')} flex-col p-4 sm:p-5 bg-slate-50/50 dark:bg-slate-950/40 min-h-0 gap-3`}>
+                                {isEmployeeAssignedMode ? (
+                                    <div className="space-y-2 shrink-0">
+                                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                                            <div className="min-w-0">
+                                                <p className="text-xs font-black text-slate-800 dark:text-white truncate">
+                                                    Lista asignada: {activeAssigned.title}
+                                                </p>
+                                                <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                                                    Cuenta físicamente cada artículo de esta lista y envíala al jefe.
+                                                </p>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                onClick={() => { resetDraft(); setViewTab('assigned'); }}
+                                                className="px-2.5 py-1.5 rounded-xl text-[11px] font-bold text-slate-500 hover:text-slate-800 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 cursor-pointer shrink-0"
+                                            >
+                                                Salir de esta lista
+                                            </button>
+                                        </div>
+                                        <div className="flex items-center gap-2">
+                                            <div className="relative flex-1">
+                                                <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+                                                <input
+                                                    type="text"
+                                                    data-testid="count-assigned-search-input"
+                                                    placeholder="Filtrar o escanear artículo de esta lista (+Enter suma 1)..."
+                                                    value={search}
+                                                    onChange={(e) => setSearch(e.target.value)}
+                                                    onKeyDown={handleSearchKeyDown}
+                                                    className="w-full min-h-[40px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl py-2 pl-9 pr-8 text-xs text-slate-800 dark:text-white outline-none focus:ring-2 focus:ring-brand/40 focus:border-brand"
+                                                />
+                                                {search && (
+                                                    <button
+                                                        type="button"
+                                                        aria-label="Limpiar filtro"
+                                                        onClick={() => setSearch('')}
+                                                        className="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 flex items-center justify-center text-slate-400 hover:text-slate-700 cursor-pointer"
+                                                    >
+                                                        <X size={14} />
+                                                    </button>
+                                                )}
+                                            </div>
+                                            <button
+                                                type="button"
+                                                onClick={() => setScannerOpen(true)}
+                                                aria-label="Escanear código con cámara"
+                                                className="min-h-[40px] px-3 rounded-xl bg-brand-light text-brand border border-brand/20 hover:bg-brand hover:text-white text-xs font-black flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+                                            >
+                                                <Camera size={15} />
+                                                <span className="hidden sm:inline">Escanear</span>
+                                            </button>
+                                        </div>
+                                    </div>
+                                ) : (
                                 <div className="flex items-center gap-2 shrink-0">
                                     <input
                                         type="text"
@@ -651,6 +719,7 @@ export default function InventoryCountModal({
                                         </button>
                                     )}
                                 </div>
+                                )}
 
                                 <div className="flex-1 min-h-0 overflow-y-auto space-y-2 scrollbar-hide pr-0.5">
                                     {selectedProducts.length === 0 ? (
@@ -661,7 +730,7 @@ export default function InventoryCountModal({
                                                 Toca artículos en el catálogo, selecciona una categoría o escanea códigos de barras.
                                             </p>
                                         </div>
-                                    ) : selectedProducts.map((p) => {
+                                    ) : visibleTrayProducts.map((p) => {
                                         const id = String(p.id);
                                         const granel = isGranelProduct(p);
                                         const rawVal = countedValues[id] ?? '';
@@ -732,6 +801,7 @@ export default function InventoryCountModal({
                                                     >
                                                         <Plus size={14} />
                                                     </button>
+                                                    {!isEmployeeAssignedMode && (
                                                     <button
                                                         type="button"
                                                         aria-label={`Quitar ${p.name} del conteo`}
@@ -740,6 +810,7 @@ export default function InventoryCountModal({
                                                     >
                                                         <X size={14} />
                                                     </button>
+                                                    )}
                                                 </div>
                                             </div>
                                         );
@@ -762,6 +833,11 @@ export default function InventoryCountModal({
                         <div className="px-4 py-3 sm:px-6 border-t border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-wrap items-center justify-between gap-2 shrink-0">
                             <span className="text-xs font-bold text-slate-500">
                                 {countedReadyCount} de {selectedProducts.length} contados
+                                {isEmployeeAssignedMode && countedReadyCount < selectedProducts.length && (
+                                    <span className="ml-1.5 text-amber-700 dark:text-amber-400">
+                                        · Faltan {selectedProducts.length - countedReadyCount}
+                                    </span>
+                                )}
                             </span>
                             <div className="flex items-center gap-2 flex-wrap">
                                 {isBoss && !activeAssigned && (
@@ -854,6 +930,13 @@ export default function InventoryCountModal({
                             const sum = cnt.summary || {};
                             const isPending = cnt.status === COUNT_STATUS.PENDING_REVIEW;
                             const isApproved = cnt.status === COUNT_STATUS.APPROVED;
+                            const allowNeg = typeof window !== 'undefined' && localStorage.getItem('allow_negative_stock') === 'true';
+                            const livePreview = isBoss && isPending
+                                ? computeApprovalAdjustments(cnt, productsById, { allowNegative: allowNeg })
+                                : null;
+                            const liveAdjById = livePreview
+                                ? new Map(livePreview.adjustments.map((a) => [a.productId, a]))
+                                : null;
                             return (
                                 <div
                                     key={cnt.id}
@@ -897,6 +980,16 @@ export default function InventoryCountModal({
                                         )}
                                     </div>
 
+                                    {/* Aviso si hubo ventas/movimientos entre el conteo y la revisión del jefe */}
+                                    {livePreview?.hasLiveDrift && (
+                                        <div
+                                            data-testid={`count-live-drift-${cnt.id}`}
+                                            className="px-3 py-2 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-[11px] font-bold text-amber-900 dark:text-amber-200"
+                                        >
+                                            Hubo movimientos en {livePreview.movedItemsCount} artículo(s) después del conteo (ej. ventas en caja). Al aprobar se aplicará solo la diferencia encontrada para no borrar las ventas recientes.
+                                        </div>
+                                    )}
+
                                     {/* Tabla detallada (si es jefe o si el empleado NO es ciego) */}
                                     {(isBoss || !isBlind) && (cnt.items || []).length > 0 && (
                                         <div className="rounded-xl border border-slate-100 dark:border-slate-800 overflow-x-auto">
@@ -907,14 +1000,25 @@ export default function InventoryCountModal({
                                                         <th className="text-right px-2.5 py-2">Sistema</th>
                                                         <th className="text-right px-2.5 py-2">Contado</th>
                                                         <th className="text-right px-3 py-2">Diferencia</th>
+                                                        {livePreview?.hasLiveDrift && (
+                                                            <th className="text-right px-3 py-2">Quedará</th>
+                                                        )}
                                                     </tr>
                                                 </thead>
                                                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
                                                     {(cnt.items || []).map((it) => {
                                                         const diff = Number(it.diffQty) || 0;
+                                                        const liveAdj = liveAdjById?.get(String(it.productId));
                                                         return (
                                                             <tr key={it.productId}>
-                                                                <td className="px-3 py-2 font-bold text-slate-800 dark:text-slate-100">{it.name}</td>
+                                                                <td className="px-3 py-2 font-bold text-slate-800 dark:text-slate-100">
+                                                                    {it.name}
+                                                                    {liveAdj?.hasMoved && (
+                                                                        <span className="block text-[10px] font-semibold text-amber-700 dark:text-amber-300">
+                                                                            Ahora en sistema: {liveAdj.liveStock} ({liveAdj.movedSinceCount > 0 ? `+${liveAdj.movedSinceCount}` : liveAdj.movedSinceCount} desde conteo)
+                                                                        </span>
+                                                                    )}
+                                                                </td>
                                                                 <td className="px-2.5 py-2 text-right font-mono tabular-nums text-slate-500">{it.expectedQty}</td>
                                                                 <td className="px-2.5 py-2 text-right font-mono tabular-nums font-black text-slate-900 dark:text-white">
                                                                     {it.countedQty === null || it.countedQty === undefined ? '—' : it.countedQty}
@@ -924,6 +1028,11 @@ export default function InventoryCountModal({
                                                                 }`}>
                                                                     {it.countedQty === null || it.countedQty === undefined ? '—' : (diff > 0 ? `+${diff}` : diff)}
                                                                 </td>
+                                                                {livePreview?.hasLiveDrift && (
+                                                                    <td className="px-3 py-2 text-right font-mono tabular-nums font-black text-brand">
+                                                                        {liveAdj ? liveAdj.finalStock : '—'}
+                                                                    </td>
+                                                                )}
                                                             </tr>
                                                         );
                                                     })}
@@ -957,7 +1066,7 @@ export default function InventoryCountModal({
                                                 onClick={() => handleReviewDecision(cnt, 'approve')}
                                                 className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black flex items-center gap-1 shadow-xs cursor-pointer"
                                             >
-                                                <CheckCircle2 size={14} /> Aprobar y ajustar stock
+                                                <CheckCircle2 size={14} /> Aprobar y actualizar mercancía
                                             </button>
                                         </div>
                                     )}

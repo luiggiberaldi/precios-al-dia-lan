@@ -1,10 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { KeyRound, ShieldAlert, ShieldCheck, Clock, Calendar, Hash, Copy, Check, Monitor } from 'lucide-react';
+import { KeyRound, ShieldAlert, ShieldCheck, Clock, Calendar, Hash, Copy, Check, Monitor, Tag, Loader2 } from 'lucide-react';
 import { SectionCard } from '../../SettingsShared';
 import { productPrice } from '../../../config/licensePolicy';
 import { isNubeAccountsEnabled, getDeviceClient } from '../../../nube/nubeSupabase';
 import { isLanModeEnabled } from '../../../lan/lanConfig';
-import { getNubeLicense, subscribeNubeLicense, isAccountLicenseValid, licenseExpiresAtMs } from '../../../nube/nubeLicense';
+import { getNubeLicense, setNubeLicense, subscribeNubeLicense, isAccountLicenseValid, licenseExpiresAtMs } from '../../../nube/nubeLicense';
 import { readOfflinePassport } from '../../../lan/offlinePassport';
 import LanPairingModal from '../../../lan/LanPairingModal';
 
@@ -37,8 +37,47 @@ function AccountLicenseTab({ deviceId, triggerHaptic }) {
     const [copied, setCopied] = useState(false);
     const [showLanLicenseModal, setShowLanLicenseModal] = useState(false);
     const [license, setLicense] = useState(getNubeLicense);
+    const [promoInput, setPromoInput] = useState('');
+    const [promoBusy, setPromoBusy] = useState(false);
+    const [promoMsg, setPromoMsg] = useState(null);
+    const [promoErr, setPromoErr] = useState(null);
+    const [promoRedeemed, setPromoRedeemed] = useState(null);
 
     useEffect(() => subscribeNubeLicense(setLicense), []);
+
+    useEffect(() => {
+        if (!lanMode) return;
+        const client = getDeviceClient();
+        if (!client?.lan?.getPromoStatus) return;
+        let cancelled = false;
+        client.lan.getPromoStatus()
+            .then((res) => { if (!cancelled) setPromoRedeemed(res?.redeemed || null); })
+            .catch(() => {});
+        return () => { cancelled = true; };
+    }, [lanMode]);
+
+    const handleRedeemPromoInline = async (e) => {
+        e.preventDefault();
+        const clean = String(promoInput || '').trim().toUpperCase();
+        const client = getDeviceClient();
+        if (!clean || !client?.lan?.redeemPromoCode) return;
+        setPromoBusy(true);
+        setPromoErr(null);
+        setPromoMsg(null);
+        try {
+            const res = await client.lan.redeemPromoCode(clean);
+            if (res?.license) setNubeLicense(res.license);
+            setPromoRedeemed(res?.promo || { code: clean });
+            setPromoInput('');
+            const days = res?.promo?.days;
+            setPromoMsg(`¡Código ${res?.promo?.code || clean} canjeado!${days ? ` Se sumaron +${days} días a tu prueba.` : ''}`);
+            triggerHaptic?.();
+        } catch (err) {
+            setPromoErr(err?.message || 'No se pudo canjear el código promocional.');
+        } finally {
+            setPromoBusy(false);
+        }
+    };
 
     const accountId = license?.account_id || (lanMode ? readOfflinePassport()?.account?.id : null) || null;
     const expMs = licenseExpiresAtMs(license);
@@ -185,6 +224,51 @@ function AccountLicenseTab({ deviceId, triggerHaptic }) {
                                 )}
                             </div>
                         </div>
+
+                        {lanMode && !isPermanent && !isMonthly && !isSuspended && (
+                            <form onSubmit={handleRedeemPromoInline} className="rounded-2xl border border-brand/20 bg-brand-light/20 dark:bg-brand/10 p-3.5 space-y-2.5" data-testid="settings-promo-box">
+                                <div className="flex items-center gap-1.5">
+                                    <Tag size={14} className="text-brand shrink-0" />
+                                    <h4 className="text-xs font-black text-slate-800 dark:text-white">Código promocional</h4>
+                                </div>
+                                {promoRedeemed?.code ? (
+                                    <p className="text-xs font-bold text-emerald-700 dark:text-emerald-300">
+                                        Canjeado: <span className="font-mono">{promoRedeemed.code}</span>
+                                        {promoRedeemed.days ? ` (+${promoRedeemed.days} días)` : ''}
+                                    </p>
+                                ) : (
+                                    <>
+                                        <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
+                                            ¿Tienes un código de promoción o de la Ruleta? Ingrésalo aquí para sumar días gratis (1 canje por negocio).
+                                        </p>
+                                        <div className="flex items-center gap-2">
+                                            <input
+                                                type="text"
+                                                value={promoInput}
+                                                onChange={(e) => setPromoInput(e.target.value.toUpperCase())}
+                                                placeholder="Ej. PAD-7D-XXXX"
+                                                spellCheck={false}
+                                                autoCapitalize="characters"
+                                                disabled={promoBusy}
+                                                data-testid="settings-promo-input"
+                                                className="min-w-0 flex-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-xs font-mono font-bold uppercase text-slate-800 dark:text-white outline-none focus:border-brand"
+                                            />
+                                            <button
+                                                type="submit"
+                                                disabled={promoBusy || !promoInput.trim()}
+                                                data-testid="settings-promo-submit"
+                                                className="shrink-0 rounded-xl bg-brand hover:bg-brand-dark disabled:opacity-50 text-white px-3.5 py-2 text-xs font-black flex items-center gap-1.5 cursor-pointer"
+                                            >
+                                                {promoBusy ? <Loader2 size={13} className="animate-spin" /> : <Tag size={13} />}
+                                                Canjear
+                                            </button>
+                                        </div>
+                                    </>
+                                )}
+                                {promoMsg && <p className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400">{promoMsg}</p>}
+                                {promoErr && <p className="text-[11px] font-bold text-rose-600 dark:text-rose-400">{promoErr}</p>}
+                            </form>
+                        )}
 
                         {lanMode && (
                             <div className="space-y-2">

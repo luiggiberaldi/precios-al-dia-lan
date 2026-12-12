@@ -102,7 +102,7 @@ export default function DashboardView({ rates, triggerHaptic, onNavigate, theme,
     const { deviceId } = useSecurity();
     const requireLogin = useAuthStore(s => s.requireLogin);
     const usuarioActivo = useAuthStore(s => s.usuarioActivo);
-    const { can, canWithApproval, needsApproval, isCajero, isManager } = usePermissions();
+    const { can, canWithApproval, needsApproval, isCajero, isManager, canViewStock } = usePermissions();
     const isAdmin = isManager;
     const canManageCash = can(PERMISSIONS.CASH_MANAGE);
     const canRegisterExpenses = canWithApproval(PERMISSIONS.CASH_EXPENSES);
@@ -972,8 +972,8 @@ export default function DashboardView({ rates, triggerHaptic, onNavigate, theme,
                             {/* Derecha: Centro de alertas accionables + Multi-caja */}
                             <div className="min-w-0">
                                 <DashboardActionAlerts
-                                    outOfStockProducts={outOfStockProducts}
-                                    lowStockProducts={lowStockProducts}
+                                    outOfStockProducts={canViewStock ? outOfStockProducts : []}
+                                    lowStockProducts={canViewStock ? lowStockProducts : []}
                                     totalDeudas={totalDeudas}
                                     supplierDueAlerts={supplierDueAlerts}
                                     showTopDeudas={showTopDeudas}

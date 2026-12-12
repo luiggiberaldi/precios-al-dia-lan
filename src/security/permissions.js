@@ -14,7 +14,7 @@
  * @module security/permissions
  */
 
-import { readRbacConfig } from './rbacConfig';
+import { readRbacConfig, getMemberCountMode } from './rbacConfig';
 
 export const ROLES = Object.freeze({
     DUENO: 'DUENO',
@@ -91,6 +91,7 @@ export const PERMISSIONS = Object.freeze({
     PRODUCTS_EDIT: 'products.edit',
     PRODUCTS_DELETE: 'products.delete',
     PRODUCTS_VIEW_COST: 'products.view_cost',
+    INVENTORY_VIEW_STOCK: 'inventory.view_stock',
     INVENTORY_ADJUST: 'inventory.adjust',
     INVENTORY_COUNT: 'inventory.count',
 
@@ -172,6 +173,7 @@ export const ROLE_PERMISSIONS = Object.freeze({
         PERMISSIONS.PRODUCTS_EDIT,
         PERMISSIONS.PRODUCTS_DELETE,
         PERMISSIONS.PRODUCTS_VIEW_COST,
+        PERMISSIONS.INVENTORY_VIEW_STOCK,
         PERMISSIONS.INVENTORY_ADJUST,
         PERMISSIONS.INVENTORY_COUNT,
         PERMISSIONS.CUSTOMERS_CREDIT,
@@ -183,6 +185,7 @@ export const ROLE_PERMISSIONS = Object.freeze({
         PERMISSIONS.TAB_PRODUCTS,
         PERMISSIONS.TAB_SUPPLIERS,
         PERMISSIONS.PRODUCTS_EDIT,
+        PERMISSIONS.INVENTORY_VIEW_STOCK,
         PERMISSIONS.INVENTORY_ADJUST,
         PERMISSIONS.INVENTORY_COUNT,
     ])),
@@ -197,6 +200,7 @@ export const ROLE_PERMISSIONS = Object.freeze({
         PERMISSIONS.SALES_STAFF_GOODS,
         PERMISSIONS.SALES_FREE_AMOUNT,
         PERMISSIONS.SALES_CASH_ADVANCE,
+        PERMISSIONS.INVENTORY_VIEW_STOCK,
         PERMISSIONS.CUSTOMERS_CREDIT,
     ])),
 });
@@ -383,6 +387,33 @@ export function needsApproval(userOrRole, permission, options) {
     return permissionMode(userOrRole, permission, options) === 'approval';
 }
 
+/**
+ * ¿Puede el usuario ver las cantidades exactas de mercancía (Inventario, Caja, buscador, Movimientos)?
+ * - En modo caja abierta (`!requireLogin`) o para `DUENO`, siempre `true`.
+ * - Requiere el permiso `inventory.view_stock`.
+ * - Candado de conteo ciego: si el empleado (no jefe de conteo) tiene permiso de conteo
+ *   en modo `'blind'`, se ocultan las cantidades en TODA la app para evitar sesgo y fugas.
+ */
+export function canViewStock(userOrRole, { requireLogin = true } = {}) {
+    if (!requireLogin) return true;
+    const role = normalizeRole(userOrRole);
+    if (!role) return false;
+    if (role === ROLES.DUENO) return true;
+
+    if (!can(userOrRole, PERMISSIONS.INVENTORY_VIEW_STOCK, { requireLogin })) {
+        return false;
+    }
+
+    const isCountBoss = role === ROLES.ENCARGADO && can(userOrRole, PERMISSIONS.INVENTORY_ADJUST, { requireLogin });
+    if (!isCountBoss && can(userOrRole, PERMISSIONS.INVENTORY_COUNT, { requireLogin })) {
+        if (getMemberCountMode(userOrRole) === 'blind') {
+            return false;
+        }
+    }
+
+    return true;
+}
+
 /** Catálogo agrupado en español para el editor 100% configurable de RBAC en Ajustes. */
 export const PERMISSION_GROUPS = Object.freeze([
     {
@@ -423,8 +454,9 @@ export const PERMISSION_GROUPS = Object.freeze([
             { key: PERMISSIONS.PRODUCTS_EDIT, label: 'Crear / editar productos y precios', description: 'Modificar catálogo y precios de venta.' },
             { key: PERMISSIONS.PRODUCTS_DELETE, label: 'Eliminar productos', description: 'Borrar productos del catálogo.' },
             { key: PERMISSIONS.PRODUCTS_VIEW_COST, label: 'Ver costos y valoración', description: 'Ver precios de costo y márgenes.' },
+            { key: PERMISSIONS.INVENTORY_VIEW_STOCK, label: 'Ver cantidades de mercancía', description: 'Ver existencias exactas en Inventario, Caja, buscador y Movimientos.' },
             { key: PERMISSIONS.INVENTORY_ADJUST, label: 'Ajustar mercancía y compras', description: 'Entradas, salidas y compras por lote.' },
-            { key: PERMISSIONS.INVENTORY_COUNT, label: 'Realizar conteo de mercancía', description: 'Contar productos físicamente (ciego o con referencia) para revisión del jefe.' },
+            { key: PERMISSIONS.INVENTORY_COUNT, label: 'Realizar conteo de mercancía', description: 'Contar productos físicamente (al activarlo eliges si es Ciego o Visible) para revisión del jefe.' },
         ],
     },
     {

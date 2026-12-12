@@ -53,11 +53,20 @@ describe('ProductsTable', () => {
         expect(container.textContent).not.toContain('Costo / Margen');
     });
 
+    it('oculta las columnas Estado y Existencia cuando canViewStock es false', () => {
+        mount({ canViewStock: false });
+        expect(container.textContent).not.toContain('Estado');
+        expect(container.textContent).not.toContain('Existencia');
+        expect(container.textContent).not.toContain('uds');
+        expect(container.textContent).not.toContain('Agotado');
+        expect(container.textContent).not.toContain('Bajo');
+    });
+
     it('dispara onSortColumn al tocar cabeceras ordenables', () => {
         const onSortColumn = vi.fn();
         mount({ onSortColumn });
         const buttons = Array.from(container.querySelectorAll('thead button'));
-        const stockBtn = buttons.find((b) => b.textContent?.includes('Stock'));
+        const stockBtn = buttons.find((b) => b.textContent?.includes('Existencia'));
         expect(stockBtn).toBeTruthy();
         act(() => stockBtn.click());
         expect(onSortColumn).toHaveBeenCalledWith('stock');

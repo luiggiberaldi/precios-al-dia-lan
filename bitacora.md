@@ -1495,3 +1495,52 @@
 **Verificación:** `vitest` (`inventoryCountModule` 4/4, `productsToolbar` 1/1, `ownerDashboard` 22/22, `reinicioCuenta` con migración `038`), `eslint` (`0` errores), `typecheck`, `docs:check` y `build`. Pendiente verificación visual en navegador/PWA y publicación de `v2.3.33`.
 - Permiso editable **Eliminar artículos de la cesta** (`PERMISSIONS.SALES_REMOVE_CART_ITEM`, `sales.remove_cart_item`): activo de fábrica para **Cajero**, **Encargado** y **Dueño** (con migración segura `knownPermissions` en `src/security/rbacConfig.js` para negocios que ya tenían matriz personalizada de cajero), configurable en 3 estados (**SÍ / CARNET / NO**) desde *Ajustes → Ventas y Caja* y por empleado. Protege eliminar artículo (`X` y tecla `Supr`), bajar cantidad a `0` (`-`) y vaciar cesta (`Vaciar` y `F4`) en `SalesView.jsx` y `CartPanel.jsx` (`tests/salesRemoveCartPermission.test.jsx` 4/4).
 - Release `v2.3.33`: versión actualizada en `desktop/package.json`, `AGENT.md` y `docs/ESTADO-ACTUAL.md` (módulo de Conteo de Mercancía Ciego/Visible + vista en PWA Supervisor, permiso editable de eliminar artículos de la cesta, fix visual de doble suma de stock `30→40→35` y versión en barra lateral).
+
+
+## 2026-12-12 — Prueba base de 5 días + canje único de Códigos Promocionales (extensible)
+
+**Contexto:** el dueño pidió bajar la prueba base de fábrica de 15 a 5 días y agregar una zona genérica de **Código promocional** (1 canje por negocio) que soporte hoy los códigos de la Ruleta (`PAD-5D/7D/10D/14D-XXXX`) y permita agregar fácilmente otras promociones futuras.
+**Cambios:**
+- `supabase/nube/migrations/039_trial_5_dias.sql` (nueva): actualiza `public.nube_settings.trial_days` por defecto a `5` (manteniendo 2 cajas y 1 sede; no altera licencias existentes).
+- `desktop/server/promoCodes.mjs` (nuevo): catálogo extensible (`STATIC_PROMO_CODES` + `PROMO_PATTERNS`, incluyendo `ruleta_web` `PAD-(5|7|10|14)D-XXXX`).
+- `desktop/server/lanDb.mjs`, `desktop/server/lanServer.mjs` y `src/lan/lanClient.js`: endpoints `GET /lan/promo/status` y `POST /lan/promo/redeem`; suma días a la prueba (respetando reloj monotónico y tope `MAX_UNVERIFIED_TRIAL_DAYS`), guarda `promo_code_redeemed` en `lan_auth.meta` (preservado también al respaldar/restaurar) para garantizar 1 solo canje por negocio y emite evento realtime a todas las cajas.
+- `src/lan/LanPairingModal.jsx` (pestaña *Licencia*) y `src/components/Settings/tabs/SettingsTabLicencia.jsx`: casilla genérica **«¿Tienes un código promocional?»** con estado de canje y actualización instantánea de la licencia en pantalla.
+- `tests/lan/lanPromoCodes.test.js` (nuevo): pruebas de prueba base de 5 días, canje único, bloqueo de doble canje tras restaurar respaldo y rechazo en licencias activas pagadas.
+**Verificación:** `vitest` (`lanPromoCodes` 3/3), `eslint` (`0` errores), `typecheck` y `docs:check`. Pendiente verificación visual en pantalla y publicación de nueva versión si el dueño la solicita.
+
+
+## 2026-12-12 — Blindaje de Conteo Ciego, permiso «Ver cantidades de mercancía» y aprobación por diferencia (Delta)
+
+**Contexto:** tras auditar la lógica de conteo de mercancía (`/auditar-pestana`), el dueño pidió cerrar las fugas donde el cajero aún veía cantidades exactas en Inventario y Caja cuando el conteo es ciego, limpiar tecnicismos («stock») y proteger la aprobación de conteos cuando hay ventas con el local abierto.
+**Cambios:**
+- `src/security/permissions.js`, `src/security/rbacConfig.js` y `src/hooks/usePermissions.js`: nuevo permiso `PERMISSIONS.INVENTORY_VIEW_STOCK` (`inventory.view_stock`, **Ver cantidades de mercancía**), activo de fábrica para todos los puestos (con migración segura en `DEFAULT_ON_MIGRATION_PERMS` para no alterar negocios existentes) y apagable en 1 toque por puesto. Nueva función `canViewStock(...)` que además impone candado global automático cuando un empleado no-jefe tiene el conteo en modo **Ciego**.
+- `src/components/Settings/RbacConfigPanel.jsx`: texto aclaratorio en *Realizar conteo de mercancía* y aviso automático en *Ver cantidades de mercancía* cuando el modo Ciego lo mantiene oculto.
+- Cierre de las 6 fugas de visibilidad cuando `canViewStock === false`:
+  - `src/views/ProductsView.jsx`, `src/components/Products/ProductsToolbar.jsx`, `src/components/Products/ProductCard.jsx` y `src/components/Products/ProductsTable.jsx`: ocultan cantidades exactas, columnas *Estado* y *Existencia*, chips de negativos/agotados/por agotarse, ordenamiento por existencia, días restantes y botones de *Movimientos* (Kardex general e individual).
+  - `src/views/SalesView.jsx`, `src/components/Sales/CategoryBar.jsx` y `src/components/Sales/SearchBar.jsx`: ocultan globos y textos con cantidades exactas (solo muestran `Agotado` / `No alcanza` si la venta en negativo está bloqueada) y reemplazan avisos técnicos («stock») por lenguaje de mostrador venezolano.
+  - `src/views/DashboardView.jsx`: oculta alertas de productos agotados o bajos en Inicio.
+- `src/services/inventoryCountService.js`, `src/components/Products/InventoryCountModal.jsx` y `src/views/ProductsView.jsx`:
+  - Las listas asignadas en modo `blind` se mantienen ciegas aunque el perfil del empleado esté en `visible`.
+  - Nueva función `computeApprovalAdjustments(...)` (Delta Approach): al aprobar un conteo en `InventoryCountModal` / `ProductsView`, si hubo ventas o movimientos después del conteo, muestra un aviso claro con la columna **Quedará** y aplica solo la diferencia (`diffQty`) sobre la existencia actual para no borrar ventas recientes.
+- `tests/permissions.test.js`, `tests/inventoryCountModule.test.jsx` y `tests/unit/productsTable.test.jsx`: nuevas pruebas de `canViewStock`, candado global de conteo ciego, lista asignada ciega, aprobación por diferencia (`delta`) y ocultación de columnas en tabla.
+- `docs/ESTADO-ACTUAL.md`: documentada la nueva regla de visibilidad de cantidades y conteo ciego blindado.
+**Verificación:** `vitest` (`permissions`, `inventoryCountModule`, `productsTable`, `salesThreePresentations`, `salesAndInventoryMultilevel`), `eslint`, `docs:check` y `build`. Pendiente verificación visual en navegador con sesión de cajero.
+- Fix crítico en `src/views/ProductsView.jsx`: se desestructuraba `user: usuarioActivo` de `usePermissions()` en lugar de `usuarioActivo`, dejando al cajero como `undefined` y haciéndolo entrar al modal de Conteo como si fuera Dueño (`CONTEO VISIBLE` y `Aplicar al inventario`). Corregido usando `{ role, usuarioActivo, requireLogin }`.
+- Mejora UX de lista asignada para Cajero en `src/components/Products/InventoryCountModal.jsx`: al abrir una lista asignada por el jefe, se oculta el catálogo completo de la izquierda, se muestra solo la lista asignada a ancho completo con filtro/escáner propio, sin botón de borrar artículos asignados ni `Limpiar`, e indicando cuántos artículos faltan por contar.
+
+
+## 2026-12-12 — Alertas Web Push reales para PWA del Dueño (con app cerrada en Android e iOS 16.4+)
+
+**Contexto:** el dueño auditó la lógica de notificaciones (`/auditar-pestana`) y aprobó implementar Web Push real (VAPID en Cloudflare Worker + Supabase + Service Worker personalizado) para recibir avisos de conteos diarios, anulaciones, cierres de caja y agotados aunque la PWA esté cerrada.
+**Cambios:**
+- `supabase/lan/004_supervisor_push.sql` (nueva): tabla `lan_supervisor_push_subscriptions` con RLS cerrada y 5 RPCs `security definer` (`lan_supervisor_save_push_sub`, `lan_supervisor_delete_push_sub`, `lan_supervisor_get_push_sub`, `lan_bridge_list_push_subs`, `lan_bridge_prune_push_sub`) + vuelta atrás documentada.
+- `desktop/server/webPushCore.mjs` (nuevo): firma VAPID ES256 (RFC 8292), cifrado `aes128gcm` (RFC 8291) usando Web Crypto nativa (cero dependencias externas), filtro de preferencias y detector de eventos nuevos `detectOwnerPushEvents(...)`.
+- `worker.lan-web.js`: endpoints `/api/push/public-key`, `/api/push/test` y `/api/push/dispatch` con limpieza automática de teléfonos vencidos (`404`/`410 Gone`).
+- `src/sw.js` (nuevo) y `vite.config.js`: migración de `VitePWA` a `injectManifest` conservando el precache offline y sumando escuchadores `push` y `notificationclick` con apertura directa a la pestaña exacta (`/?tab=control`, `/?tab=hoy`, `/?tab=compras`).
+- `src/services/supervisorPushService.js` (nuevo), `src/nube/supervisor/SupervisorPushCard.jsx` (nuevo), `src/nube/supervisor/SupervisorControlPanel.jsx` y `src/nube/NubeOwnerDashboard.jsx`: tarjeta **«Alertas en este teléfono»** en *Control* con botón explícito, guía de 2 pasos en iPhone Safari, 4 interruptores, botón **Probar** y soporte de `?tab=...`.
+- `desktop/server/cloudBridge.mjs`: dispara `/api/push/dispatch` en segundo plano al detectar conteos enviados, anulaciones, cierres de caja o productos recién agotados en el snapshot.
+- `src/hooks/useDashboardData.js` y `src/hooks/useNotifications.js`: se elimina la petición automática de permiso al cargar Inicio y se limpia el tecnicismo «stock» por «mercancía».
+- `tests/webPushNotifications.test.js` (nuevo): pruebas de preferencias, VAPID ES256, cifrado `aes128gcm`, limpieza ante `410 Gone` y detección de los 4 eventos sin spam histórico.
+**Verificación:** `vitest` (`webPushNotifications`, `inventoryCountModule`), `eslint`, `docs:check` y `build` (`injectManifest`). Pendiente ejecutar `004_supervisor_push.sql` en Supabase y cargar `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` en Cloudflare Worker.
+- Migración de PWA Supervisor a la cuenta Cloudflare `preciosaldiaoficial@gmail.com`: nueva URL `https://preciosaldia-lan-supervisor.preciosaldiaoficial.workers.dev` actualizada en `src/lan/cloudSupervisorClient.js` y `desktop/server/cloudBridge.mjs`, desplegada con `dist/sw.js` (`injectManifest`) y secretos `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` verificados en vivo (`/api/push/public-key` → `configured: true`).
+- Release `v2.3.34`: versión actualizada en `desktop/package.json`, `AGENT.md` y `docs/ESTADO-ACTUAL.md` (prueba 5 días + códigos promocionales, permiso «Ver cantidades de mercancía» + candado de Conteo Ciego, fix de identidad y lista enfocada en Conteo para Cajero, aprobación por diferencia con tienda abierta, Alertas Web Push reales en PWA del Dueño y nuevo dominio `preciosaldiaoficial.workers.dev`).

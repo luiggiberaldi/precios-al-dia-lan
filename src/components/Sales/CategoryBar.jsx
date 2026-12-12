@@ -41,6 +41,7 @@ export default function CategoryBar({
     cart = [],
     allowCashAdvance = false,
     onOpenCashAdvance,
+    canViewStock = true,
     // Supervisor › Vender reutiliza esta barra sin atajos de teclado ni las
     // acciones que solo existen en la caja (se ocultan si falta su handler).
     showShortcuts = true,
@@ -356,7 +357,11 @@ export default function CategoryBar({
                             title={hideOutOfStock ? 'Mostrar productos agotados al final' : 'Ocultar productos agotados de la grilla'}
                         >
                             {hideOutOfStock ? <Eye size={12} /> : <EyeOff size={12} />}
-                            <span>{hideOutOfStock ? `Agotados ocultos (${outOfStockCount})` : `Ocultar agotados (${outOfStockCount})`}</span>
+                            <span>
+                                {canViewStock
+                                    ? (hideOutOfStock ? `Agotados ocultos (${outOfStockCount})` : `Ocultar agotados (${outOfStockCount})`)
+                                    : (hideOutOfStock ? 'Agotados ocultos' : 'Ocultar agotados')}
+                            </span>
                         </button>
                     )}
 
@@ -478,15 +483,17 @@ export default function CategoryBar({
                                     className={`group relative isolate flex flex-col justify-between p-2.5 sm:p-3 lg:p-3.5 bg-white dark:bg-slate-900 rounded-3xl border ${noPrice ? 'border-rose-300 dark:border-rose-800' : 'border-slate-100 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'} hover:shadow-md transition-[border-color,box-shadow] duration-150 text-left cursor-pointer active:scale-[0.98] select-none ${isDisabled ? 'opacity-40 pointer-events-none' : ''}`}
                                 >
                                     {/* Stock Badge flotante en la esquina superior derecha */}
-                                    <span className={`absolute top-2.5 right-2.5 text-[8.5px] sm:text-[9px] lg:text-[10.5px] font-extrabold px-1.5 sm:px-2 py-0.5 rounded-full z-10 border shadow-2xs ${
-                                        isOut
-                                            ? 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300 border-rose-200'
-                                            : isLow
-                                                ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 border-amber-300'
-                                                : 'bg-emerald-100/90 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300 border-emerald-200/60'
-                                    }`} title={isOut ? 'Agotado' : isLow ? 'Queda poco stock' : 'En existencia'}>
-                                        {isOut ? 'AGOTADO' : `${isGranel ? formatStockDisplay(p.stock ?? 0, true) : (p.stock ?? 0)} ${isGranel ? granelStockUnitLabel(p).toUpperCase() : 'U'}`}
-                                    </span>
+                                    {(canViewStock || (isOut && !allowNegativeStock)) && (
+                                        <span className={`absolute top-2.5 right-2.5 text-[8.5px] sm:text-[9px] lg:text-[10.5px] font-extrabold px-1.5 sm:px-2 py-0.5 rounded-full z-10 border shadow-2xs ${
+                                            isOut
+                                                ? 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300 border-rose-200'
+                                                : isLow
+                                                    ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 border-amber-300'
+                                                    : 'bg-emerald-100/90 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300 border-emerald-200/60'
+                                        }`} title={isOut ? 'Agotado' : isLow ? 'Queda poca mercancía' : 'En existencia'}>
+                                            {isOut ? 'AGOTADO' : `${isGranel ? formatStockDisplay(p.stock ?? 0, true) : (p.stock ?? 0)} ${isGranel ? granelStockUnitLabel(p).toUpperCase() : 'U'}`}
+                                        </span>
+                                    )}
 
                                     {/* Badge Superior Izquierdo: Icono Vectorial SVG nítido */}
                                     {(hasDualPrice || isThreePlus) && (
@@ -562,7 +569,9 @@ export default function CategoryBar({
                                                                         : 'bg-slate-50 hover:bg-slate-100 dark:bg-slate-800/70 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200 border border-slate-200/90 dark:border-slate-700 active:scale-95 cursor-pointer'
                                                         }`}
                                                         title={levelUnavailable
-                                                            ? `No alcanza la mercancía disponible (quedan ${stockNum} uds)`
+                                                            ? (canViewStock
+                                                                ? `No alcanza la mercancía disponible (quedan ${stockNum} uds)`
+                                                                : 'No alcanza la mercancía disponible para esta presentación')
                                                             : `Agregar 1 ${lvl.name} (${factor} ${factor === 1 ? 'unidad' : 'unidades'}) al carrito`}
                                                     >
                                                         <span className={`text-[8px] sm:text-[8.5px] font-black uppercase leading-none truncate max-w-[65%] ${

@@ -109,7 +109,14 @@ export default function NubeOwnerDashboard({
 
     const canEdit = memberRole ? ['dueno', 'administrador'].includes(memberRole) : true;
     const hasCustomLoaders = Boolean(loaders.loadCustomers);
-    const [tab, setTab] = useState('hoy');
+    const [tab, setTab] = useState(() => {
+        if (typeof window === 'undefined') return 'hoy';
+        try {
+            const p = new URLSearchParams(window.location.search).get('tab');
+            if (p && ['hoy', 'compras', 'catalogo', 'clientes', 'control'].includes(p)) return p;
+        } catch { /* noop */ }
+        return 'hoy';
+    });
     const [data, setData] = useState({});
     const dataRef = useRef({});
     dataRef.current = data;

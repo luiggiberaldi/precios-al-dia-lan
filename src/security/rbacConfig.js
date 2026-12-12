@@ -45,6 +45,10 @@ const DEFAULT_ON_MIGRATION_PERMS = Object.freeze([
         permission: 'sales.remove_cart_item',
         roles: Object.freeze(['ENCARGADO', 'CAJERO']),
     }),
+    Object.freeze({
+        permission: 'inventory.view_stock',
+        roles: Object.freeze(['ENCARGADO', 'INVENTARIO', 'CAJERO']),
+    }),
 ]);
 
 const MIGRATION_PERM_KEYS = Object.freeze(DEFAULT_ON_MIGRATION_PERMS.map((m) => m.permission));

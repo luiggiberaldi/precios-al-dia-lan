@@ -10,7 +10,7 @@ import { showToast } from '../components/Toast';
 import { Package, Plus, Trash2, X, Store, Tag, Pencil, Banknote, Search, ChevronLeft, ChevronRight, AlertTriangle, Box, Clock, Percent, Printer, CheckSquare, History } from 'lucide-react';
 import { Modal } from '../components/Modal';
 import { ProductShareModal } from '../components/ProductShareModal';
-import { usePermissions, PERMISSIONS } from '../hooks/usePermissions';
+import { usePermissions, PERMISSIONS, ROLES } from '../hooks/usePermissions';
 
 import ShareInventoryModal from '../components/ShareInventoryModal';
 import { formatBs, formatUsd, smartCashRounding, getCop, getUsd } from '../utils/calculatorUtils';
@@ -28,7 +28,7 @@ import StockBatchModal from '../components/Products/StockBatchModal';
 import InventoryCountModal from '../components/Products/InventoryCountModal';
 import InvoiceImportModal from '../components/Products/InvoiceImportModal';
 import { getMemberCountMode, RBAC_UPDATED_EVENT } from '../security/rbacConfig';
-import { COUNT_STATUS, readInventoryCounts } from '../services/inventoryCountService';
+import { COUNT_STATUS, computeApprovalAdjustments, readInventoryCounts } from '../services/inventoryCountService';
 import { safeUuid } from '../utils/safeUuid';
 import { round2, round3, mulR, sumR } from '../utils/dinero';
 import { useOfflineQueue } from '../hooks/useOfflineQueue';
@@ -104,7 +104,7 @@ export const ProductsView = ({ rates, triggerHaptic, onNavigate }) => {
         adjustStock: baseAdjustStock,
         setDirectStock: baseSetDirectStock
     } = useProductContext();
-    const { can, user: usuarioActivo } = usePermissions();
+    const { can, role, usuarioActivo, requireLogin, canViewStock } = usePermissions();
     const canEditProducts = can(PERMISSIONS.PRODUCTS_EDIT);
     const canDeleteProducts = can(PERMISSIONS.PRODUCTS_DELETE);
     const canViewCost = can(PERMISSIONS.PRODUCTS_VIEW_COST);
@@ -112,10 +112,9 @@ export const ProductsView = ({ rates, triggerHaptic, onNavigate }) => {
     const canCountInventory = can(PERMISSIONS.INVENTORY_COUNT);
     const isCajero = !canEditProducts;
     const isCountBoss = useMemo(() => {
-        const role = String(usuarioActivo?.rol || '').toUpperCase();
-        if (!usuarioActivo) return true; // Modo abierto sin login obligatorio
-        return role === 'ADMIN' || role === 'DUENO' || (role === 'ENCARGADO' && can(PERMISSIONS.INVENTORY_ADJUST));
-    }, [usuarioActivo, can]);
+        if (!requireLogin) return true; // Modo abierto sin login obligatorio
+        return role === ROLES.DUENO || (role === ROLES.ENCARGADO && can(PERMISSIONS.INVENTORY_ADJUST));
+    }, [role, requireLogin, can]);
     const [countMode, setCountMode] = useState(() => getMemberCountMode(usuarioActivo));
     const [isInventoryCountOpen, setIsInventoryCountOpen] = useState(false);
     const [pendingCountReview, setPendingCountReview] = useState(0);
@@ -136,12 +135,13 @@ export const ProductsView = ({ rates, triggerHaptic, onNavigate }) => {
     }, [canCountInventory, isInventoryCountOpen]);
 
     const handleApplyApprovedCount = async (countRecord) => {
-        const items = Array.isArray(countRecord?.items) ? countRecord.items : [];
-        for (const it of items) {
-            if (it.countedQty === null || it.countedQty === undefined) continue;
-            await setDirectStock(it.productId, it.countedQty);
+        const allowNegative = localStorage.getItem('allow_negative_stock') === 'true';
+        const productsById = new Map((products || []).map((p) => [String(p.id), p]));
+        const { adjustments } = computeApprovalAdjustments(countRecord, productsById, { allowNegative });
+        for (const adj of adjustments) {
+            await setDirectStock(adj.productId, adj.finalStock);
         }
-        auditLog?.('INVENTARIO', 'CONTEO_APROBADO', `${countRecord.title} (${items.length} artículos)`);
+        auditLog?.('INVENTARIO', 'CONTEO_APROBADO', `${countRecord.title} (${adjustments.length} artículos)`);
     };
     const { setCart } = useCart();
     const { log: auditLog } = useAudit();
@@ -1370,6 +1370,7 @@ export const ProductsView = ({ rates, triggerHaptic, onNavigate }) => {
                 onChangeViewMode={handleChangeViewMode}
                 isCajero={isCajero}
                 canViewCost={canViewCost}
+                canViewStock={canViewStock}
                 categoryScrollRef={categoryScrollRef}
                 handleSetSearchTerm={handleSetSearchTerm}
                 onScanCode={handleScanCode}
@@ -1381,7 +1382,7 @@ export const ProductsView = ({ rates, triggerHaptic, onNavigate }) => {
                 setIsCategoryManagerOpen={setIsCategoryManagerOpen}
                 setIsStockBatchOpen={setIsStockBatchOpen}
                 onOpenInvoiceImport={() => setIsInvoiceImportOpen(true)}
-                onOpenMovements={() => setIsMovementsOpen(true)}
+                onOpenMovements={canViewStock ? () => setIsMovementsOpen(true) : undefined}
                 canCountInventory={canCountInventory}
                 pendingCountReview={isCountBoss ? pendingCountReview : 0}
                 onOpenInventoryCount={() => setIsInventoryCountOpen(true)}
@@ -1675,6 +1676,7 @@ export const ProductsView = ({ rates, triggerHaptic, onNavigate }) => {
                                 onDelete={canDeleteProducts ? handleDelete : undefined}
                                 readOnly={!canEditProducts}
                                 canViewCost={canViewCost}
+                                canViewStock={canViewStock}
                                 sortField={sortField}
                                 sortDir={sortDir}
                                 onSortColumn={handleSortColumn}
@@ -1699,10 +1701,11 @@ export const ProductsView = ({ rates, triggerHaptic, onNavigate }) => {
                                             onAdjustStock={adjustStock}
                                             onSetDirectStock={setDirectStock}
                                             onShare={setShareProduct}
-                                            onOpenKardex={() => { triggerHaptic && triggerHaptic(); setKardexProduct(p); }}
+                                            onOpenKardex={canViewStock ? () => { triggerHaptic && triggerHaptic(); setKardexProduct(p); } : undefined}
                                             onEdit={canEditProducts ? handleEdit : undefined}
                                             onDelete={canDeleteProducts ? handleDelete : undefined}
                                             readOnly={!canEditProducts}
+                                            canViewStock={canViewStock}
                                             daysRemaining={computeDaysRemaining(p, salesVelocityMap)}
                                             isSelected={selectedIds.has(p.id)}
                                             onToggleSelect={() => handleToggleSelect(p.id)}

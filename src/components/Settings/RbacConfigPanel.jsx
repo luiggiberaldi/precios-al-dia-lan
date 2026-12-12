@@ -280,7 +280,13 @@ export default function RbacConfigPanel({ showToast, triggerHaptic }) {
                                             }
 
                                             const isCountPerm = item.key === PERMISSIONS.INVENTORY_COUNT;
+                                            const isViewStockPerm = item.key === PERMISSIONS.INVENTORY_VIEW_STOCK;
                                             const roleCountMode = isCountPerm ? getRoleCountMode(selectedRole) : null;
+                                            const roleHasBlindCountLock = isViewStockPerm
+                                                && active
+                                                && !(selectedRole === ROLES.ENCARGADO && getRolePermMode(selectedRole, PERMISSIONS.INVENTORY_ADJUST) === 'allow')
+                                                && getRolePermMode(selectedRole, PERMISSIONS.INVENTORY_COUNT) === 'allow'
+                                                && getRoleCountMode(selectedRole) === 'blind';
 
                                             return (
                                                 <div key={item.key} className="space-y-1.5">
@@ -295,7 +301,16 @@ export default function RbacConfigPanel({ showToast, triggerHaptic }) {
                                                     >
                                                         <div className="min-w-0">
                                                             <p className="text-xs font-bold text-slate-800 dark:text-white leading-tight">{item.label}</p>
-                                                            <p className="text-[10px] text-slate-500 dark:text-slate-400 leading-snug">{item.description}</p>
+                                                            <p className="text-[10px] text-slate-500 dark:text-slate-400 leading-snug">
+                                                                {isCountPerm && !active
+                                                                    ? 'Desactivado: este puesto no cuenta mercancía; las cantidades dependen de «Ver cantidades de mercancía».'
+                                                                    : item.description}
+                                                            </p>
+                                                            {roleHasBlindCountLock && (
+                                                                <p className="text-[10px] font-bold text-amber-700 dark:text-amber-400 mt-0.5">
+                                                                    Oculto automáticamente mientras el conteo esté en modo Ciego.
+                                                                </p>
+                                                            )}
                                                         </div>
                                                         <span className={`px-2 py-0.5 rounded-lg text-[10px] font-black uppercase shrink-0 ${active
                                                             ? 'bg-emerald-600 text-white'
@@ -315,7 +330,7 @@ export default function RbacConfigPanel({ showToast, triggerHaptic }) {
                                                                 </p>
                                                                 <p className="text-[10px] text-slate-500 dark:text-slate-400">
                                                                     {roleCountMode === 'blind'
-                                                                        ? 'Ciego: no ve cuánto dice el sistema que hay.'
+                                                                        ? 'Ciego: oculta las cantidades de mercancía en toda la app (Inventario, Caja, buscador y conteo).'
                                                                         : 'Visible: ve la existencia del sistema como referencia.'}
                                                                 </p>
                                                             </div>

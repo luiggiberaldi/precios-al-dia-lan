@@ -55,6 +55,7 @@ const SearchBar = forwardRef(function SearchBar({
     posSearchViewMode = 'hybrid',
     onViewModeChange,
     onQuickCreateProduct = null,
+    canViewStock = true,
 }, ref) {
     const scrollContainerRef = useRef(null);
 
@@ -264,11 +265,15 @@ const SearchBar = forwardRef(function SearchBar({
                                                     Doble $: ${p.priceUsdt || p.priceUsd} / ${p.priceBsUsdRef} Ref
                                                 </span>
                                             )}
-                                            <span className={`text-[10px] font-medium flex items-center gap-1
-                                                ${isOutOfStock ? 'text-red-500' : isLowStock ? 'text-amber-500' : 'text-slate-400'}`}>
-                                                {isLowStock && !isOutOfStock && <span className="w-1.5 h-1.5 rounded-full bg-amber-400 inline-block" />}
-                                                {isOutOfStock ? 'Sin stock' : `Stock: ${isGranelProduct(p) ? `${formatStockDisplay(p.stock ?? 0, true)} ${granelStockUnitLabel(p)}` : (p.stock ?? 0)}`}
-                                            </span>
+                                            {(canViewStock || isOutOfStock) && (
+                                                <span className={`text-[10px] font-medium flex items-center gap-1
+                                                    ${isOutOfStock ? 'text-red-500' : isLowStock ? 'text-amber-500' : 'text-slate-400'}`}>
+                                                    {canViewStock && isLowStock && !isOutOfStock && <span className="w-1.5 h-1.5 rounded-full bg-amber-400 inline-block" />}
+                                                    {isOutOfStock
+                                                        ? 'Agotado'
+                                                        : `Disponible: ${isGranelProduct(p) ? `${formatStockDisplay(p.stock ?? 0, true)} ${granelStockUnitLabel(p)}` : (p.stock ?? 0)}`}
+                                                </span>
+                                            )}
                                         </div>
                                     </div>
                                     <div className="text-right shrink-0">
@@ -383,9 +388,11 @@ const SearchBar = forwardRef(function SearchBar({
                                     <div className="min-w-0">
                                         <p className="text-xs font-black text-brand-dark dark:text-brand uppercase tracking-wider">¿Cómo lo vendes?</p>
                                         <p className="text-sm text-slate-800 dark:text-slate-100 font-bold mt-0.5 break-words">{hierarchyPending.name}</p>
-                                        <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
-                                            Disponible: {stockNum} {pluralizePresentationName(baseUnitName, stockNum)}
-                                        </p>
+                                        {canViewStock && (
+                                            <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
+                                                Disponible: {stockNum} {pluralizePresentationName(baseUnitName, stockNum)}
+                                            </p>
+                                        )}
                                     </div>
                                     <button
                                         type="button"
@@ -452,7 +459,7 @@ const SearchBar = forwardRef(function SearchBar({
                                                 )}
                                                 <span className={`text-[10px] font-bold ${unavailable ? 'text-rose-500 dark:text-rose-400' : 'text-slate-500 dark:text-slate-400'}`}>
                                                     {unavailable
-                                                        ? `No alcanza (quedan ${stockNum})`
+                                                        ? (canViewStock ? `No alcanza (quedan ${stockNum})` : 'No alcanza')
                                                         : `${factor} ${pluralizePresentationName(baseUnitName, factor)}`}
                                                 </span>
                                             </button>
@@ -495,7 +502,7 @@ const SearchBar = forwardRef(function SearchBar({
                                             </span>
                                         )}
                                         <span className={`text-[10px] font-bold ${pkgUnavailable ? 'text-rose-500' : 'text-slate-500'}`}>
-                                            {pkgUnavailable ? `No alcanza (quedan ${stockNum})` : `${pkgFactor} uds`}
+                                            {pkgUnavailable ? (canViewStock ? `No alcanza (quedan ${stockNum})` : 'No alcanza') : `${pkgFactor} uds`}
                                         </span>
                                     </button>
                                 </div>

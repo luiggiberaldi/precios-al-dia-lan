@@ -8,6 +8,9 @@
  * secreto del puente (`masterSecret`, validado por bcrypt en `001_puente_supervisor.sql`).
  */
 import crypto from 'node:crypto';
+import { detectOwnerPushEvents } from './webPushCore.mjs';
+
+const DEFAULT_PUSH_WORKER_URL = 'https://preciosaldia-lan-supervisor.preciosaldiaoficial.workers.dev';
 
 export function generateBridgeCredentials() {
     const codeSuffix = String(crypto.randomInt(100000, 1000000));
@@ -64,6 +67,7 @@ export function createCloudBridge({
     fetchImpl = globalThis.fetch,
     rpcCaller = null,
     onBroadcastEvents = null,
+    pushWorkerUrl = process.env.LAN_SUPERVISOR_WEB_URL || DEFAULT_PUSH_WORKER_URL,
 } = {}) {
     let config = {
         enabled: false,
@@ -84,6 +88,7 @@ export function createCloudBridge({
     let dirtyEpoch = 1;
     let lastSnapshotPushAt = 0;
     let lastSnapshotHash = null;
+    let lastPushedSnapshot = null;
     const pendingAcks = new Map(); // cmdId -> { status, error }
     const appliedCommandIds = new Set();
 
@@ -256,6 +261,24 @@ export function createCloudBridge({
             p_master_secret: config.masterSecret,
             p_snapshot: snapshot,
         });
+        const pushEvents = detectOwnerPushEvents(lastPushedSnapshot, snapshot);
+        lastPushedSnapshot = snapshot;
+        if (pushEvents.length > 0 && pushWorkerUrl && typeof fetchImpl === 'function') {
+            const workerBase = String(pushWorkerUrl).replace(/\/+$/, '');
+            for (const ev of pushEvents) {
+                fetchImpl(`${workerBase}/api/push/dispatch`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        cloudUrl: config.cloudUrl,
+                        cloudAnonKey: config.cloudAnonKey,
+                        accountId: config.accountId,
+                        masterSecret: config.masterSecret,
+                        ...ev,
+                    }),
+                }).catch(() => { /* nunca frenar la caja si falla el despacho push */ });
+            }
+        }
         lastSnapshotHash = nextHash;
         lastSnapshotPushAt = Date.now();
         config.lastSyncAt = new Date().toISOString();
