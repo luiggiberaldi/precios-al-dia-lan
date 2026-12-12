@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef, useCallback } from 'react';
+import React, { useState, useMemo, useRef, useCallback, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { matchesSearch as matchesSearchFields } from '../../utils/searchMatch';
 import {
@@ -26,15 +26,18 @@ import {
 } from '../../utils/presentations';
 import { findProductAndPresentationByCode } from '../../utils/barcodeAssign';
 
+const CATALOG_PAGE_SIZE = 60;
+const formatIntVe = (n) => new Intl.NumberFormat('es-VE').format(Number(n) || 0);
+
 function resolveBatchOptions(p, tempPkgSize = 0) {
     if (!p || isGranelProduct(p)) return [];
     if (tempPkgSize > 1) {
         const levels = resolveProductPresentations(p);
         const packName = levels.length > 1 ? levels[levels.length - 1].name : 'Bulto';
-        const baseName = levels[0]?.name || 'Ud';
+        const baseName = levels[0]?.name || 'Unidad';
         return [
             { id: 'lotes', shortLabel: packName, label: `${packName} (${tempPkgSize} uds)`, factor: tempPkgSize },
-            { id: 'uds', shortLabel: baseName, label: baseName === 'Unidad' ? 'Uds' : baseName, factor: 1 },
+            { id: 'uds', shortLabel: baseName, label: baseName, factor: 1 },
         ];
     }
     const levels = resolveProductPresentations(p);
@@ -49,8 +52,8 @@ function resolveBatchOptions(p, tempPkgSize = 0) {
     const stored = p.unitsPerPackage ?? 1;
     if (stored > 1) {
         return [
-            { id: 'lotes', shortLabel: 'Bulto', label: `Bultos (${stored} uds)`, factor: stored },
-            { id: 'uds', shortLabel: 'Ud', label: 'Uds', factor: 1 },
+            { id: 'lotes', shortLabel: 'Bulto', label: `Bulto (${stored} uds)`, factor: stored },
+            { id: 'uds', shortLabel: 'Unidad', label: 'Unidad', factor: 1 },
         ];
     }
     return [];
@@ -59,7 +62,7 @@ function resolveBatchOptions(p, tempPkgSize = 0) {
 function resolveBatchUnitMeta(p, adjUnit, tempPkgSize = 0) {
     const options = resolveBatchOptions(p, tempPkgSize);
     if (options.length === 0) {
-        return { options: [], selected: { id: 'uds', shortLabel: 'Ud', label: 'Uds', factor: 1 } };
+        return { options: [], selected: { id: 'uds', shortLabel: 'Unidad', label: 'Unidad', factor: 1 } };
     }
     let selected = options.find((o) => o.id === adjUnit);
     if (!selected) {
@@ -103,7 +106,7 @@ function CatalogRow({ p, isSelected, selectedQty, direction, onToggle }) {
                             ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-200 border-amber-300 dark:border-amber-800/80'
                             : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200/70 dark:border-slate-700'
                     }`}>
-                        Stock: {formatStockDisplay(stock, isGranelProduct(p))} · {formatLowStockAlert(p)}
+                        Existencia: {formatStockDisplay(stock, isGranelProduct(p))} · {formatLowStockAlert(p)}
                     </span>
                     {isGranelProduct(p) && (
                         <span className="text-[9px] font-bold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 rounded-lg border border-amber-200/60 dark:border-amber-800/60">
@@ -418,6 +421,11 @@ export default function StockBatchModal({
     const [activeTab, setActiveTab] = useState('catalog');
     const [isApplying, setIsApplying] = useState(false);
     const [showConfirm, setShowConfirm] = useState(false);
+    const [visibleCount, setVisibleCount] = useState(CATALOG_PAGE_SIZE);
+
+    useEffect(() => {
+        setVisibleCount(CATALOG_PAGE_SIZE);
+    }, [search, selectedCategory, onlyLowStock, isOpen]);
 
     const categoryScrollRef = useRef(null);
 
@@ -674,7 +682,14 @@ export default function StockBatchModal({
         >
             <div className="absolute inset-0" onClick={handleClose} />
 
-            <div className="relative bg-white dark:bg-slate-900 w-full max-w-md md:max-w-2xl lg:max-w-5xl rounded-t-3xl sm:rounded-3xl shadow-2xl border border-slate-200/70 dark:border-slate-800 animate-in slide-in-from-bottom-10 sm:zoom-in-95 duration-200 flex flex-col max-h-[94vh] sm:max-h-[88vh] overflow-hidden">
+            <div
+                data-testid="stock-batch-modal-card"
+                className={`relative bg-white dark:bg-slate-900 w-full max-w-md md:max-w-2xl lg:max-w-5xl rounded-t-3xl sm:rounded-3xl shadow-2xl border border-slate-200/70 dark:border-slate-800 animate-in slide-in-from-bottom-10 sm:zoom-in-95 duration-200 flex flex-col overflow-hidden ${
+                    showConfirm
+                        ? 'max-h-[94dvh] sm:max-h-[88vh]'
+                        : 'h-[92dvh] sm:h-[85vh] max-h-[820px]'
+                }`}
+            >
 
                 {/* Header */}
                 <div className="px-4 py-3.5 sm:px-6 sm:py-4 border-b border-slate-100 dark:border-slate-800 flex justify-between items-center gap-3 bg-slate-50/70 dark:bg-slate-800/50 shrink-0">
@@ -847,7 +862,7 @@ export default function StockBatchModal({
                                             : 'border-transparent text-slate-400 dark:text-slate-500'
                                     }`}
                                 >
-                                    Catálogo ({catalogProducts.length})
+                                    Catálogo ({formatIntVe(catalogProducts.length)})
                                 </button>
                                 <button
                                     type="button"
@@ -913,7 +928,7 @@ export default function StockBatchModal({
                                                     : 'bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/60'
                                             }`}
                                         >
-                                            <AlertTriangle size={11} /> Bajo stock ({lowStockTotal})
+                                            <AlertTriangle size={11} /> Por agotarse ({formatIntVe(lowStockTotal)})
                                         </button>
                                     )}
                                     <button
@@ -925,7 +940,7 @@ export default function StockBatchModal({
                                                 : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800'
                                         }`}
                                     >
-                                        Todos ({getCategoryProductCount('todos')})
+                                        Todos ({formatIntVe(getCategoryProductCount('todos'))})
                                     </button>
                                     {categories.filter(c => c.id !== 'todos').map(cat => {
                                         const count = getCategoryProductCount(cat.id);
@@ -942,29 +957,45 @@ export default function StockBatchModal({
                                                         : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800'
                                                 }`}
                                             >
-                                                {cat.label} ({count})
+                                                {cat.label} ({formatIntVe(count)})
                                             </button>
                                         );
                                     })}
                                 </div>
 
                                 {/* Lista de Catálogo */}
-                                <div className="flex-1 min-h-[220px] max-h-[48vh] lg:max-h-none overflow-y-auto rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 scrollbar-hide">
+                                <div className="flex-1 min-h-0 overflow-y-auto rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 scrollbar-hide">
                                     {catalogProducts.length === 0 ? (
-                                        <div className="py-14 text-center text-xs text-slate-400 font-medium">
+                                        <div className="h-full min-h-[200px] flex flex-col items-center justify-center py-14 text-center text-xs text-slate-400 font-medium">
                                             <Package size={24} className="mx-auto mb-2 opacity-40" />
                                             Sin productos que coincidan
                                         </div>
-                                    ) : catalogProducts.map(p => (
-                                        <CatalogRow
-                                            key={p.id}
-                                            p={p}
-                                            isSelected={p.id in adjustments}
-                                            selectedQty={adjustments[p.id] || 0}
-                                            direction={direction}
-                                            onToggle={toggleProduct}
-                                        />
-                                    ))}
+                                    ) : (
+                                        <>
+                                            {catalogProducts.slice(0, visibleCount).map(p => (
+                                                <CatalogRow
+                                                    key={p.id}
+                                                    p={p}
+                                                    isSelected={p.id in adjustments}
+                                                    selectedQty={adjustments[p.id] || 0}
+                                                    direction={direction}
+                                                    onToggle={toggleProduct}
+                                                />
+                                            ))}
+                                            {catalogProducts.length > visibleCount && (
+                                                <div className="p-3 text-center border-t border-slate-100 dark:border-slate-800">
+                                                    <button
+                                                        type="button"
+                                                        data-testid="stock-batch-load-more"
+                                                        onClick={() => setVisibleCount(c => c + CATALOG_PAGE_SIZE)}
+                                                        className="px-4 py-2 rounded-xl text-xs font-black text-brand bg-brand-light/70 hover:bg-brand-light dark:bg-slate-800 dark:hover:bg-slate-700 border border-brand/20 transition-colors cursor-pointer"
+                                                    >
+                                                        Ver más ({formatIntVe(catalogProducts.length - visibleCount)} restantes)
+                                                    </button>
+                                                </div>
+                                            )}
+                                        </>
+                                    )}
                                 </div>
                             </div>
 
@@ -985,7 +1016,7 @@ export default function StockBatchModal({
                                     )}
                                 </div>
 
-                                <div className="flex-1 min-h-[220px] max-h-[46vh] lg:max-h-none overflow-y-auto space-y-2.5 scrollbar-hide pr-0.5">
+                                <div className="flex-1 min-h-0 overflow-y-auto space-y-2.5 scrollbar-hide pr-0.5">
                                     {selectedProducts.length === 0 ? (
                                         <div className="h-full min-h-[200px] flex flex-col items-center justify-center text-center p-6 rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 text-slate-400">
                                             <Boxes size={28} className="mb-2.5 opacity-40" />

@@ -209,4 +209,40 @@ describe('Fase 4 — ProductCard y StockBatchModal multinivel', () => {
 
         expect(adjustStock).toHaveBeenCalledWith('med-1', 30);
     });
+
+    it('StockBatchModal mantiene altura fija al buscar, pagina de 60 en 60 y usa lenguaje de mostrador', () => {
+        const manyProducts = Array.from({ length: 75 }, (_, i) => ({
+            id: `p-${i + 1}`,
+            name: `Artículo ${String(i + 1).padStart(3, '0')}`,
+            stock: i < 5 ? 1 : 20,
+            lowStockAlert: 5,
+            unitsPerPackage: 12,
+            category: 'general',
+        }));
+
+        render(
+            <StockBatchModal
+                isOpen
+                onClose={vi.fn()}
+                products={manyProducts}
+                categories={[{ id: 'general', label: 'General' }]}
+                adjustStock={vi.fn(async () => {})}
+                setProducts={vi.fn()}
+                triggerHaptic={vi.fn()}
+            />,
+        );
+
+        const card = screen.getByTestId('stock-batch-modal-card');
+        expect(card.className).toContain('sm:h-[85vh]');
+        expect(document.body.textContent).toContain('Por agotarse (5)');
+        expect(document.body.textContent).toContain('Existencia:');
+        expect(screen.getByTestId('stock-batch-load-more').textContent).toContain('15 restantes');
+
+        // Al filtrar a 1 solo resultado, el modal conserva exactamente la misma clase de altura fija
+        const searchInput = screen.getByPlaceholderText(/Buscar o escanear/i);
+        fireEvent.change(searchInput, { target: { value: 'Artículo 075' } });
+        expect(card.className).toContain('sm:h-[85vh]');
+        expect(screen.queryByTestId('stock-batch-load-more')).toBeNull();
+        expect(screen.getByText('Artículo 075')).toBeTruthy();
+    });
 });

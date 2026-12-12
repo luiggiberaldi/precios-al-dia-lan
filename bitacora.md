@@ -1432,3 +1432,17 @@
 - `supabase/nube/migrations/037_reset_caja_letter_counters.sql` (nueva): limpia `public.caja_letter_counters` dentro de `public.reset_account` para que la primera venta tras un reinicio de fábrica vuelva a ser `#A-00001`.
 - Limpieza de las 14 suites preexistentes que hacían fallar el CI de GitHub (`pocketReconciliation`, `granelSaleVoidE2E`, `dashboardHierarchy`, `salesAndInventoryMultilevel`, `supervisorFinancials`, `supplierPaidInvoice`, `productFormPresentations`, `productIvaWiring`, `supervisorRemoteProductForm`, `lanSupervisorActions`, `lanSupervisorFase3`, `ownerDashboard`, `cloudPublishQueue`, `reinicioCuenta`).
 - Release `v2.3.30`: versión actualizada en `desktop/package.json`, `AGENT.md` y `docs/ESTADO-ACTUAL.md`.
+
+
+## 2026-12-11 — Auditoría UX de Ajuste de Inventario (`StockBatchModal` y `SupervisorBatchStockModal`)
+
+**Contexto:** el dueño notó que al buscar productos en *Ajuste de Inventario*, el modal cambiaba de altura según la cantidad de resultados y saltaba visualmente (`/auditar-pestana`); aprobó aplicar las 3 victorias rápidas.
+**Cambios:**
+- `src/components/Products/StockBatchModal.jsx`:
+  - Altura fija estable en modo edición (`h-[92dvh] sm:h-[85vh] max-h-[820px]`) con scroll interno en catálogo y bandeja para eliminar saltos visuales al buscar o filtrar (la pantalla de confirmación conserva ajuste compacto).
+  - Paginación suave de `60` en `60` con botón **Ver más (`N restantes`)** para mantener fluidez con catálogos de miles de productos.
+  - Lenguaje de mostrador y formato `es-VE` de miles (`Por agotarse`, `Existencia:`, botón unificado en `Unidad`).
+- `src/nube/supervisor/SupervisorBatchStockModal.jsx`: altura fija estable (`h-[86dvh] sm:h-[80vh] max-h-[760px]`) con pie fijo en el botón *Aplicar movimiento*.
+- `tests/salesAndInventoryMultilevel.test.jsx`: agregada prueba para altura fija al filtrar, paginación `Ver más` y etiquetas de mostrador.
+**Verificación:** `vitest` (`salesAndInventoryMultilevel` 5/5 y `stockBatchModal` 10/10), `eslint` (`0` errores) y `bun run docs:check`. No verificado visualmente con clics en pantalla real.
+- Release `v2.3.31`: versión actualizada en `desktop/package.json`, `AGENT.md` y `docs/ESTADO-ACTUAL.md` (altura fija sin saltos y paginación suave en *Ajuste de Inventario* en Caja y Supervisor).

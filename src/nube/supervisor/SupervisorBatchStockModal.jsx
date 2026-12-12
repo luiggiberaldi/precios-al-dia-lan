@@ -90,8 +90,8 @@ export default function SupervisorBatchStockModal({
             aria-label="Movimiento de stock por lote"
             data-testid="supervisor-batch-modal"
         >
-            <div className="w-full sm:max-w-lg bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-3xl p-4 sm:p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl border border-slate-100 dark:border-slate-800 max-h-[92vh] overflow-y-auto overflow-x-hidden">
-                <div className="flex items-center justify-between gap-2 mb-4">
+            <div className="w-full sm:max-w-lg bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-3xl p-4 sm:p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl border border-slate-100 dark:border-slate-800 h-[86dvh] sm:h-[80vh] max-h-[760px] flex flex-col overflow-hidden">
+                <div className="flex items-center justify-between gap-2 mb-4 shrink-0">
                     <div className="flex items-center gap-2">
                         <PackagePlus size={18} className="text-brand" />
                         <h2 className="text-base font-black text-slate-800 dark:text-white">Movimiento por lote</h2>
@@ -101,7 +101,8 @@ export default function SupervisorBatchStockModal({
                     </button>
                 </div>
 
-                <form onSubmit={handleSubmit} className="space-y-3" data-testid="supervisor-batch-form">
+                <form onSubmit={handleSubmit} className="flex-1 min-h-0 flex flex-col gap-3" data-testid="supervisor-batch-form">
+                    <div className="flex-1 min-h-0 overflow-y-auto space-y-3 pr-0.5">
                     <div className="grid grid-cols-2 gap-2">
                         <button
                             type="button"
@@ -234,8 +235,10 @@ export default function SupervisorBatchStockModal({
                             Selecciona uno o más productos arriba para armar el lote.
                         </p>
                     )}
+                    </div>
 
-                    <div className="flex items-center justify-between text-xs font-bold text-slate-500 pt-1">
+                    <div className="shrink-0 space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                    <div className="flex items-center justify-between text-xs font-bold text-slate-500">
                         <span>{validItems.length} producto{validItems.length === 1 ? '' : 's'} válido{validItems.length === 1 ? '' : 's'}</span>
                         <span className={direction === 'out' ? 'text-rose-600' : 'text-emerald-600'}>
                             {direction === 'out' ? `-${totalUnits}` : `+${totalUnits}`} unidades totales
@@ -251,6 +254,7 @@ export default function SupervisorBatchStockModal({
                         {saving && <Loader2 size={16} className="animate-spin" />}
                         Aplicar movimiento ({validItems.length})
                     </button>
+                    </div>
                 </form>
             </div>
         </div>
