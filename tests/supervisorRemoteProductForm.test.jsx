@@ -48,6 +48,8 @@ describe('RemoteProductFormModal (IVA e imagen)', () => {
 
     it('muestra el selector de IVA y permite marcar el producto como exento sin lanzar error', async () => {
         await render();
+        const moreBtn = container.querySelector('[data-testid="product-more-options-toggle"]');
+        if (moreBtn) await act(async () => moreBtn.click());
         const exento = buttonByText('Exento');
         expect(exento).toBeTruthy();
         const errors = [];

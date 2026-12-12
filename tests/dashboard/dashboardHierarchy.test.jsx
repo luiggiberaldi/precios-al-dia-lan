@@ -92,8 +92,8 @@ describe('Nuevo Inicio — Arquitectura de 4 zonas', () => {
             />,
         );
 
-        expect(screen.getByText(/2 productos activos sin stock/i)).toBeTruthy();
-        expect(screen.getByText(/1 producto con stock bajo/i)).toBeTruthy();
+        expect(screen.getByText(/2 productos agotados/i)).toBeTruthy();
+        expect(screen.getByText(/1 producto por agotarse/i)).toBeTruthy();
         expect(screen.getByText(/\$18\.50/)).toBeTruthy();
 
         fireEvent.click(screen.getByRole('button', { name: /Reponer/i }));

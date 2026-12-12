@@ -265,8 +265,8 @@ describe('comandos del supervisor: red fuera de pos_write_lock (Fases 1–2 del 
     it('edit de producto: la publicación lleva el estado FRESCO (una venta concurrente no se pierde)', async () => {
         seedCatalog();
         const gateDeferred = h.makeDeferred();
-        // La lectura del publicador (2ª lectura de productos) espera el gate.
-        const gateEntry = { key: 'bodega_products_v1', call: 2, deferred: gateDeferred, hit: false };
+        // La lectura del publicador (3ª lectura de productos, tras la lectura de carga y la verificación de writeVerifiedValue) espera el gate.
+        const gateEntry = { key: 'bodega_products_v1', call: 3, deferred: gateDeferred, hit: false };
         h.state.getGates.push(gateEntry);
         await mountWithRow(productUpdateRow('cmd-prod-2'));
 

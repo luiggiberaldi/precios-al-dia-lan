@@ -202,6 +202,8 @@ describe('NubeOwnerDashboard v2.0 - Navegacion 5 pestanas, Logo, Modal Caja Prin
         fireEvent.click(screen.getByTestId('supervisor-add-product'));
 
         await waitFor(() => expect(container.querySelector('#product-name-input')).toBeTruthy());
+        const moreBtn = container.querySelector('[data-testid="product-more-options-toggle"]');
+        if (moreBtn) fireEvent.click(moreBtn);
         fireEvent.change(container.querySelector('#product-name-input'), { target: { value: 'Arroz Premium 1kg' } });
         fireEvent.change(container.querySelector('input[aria-label="Costo en USD"]'), { target: { value: '1.20' } });
         fireEvent.change(container.querySelector('input[aria-label="Precio USD de Unidad"]'), { target: { value: '2.00' } });

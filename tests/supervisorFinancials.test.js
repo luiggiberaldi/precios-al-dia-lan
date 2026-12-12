@@ -102,12 +102,11 @@ describe('Supervisor financial contract', () => {
         expect(close.canonicalBreakdown.efectivo_cop.total).toBe(12000);
     });
 
-    it('ignora cierres, gastos, avances y ajustes sin pago real', () => {
+    it('ignora cierres, gastos/pagos externos y ajustes sin pago real', () => {
         const breakdown = calculateSupervisorPaymentBreakdown([
             { tipo: 'REGISTRO_CIERRE', totalUsd: 0, totalBs: 0 },
-            { tipo: 'GASTO_INTERNO', totalUsd: 0, totalBs: 0 },
-            { tipo: 'PAGO_PROVEEDOR', totalUsd: 0, totalBs: 0 },
-            { tipo: 'AVANCE_EFECTIVO', totalUsd: 0, totalBs: 0 },
+            { tipo: 'GASTO_INTERNO', affectsCash: false, afectaCaja: false, totalUsd: 0, totalBs: 0 },
+            { tipo: 'PAGO_PROVEEDOR', afectaCaja: false, totalUsd: 0, totalBs: 0 },
             { tipo: 'AJUSTE_SALIDA', unitsDelta: -4 },
         ]);
 
@@ -117,7 +116,8 @@ describe('Supervisor financial contract', () => {
     it('clasifica solamente movimientos admitidos para el desglose de pagos', () => {
         expect(isSupervisorPaymentMovement({ tipo: 'VENTA' })).toBe(true);
         expect(isSupervisorPaymentMovement({ tipo: 'COBRO_DEUDA' })).toBe(true);
-        expect(isSupervisorPaymentMovement({ tipo: 'GASTO_INTERNO' })).toBe(false);
+        expect(isSupervisorPaymentMovement({ tipo: 'GASTO_INTERNO', afectaCaja: true })).toBe(true);
+        expect(isSupervisorPaymentMovement({ tipo: 'GASTO_INTERNO', afectaCaja: false })).toBe(false);
         expect(isSupervisorPaymentMovement({ tipo: 'AJUSTE_ENTRADA' })).toBe(false);
         expect(isSupervisorTurnIncomeMovement({ tipo: 'APERTURA_CAJA' })).toBe(false);
         expect(isSupervisorTurnIncomeMovement({ tipo: 'VENTA_CASHEA' })).toBe(true);

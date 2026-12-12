@@ -98,6 +98,8 @@ describe('Fase 3 — ProductFormQuick multinivel e intuitivo', () => {
 
     it('en Unidad simple oculta inputs de Uds. por Bulto/Caja por defecto', async () => {
         await act(async () => root.render(<Harness />));
+        const moreBtn = container.querySelector('[data-testid="product-more-options-toggle"]');
+        if (moreBtn) await act(async () => moreBtn.click());
 
         expect(container.textContent).not.toContain('Uds. por Bulto / Caja');
         expect(container.querySelector('[aria-label="Cantidad en Bulto"]')).toBeNull();
@@ -107,6 +109,8 @@ describe('Fase 3 — ProductFormQuick multinivel e intuitivo', () => {
 
     it('al activar Presentaciones con plantilla de 3 niveles muestra cadena de equivalencias y desglose de stock', async () => {
         await act(async () => root.render(<Harness />));
+        const moreBtn = container.querySelector('[data-testid="product-more-options-toggle"]');
+        if (moreBtn) await act(async () => moreBtn.click());
 
         const multiBtn = Array.from(container.querySelectorAll('button')).find(b => b.textContent.includes('Presentaciones'));
         expect(multiBtn).toBeTruthy();
@@ -135,6 +139,8 @@ describe('Fase 3 — ProductFormQuick multinivel e intuitivo', () => {
 
     it('reparte automáticamente el costo ingresado por Caja hacia Blíster y Tableta', async () => {
         await act(async () => root.render(<Harness />));
+        const moreBtn = container.querySelector('[data-testid="product-more-options-toggle"]');
+        if (moreBtn) await act(async () => moreBtn.click());
 
         const multiBtn = Array.from(container.querySelectorAll('button')).find(b => b.textContent.includes('Presentaciones'));
         await act(async () => multiBtn.click());

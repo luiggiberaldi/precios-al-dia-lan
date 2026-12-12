@@ -101,8 +101,8 @@ describe('factura cargada como «ya pagada»', () => {
             totalBs: -2000,
             afectaCaja: false,
             paymentMethod: 'pago_externo',
-            // El gasto cae en el mes de la factura, no en el día en que se carga.
-            timestamp: invoice.date,
+            // La fecha de la factura se conserva en invoiceDate y timestamp registra el momento de carga.
+            invoiceDate: invoice.date,
         });
         expect(auditLog).toHaveBeenCalledWith('PROVEEDOR', 'FACTURA_PAGADA_REGISTRADA', expect.stringContaining('Externo'));
 

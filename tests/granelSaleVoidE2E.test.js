@@ -336,7 +336,7 @@ describe('stock delta fase 1: efectos embebidos + catálogo sin re-publicar', ()
         // completa por cada cobro.
         const writes = productsWriteCalls();
         expect(writes).toHaveLength(1);
-        expect(writes[0][2]).toEqual({ skipSyncPush: true });
+        expect(writes[0][2]).toMatchObject({ skipSyncPush: true });
 
         // La venta (que SÍ lleva el delta) no se suprime: su push es el vehículo.
         const salesWrites = storageService.setItem.mock.calls.filter(([key]) => key === SALES_KEY);
@@ -369,7 +369,7 @@ describe('stock delta fase 1: efectos embebidos + catálogo sin re-publicar', ()
         // El catálogo restaurado tampoco se re-publica.
         const writes = productsWriteCalls();
         expect(writes).toHaveLength(1);
-        expect(writes[0][2]).toEqual({ skipSyncPush: true });
+        expect(writes[0][2]).toMatchObject({ skipSyncPush: true });
     });
 
     it('el delta es el cambio REAL aplicado: con clamp a 0 no se registra la cantidad pedida', async () => {

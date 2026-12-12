@@ -46,6 +46,8 @@ describe('cableado del IVA por producto', () => {
             priceBsUsdRef: '', granelMode: 'gr_ml', isFormShaking: false, productMovements: null,
         };
         await act(async () => root.render(<ProductFormQuick {...props} />));
+        const moreBtn = container.querySelector('[data-testid="product-more-options-toggle"]');
+        if (moreBtn) await act(async () => moreBtn.click());
 
         const exentoBtn = Array.from(container.querySelectorAll('button')).find(b => b.textContent.includes('Exento'));
         expect(exentoBtn).toBeTruthy();

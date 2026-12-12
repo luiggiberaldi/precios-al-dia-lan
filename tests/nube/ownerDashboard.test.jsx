@@ -64,6 +64,7 @@ describe('F7 · pantalla del panel', () => {
             loadDaySummary: async () => [{ device_id: 'd1', caja_letter: 'A', sede_name: 'Centro', ventas: 3, ventas_usd: 30, cobros_usd: 0, egresos_usd: 2, caja_abierta: true }],
             loadRecentSales: async () => [{ id: 's1', number: '#A-00003', total_usd: 12, status: 'completada', offline: true, server_at: new Date().toISOString() }],
             loadDiscrepancies: async () => [{ id: 'x', name: 'Harina', sold_qty: '1', expected_qty: '0', created_at: new Date().toISOString() }],
+            loadSupervisorControl: async () => ({ devices: [], discrepancies: [{ id: 'x', name: 'Harina', sold_qty: '1', expected_qty: '0', created_at: new Date().toISOString() }] }),
         };
         await act(async () => { root.render(<NubeOwnerDashboard client={{}} accountName="Bodega Luz" memberName="Luis" onLogout={() => {}} loaders={loaders} />); });
         await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
@@ -73,8 +74,11 @@ describe('F7 · pantalla del panel', () => {
         await act(async () => { container.querySelector('[data-testid="owner-tab-ventas"]').click(); await new Promise((r) => setTimeout(r, 0)); });
         expect(container.textContent).toContain('#A-00003 · sin internet');
 
-        await act(async () => { container.querySelector('[data-testid="owner-tab-diferencias"]').click(); await new Promise((r) => setTimeout(r, 0)); });
-        expect(container.textContent).toContain('Se vendieron 1 sin internet cuando había 0');
+        await act(async () => { container.querySelector('[data-testid="owner-tab-hoy"]').click(); await new Promise((r) => setTimeout(r, 0)); });
+        const diffChip = Array.from(container.querySelectorAll('[data-testid="supervisor-today-alerts"] button')).find((b) => b.textContent?.includes('diferencia'));
+        expect(diffChip).toBeTruthy();
+        await act(async () => { diffChip.click(); await new Promise((r) => setTimeout(r, 0)); });
+        expect(container.textContent).toContain('Vendidos 1 cuando había 0');
         act(() => root.unmount());
         container.remove();
     });
@@ -87,7 +91,7 @@ describe('F7 · pantalla del panel', () => {
         expect(normalizeSupervisorImage(huge, { isCloud: true })).toBeNull();
     });
 
-    it('SupervisorLanProductModal oculta AUTO-FOTO y preserva subir foto', async () => {
+    it('SupervisorLanProductModal preserva subir foto y Auto-foto al abrir Más opciones', async () => {
         const container = document.createElement('div');
         document.body.appendChild(container);
         const root = createRoot(container);
@@ -104,8 +108,10 @@ describe('F7 · pantalla del panel', () => {
                 />,
             );
         });
+        const moreBtn = container.querySelector('[data-testid="product-more-options-toggle"]');
+        if (moreBtn) await act(async () => { moreBtn.click(); });
         expect(container.textContent).toContain('Subir foto');
-        expect(container.textContent.toUpperCase()).not.toContain('AUTO-FOTO');
+        expect(container.textContent.toUpperCase()).toContain('AUTO-FOTO');
         act(() => root.unmount());
         container.remove();
     });
@@ -707,6 +713,13 @@ describe('F7 · pantalla del panel', () => {
                 });
             }
 
+            const moreBtn = container.querySelector('[data-testid="product-more-options-toggle"]');
+            if (moreBtn) {
+                await act(async () => {
+                    moreBtn.click();
+                });
+            }
+
             const presBtn = Array.from(container.querySelectorAll('button[role="radio"]')).find(
                 (btn) => btn.textContent?.includes('Presentaciones'),
             );
@@ -976,13 +989,13 @@ describe('F7 · pantalla del panel', () => {
             diffCount = 1;
             liveRate = 920;
             await act(async () => {
-                await vi.advanceTimersByTimeAsync(6200);
+                await vi.advanceTimersByTimeAsync(60_500);
             });
 
             expect(container.querySelector('[data-testid="supervisor-today-shift-bar"]')?.textContent).toContain('Abierta');
             expect(container.querySelector('[data-testid="supervisor-today-shift-bar"]')?.textContent).toContain('Turno en curso');
             expect(container.textContent).toContain('1 agotado');
-            expect(container.textContent).toContain('1 dif.');
+            expect(container.textContent).toContain('1 diferencia');
             expect(container.querySelector('[data-testid="owner-tab-tasa"]')?.textContent).toContain('920');
         } finally {
             act(() => root.unmount());

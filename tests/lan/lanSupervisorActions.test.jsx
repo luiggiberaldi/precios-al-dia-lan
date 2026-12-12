@@ -135,6 +135,8 @@ describe('Modo Supervisor editable (LAN)', () => {
         await act(async () => { addBtn.click(); });
 
         await setFieldValue(await waitForSelector(container, '#product-name-input'), 'Harina PAN');
+        const moreBtn = container.querySelector('[data-testid="product-more-options-toggle"]');
+        if (moreBtn) await act(async () => { moreBtn.click(); });
         await setFieldValue(container.querySelector('input[aria-label="Precio USD de Unidad"]'), '1.5');
         await setFieldValue(container.querySelector('input[aria-label="Costo en USD"]'), '1.1');
         await setFieldValue(container.querySelector('#product-stock-single'), '5');

@@ -143,4 +143,53 @@ describe('Arranque 100% Offline-First en NubeGate (sin Caja Principal encendida)
         await flush(100);
         expect(container.querySelector('[data-testid="pos-offline-ok"]')).not.toBeNull();
     }, 60_000);
+
+    it('al desconectar la segunda caja y cerrar sesión conserva usuarios del pasaporte offline (no sale sin usuarios)', async () => {
+        const srv = await createLanServer({ port: 0, host: '127.0.0.1', enableDiscovery: false });
+        cleanups.push(() => srv.close());
+
+        const owner = createLanClient({ baseUrl: srv.baseUrl, storageKey: 'test-owner-logout-offline', persistSession: false });
+        await svc.ownerSignUp(owner, 'owner-logout@bodega.test', 'Secreta1234');
+        await svc.createAccount(owner, {
+            businessName: 'Bodega Logout Offline',
+            sedeName: 'Principal',
+            ownerName: 'Luigi',
+            ownerPin: '142536',
+        });
+        const anaId = await svc.upsertMember(owner, { name: 'Ana Cajera', role: 'cajero', pin: '4321' });
+
+        setLanServerUrl(srv.baseUrl, 'client');
+        const device = createLanClient({ baseUrl: srv.baseUrl, storageKey: 'pdn-device-auth', persistSession: true });
+        const uid = await svc.ensureDeviceSession(device);
+        await svc.registerDevice(owner, { deviceUserId: uid, label: 'Caja 2', role: 'caja' });
+
+        // Sesión activa guardada antes de abrir la app (escenario real de Caja 2 abierta)
+        const session = await svc.loginWithPin(device, anaId, '4321');
+        localStorage.setItem('pdn-member-session', JSON.stringify(session));
+        const passport = await device.lan.fetchOfflinePassport();
+        saveOfflinePassport(passport);
+        resetDeviceClient();
+
+        await act(async () => {
+            root.render(<NubeGate><div data-testid="pos-active">VENTA ACTIVA</div></NubeGate>);
+        });
+        await flush(150);
+        expect(container.querySelector('[data-testid="pos-active"]')).not.toBeNull();
+
+        // Desconectar la Caja Principal (simulando desconexión de la segunda caja)
+        await srv.close();
+
+        // Cerrar sesión estando desconectado
+        mockState.authState.usuarioActivo = null;
+        await act(async () => {
+            root.render(<NubeGate><div data-testid="pos-active">VENTA ACTIVA</div></NubeGate>);
+        });
+        await flush(200);
+
+        // Debe mostrar el selector con los usuarios del pasaporte offline y NO "Todavía no hay empleados"
+        expect(container.querySelector('[data-testid="nube-member-picker"]')).not.toBeNull();
+        expect(container.textContent).not.toContain('Todavía no hay empleados registrados en este equipo');
+        expect(container.querySelector(`button[data-testid="nube-member-${anaId}"]`)).not.toBeNull();
+        expect(container.textContent).toContain('Ana Cajera');
+    }, 60_000);
 });

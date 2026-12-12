@@ -69,8 +69,8 @@ describe('reconcileCustomersWithLedger', () => {
             { id: 'c-2', name: 'Dos', deuda: 5, favor: 0 },
         ];
         const ledger = [
-            { id: 'm1', customerId: 'c-1', amountUsd: 5, balanceAfterUsd: -2, status: 'COMPLETED' },
-            { id: 'm2', customerId: 'c-2', amountUsd: 5, balanceAfterUsd: -2, status: 'COMPLETED' },
+            { id: 'm1', customerId: 'c-1', type: 'VENTA_FIADA', amountUsd: 2, balanceAfterUsd: -2, status: 'COMPLETED' },
+            { id: 'm2', customerId: 'c-2', type: 'VENTA_FIADA', amountUsd: 2, balanceAfterUsd: -2, status: 'COMPLETED' },
         ];
         const first = reconcileCustomersWithLedger(customers, ledger).drift.map(d => d.customerId);
         const second = reconcileCustomersWithLedger(customers, ledger).drift.map(d => d.customerId);

@@ -212,6 +212,11 @@ function NubeGateFlow({ children }) {
                     }
                 }
                 const alive = saved.token ? await svc.checkMemberSession(device, saved.token).catch(() => null) : null;
+                if (alive) {
+                    Promise.resolve(svc.listMembers(device))
+                        .then((list) => { if (Array.isArray(list) && list.length > 0) setMembers(list); })
+                        .catch(() => {});
+                }
                 if (alive && st.device.role === 'consulta') { setPhase('consulta'); return; }
                 if (alive) { applyToAuthStore(useAuthStore, saved); setPhase('listo'); return; }
                 clearMemberSession();
@@ -294,6 +299,31 @@ function NubeGateFlow({ children }) {
         };
     }, [lanMode, offlineMode, phase, device, refresh, guardReset]);
 
+    const loadMembersWithOfflineFallback = useCallback(async () => {
+        if (!offlineMode) {
+            try {
+                const list = await svc.listMembers(device);
+                if (Array.isArray(list) && list.length > 0) {
+                    setMembers(list);
+                    return list;
+                }
+            } catch (e) {
+                if (lanMode && (isNetworkError(e) || isNetworkError(e?.cause))) {
+                    setOfflineMode(true);
+                }
+            }
+        }
+        if (lanMode) {
+            const passport = readOfflinePassport();
+            if (isPassportValid(passport) && Array.isArray(passport.members) && passport.members.length > 0) {
+                setMembers(passport.members);
+                setOfflineMode(true);
+                return passport.members;
+            }
+        }
+        return null;
+    }, [device, lanMode, offlineMode]);
+
     // Si la app heredada cierra sesión, primero subimos cualquier venta/cierre en cola
     // mientras el token sigue vivo y luego cerramos la sesión de PIN en el servidor.
     const loggingOutRef = useRef(false);
@@ -309,14 +339,14 @@ function NubeGateFlow({ children }) {
                     const saved = readMemberSession();
                     offlinePinRef.current = null;
                     clearMemberSession();
-                    if (saved?.token) svc.logoutMember(device, saved.token);
-                    if (!offlineMode) svc.listMembers(device).then(setMembers).catch(() => {});
+                    if (saved?.token) Promise.resolve(svc.logoutMember(device, saved.token)).catch(() => {});
+                    await loadMembersWithOfflineFallback();
                     loggingOutRef.current = false;
                     setPhase('elegir');
                 }
             })();
         }
-    }, [phase, usuarioActivo, device, offlineMode]);
+    }, [phase, usuarioActivo, device, offlineMode, loadMembersWithOfflineFallback]);
 
     // E10 + tiempo real: si el dueño expulsa este equipo, cambia licencia/sedes o edita
     // empleados (incluso mientras otra PC espera en el selector de PIN), actualiza al instante.
@@ -830,7 +860,7 @@ function NubeGateFlow({ children }) {
                         La hora de esta PC tiene {clockSkewMinutes} min de diferencia con la Caja Principal · ajústala en Windows
                     </div>
                 )}
-                <NubeSyncBadge sync={sync} lanMode={lanMode} offlineMode={offlineMode} />
+                <NubeSyncBadge sync={sync} lanMode={lanMode} offlineMode={offlineMode} isMasterDevice={isMasterDevice} />
             </>
         );
     }
@@ -847,8 +877,8 @@ function NubeGateFlow({ children }) {
                     const saved = readMemberSession();
                     offlinePinRef.current = null;
                     clearMemberSession();
-                    if (saved?.token) await svc.logoutMember(device, saved.token);
-                    setMembers(await svc.listMembers(device).catch(() => []));
+                    if (saved?.token) await Promise.resolve(svc.logoutMember(device, saved.token)).catch(() => {});
+                    await loadMembersWithOfflineFallback();
                     setPhase('elegir');
                 }}
             />
@@ -1159,30 +1189,39 @@ export default function NubeGate(props) {
 }
 
 /** Aviso discreto: cambios por subir, reconexión o error de envío (F2; F6 lo amplía). */
-export function NubeSyncBadge({ sync, lanMode = false, offlineMode = false }) {
+export function NubeSyncBadge({ sync, lanMode = false, offlineMode = false, isMasterDevice = false }) {
     const [showRejectedDetail, setShowRejectedDetail] = useState(false);
     const [recoveredNotice, setRecoveredNotice] = useState(false);
-    const hadPendingOrOfflineRef = useRef(false);
+    const hadDisconnectOrQueueRef = useRef(false);
 
-    const pending = (sync?.pending || 0) + (sync?.salesPending || 0) + (sync?.stockPending || 0) + (sync?.ledgerPending || 0);
+    const salesPending = sync?.salesPending || 0;
+    const pending = (sync?.pending || 0) + salesPending + (sync?.stockPending || 0) + (sync?.ledgerPending || 0);
     const voids = sync?.voidsPending || 0;
     const lastError = sync?.lastError || sync?.stockError || sync?.ledgerError;
-    const isBusyOrOffline = offlineMode || pending > 0 || voids > 0;
+    // Solo consideramos "desconectado / cola retenida" si hubo corte real, error de red o ventas/anulaciones retenidas.
+    // Los envíos instantáneos normales (ej. tocar +/- en Inventario) NO deben disparar el banner de reconexión.
+    const hadRealConnectionIssue = offlineMode || Boolean(lastError) || salesPending > 0 || voids > 0;
+    const isSelfMaster = lanMode && isMasterDevice;
 
     useEffect(() => {
-        if (isBusyOrOffline) {
-            hadPendingOrOfflineRef.current = true;
+        if (isSelfMaster) {
+            hadDisconnectOrQueueRef.current = false;
             setRecoveredNotice(false);
             return undefined;
         }
-        if (hadPendingOrOfflineRef.current && !lastError && !sync?.salesRejected && !sync?.voidsRejected) {
-            hadPendingOrOfflineRef.current = false;
+        if (hadRealConnectionIssue) {
+            hadDisconnectOrQueueRef.current = true;
+            setRecoveredNotice(false);
+            return undefined;
+        }
+        if (hadDisconnectOrQueueRef.current && pending === 0 && voids === 0 && !lastError && !sync?.salesRejected && !sync?.voidsRejected) {
+            hadDisconnectOrQueueRef.current = false;
             setRecoveredNotice(true);
             const timer = setTimeout(() => setRecoveredNotice(false), 4000);
             return () => clearTimeout(timer);
         }
         return undefined;
-    }, [isBusyOrOffline, lastError, sync?.salesRejected, sync?.voidsRejected]);
+    }, [isSelfMaster, hadRealConnectionIssue, pending, voids, lastError, sync?.salesRejected, sync?.voidsRejected]);
 
     // Ventas que el servidor rechazó para siempre: no bloquean la cola, pero el dueño debe ver el detalle.
     if (sync?.salesRejected) {
@@ -1258,12 +1297,18 @@ export function NubeSyncBadge({ sync, lanMode = false, offlineMode = false }) {
             </button>
         );
     }
-    if (recoveredNotice) {
+    if (recoveredNotice && !isSelfMaster) {
         return (
-            <div role="status" data-testid="nube-sync-recovered"
-                className="fixed bottom-3 left-1/2 -translate-x-1/2 z-[250] rounded-full bg-emerald-700/95 text-white text-xs font-bold px-3.5 py-1.5 shadow-lg">
+            <button
+                type="button"
+                role="status"
+                data-testid="nube-sync-recovered"
+                title="Toca para cerrar"
+                onClick={() => setRecoveredNotice(false)}
+                className="fixed bottom-3 left-1/2 -translate-x-1/2 z-[250] rounded-full bg-emerald-700/95 hover:bg-emerald-800 text-white text-xs font-bold px-3.5 py-1.5 shadow-lg cursor-pointer"
+            >
                 {lanMode ? '¡Conectado con la Caja Principal! Todo al día' : '¡Conectado! Todos los cambios están al día'}
-            </div>
+            </button>
         );
     }
     if (!pending && !voids && !lastError) return null;

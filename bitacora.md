@@ -1416,3 +1416,19 @@
 - `tests/quickCreateAndStockFlow.test.jsx`: agregada verificación del estado inicial y apertura/cierre de los acordeones móviles (`7/7` pruebas OK).
 - Release `v2.3.29`: versión actualizada en `desktop/package.json`, `AGENT.md` y `docs/ESTADO-ACTUAL.md` (incluye fix de reinicio de saldo en Clientes con RBAC, orden uniforme en Inventario y Ventas con «Últimos modificados», mejoras UX de barra lateral en laptop, cabecera responsiva de Inventario, mejoras móviles de creación de productos + escáner de cámara y nombres reales de caja en Supervisor Hoy).
 **Verificación:** suites específicas de todos los módulos tocados (`56/56` pruebas en `customerLedger`, `productSorting`, `hotProducts`, `sideNavUpgrades`, `productsToolbar`, `quickCreateAndStockFlow`, `posCajaUpgrades`, `posSearchViewModes`, `salesThreePresentations`, `productContextCatalogRace`), `bun run typecheck`, `bun run lint`, `node scripts/docs-check.mjs --strict` y `bun run build`. En la suite completa previa quedaron `15` archivos (`21` pruebas antes de corregir la apertura de existencia al editar; `20` tras ese arreglo) con fallos preexistentes ajenos a estos cambios (pruebas previas de vista compacta, `pocketReconciliation`, `supervisorFinancials`, `supplierPaidInvoice`, `dashboardHierarchy`, `salesAndInventoryMultilevel`, `cloudPublishQueue`, `granelSaleVoidE2E`, `reinicioCuenta` y `ownerDashboard`).
+
+
+## 2026-12-11 — Fix usuarios offline en segunda caja, aviso «Conectado con la Caja Principal» y excepción Gitleaks
+
+**Contexto:** el dueño reportó tres problemas reales en producción: (1) al desconectar la segunda caja y salir al selector aparecía sin usuarios, (2) el aviso verde `¡Conectado con la Caja Principal! Todo al día` salía en la propia Caja Principal y no desaparecía en la secundaria al ajustar inventario, y (3) correos de fallo de GitHub Actions (`CI` y `Gitleaks (nube)`).
+**Cambios:**
+- `src/nube/NubeGate.jsx`:
+  - Agregado `loadMembersWithOfflineFallback` y precarga de empleados cuando hay sesión guardada viva para que, al desconectar la segunda caja y cerrar sesión, cargue los empleados del **pasaporte offline** en vez de mostrar la pantalla vacía.
+  - Pasado `isMasterDevice` a `NubeSyncBadge`: en la Caja Principal ya nunca se muestra el aviso verde de conexión; en cajas secundarias solo se dispara tras desconexión real, error de red o ventas/anulaciones retenidas (no por guardados normales de inventario) y se puede cerrar con un toque.
+- `.gitleaks.toml`: excluida la clave pública de solo lectura de Algolia del catálogo web de Farmatodo VE (`desktop/server/imageSearchCore.mjs:540`) usada por Auto-foto.
+- `tests/lan/lanOfflineBoot.test.jsx` y `tests/lan/lanQuickWinGuardrails.test.jsx`: agregadas pruebas de regresión para cierre de sesión desconectado y comportamiento de `NubeSyncBadge`.
+**Verificación:** `vitest` (`lanQuickWinGuardrails`, `lanOfflineBoot`, `nubeGate`: `17/17` OK) y `eslint` (`0` errores). Pendiente publicar nueva versión y subir a GitHub/PWA.
+- `src/nube/NubeOwnerDashboard.jsx`: agregada pastilla visible `v{APP_VERSION}` en la cabecera de la PWA del Supervisor.
+- `supabase/nube/migrations/037_reset_caja_letter_counters.sql` (nueva): limpia `public.caja_letter_counters` dentro de `public.reset_account` para que la primera venta tras un reinicio de fábrica vuelva a ser `#A-00001`.
+- Limpieza de las 14 suites preexistentes que hacían fallar el CI de GitHub (`pocketReconciliation`, `granelSaleVoidE2E`, `dashboardHierarchy`, `salesAndInventoryMultilevel`, `supervisorFinancials`, `supplierPaidInvoice`, `productFormPresentations`, `productIvaWiring`, `supervisorRemoteProductForm`, `lanSupervisorActions`, `lanSupervisorFase3`, `ownerDashboard`, `cloudPublishQueue`, `reinicioCuenta`).
+- Release `v2.3.30`: versión actualizada en `desktop/package.json`, `AGENT.md` y `docs/ESTADO-ACTUAL.md`.

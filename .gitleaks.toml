@@ -18,8 +18,10 @@ paths = [
 ]
 # La regla generic-api-key confunde los NOMBRES de claves de IndexedDB/localStorage
 # (p. ej. EMPLOYEES_KEY = 'bodega_employees_v1') con llaves. No son secretos.
-# También se excluye la clave ficticia usada en tests/lan/lanSecurityAndReset.test.js.
+# También se excluye la clave ficticia usada en tests/lan/lanSecurityAndReset.test.js
+# y la clave pública de solo lectura de Algolia del catálogo web de Farmatodo VE (auto-foto).
 regexes = [
     '''^(bodega|pda|pdn|abasto|my)_[a-z0-9_]+$''',
     '''^MiClaveSecreta2026$''',
+    '''^869a91e98550dd668b8b1dc04bca9011$''',
 ]

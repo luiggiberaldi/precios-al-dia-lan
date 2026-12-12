@@ -131,16 +131,20 @@ describe('Fase 4 — SearchBar & CategoryBar multinivel', () => {
         const displayBtn = screen.getByTestId(`pos-level-btn-${TWO_LEVEL_CUSTOM.id}-pack`);
         const sobreBtn = screen.getByTestId(`pos-level-btn-${TWO_LEVEL_CUSTOM.id}-unit`);
         expect(displayBtn.textContent).toContain('Display');
-        expect(displayBtn.textContent).toContain('x12');
+        expect(displayBtn.textContent).toMatch(/[x×]12/);
         expect(sobreBtn.textContent).toContain('Sobre');
         fireEvent.click(sobreBtn);
         expect(addToCart).toHaveBeenCalledWith(TWO_LEVEL_CUSTOM, null, 'unit');
 
-        // 3 niveles: botón principal Caja + botón "3 pres." que abre hierarchyPending
-        const elegirBtn = screen.getByTestId(`pos-choose-pres-${PHARMA_3_LEVEL.id}`);
-        expect(elegirBtn.textContent).toContain('3 pres');
-        fireEvent.click(elegirBtn);
-        expect(addToCart).toHaveBeenCalledWith(PHARMA_3_LEVEL);
+        // 3 niveles a 1 toque: Caja, Blíster y Tableta visibles directamente
+        const cajaBtn = screen.getByTestId(`pos-level-btn-${PHARMA_3_LEVEL.id}-pack`);
+        const blisterBtn = screen.getByTestId(`pos-level-btn-${PHARMA_3_LEVEL.id}-mid`);
+        const tabletaBtn = screen.getByTestId(`pos-level-btn-${PHARMA_3_LEVEL.id}-unit`);
+        expect(cajaBtn.textContent).toContain('Caja');
+        expect(blisterBtn.textContent).toContain('Blíst');
+        expect(tabletaBtn.textContent).toMatch(/Tabl/i);
+        fireEvent.click(blisterBtn);
+        expect(addToCart).toHaveBeenCalledWith(PHARMA_3_LEVEL, null, 'mid');
     });
 });
 

@@ -58,6 +58,27 @@ describe('Guardarraíles multicaja (victorias rápidas)', () => {
         expect(host.querySelector('[data-testid="nube-sync-recovered"]')).toBeNull();
     });
 
+    it('NubeSyncBadge NO muestra aviso de reconexión en Caja Principal ni en guardados normales de inventario', () => {
+        vi.useFakeTimers();
+        // 1. En Caja Principal (isMasterDevice=true) nunca se dice a sí misma "Conectado con la Caja Principal"
+        const master = mount(
+            <NubeSyncBadge sync={{ salesPending: 1, pending: 1 }} lanMode isMasterDevice offlineMode={false} />,
+        );
+        act(() => {
+            master.root.render(<NubeSyncBadge sync={{ salesPending: 0, pending: 0 }} lanMode isMasterDevice offlineMode={false} />);
+        });
+        expect(master.host.querySelector('[data-testid="nube-sync-recovered"]')).toBeNull();
+
+        // 2. En Caja Secundaria, un guardado normal de producto/stock (pending/stockPending sin corte ni error) no dispara el banner verde
+        const client = mount(
+            <NubeSyncBadge sync={{ pending: 1, stockPending: 1, salesPending: 0, voidsPending: 0 }} lanMode isMasterDevice={false} offlineMode={false} />,
+        );
+        act(() => {
+            client.root.render(<NubeSyncBadge sync={{ pending: 0, stockPending: 0, salesPending: 0, voidsPending: 0 }} lanMode isMasterDevice={false} offlineMode={false} />);
+        });
+        expect(client.host.querySelector('[data-testid="nube-sync-recovered"]')).toBeNull();
+    });
+
     it('NubeSyncBadge abre detalle de ventas con problema y permite reintentar explícitamente', () => {
         const retryRejectedSales = vi.fn();
         const { host } = mount(

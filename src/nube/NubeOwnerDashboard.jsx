@@ -51,6 +51,7 @@ import {
 const TAB_STALE_MS = 25_000;
 const CLOUD_POLL_MS = 30_000;
 const COMPANION_STALE_MS = 60_000;
+const APP_VERSION = import.meta.env.VITE_APP_VERSION || '2.0.6';
 
 function ModalFrame({ title, onClose, children }) {
     return (
@@ -642,6 +643,13 @@ export default function NubeOwnerDashboard({
                 <div className="order-2 flex-1 min-w-0">
                     <div className="flex items-center gap-1.5 flex-wrap">
                         <span className="text-[10px] font-black uppercase tracking-widest text-brand">Supervisor</span>
+                        <span
+                            data-testid="supervisor-app-version"
+                            title={`Versión instalada: v${APP_VERSION}`}
+                            className="inline-flex items-center rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 text-[10px] font-bold px-2 py-0.5 tabular-nums"
+                        >
+                            v{APP_VERSION}
+                        </span>
                         {liveUp ? (
                             <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 text-[10px] font-black px-2 py-0.5" data-testid="supervisor-live-badge">
                                 <Wifi size={10} />En vivo
