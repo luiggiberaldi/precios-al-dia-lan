@@ -74,7 +74,9 @@ function ProductsTableRow({
     const [stockDraft, setStockDraft] = useState('');
     const [pendingDelta, setPendingDelta] = useState(0);
     const [confirming, setConfirming] = useState(false);
+    const [confirmingTarget, setConfirmingTarget] = useState(null);
     const currentStock = Number(p.stock ?? 0) || 0;
+    const displayedStock = confirming && confirmingTarget !== null ? confirmingTarget : currentStock;
 
     const pendingRef = useRef(0);
     pendingRef.current = pendingDelta;
@@ -96,11 +98,13 @@ function ProductsTableRow({
     const confirmPending = async () => {
         if (!pendingDelta || confirming) return;
         const delta = pendingDelta;
+        setConfirmingTarget(adjustStockValue(currentStock, delta, isGranel));
         setConfirming(true);
         try {
             await onAdjustStock?.(p.id, delta);
             setPendingDelta(0);
         } finally {
+            setConfirmingTarget(null);
             setConfirming(false);
         }
     };
@@ -322,7 +326,7 @@ function ProductsTableRow({
                                 title="Toca para editar el stock"
                                 className={`text-sm font-black leading-none ${stockTextClass} ${readOnly ? '' : 'cursor-text hover:text-brand'}`}
                             >
-                                {formatStockDisplay(p.stock ?? 0, isGranel)}
+                                {formatStockDisplay(displayedStock, isGranel)}
                                 <span className="ml-1 text-[10px] font-bold text-slate-500 dark:text-slate-400">{unitShort}</span>
                             </button>
                         )}
@@ -340,7 +344,7 @@ function ProductsTableRow({
                         </button>
                     )}
 
-                    {!readOnly && pendingDelta !== 0 && (
+                    {!readOnly && pendingDelta !== 0 && !confirming && (
                         <div className="inline-flex items-center gap-1 ml-1 bg-amber-50 dark:bg-amber-900/30 border border-amber-200 dark:border-amber-800 rounded-lg px-1.5 py-0.5">
                             <span className="text-[10px] font-black text-amber-700 dark:text-amber-300">
                                 {pendingDelta > 0 ? '+' : ''}{formatStockDisplay(pendingDelta, isGranel)}

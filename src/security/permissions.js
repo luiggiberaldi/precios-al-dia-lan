@@ -76,6 +76,7 @@ export const PERMISSIONS = Object.freeze({
 
     // Ventas y Caja
     SALES_CREATE: 'sales.create',
+    SALES_REMOVE_CART_ITEM: 'sales.remove_cart_item',
     SALES_VOID: 'sales.void',
     SALES_DISCOUNT: 'sales.discount',
     SALES_VIEW_ALL_CAJAS: 'sales.view_all_cajas',
@@ -91,6 +92,7 @@ export const PERMISSIONS = Object.freeze({
     PRODUCTS_DELETE: 'products.delete',
     PRODUCTS_VIEW_COST: 'products.view_cost',
     INVENTORY_ADJUST: 'inventory.adjust',
+    INVENTORY_COUNT: 'inventory.count',
 
     // Clientes / Fiado
     CUSTOMERS_CREDIT: 'customers.credit',
@@ -107,12 +109,13 @@ export const PERMISSIONS = Object.freeze({
 const ALL_PERMISSION_VALUES = Object.freeze(Object.values(PERMISSIONS));
 
 /**
- * Las 8 acciones operativas de mostrador que soportan el modelo de 3 estados:
+ * Las 9 acciones operativas de mostrador que soportan el modelo de 3 estados:
  *   - 'allow'    (Libre: ejecuta directo)
  *   - 'approval' (Con Carnet/PIN: se ve el botón con candado, pero pide aprobación al ejecutar)
  *   - 'deny'     (Oculto: no aparece en pantalla)
  */
 export const APPROVABLE_PERMISSIONS = Object.freeze([
+    PERMISSIONS.SALES_REMOVE_CART_ITEM,
     PERMISSIONS.SALES_VOID,
     PERMISSIONS.SALES_DISCOUNT,
     PERMISSIONS.SALES_FREE_AMOUNT,
@@ -156,6 +159,7 @@ export const ROLE_PERMISSIONS = Object.freeze({
         PERMISSIONS.TAB_REPORTS,
         PERMISSIONS.TAB_SETTINGS,
         PERMISSIONS.SALES_CREATE,
+        PERMISSIONS.SALES_REMOVE_CART_ITEM,
         PERMISSIONS.SALES_VOID,
         PERMISSIONS.SALES_DISCOUNT,
         PERMISSIONS.SALES_VIEW_ALL_CAJAS,
@@ -169,6 +173,7 @@ export const ROLE_PERMISSIONS = Object.freeze({
         PERMISSIONS.PRODUCTS_DELETE,
         PERMISSIONS.PRODUCTS_VIEW_COST,
         PERMISSIONS.INVENTORY_ADJUST,
+        PERMISSIONS.INVENTORY_COUNT,
         PERMISSIONS.CUSTOMERS_CREDIT,
         PERMISSIONS.CUSTOMERS_DELETE,
         PERMISSIONS.USERS_MANAGE_STAFF,
@@ -179,6 +184,7 @@ export const ROLE_PERMISSIONS = Object.freeze({
         PERMISSIONS.TAB_SUPPLIERS,
         PERMISSIONS.PRODUCTS_EDIT,
         PERMISSIONS.INVENTORY_ADJUST,
+        PERMISSIONS.INVENTORY_COUNT,
     ])),
 
     [ROLES.CAJERO]: Object.freeze(new Set([
@@ -187,6 +193,7 @@ export const ROLE_PERMISSIONS = Object.freeze({
         PERMISSIONS.TAB_PRODUCTS,
         PERMISSIONS.TAB_CUSTOMERS,
         PERMISSIONS.SALES_CREATE,
+        PERMISSIONS.SALES_REMOVE_CART_ITEM,
         PERMISSIONS.SALES_STAFF_GOODS,
         PERMISSIONS.SALES_FREE_AMOUNT,
         PERMISSIONS.SALES_CASH_ADVANCE,
@@ -397,6 +404,7 @@ export const PERMISSION_GROUPS = Object.freeze([
         title: 'Ventas y Caja',
         items: [
             { key: PERMISSIONS.SALES_CREATE, label: 'Cobrar ventas', description: 'Registrar ventas en caja.' },
+            { key: PERMISSIONS.SALES_REMOVE_CART_ITEM, label: 'Eliminar artículos de la cesta', description: 'Quitar productos, bajar cantidad a 0 o vaciar la cesta antes de cobrar.' },
             { key: PERMISSIONS.SALES_STAFF_GOODS, label: 'Ventas al personal en caja', description: 'Registrar mercancía a empleados con cargo a su sueldo.' },
             { key: PERMISSIONS.SALES_FREE_AMOUNT, label: 'Monto libre en caja', description: 'Cobrar montos manuales fuera del catálogo (Venta Libre).' },
             { key: PERMISSIONS.SALES_CASH_ADVANCE, label: 'Avances de efectivo', description: 'Entregar avances de efectivo desde la caja.' },
@@ -416,6 +424,7 @@ export const PERMISSION_GROUPS = Object.freeze([
             { key: PERMISSIONS.PRODUCTS_DELETE, label: 'Eliminar productos', description: 'Borrar productos del catálogo.' },
             { key: PERMISSIONS.PRODUCTS_VIEW_COST, label: 'Ver costos y valoración', description: 'Ver precios de costo y márgenes.' },
             { key: PERMISSIONS.INVENTORY_ADJUST, label: 'Ajustar mercancía y compras', description: 'Entradas, salidas y compras por lote.' },
+            { key: PERMISSIONS.INVENTORY_COUNT, label: 'Realizar conteo de mercancía', description: 'Contar productos físicamente (ciego o con referencia) para revisión del jefe.' },
         ],
     },
     {

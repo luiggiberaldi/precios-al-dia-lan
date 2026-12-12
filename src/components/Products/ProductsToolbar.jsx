@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { DUPLICATE_CODE_FILTER, findDuplicateCodeIndex } from '../../utils/barcodeAssign';
 import { INVENTORY_STOCK_FILTERS } from '../../utils/inventoryStockStatus';
-import { Store, Plus, Trash2, Pencil, Search, Percent, CheckSquare, Boxes, TrendingUp, DollarSign, PieChart, ChevronDown, ChevronUp, AlertTriangle, X, Wrench, GitMerge, ArrowUpDown, LayoutGrid, List, History, Sparkles } from 'lucide-react';
+import { Store, Plus, Trash2, Pencil, Search, Percent, CheckSquare, Boxes, TrendingUp, DollarSign, PieChart, ChevronDown, ChevronUp, AlertTriangle, X, Wrench, GitMerge, ArrowUpDown, LayoutGrid, List, History, Sparkles, ClipboardCheck } from 'lucide-react';
 import { CATEGORY_COLORS } from '../../config/categories';
 import { useProductContext } from '../../context/ProductContext';
 import { formatBs, formatCop } from '../../utils/calculatorUtils';
@@ -36,6 +36,9 @@ const ProductsToolbar = ({
     setIsStockBatchOpen,
     onOpenInvoiceImport,
     onOpenMovements,
+    canCountInventory = false,
+    pendingCountReview = 0,
+    onOpenInventoryCount,
     duplicateGroupCount = 0,
     onOpenDuplicateMerge,
     triggerHaptic,
@@ -298,8 +301,29 @@ const ProductsToolbar = ({
                     )}
                 </div>
 
-                {/* LADO DERECHO: Movimientos + Herramientas en Lote + Toggle Vista + Botón Nuevo */}
+                {/* LADO DERECHO: Conteo + Movimientos + Herramientas en Lote + Toggle Vista + Botón Nuevo */}
                 <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 ml-auto">
+                    {canCountInventory && onOpenInventoryCount && (
+                        <button
+                            type="button"
+                            data-testid="toolbar-open-inventory-count"
+                            onClick={() => { triggerHaptic && triggerHaptic(); onOpenInventoryCount(); }}
+                            className="relative min-h-[40px] sm:min-h-[38px] px-2.5 sm:px-3 rounded-xl border border-brand/30 bg-brand-light/60 dark:bg-brand/15 text-brand-dark dark:text-brand hover:bg-brand hover:text-white text-xs font-black inline-flex items-center gap-1.5 shadow-2xs active:scale-95 transition-all cursor-pointer"
+                            title="Conteo de mercancía"
+                            aria-label="Conteo de mercancía"
+                        >
+                            <ClipboardCheck size={15} className="shrink-0" />
+                            <span className="hidden sm:inline">Conteo</span>
+                            {pendingCountReview > 0 && (
+                                <span
+                                    data-testid="toolbar-count-pending-badge"
+                                    className="px-1.5 py-0.5 rounded-full text-[10px] font-black bg-amber-500 text-white leading-none"
+                                >
+                                    {pendingCountReview}
+                                </span>
+                            )}
+                        </button>
+                    )}
                     {onOpenMovements && (
                         <button
                             type="button"

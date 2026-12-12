@@ -247,6 +247,8 @@ export default function SalesView({ triggerHaptic, isActive }) {
     const canCredit = canWithApproval(PERMISSIONS.CUSTOMERS_CREDIT);
     const needsCreditApproval = needsApproval(PERMISSIONS.CUSTOMERS_CREDIT);
     const canSell = can(PERMISSIONS.SALES_CREATE);
+    const canRemoveCartItem = canWithApproval(PERMISSIONS.SALES_REMOVE_CART_ITEM);
+    const needsRemoveCartItemApproval = needsApproval(PERMISSIONS.SALES_REMOVE_CART_ITEM);
     const canAdjustInventory = can(PERMISSIONS.INVENTORY_ADJUST);
     const canEditProducts = can(PERMISSIONS.PRODUCTS_EDIT);
 
@@ -884,14 +886,40 @@ export default function SalesView({ triggerHaptic, isActive }) {
 
     const updateQty = useCallback((id, delta) => {
         triggerHaptic && triggerHaptic();
+
+        const currentCart = cartRef.current;
+        const targetCartItem = currentCart.find(i => i.id === id);
+        if (delta < 0 && targetCartItem) {
+            const nextQty = adjustStockValue(targetCartItem.qty, delta, isGranelProduct(targetCartItem));
+            if (nextQty <= 0) {
+                if (!canRemoveCartItem) {
+                    playError();
+                    showToast('No tienes permiso para eliminar artículos de la cesta.', 'warning');
+                    return;
+                }
+                if (needsRemoveCartItemApproval) {
+                    requestActionApproval({
+                        permission: PERMISSIONS.SALES_REMOVE_CART_ITEM,
+                        actionLabel: 'eliminar artículo de la cesta',
+                        summary: `Quitar «${targetCartItem.name || 'Artículo'}» de la cesta`,
+                        onConfirm: () => {
+                            triggerHaptic && triggerHaptic();
+                            playRemove();
+                            setCart(prev => prev.filter(i => i.id !== id));
+                        },
+                    });
+                    return;
+                }
+            }
+        }
+
         if (delta < 0) playRemove();
 
         const allowNeg = localStorage.getItem('allow_negative_stock') === 'true';
 
         // Pre-check stock BEFORE setCart to avoid React StrictMode double toast
         if (!allowNeg && delta > 0) {
-            const currentCart = cartRef.current;
-            const cartItem = currentCart.find(i => i.id === id);
+            const cartItem = targetCartItem;
             if (cartItem) {
                 const originalId = cartItem._originalId || cartItem.id;
                 const productData = products.find(p => p.id === originalId);
@@ -924,13 +952,60 @@ export default function SalesView({ triggerHaptic, isActive }) {
             const newQty = adjustStockValue(i.qty, delta, isGranelProduct(i));
             return newQty <= 0 ? null : { ...i, qty: newQty };
         }).filter(Boolean));
-    }, [triggerHaptic, playRemove, playError, products]);
+    }, [triggerHaptic, playRemove, playError, products, canRemoveCartItem, needsRemoveCartItemApproval, requestActionApproval]);
 
     const removeFromCart = useCallback((id) => {
+        if (!canRemoveCartItem) {
+            playError();
+            showToast('No tienes permiso para eliminar artículos de la cesta.', 'warning');
+            return false;
+        }
+        const targetItem = cartRef.current.find(i => i.id === id);
+        if (needsRemoveCartItemApproval) {
+            requestActionApproval({
+                permission: PERMISSIONS.SALES_REMOVE_CART_ITEM,
+                actionLabel: 'eliminar artículo de la cesta',
+                summary: `Quitar «${targetItem?.name || 'Artículo'}» de la cesta`,
+                onConfirm: () => {
+                    triggerHaptic && triggerHaptic();
+                    playRemove();
+                    setCart(prev => prev.filter(i => i.id !== id));
+                },
+            });
+            return false;
+        }
         triggerHaptic && triggerHaptic();
         playRemove();
         setCart(prev => prev.filter(i => i.id !== id));
-    }, [triggerHaptic, playRemove]);
+        return true;
+    }, [triggerHaptic, playRemove, playError, canRemoveCartItem, needsRemoveCartItemApproval, requestActionApproval]);
+
+    const handleRequestClearCart = useCallback(() => {
+        if (!canRemoveCartItem) {
+            playError();
+            showToast('No tienes permiso para vaciar la cesta.', 'warning');
+            return;
+        }
+        triggerHaptic && triggerHaptic();
+        if (needsRemoveCartItemApproval) {
+            const count = cartRef.current.length;
+            requestActionApproval({
+                permission: PERMISSIONS.SALES_REMOVE_CART_ITEM,
+                actionLabel: 'vaciar la cesta',
+                summary: `Vaciar toda la cesta (${count} artículo${count === 1 ? '' : 's'})`,
+                onConfirm: () => {
+                    playRemove();
+                    setCart([]);
+                    setDiscount({ type: 'percentage', value: 0 });
+                    setSelectedCustomerId('');
+                    setShowClearCartConfirm(false);
+                    setCartSelectedIndex(-1);
+                },
+            });
+            return;
+        }
+        setShowClearCartConfirm(true);
+    }, [canRemoveCartItem, needsRemoveCartItemApproval, playError, playRemove, triggerHaptic, requestActionApproval, setCart, setDiscount]);
 
     const restoreCartItem = useCallback((item, index = 0) => {
         if (!item) return;
@@ -1062,7 +1137,8 @@ export default function SalesView({ triggerHaptic, isActive }) {
         todayAperturaData, showCheckout, showReceipt, hierarchyPending, weightPending,
         showClearCartConfirm, showCustomAmountModal, showRateConfig, showKeyboardHelp,
         showDiscountModal, showHoldsModal, showCashAdvanceModal, showEmployeeGoodsModal,
-        searchInputRef, setCartSelectedIndex, setShowClearCartConfirm,
+        searchInputRef, setCartSelectedIndex,
+        setShowClearCartConfirm: (open) => { if (open) handleRequestClearCart(); else setShowClearCartConfirm(false); },
         cartRef, setShowCheckout: canSell ? setShowCheckout : () => {}, cartSelectedIndex, updateQty, removeFromCart,
         onOpenCustomAmount: canFreeAmount ? () => setShowCustomAmountModal(true) : null,
         onOpenDiscount: canRequestDiscount ? handleRequestDiscount : null,
@@ -1345,7 +1421,7 @@ export default function SalesView({ triggerHaptic, isActive }) {
                                     products={products}
                                     categories={categories}
                                     salesVelocityMap={salesVelocityMap}
-                                    onClearCart={() => { triggerHaptic && triggerHaptic(); setShowClearCartConfirm(true); }}
+                                    onClearCart={canRemoveCartItem ? handleRequestClearCart : null}
                                     onHoldCart={handleHoldCart}
                                     pendingCartsCount={pendingCarts.length}
                                     onRestoreHold={handleRestoreHold}
@@ -1372,8 +1448,9 @@ export default function SalesView({ triggerHaptic, isActive }) {
                         checkoutDisabled={!canSell}
                         checkoutDisabledReason={!canSell ? 'Sin permiso para cobrar' : ''}
                         updateQty={updateQty} removeFromCart={removeFromCart} onRestoreItem={restoreCartItem}
+                        canRemoveItems={canRemoveCartItem} removeRequiresAuth={needsRemoveCartItemApproval}
                         onCheckout={() => { triggerHaptic && triggerHaptic(); setShowCheckout(true); }}
-                        onClearCart={() => { triggerHaptic && triggerHaptic(); setShowClearCartConfirm(true); }}
+                        onClearCart={canRemoveCartItem ? handleRequestClearCart : null}
                         triggerHaptic={triggerHaptic}
                         cartSelectedIndex={cartSelectedIndex}
                         copEnabled={copEnabled}
@@ -1434,17 +1511,14 @@ export default function SalesView({ triggerHaptic, isActive }) {
                                     <ShoppingCart size={20} className="text-brand" /> Cesta Actual
                                 </h3>
                                 <div className="flex items-center gap-1.5">
-                                    {cart.length > 0 && (
+                                    {canRemoveCartItem && cart.length > 0 && (
                                         <button
                                             type="button"
-                                            onClick={() => {
-                                                triggerHaptic && triggerHaptic();
-                                                setShowClearCartConfirm(true);
-                                            }}
+                                            onClick={handleRequestClearCart}
                                             className="flex items-center gap-1 py-1.5 px-3 bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-900/60 rounded-xl text-xs font-bold transition-all active:scale-95 border border-rose-200/50 dark:border-rose-900/40"
-                                            title="Vaciar toda la cesta"
+                                            title={needsRemoveCartItemApproval ? 'Vaciar toda la cesta (requiere Carnet/PIN)' : 'Vaciar toda la cesta'}
                                         >
-                                            <Trash2 size={14} />
+                                            {needsRemoveCartItemApproval ? <Lock size={13} /> : <Trash2 size={14} />}
                                             <span>Vaciar</span>
                                         </button>
                                     )}
@@ -1469,8 +1543,9 @@ export default function SalesView({ triggerHaptic, isActive }) {
                                 checkoutDisabled={!canSell}
                                 checkoutDisabledReason={!canSell ? 'Sin permiso para cobrar' : ''}
                                 updateQty={updateQty} removeFromCart={removeFromCart} onRestoreItem={restoreCartItem}
+                                canRemoveItems={canRemoveCartItem} removeRequiresAuth={needsRemoveCartItemApproval}
                                 onCheckout={() => { triggerHaptic && triggerHaptic(); setShowCheckout(true); setIsCartSheetOpen(false); }}
-                                onClearCart={() => { triggerHaptic && triggerHaptic(); setShowClearCartConfirm(true); }}
+                                onClearCart={canRemoveCartItem ? handleRequestClearCart : null}
                                 triggerHaptic={triggerHaptic}
                                 cartSelectedIndex={cartSelectedIndex}
                                 copEnabled={copEnabled}

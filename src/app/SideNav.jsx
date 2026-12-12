@@ -9,7 +9,6 @@ import SoundToggleButton from '../components/SoundToggleButton';
 import ConfirmModal from '../components/ConfirmModal';
 import MyPayrollModal from '../components/Payroll/MyPayrollModal';
 import SafeImg from '../components/SafeImg';
-import { NUBE_BRAND } from '../nube/brand';
 import { getRoleLabel } from '../security/permissions';
 import { isLanModeEnabled, getSavedLanRole, isLocalMasterUrl } from '../lan/lanConfig';
 import { storageService } from '../utils/storageService';
@@ -163,7 +162,12 @@ export default function SideNav({ tabs, activeTab, setActiveTab, triggerHaptic, 
             {!collapsed && (
               <div className="leading-tight min-w-0">
                 <p className="text-sm font-black text-slate-800 dark:text-white truncate">Precios al Día</p>
-                <p className="text-[10px] font-bold tracking-widest text-brand uppercase">{NUBE_BRAND.edition}</p>
+                <p
+                  data-testid="sidenav-app-version"
+                  className="text-[10px] font-bold tracking-wider text-brand tabular-nums"
+                >
+                  v{import.meta.env.VITE_APP_VERSION || '2.0.6'}
+                </p>
               </div>
             )}
           </div>

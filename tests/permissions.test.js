@@ -201,7 +201,7 @@ describe('RBAC permissions engine', () => {
         });
 
         it('returns default approval mode for CAJERO on SALES_VOID and SALES_DISCOUNT', () => {
-            expect(APPROVABLE_PERMISSIONS).toHaveLength(8);
+            expect(APPROVABLE_PERMISSIONS).toHaveLength(9);
             expect(permissionMode({ rol: 'CAJERO' }, PERMISSIONS.SALES_VOID)).toBe('approval');
             expect(permissionMode({ rol: 'CAJERO' }, PERMISSIONS.SALES_DISCOUNT)).toBe('approval');
             expect(needsApproval({ rol: 'CAJERO' }, PERMISSIONS.SALES_VOID)).toBe(true);

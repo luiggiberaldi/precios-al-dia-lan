@@ -32,7 +32,22 @@ const EMPTY_CONFIG = Object.freeze({
     allowQuickAuth: true,
     rolePacks: {},
     memberPacks: {},
+    countModes: { roles: {}, members: {} },
+    knownPermissions: [],
 });
+
+/**
+ * Permisos nuevos que deben venir activos de fábrica para ciertos roles incluso
+ * si el dueño ya había personalizado la matriz de ese rol antes de esta actualización.
+ */
+const DEFAULT_ON_MIGRATION_PERMS = Object.freeze([
+    Object.freeze({
+        permission: 'sales.remove_cart_item',
+        roles: Object.freeze(['ENCARGADO', 'CAJERO']),
+    }),
+]);
+
+const MIGRATION_PERM_KEYS = Object.freeze(DEFAULT_ON_MIGRATION_PERMS.map((m) => m.permission));
 
 function getStorage(storage) {
     if (storage) return storage;
@@ -51,14 +66,34 @@ export function readRbacConfig(storage) {
         if (!raw) return { ...EMPTY_CONFIG };
         const parsed = JSON.parse(raw);
         if (!parsed || typeof parsed !== 'object') return { ...EMPTY_CONFIG };
+        const rawRolePermissions = parsed.rolePermissions && typeof parsed.rolePermissions === 'object' ? { ...parsed.rolePermissions } : {};
+        const roleApprovalPermissions = parsed.roleApprovalPermissions && typeof parsed.roleApprovalPermissions === 'object' ? parsed.roleApprovalPermissions : {};
+        const knownPermissions = Array.isArray(parsed.knownPermissions) ? parsed.knownPermissions : [];
+
+        for (const { permission, roles } of DEFAULT_ON_MIGRATION_PERMS) {
+            if (knownPermissions.includes(permission)) continue;
+            for (const role of roles) {
+                const customList = rawRolePermissions[role];
+                if (!Array.isArray(customList) || customList.includes(permission)) continue;
+                const approvalList = roleApprovalPermissions[role];
+                if (Array.isArray(approvalList) && approvalList.includes(permission)) continue;
+                rawRolePermissions[role] = [...customList, permission];
+            }
+        }
+
         return {
-            rolePermissions: parsed.rolePermissions && typeof parsed.rolePermissions === 'object' ? parsed.rolePermissions : {},
-            roleApprovalPermissions: parsed.roleApprovalPermissions && typeof parsed.roleApprovalPermissions === 'object' ? parsed.roleApprovalPermissions : {},
+            rolePermissions: rawRolePermissions,
+            roleApprovalPermissions,
             memberOverrides: parsed.memberOverrides && typeof parsed.memberOverrides === 'object' ? parsed.memberOverrides : {},
             memberBadges: parsed.memberBadges && typeof parsed.memberBadges === 'object' ? parsed.memberBadges : {},
             allowQuickAuth: parsed.allowQuickAuth !== false,
             rolePacks: parsed.rolePacks && typeof parsed.rolePacks === 'object' ? parsed.rolePacks : {},
             memberPacks: parsed.memberPacks && typeof parsed.memberPacks === 'object' ? parsed.memberPacks : {},
+            countModes: {
+                roles: parsed.countModes?.roles && typeof parsed.countModes.roles === 'object' ? parsed.countModes.roles : {},
+                members: parsed.countModes?.members && typeof parsed.countModes.members === 'object' ? parsed.countModes.members : {},
+            },
+            knownPermissions,
         };
     } catch {
         return { ...EMPTY_CONFIG };
@@ -96,6 +131,7 @@ export function setRolePermission(role, permission, allowed, defaultPermissionsS
             ...cfg.rolePermissions,
             [role]: [...set],
         },
+        knownPermissions: [...new Set([...(cfg.knownPermissions || []), ...MIGRATION_PERM_KEYS])],
     }, storage);
 }
 
@@ -138,6 +174,7 @@ export function setRolePermissionMode(role, permission, mode, defaultPermissions
             ...cfg.roleApprovalPermissions,
             [role]: [...approvalSet],
         },
+        knownPermissions: [...new Set([...(cfg.knownPermissions || []), ...MIGRATION_PERM_KEYS])],
     }, storage);
 }
 
@@ -321,4 +358,68 @@ export function countPackMembers(storage) {
     const out = {};
     for (const p of Object.values(readRbacConfig(storage).memberPacks)) out[p] = (out[p] || 0) + 1;
     return out;
+}
+
+const VALID_COUNT_MODES = new Set(['blind', 'visible']);
+
+function normalizeCountRole(role) {
+    const r = String(role || '').trim().toUpperCase();
+    if (r === 'ADMIN' || r === 'DUENO' || r === 'DUEÑO' || r === 'OWNER') return 'DUENO';
+    if (r === 'ADMINISTRADOR' || r === 'ENCARGADO' || r === 'SUPERVISOR') return 'ENCARGADO';
+    if (r === 'INVENTARIO' || r === 'ALMACENISTA') return 'INVENTARIO';
+    return 'CAJERO';
+}
+
+/** Modo de conteo configurado para un puesto (`blind` por defecto para puestos no-jefe). */
+export function getRoleCountMode(role, storage) {
+    const norm = normalizeCountRole(role);
+    if (norm === 'DUENO') return 'visible';
+    const cfg = readRbacConfig(storage);
+    const saved = cfg.countModes?.roles?.[norm];
+    return VALID_COUNT_MODES.has(saved) ? saved : 'blind';
+}
+
+/** Cambia el modo de conteo (`blind` | `visible`) de un puesto que no sea Dueño. */
+export function setRoleCountMode(role, mode, storage) {
+    const norm = normalizeCountRole(role);
+    if (norm === 'DUENO' || !VALID_COUNT_MODES.has(mode)) return;
+    const cfg = readRbacConfig(storage);
+    saveRbacConfig({
+        ...cfg,
+        countModes: {
+            roles: { ...(cfg.countModes?.roles || {}), [norm]: mode },
+            members: { ...(cfg.countModes?.members || {}) },
+        },
+    }, storage);
+}
+
+/** Modo de conteo efectivo de un empleado (`DUENO` siempre `visible`; prioridad: empleado > puesto > `blind`). */
+export function getMemberCountMode(userOrMember, storage) {
+    if (!userOrMember) return 'visible';
+    const roleRaw = typeof userOrMember === 'string'
+        ? userOrMember
+        : (userOrMember.rol || userOrMember.role || '');
+    const norm = normalizeCountRole(roleRaw);
+    if (norm === 'DUENO') return 'visible';
+    const cfg = readRbacConfig(storage);
+    const id = typeof userOrMember === 'object' ? (userOrMember.id ?? userOrMember.memberId ?? null) : null;
+    if (id !== null && id !== undefined) {
+        const memberSaved = cfg.countModes?.members?.[String(id)];
+        if (VALID_COUNT_MODES.has(memberSaved)) return memberSaved;
+    }
+    const roleSaved = cfg.countModes?.roles?.[norm];
+    return VALID_COUNT_MODES.has(roleSaved) ? roleSaved : 'blind';
+}
+
+/** Cambia el modo de conteo (`blind` | `visible`) para un empleado específico. */
+export function setMemberCountMode(memberId, mode, storage) {
+    if (memberId === null || memberId === undefined || !VALID_COUNT_MODES.has(mode)) return;
+    const cfg = readRbacConfig(storage);
+    saveRbacConfig({
+        ...cfg,
+        countModes: {
+            roles: { ...(cfg.countModes?.roles || {}) },
+            members: { ...(cfg.countModes?.members || {}), [String(memberId)]: mode },
+        },
+    }, storage);
 }

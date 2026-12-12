@@ -1,5 +1,6 @@
-import { AlertTriangle, CheckCircle2, Clock, Monitor } from 'lucide-react';
-import { hora } from './SupervisorPagination';
+import { useState } from 'react';
+import { AlertTriangle, CheckCircle2, ClipboardCheck, ChevronDown, ChevronUp, Clock, EyeOff, Eye, Monitor } from 'lucide-react';
+import { hora, usd } from './SupervisorPagination';
 
 function roleLabel(role) {
     if (role === 'principal') return 'Caja principal';
@@ -25,8 +26,17 @@ function commandLabel(action) {
 export default function SupervisorControlPanel({ data, canEdit = true, onResolveDiscrepancy, onResolveAllDiscrepancies }) {
     const devices = Array.isArray(data?.devices) ? data.devices : [];
     const discrepancies = Array.isArray(data?.discrepancies) ? data.discrepancies : [];
+    const inventoryCounts = Array.isArray(data?.inventoryCounts) ? data.inventoryCounts : [];
     const recentCommands = Array.isArray(data?.recentCommands) ? data.recentCommands : [];
     const pushedAt = data?.pushedAt || null;
+    const [expandedCountId, setExpandedCountId] = useState(null);
+
+    const countStatusMeta = (status) => {
+        if (status === 'approved') return { label: 'Aprobado', cls: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300' };
+        if (status === 'rejected') return { label: 'Rechazado', cls: 'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300' };
+        if (status === 'assigned') return { label: 'Asignado', cls: 'bg-sky-50 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300' };
+        return { label: 'Pendiente', cls: 'bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300' };
+    };
 
     return (
         <div className="space-y-4" data-testid="supervisor-control-panel">
@@ -158,6 +168,116 @@ export default function SupervisorControlPanel({ data, canEdit = true, onResolve
                     </ul>
                 ) : (
                     <p className="text-xs text-slate-400">Todo el inventario cuadra sin diferencias.</p>
+                )}
+            </div>
+
+            <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 p-4 space-y-2.5" data-testid="supervisor-control-counts">
+                <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                        <ClipboardCheck size={16} className="text-brand" />
+                        <h3 className="text-xs font-black uppercase tracking-wider text-slate-500">
+                            Conteos de mercancía ({inventoryCounts.length})
+                        </h3>
+                    </div>
+                </div>
+                {inventoryCounts.length > 0 ? (
+                    <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+                        {inventoryCounts.map((cnt) => {
+                            const st = countStatusMeta(cnt.status);
+                            const expanded = expandedCountId === cnt.id;
+                            const sum = cnt.summary || {};
+                            const items = Array.isArray(cnt.items) ? cnt.items : [];
+                            const netDiff = Number(sum.netDiffUnits) || 0;
+                            const netCost = Number(sum.netDiffCostUsd) || 0;
+                            return (
+                                <li key={cnt.id} className="py-2.5 space-y-2" data-testid={`supervisor-count-row-${cnt.id}`}>
+                                    <button
+                                        type="button"
+                                        onClick={() => setExpandedCountId(expanded ? null : cnt.id)}
+                                        className="w-full text-left flex items-start justify-between gap-2 cursor-pointer"
+                                    >
+                                        <div className="min-w-0 flex-1">
+                                            <div className="flex flex-wrap items-center gap-1.5">
+                                                <span className="text-xs font-black text-slate-800 dark:text-white truncate">{cnt.title || 'Conteo'}</span>
+                                                <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${st.cls}`}>{st.label}</span>
+                                                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                                                    {cnt.mode === 'blind' ? <EyeOff size={10} /> : <Eye size={10} />}
+                                                    {cnt.mode === 'blind' ? 'Ciego' : 'Visible'}
+                                                </span>
+                                            </div>
+                                            <p className="text-[11px] text-slate-500 mt-0.5">
+                                                {cnt.countedBy?.name ? `Contó: ${cnt.countedBy.name}` : `Creado por: ${cnt.createdBy?.name || '—'}`}
+                                                {' · '}
+                                                {hora(cnt.submittedAt || cnt.createdAt)}
+                                                {' · '}
+                                                {sum.countedItems ?? items.length}/{sum.totalItems ?? items.length} art.
+                                            </p>
+                                            <div className="flex flex-wrap items-center gap-2 mt-1 text-[11px] font-bold">
+                                                {(sum.shortageItems || 0) > 0 && (
+                                                    <span className="text-rose-600 dark:text-rose-400">{sum.shortageItems} faltante(s)</span>
+                                                )}
+                                                {(sum.surplusItems || 0) > 0 && (
+                                                    <span className="text-emerald-600 dark:text-emerald-400">{sum.surplusItems} sobrante(s)</span>
+                                                )}
+                                                {(sum.shortageItems || 0) === 0 && (sum.surplusItems || 0) === 0 && (sum.countedItems || 0) > 0 && (
+                                                    <span className="text-emerald-600 dark:text-emerald-400">Todo cuadra exacto</span>
+                                                )}
+                                                {netDiff !== 0 && (
+                                                    <span className="font-mono tabular-nums text-slate-600 dark:text-slate-300">
+                                                        Dif: {netDiff > 0 ? `+${netDiff}` : netDiff} uds{netCost !== 0 ? ` (${netCost > 0 ? '+' : '-'}${usd(Math.abs(netCost))})` : ''}
+                                                    </span>
+                                                )}
+                                            </div>
+                                        </div>
+                                        <span className="text-slate-400 shrink-0 pt-0.5">
+                                            {expanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+                                        </span>
+                                    </button>
+                                    {expanded && items.length > 0 && (
+                                        <div className="rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-100 dark:border-slate-800 overflow-hidden">
+                                            <table className="w-full text-[11px]">
+                                                <thead className="bg-slate-100/80 dark:bg-slate-800/80 text-slate-500 font-black">
+                                                    <tr>
+                                                        <th className="text-left px-2.5 py-1.5">Artículo</th>
+                                                        <th className="text-right px-2 py-1.5">Sistema</th>
+                                                        <th className="text-right px-2 py-1.5">Contado</th>
+                                                        <th className="text-right px-2.5 py-1.5">Dif.</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
+                                                    {items.map((it) => {
+                                                        const diff = Number(it.diffQty) || 0;
+                                                        return (
+                                                            <tr key={it.productId}>
+                                                                <td className="px-2.5 py-1.5 font-bold text-slate-700 dark:text-slate-200 max-w-[140px] truncate">{it.name}</td>
+                                                                <td className="px-2 py-1.5 text-right font-mono tabular-nums text-slate-500">{it.expectedQty}</td>
+                                                                <td className="px-2 py-1.5 text-right font-mono tabular-nums font-black text-slate-800 dark:text-white">
+                                                                    {it.countedQty === null || it.countedQty === undefined ? '—' : it.countedQty}
+                                                                </td>
+                                                                <td className={`px-2.5 py-1.5 text-right font-mono tabular-nums font-black ${
+                                                                    diff < 0 ? 'text-rose-600' : diff > 0 ? 'text-emerald-600' : 'text-slate-400'
+                                                                }`}>
+                                                                    {it.countedQty === null || it.countedQty === undefined ? '—' : (diff > 0 ? `+${diff}` : diff)}
+                                                                </td>
+                                                            </tr>
+                                                        );
+                                                    })}
+                                                </tbody>
+                                            </table>
+                                            {(cnt.note || cnt.reviewNote) && (
+                                                <div className="px-2.5 py-1.5 border-t border-slate-100 dark:border-slate-800 text-[10px] text-slate-500 space-y-0.5">
+                                                    {cnt.note && <p><strong>Nota:</strong> {cnt.note}</p>}
+                                                    {cnt.reviewNote && <p><strong>Revisión:</strong> {cnt.reviewNote}</p>}
+                                                </div>
+                                            )}
+                                        </div>
+                                    )}
+                                </li>
+                            );
+                        })}
+                    </ul>
+                ) : (
+                    <p className="text-xs text-slate-400">Todavía no hay conteos de mercancía registrados.</p>
                 )}
             </div>
         </div>

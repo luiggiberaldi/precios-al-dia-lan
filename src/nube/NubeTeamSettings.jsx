@@ -20,6 +20,7 @@ import RbacConfigPanel from '../components/Settings/RbacConfigPanel';
 import RolePacksEditor from '../components/Settings/RolePacksEditor';
 import {
     can as canPerm,
+    PERMISSIONS,
     PERMISSION_GROUPS,
     ROLE_PERMISSIONS,
     normalizeRole,
@@ -29,6 +30,8 @@ import {
     listRolePacks,
     assignMemberPack,
     getMemberPack,
+    getMemberCountMode,
+    setMemberCountMode,
     setMemberPermissionOverride,
     readRbacConfig,
     RBAC_UPDATED_EVENT,
@@ -393,27 +396,71 @@ export default function NubeTeamSettings({ autoLockMinutes, setAutoLockMinutes, 
                                         <h4 className="text-[11px] font-black uppercase tracking-wider text-slate-400 px-1">{group.title}</h4>
                                         {group.items.map((item) => {
                                             const active = canPerm(appUser, item.key, { requireLogin: true });
+                                            const isCountPerm = item.key === PERMISSIONS.INVENTORY_COUNT && m.role !== 'dueno';
+                                            const memberCountMode = isCountPerm ? getMemberCountMode(appUser) : null;
                                             return (
-                                                <button
-                                                    key={item.key}
-                                                    type="button"
-                                                    onClick={() => {
-                                                        setMemberPermissionOverride(m.id, item.key, !active, effectiveBaseHas(item.key));
-                                                        triggerHaptic?.();
-                                                    }}
-                                                    className={`w-full flex items-center justify-between gap-3 px-3 py-2 rounded-xl border text-left transition-all ${active
-                                                        ? 'bg-emerald-50/70 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-800/40'
-                                                        : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800'
-                                                    }`}
-                                                >
-                                                    <div className="min-w-0">
-                                                        <p className="text-xs font-bold text-slate-800 dark:text-white">{item.label}</p>
-                                                        <p className="text-[10px] text-slate-500 dark:text-slate-400 leading-snug">{item.description}</p>
-                                                    </div>
-                                                    <span className={`px-2 py-0.5 rounded-lg text-[10px] font-black uppercase shrink-0 ${active ? 'bg-emerald-600 text-white' : 'bg-slate-200 dark:bg-slate-800 text-slate-500'}`}>
-                                                        {active ? 'Sí' : 'No'}
-                                                    </span>
-                                                </button>
+                                                <div key={item.key} className="space-y-1.5">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            setMemberPermissionOverride(m.id, item.key, !active, effectiveBaseHas(item.key));
+                                                            triggerHaptic?.();
+                                                        }}
+                                                        className={`w-full flex items-center justify-between gap-3 px-3 py-2 rounded-xl border text-left transition-all ${active
+                                                            ? 'bg-emerald-50/70 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-800/40'
+                                                            : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800'
+                                                        }`}
+                                                    >
+                                                        <div className="min-w-0">
+                                                            <p className="text-xs font-bold text-slate-800 dark:text-white">{item.label}</p>
+                                                            <p className="text-[10px] text-slate-500 dark:text-slate-400 leading-snug">{item.description}</p>
+                                                        </div>
+                                                        <span className={`px-2 py-0.5 rounded-lg text-[10px] font-black uppercase shrink-0 ${active ? 'bg-emerald-600 text-white' : 'bg-slate-200 dark:bg-slate-800 text-slate-500'}`}>
+                                                            {active ? 'Sí' : 'No'}
+                                                        </span>
+                                                    </button>
+                                                    {isCountPerm && active && (
+                                                        <div
+                                                            data-testid={`member-count-mode-${m.id}`}
+                                                            className="ml-2 pl-2.5 border-l-2 border-brand/30 flex flex-wrap items-center justify-between gap-2 py-1.5 px-2.5 rounded-xl bg-brand-light/40 dark:bg-slate-900/70"
+                                                        >
+                                                            <div className="min-w-0">
+                                                                <p className="text-[11px] font-black text-slate-700 dark:text-slate-200">
+                                                                    Tipo de conteo
+                                                                </p>
+                                                                <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                                                                    {memberCountMode === 'blind'
+                                                                        ? 'Ciego: no ve la existencia del sistema al contar.'
+                                                                        : 'Visible: ve la existencia del sistema como referencia.'}
+                                                                </p>
+                                                            </div>
+                                                            <div className="inline-flex items-center rounded-lg bg-slate-200/80 dark:bg-slate-800 p-0.5 shrink-0">
+                                                                <button
+                                                                    type="button"
+                                                                    data-testid={`member-count-mode-${m.id}-blind`}
+                                                                    onClick={() => { setMemberCountMode(m.id, 'blind'); triggerHaptic?.(); }}
+                                                                    className={`px-2.5 py-1 rounded-md text-[10px] font-black uppercase transition-all cursor-pointer ${memberCountMode === 'blind'
+                                                                        ? 'bg-brand text-white shadow-xs'
+                                                                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                                                                    }`}
+                                                                >
+                                                                    Ciego
+                                                                </button>
+                                                                <button
+                                                                    type="button"
+                                                                    data-testid={`member-count-mode-${m.id}-visible`}
+                                                                    onClick={() => { setMemberCountMode(m.id, 'visible'); triggerHaptic?.(); }}
+                                                                    className={`px-2.5 py-1 rounded-md text-[10px] font-black uppercase transition-all cursor-pointer ${memberCountMode === 'visible'
+                                                                        ? 'bg-emerald-600 text-white shadow-xs'
+                                                                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                                                                    }`}
+                                                                >
+                                                                    Visible
+                                                                </button>
+                                                            </div>
+                                                        </div>
+                                                    )}
+                                                </div>
                                             );
                                         })}
                                     </div>

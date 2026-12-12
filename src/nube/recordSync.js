@@ -33,6 +33,8 @@ export const SYNCED_KEYS = Object.freeze({
     pdn_business_config_v1: { collection: 'settings', kind: 'object', keep: [] },
     // Ventas en espera compartidas entre cajas (requiere migración 022 en el servidor).
     bodega_pending_holds_v1: { collection: 'holds', kind: 'list', keep: [], optional: true },
+    // Conteos de mercancía (ciegos o visibles) compartidos entre cajas y PWA Supervisor (migración 038).
+    bodega_inventory_counts_v1: { collection: 'inventory_counts', kind: 'list', keep: [], sortDescBy: 'createdAt', maxSyncItems: 100, optional: true },
     // Bitácora de actividad compartida (append-only, últimas entradas recientes; migración 022).
     abasto_audit_log_v1: { collection: 'audit', kind: 'list', keep: [], appendOnly: true, sortDescBy: 'ts', maxSyncItems: 400, optional: true },
     // F5: el turno de caja (ventas, apertura, gastos, aportes, cobros…). Cada caja SUBE lo

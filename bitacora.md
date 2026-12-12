@@ -1461,3 +1461,37 @@
 - `tests/lan/lanDirectCable.test.js` (nuevo): pruebas para detección de cable directo, prioridad frente a router y auto-reconexión validada por `accountId`.
 **Verificación:** `vitest` (`lanDirectCable` 3/3, `lanNetworkAddresses` 5/5, `lanOfflineBoot` 2/2, `nubeGate` 11/11), `eslint` (`0` errores) y `bun run docs:check`. No verificado aún físicamente con un cable Ethernet entre dos PC Windows.
 - Release `v2.3.32`: versión actualizada en `desktop/package.json`, `AGENT.md` y `docs/ESTADO-ACTUAL.md` (cable LAN directo PC-a-PC automático con `169.254.x.x` y auto-reconexión segura por `accountId`).
+
+
+## 2026-12-12 — Fix doble suma visual de stock al confirmar (30 → 40 → 35)
+
+**Contexto:** el dueño detectó en video que al ajustar stock de `30` a `35` (`+5`), durante un instante se mostraba `40` y luego bajaba a `35`.
+**Causa raíz:** al pulsar *Confirmar*, `baseAdjustStock` actualizaba `p.stock` a `35` de inmediato mientras `flushNubeStockNow()` seguía en vuelo, pero `pendingDelta (+5)` no se limpiaba hasta terminar el `await`, haciendo que `previewStock` sumara `35 + 5 = 40` durante esos milisegundos.
+**Cambios:**
+- `src/components/Products/ProductCard.jsx`: congela `{ from, to }` en `confirmingSnapshot` mientras `confirming` está activo para mantener clavado `30 → 35` y el número en `35` hasta que termina la confirmación.
+- `src/components/Products/ProductsTable.jsx`: congela `confirmingTarget` y oculta el badge `+delta` mientras confirma para evitar mostrar `35` junto a `+5`.
+- `tests/salesAndInventoryMultilevel.test.jsx`: agregada prueba de regresión reproduciendo el ajuste asíncrono `30 → 35` sin mostrar nunca `40`.
+**Verificación:** `vitest` (`salesAndInventoryMultilevel` y `productsTable`), `eslint` (`0` errores) y `bun run docs:check`.
+- `src/app/SideNav.jsx`: reemplazada la etiqueta técnica `LAN` debajo de *Precios al Día* por la versión actual (`v{VITE_APP_VERSION}`), coherente con la PWA del Supervisor.
+
+
+## 2026-12-12 — Módulo de Conteo de Mercancía (Ciego / Visible, aprobación del Jefe y vista en PWA Supervisor)
+
+**Contexto:** el dueño pidió crear un módulo de conteo físico de mercancía donde, al activar el permiso de conteo a cualquier rol o empleado que no sea el Jefe, se pueda elegir si su conteo es **Ciego** (oculta la existencia del sistema) o **Visible**, con flujo de listas asignadas o conteo libre, revisión/aprobación por el Jefe y resultados visibles también desde la PWA del Supervisor.
+**Cambios:**
+- **Permisos y modo Ciego/Visible:**
+  - `src/security/permissions.js`: agregado `PERMISSIONS.INVENTORY_COUNT` (`inventory.count`, activo por defecto en `DUENO`, `ENCARGADO` e `INVENTARIO`).
+  - `src/security/rbacConfig.js`: agregado `countModes: { roles, members }` persistido en `pda_rbac_config_v1` (sincronizado automáticamente en red LAN) con precedencia empleado > puesto > `'blind'` (`DUENO` siempre `'visible'`).
+  - `src/components/Settings/RbacConfigPanel.jsx` y `src/nube/NubeTeamSettings.jsx`: selector inline **Ciego / Visible** justo debajo del permiso *Realizar conteo de mercancía* para roles y empleados no-Jefe.
+- **Lógica, sincronización y base de datos:**
+  - `src/services/inventoryCountService.js` (nuevo): creación/asignación, guardado como `pending_review`, aprobación/rechazo y cálculo exacto de diferencias (unidades, costo y venta) usando `src/utils/dinero.js` y `withLock('pos_write_lock')`.
+  - `supabase/nube/migrations/038_inventory_counts_collection.sql` (nueva): habilita la colección `'inventory_counts'` en `account_records` y `push_records_v2` para sesiones PIN (borrado restringido a `dueno`/`administrador`).
+  - `src/nube/recordSync.js` y `src/nube/useNubeSync.js`: sincronización automática de `bodega_inventory_counts_v1`.
+- **Interfaz en Inventario y PWA Supervisor:**
+  - `src/components/Products/InventoryCountModal.jsx` (nuevo): modal de altura fija con 3 pestañas (*Nuevo conteo*, *Listas asignadas*, *Revisión y resultados* / *Mis envíos*), escaneo USB/cámara, carga por categoría, ocultación estricta de existencia en modo Ciego y acciones del Jefe (asignar lista, aplicar directo, aprobar con `CONTEO` o rechazar).
+  - `src/components/Products/ProductsToolbar.jsx` y `src/views/ProductsView.jsx`: botón *Conteo* con badge de pendientes para el Jefe y aplicación de stock aprobado vía `setDirectStock` (`CONTEO`).
+  - `desktop/server/lanDb.mjs`, `src/nube/ownerDashboard.js`, `src/lan/cloudSupervisorClient.js` y `src/nube/supervisor/SupervisorControlPanel.jsx`: los conteos viajan al snapshot del Supervisor (local y remoto) y se muestran en una tarjeta desplegable con resumen de faltantes/sobrantes, diferencia en USD y tabla por artículo.
+- `tests/inventoryCountModule.test.jsx` (nuevo): pruebas de RBAC `countModes`, conteo ciego de empleado, aprobación del Jefe y visualización en `SupervisorControlPanel`.
+**Verificación:** `vitest` (`inventoryCountModule` 4/4, `productsToolbar` 1/1, `ownerDashboard` 22/22, `reinicioCuenta` con migración `038`), `eslint` (`0` errores), `typecheck`, `docs:check` y `build`. Pendiente verificación visual en navegador/PWA y publicación de `v2.3.33`.
+- Permiso editable **Eliminar artículos de la cesta** (`PERMISSIONS.SALES_REMOVE_CART_ITEM`, `sales.remove_cart_item`): activo de fábrica para **Cajero**, **Encargado** y **Dueño** (con migración segura `knownPermissions` en `src/security/rbacConfig.js` para negocios que ya tenían matriz personalizada de cajero), configurable en 3 estados (**SÍ / CARNET / NO**) desde *Ajustes → Ventas y Caja* y por empleado. Protege eliminar artículo (`X` y tecla `Supr`), bajar cantidad a `0` (`-`) y vaciar cesta (`Vaciar` y `F4`) en `SalesView.jsx` y `CartPanel.jsx` (`tests/salesRemoveCartPermission.test.jsx` 4/4).
+- Release `v2.3.33`: versión actualizada en `desktop/package.json`, `AGENT.md` y `docs/ESTADO-ACTUAL.md` (módulo de Conteo de Mercancía Ciego/Visible + vista en PWA Supervisor, permiso editable de eliminar artículos de la cesta, fix visual de doble suma de stock `30→40→35` y versión en barra lateral).

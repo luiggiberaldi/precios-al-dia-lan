@@ -658,6 +658,7 @@ export function createCloudSupervisorClient({
             return {
                 devices: st.snapshot?.devices || [],
                 discrepancies,
+                inventoryCounts: Array.isArray(st.snapshot?.inventoryCounts) ? st.snapshot.inventoryCounts : [],
                 recentCommands: st.recentCommands || [],
                 pushedAt: st.pushedAt || null,
             };

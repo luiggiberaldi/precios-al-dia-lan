@@ -764,9 +764,9 @@ export async function resolveSupervisorDiscrepancy(client, sessionToken, { discr
     }, 'resolver la diferencia');
 }
 
-/** Dispositivos vinculados, diferencias abiertas y estado operativo para pestaña Control. */
+/** Dispositivos vinculados, diferencias abiertas, conteos de mercancía y estado operativo para pestaña Control. */
 export async function loadSupervisorControl(client) {
-    const [devices, discrepancies] = await Promise.all([
+    const [devices, discrepancies, countRows] = await Promise.all([
         rows(
             client.from('account_devices')
                 .select('id, label, role, caja_letter, sede_id, last_seen_at')
@@ -775,10 +775,25 @@ export async function loadSupervisorControl(client) {
             'los dispositivos vinculados',
         ),
         loadDiscrepancies(client),
+        rows(
+            client.from('account_records')
+                .select('id, data, updated_at')
+                .eq('collection', 'inventory_counts')
+                .is('deleted_at', null)
+                .order('updated_at', { ascending: false })
+                .limit(30),
+            'los conteos de mercancía',
+        ).catch(() => []),
     ]);
+    const inventoryCounts = (countRows || []).map((r) => ({
+        ...(r.data && typeof r.data === 'object' ? r.data : {}),
+        id: r.id,
+        updatedAt: r.updated_at || r.data?.submittedAt || r.data?.createdAt || null,
+    }));
     return {
         devices,
         discrepancies,
+        inventoryCounts,
         recentCommands: [],
         pushedAt: null,
     };

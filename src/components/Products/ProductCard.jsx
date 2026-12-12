@@ -99,8 +99,12 @@ export default function ProductCard({
     const [pendingDelta, setPendingDelta] = useState(0);
     const [selectedReason, setSelectedReason] = useState(null);
     const [confirming, setConfirming] = useState(false);
+    const [confirmingSnapshot, setConfirmingSnapshot] = useState(null);
     const currentStock = Number(p.stock ?? 0) || 0;
-    const previewStock = pendingDelta !== 0 ? adjustStockValue(currentStock, pendingDelta, isGranel) : currentStock;
+    const displayFromStock = confirming && confirmingSnapshot ? confirmingSnapshot.from : currentStock;
+    const previewStock = confirming && confirmingSnapshot
+        ? confirmingSnapshot.to
+        : (pendingDelta !== 0 ? adjustStockValue(currentStock, pendingDelta, isGranel) : currentStock);
     const stockDecomposition = hasHierarchy && previewStock > 0
         ? decomposeStockByLevels(previewStock, levels)
         : null;
@@ -166,6 +170,10 @@ export default function ProductCard({
                 note: `${delta > 0 ? 'Ajuste de entrada' : 'Ajuste de salida'} (${levelContext})`,
             };
         }
+        setConfirmingSnapshot({
+            from: currentStock,
+            to: adjustStockValue(currentStock, delta, isGranel),
+        });
         setConfirming(true);
         try {
             if (meta) {
@@ -177,6 +185,7 @@ export default function ProductCard({
             setSelectedReason(null);
             setTouchedNonBaseLevel(false);
         } finally {
+            setConfirmingSnapshot(null);
             setConfirming(false);
         }
     };
@@ -472,7 +481,7 @@ export default function ProductCard({
                     {!readOnly && pendingDelta !== 0 && (
                         <div data-testid="stock-pending" className="mt-1.5 rounded-xl border border-amber-200 dark:border-amber-800/50 bg-amber-50 dark:bg-amber-900/20 p-1.5">
                             <p className="text-center text-xs font-black text-amber-800 dark:text-amber-300">
-                                {formatStockDisplay(currentStock, isGranel)} → {formatStockDisplay(adjustStockValue(currentStock, pendingDelta, isGranel), isGranel)}{' '}
+                                {formatStockDisplay(displayFromStock, isGranel)} → {formatStockDisplay(previewStock, isGranel)}{' '}
                                 ({formatPendingDeltaContext(pendingDelta)})
                             </p>
                             <div className="mt-1 flex flex-wrap justify-center gap-1" data-testid="stock-reason-chips">

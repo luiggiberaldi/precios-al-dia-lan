@@ -85,8 +85,8 @@ export function useNubeSync({ client, accountId, sedeId, deviceId, enabled, onAc
             cashIdSuffix: deviceId || null,
             withLocalLock: withPosLock,
             isSharedCashMode: () => isSharedCashDrawerMode(),
-            // Misma regla que push_records: un cajero solo sube clientes, su caja, Cashea, esperas y bitácora.
-            canPush: (collection) => ['customers', 'cash', 'cashea', 'holds', 'audit'].includes(collection)
+            // Misma regla que push_records: un cajero solo sube clientes, su caja, Cashea, esperas, bitácora y conteos.
+            canPush: (collection) => ['customers', 'cash', 'cashea', 'holds', 'audit', 'inventory_counts'].includes(collection)
                 || ['dueno', 'administrador'].includes(readMemberSession()?.role),
             readLocal: (key) => storageService.getItem(key, null),
             writeLocal: async (key, value) => {

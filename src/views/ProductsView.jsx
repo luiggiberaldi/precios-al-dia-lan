@@ -25,7 +25,10 @@ import ConfirmModal from '../components/ConfirmModal';
 import CategoryManagerModal from '../components/Products/CategoryManagerModal';
 import BulkPriceAdjustModal from '../components/Products/BulkPriceAdjustModal';
 import StockBatchModal from '../components/Products/StockBatchModal';
+import InventoryCountModal from '../components/Products/InventoryCountModal';
 import InvoiceImportModal from '../components/Products/InvoiceImportModal';
+import { getMemberCountMode, RBAC_UPDATED_EVENT } from '../security/rbacConfig';
+import { COUNT_STATUS, readInventoryCounts } from '../services/inventoryCountService';
 import { safeUuid } from '../utils/safeUuid';
 import { round2, round3, mulR, sumR } from '../utils/dinero';
 import { useOfflineQueue } from '../hooks/useOfflineQueue';
@@ -101,12 +104,45 @@ export const ProductsView = ({ rates, triggerHaptic, onNavigate }) => {
         adjustStock: baseAdjustStock,
         setDirectStock: baseSetDirectStock
     } = useProductContext();
-    const { can } = usePermissions();
+    const { can, user: usuarioActivo } = usePermissions();
     const canEditProducts = can(PERMISSIONS.PRODUCTS_EDIT);
     const canDeleteProducts = can(PERMISSIONS.PRODUCTS_DELETE);
     const canViewCost = can(PERMISSIONS.PRODUCTS_VIEW_COST);
     const canSellProducts = can(PERMISSIONS.SALES_CREATE);
+    const canCountInventory = can(PERMISSIONS.INVENTORY_COUNT);
     const isCajero = !canEditProducts;
+    const isCountBoss = useMemo(() => {
+        const role = String(usuarioActivo?.rol || '').toUpperCase();
+        if (!usuarioActivo) return true; // Modo abierto sin login obligatorio
+        return role === 'ADMIN' || role === 'DUENO' || (role === 'ENCARGADO' && can(PERMISSIONS.INVENTORY_ADJUST));
+    }, [usuarioActivo, can]);
+    const [countMode, setCountMode] = useState(() => getMemberCountMode(usuarioActivo));
+    const [isInventoryCountOpen, setIsInventoryCountOpen] = useState(false);
+    const [pendingCountReview, setPendingCountReview] = useState(0);
+
+    useEffect(() => {
+        const refreshCountMode = () => setCountMode(getMemberCountMode(usuarioActivo));
+        refreshCountMode();
+        if (typeof window === 'undefined') return undefined;
+        window.addEventListener(RBAC_UPDATED_EVENT, refreshCountMode);
+        return () => window.removeEventListener(RBAC_UPDATED_EVENT, refreshCountMode);
+    }, [usuarioActivo]);
+
+    useEffect(() => {
+        if (!canCountInventory) return;
+        readInventoryCounts()
+            .then((list) => setPendingCountReview(list.filter((c) => c.status === COUNT_STATUS.PENDING_REVIEW).length))
+            .catch(() => {});
+    }, [canCountInventory, isInventoryCountOpen]);
+
+    const handleApplyApprovedCount = async (countRecord) => {
+        const items = Array.isArray(countRecord?.items) ? countRecord.items : [];
+        for (const it of items) {
+            if (it.countedQty === null || it.countedQty === undefined) continue;
+            await setDirectStock(it.productId, it.countedQty);
+        }
+        auditLog?.('INVENTARIO', 'CONTEO_APROBADO', `${countRecord.title} (${items.length} artículos)`);
+    };
     const { setCart } = useCart();
     const { log: auditLog } = useAudit();
 
@@ -1346,6 +1382,9 @@ export const ProductsView = ({ rates, triggerHaptic, onNavigate }) => {
                 setIsStockBatchOpen={setIsStockBatchOpen}
                 onOpenInvoiceImport={() => setIsInvoiceImportOpen(true)}
                 onOpenMovements={() => setIsMovementsOpen(true)}
+                canCountInventory={canCountInventory}
+                pendingCountReview={isCountBoss ? pendingCountReview : 0}
+                onOpenInventoryCount={() => setIsInventoryCountOpen(true)}
                 duplicateGroupCount={dupSummary.groups.length}
                 onOpenDuplicateMerge={() => { dismissPostImportDups(); setIsDuplicateMergeOpen(true); }}
                 triggerHaptic={triggerHaptic}
@@ -1749,6 +1788,20 @@ export const ProductsView = ({ rates, triggerHaptic, onNavigate }) => {
                 isOpen={isMovementsOpen}
                 onClose={() => setIsMovementsOpen(false)}
                 products={products}
+                triggerHaptic={triggerHaptic}
+            />
+
+            {/* Conteo de Mercancía (ciego o visible + revisión del jefe) */}
+            <InventoryCountModal
+                isOpen={isInventoryCountOpen}
+                onClose={() => setIsInventoryCountOpen(false)}
+                products={products}
+                categories={categories}
+                currentUser={usuarioActivo}
+                isBoss={isCountBoss}
+                countMode={countMode}
+                onApplyApprovedCount={handleApplyApprovedCount}
+                onCountsChanged={(list) => setPendingCountReview(list.filter((c) => c.status === COUNT_STATUS.PENDING_REVIEW).length)}
                 triggerHaptic={triggerHaptic}
             />
 

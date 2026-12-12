@@ -25,6 +25,8 @@ export default function CartPanel({
     discountRequiresAuth = false,
     updateQty,
     removeFromCart,
+    canRemoveItems = true,
+    removeRequiresAuth = false,
     onRestoreItem = null,
     onCheckout,
     onClearCart,
@@ -76,8 +78,8 @@ export default function CartPanel({
     }, []);
 
     const handleRemoveItem = (item, index) => {
-        removeFromCart(item.id);
-        if (!onRestoreItem) return;
+        const removed = removeFromCart(item.id);
+        if (removed === false || !onRestoreItem) return;
         if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
         setLastRemoved({ item, index });
         undoTimerRef.current = setTimeout(() => {
@@ -451,14 +453,14 @@ export default function CartPanel({
                     )}
 
                     {/* Vaciar cesta en el encabezado (igual que Farmacia); en teléfono/tablet sigue en la barra de arriba */}
-                    {onClearCart && cart.length > 0 && (
+                    {canRemoveItems && onClearCart && cart.length > 0 && (
                         <button
                             type="button"
                             onClick={onClearCart}
                             className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white/15 hover:bg-rose-500/80 text-white text-xs font-bold active:scale-95 transition-all"
-                            title="Vaciar toda la cesta (F4)"
+                            title={removeRequiresAuth ? 'Vaciar toda la cesta (requiere Carnet/PIN)' : 'Vaciar toda la cesta (F4)'}
                         >
-                            <Trash2 size={14} />
+                            {removeRequiresAuth ? <Lock size={13} /> : <Trash2 size={14} />}
                             Vaciar
                         </button>
                     )}
@@ -622,8 +624,10 @@ export default function CartPanel({
                                             </p>
                                         </div>
                                         <div className="flex shrink-0 items-center rounded-[10px] border border-slate-200/70 bg-slate-50 p-0.5 dark:border-slate-700 dark:bg-slate-800">
-                                            <button type="button" aria-label="Quitar uno" onClick={() => updateQty(item.id, itemIsGranel ? -0.1 : -1)}
-                                                className="flex h-10 w-10 lg:h-7 lg:w-7 items-center justify-center rounded-md text-slate-500 transition-colors hover:text-red-500 active:bg-slate-200 dark:active:bg-slate-700">
+                                            <button type="button" aria-label="Quitar uno"
+                                                disabled={!canRemoveItems && (itemIsGranel ? item.qty <= 0.1 : item.qty <= 1)}
+                                                onClick={() => updateQty(item.id, itemIsGranel ? -0.1 : -1)}
+                                                className="flex h-10 w-10 lg:h-7 lg:w-7 items-center justify-center rounded-md text-slate-500 transition-colors hover:text-red-500 active:bg-slate-200 dark:active:bg-slate-700 disabled:opacity-30 disabled:cursor-not-allowed">
                                                 <Minus size={14} strokeWidth={2.5} />
                                             </button>
                                             {isEditing ? (
@@ -646,10 +650,18 @@ export default function CartPanel({
                                                 <Plus size={14} strokeWidth={2.5} />
                                             </button>
                                         </div>
-                                        <button type="button" aria-label="Eliminar del carrito" onClick={() => handleRemoveItem(item, idx)}
-                                            className="ml-1.5 flex h-10 w-10 lg:h-7 lg:w-7 shrink-0 items-center justify-center rounded-[10px] bg-rose-50 text-rose-500 transition-colors hover:bg-rose-100 dark:bg-rose-950/30 dark:hover:bg-rose-900/50">
-                                            <X size={14} />
-                                        </button>
+                                        {canRemoveItems && (
+                                            <button type="button" aria-label="Eliminar del carrito"
+                                                title={removeRequiresAuth ? 'Eliminar artículo (requiere Carnet/PIN)' : 'Eliminar del carrito'}
+                                                onClick={() => handleRemoveItem(item, idx)}
+                                                className={`ml-1.5 flex h-10 w-10 lg:h-7 lg:w-7 shrink-0 items-center justify-center rounded-[10px] transition-colors ${
+                                                    removeRequiresAuth
+                                                        ? 'bg-amber-50 text-amber-600 hover:bg-amber-100 dark:bg-amber-950/30 dark:text-amber-400 dark:hover:bg-amber-900/50'
+                                                        : 'bg-rose-50 text-rose-500 hover:bg-rose-100 dark:bg-rose-950/30 dark:hover:bg-rose-900/50'
+                                                }`}>
+                                                {removeRequiresAuth ? <Lock size={13} /> : <X size={14} />}
+                                            </button>
+                                        )}
                                     </div>
                                 );
                             }
@@ -768,8 +780,9 @@ export default function CartPanel({
                                                     <button 
                                                         type="button"
                                                         aria-label="Quitar uno" 
+                                                        disabled={!canRemoveItems && (itemIsGranel ? item.qty <= 0.1 : item.qty <= 1)}
                                                         onClick={() => updateQty(item.id, itemIsGranel ? -0.1 : -1)} 
-                                                        className="w-7 h-7 min-h-[36px] min-w-[36px] lg:min-h-[28px] lg:min-w-[28px] lg:w-7 lg:h-7 flex items-center justify-center text-slate-500 hover:text-red-500 transition-colors rounded-md active:bg-slate-200 dark:active:bg-slate-700"
+                                                        className="w-7 h-7 min-h-[36px] min-w-[36px] lg:min-h-[28px] lg:min-w-[28px] lg:w-7 lg:h-7 flex items-center justify-center text-slate-500 hover:text-red-500 transition-colors rounded-md active:bg-slate-200 dark:active:bg-slate-700 disabled:opacity-30 disabled:cursor-not-allowed"
                                                     >
                                                         <Minus size={13} strokeWidth={2.5} />
                                                     </button>
@@ -808,14 +821,21 @@ export default function CartPanel({
                                                 </div>
                                             )}
 
-                                            <button 
-                                                type="button"
-                                                aria-label="Eliminar del carrito" 
-                                                onClick={() => handleRemoveItem(item, idx)} 
-                                                className="ml-0.5 w-7 h-7 min-w-[36px] min-h-[36px] lg:min-h-[28px] lg:min-w-[28px] lg:w-7 lg:h-7 flex items-center justify-center bg-rose-50 dark:bg-rose-950/30 text-rose-500 hover:bg-rose-100 dark:hover:bg-rose-900/50 transition-colors rounded-lg shrink-0"
-                                            >
-                                                <X size={14} />
-                                            </button>
+                                            {canRemoveItems && (
+                                                <button 
+                                                    type="button"
+                                                    aria-label="Eliminar del carrito" 
+                                                    title={removeRequiresAuth ? 'Eliminar artículo (requiere Carnet/PIN)' : 'Eliminar del carrito'}
+                                                    onClick={() => handleRemoveItem(item, idx)} 
+                                                    className={`ml-0.5 w-7 h-7 min-w-[36px] min-h-[36px] lg:min-h-[28px] lg:min-w-[28px] lg:w-7 lg:h-7 flex items-center justify-center transition-colors rounded-lg shrink-0 ${
+                                                        removeRequiresAuth
+                                                            ? 'bg-amber-50 dark:bg-amber-950/30 text-amber-600 dark:text-amber-400 hover:bg-amber-100 dark:hover:bg-amber-900/50'
+                                                            : 'bg-rose-50 dark:bg-rose-950/30 text-rose-500 hover:bg-rose-100 dark:hover:bg-rose-900/50'
+                                                    }`}
+                                                >
+                                                    {removeRequiresAuth ? <Lock size={13} /> : <X size={14} />}
+                                                </button>
+                                            )}
                                         </div>
                                     </div>
 

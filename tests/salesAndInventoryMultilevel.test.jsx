@@ -245,4 +245,64 @@ describe('Fase 4 — ProductCard y StockBatchModal multinivel', () => {
         expect(screen.queryByTestId('stock-batch-load-more')).toBeNull();
         expect(screen.getByText('Artículo 075')).toBeTruthy();
     });
+
+    it('ProductCard no duplica el delta (30 -> 40 -> 35) mientras confirma el ajuste en la nube', async () => {
+        let resolveServer;
+        const serverPromise = new Promise((res) => { resolveServer = res; });
+        const baseProd = { id: 'ace-1', name: 'ACE Detergente 400Gr', priceUsd: 3, stock: 30, lowStockAlert: 5 };
+        let rerenderCard;
+        const onAdjustStock = vi.fn(async () => {
+            // Simula baseAdjustStock actualizando p.stock a 35 ANTES de terminar flushNubeStockNow
+            rerenderCard(
+                <ProductCard
+                    product={{ ...baseProd, stock: 35 }}
+                    effectiveRate={50}
+                    getUsd={(p) => p.priceUsd}
+                    getCop={() => 0}
+                    categories={[]}
+                    onEdit={vi.fn()}
+                    onDelete={vi.fn()}
+                    onAdjustStock={onAdjustStock}
+                    onDuplicate={vi.fn()}
+                />,
+            );
+            await serverPromise;
+        });
+
+        const utils = render(
+            <ProductCard
+                product={baseProd}
+                effectiveRate={50}
+                getUsd={(p) => p.priceUsd}
+                getCop={() => 0}
+                categories={[]}
+                onEdit={vi.fn()}
+                onDelete={vi.fn()}
+                onAdjustStock={onAdjustStock}
+                onDuplicate={vi.fn()}
+            />,
+        );
+        rerenderCard = utils.rerender;
+
+        const plusBtn = screen.getByLabelText('Sumar 1 a ACE Detergente 400Gr');
+        for (let i = 0; i < 5; i += 1) fireEvent.click(plusBtn);
+        expect(document.body.textContent).toContain('30 → 35');
+
+        const confirmBtn = screen.getByRole('button', { name: /Confirmar/i });
+        act(() => { fireEvent.click(confirmBtn); });
+
+        // Mientras el servidor responde y p.stock ya subió a 35, jamás debe mostrar 40 (35 + 5)
+        expect(document.body.textContent).toContain('35uds');
+        expect(document.body.textContent).toContain('30 → 35');
+        expect(document.body.textContent).not.toContain('35 → 40');
+        expect(document.body.textContent).not.toContain('40uds');
+
+        await act(async () => {
+            resolveServer();
+            await serverPromise;
+        });
+
+        expect(document.body.textContent).toContain('35uds');
+        expect(document.body.textContent).not.toContain('40uds');
+    });
 });
