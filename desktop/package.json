@@ -1,6 +1,6 @@
 {
   "name": "preciosaldia-lan-desktop",
-  "version": "2.3.36",
+  "version": "2.3.37",
   "description": "Aplicación de escritorio para Precios al Día (1 caja o multicaja en red local)",
   "main": "main.js",
   "type": "commonjs",
@@ -32,6 +32,7 @@
       "main.js",
       "preload.js",
       "updater.js",
+      "build/icon.ico",
       "server/**/*",
       "dist-web/**/*",
       "!**/*.map",
@@ -59,7 +60,7 @@
       "target": [
         "nsis"
       ],
-      "icon": "../public/pwa-512x512.png"
+      "icon": "build/icon.ico"
     },
     "nsis": {
       "oneClick": false,
@@ -69,6 +70,8 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "Precios al Día",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
       "artifactName": "Precios-al-Dia-Setup-${version}.${ext}",
       "include": "build/installer.nsh"
     }

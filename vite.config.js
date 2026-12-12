@@ -43,6 +43,7 @@ export default defineConfig(({ mode }) => {
       filename: 'sw.js',
       registerType: mode === 'lan' ? 'autoUpdate' : 'prompt', // En Web LAN auto-actualiza al instante; en POS de escritorio/prompt evita recargas abruptas.
       includeAssets: [
+        'brand-mark.svg',
         'pwa-splash-transparent-512.png',
         'transparent-splash-icon.png',
         'favicon.ico',

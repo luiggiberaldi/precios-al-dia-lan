@@ -13,7 +13,6 @@ import { isLanModeEnabled, getElectronUpdaterApi, triggerManualUpdateCheck } fro
 import LoginAvatar, { getRoleVisual } from '../components/security/LoginAvatar';
 import { SeasonalBackground, SeasonalGreetingPill, SeasonalThemeSelector, AvatarSeasonalAccessory } from '../components/security/SeasonalBackdrop';
 import { SEASONAL_THEMES_ENABLED, useSeasonalTheme } from '../theme/seasonalThemes';
-import { CardBody, CardContainer, CardItem } from '../components/ui/3d-card';
 import { toAppRole } from './accountService';
 import { describeDeviceLocation, roleLabel } from './teamRules';
 import NubeLogo from './NubeLogo';
@@ -275,31 +274,30 @@ export function RegisterDeviceScreen({ account, sedes, devices = [], license = n
 
 const titleCase = (s) => String(s || '').toLowerCase().split(' ').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
 
-/** Tarjeta 3D de empleado: paleta unificada por rol, emblema propio y 2 iniciales sin borde oscuro. */
+/** Tarjeta táctil de empleado: paleta unificada por rol, emblema recortado y 2 iniciales limpias. */
 export function NubeMemberCard({ member, onClick, avatarAccessory = null }) {
     const appRole = toAppRole(member.role);
     const visual = getRoleVisual(appRole);
     return (
-        <button type="button" onClick={onClick} data-testid={`nube-member-${member.id}`} aria-label={`${member.display_name}, ${roleLabel(member.role)}`}
-            className="cursor-pointer outline-none focus-visible:ring-4 focus-visible:ring-brand/30 rounded-3xl active:scale-95 transition-transform duration-200">
-            <CardContainer className="inter-var py-0">
-                <CardBody className="relative group/card w-auto h-auto rounded-xl p-0 border-transparent bg-transparent">
-                    <CardItem translateZ="100" rotateX={10} rotateZ={-5} className="w-full flex justify-center">
-                        <div className="relative">
-                            <div className="absolute inset-0 bg-black/25 rounded-3xl translate-y-4 translate-x-2 blur-xl" />
-                            <div className={`absolute inset-0 rounded-2xl translate-y-2 translate-x-1 ${visual.depth}`} />
-                            <div className="relative z-10">
-                                <LoginAvatar user={{ nombre: member.display_name, rol: appRole }} showBadge />
-                                <AvatarSeasonalAccessory accessory={avatarAccessory} />
-                            </div>
-                        </div>
-                    </CardItem>
-                    <CardItem translateZ="60" className="text-center w-full mt-7 space-y-1.5">
-                        <h3 className="text-lg font-bold text-slate-800 dark:text-white drop-shadow-sm max-w-[9.5rem] truncate mx-auto">{titleCase(member.display_name)}</h3>
-                        <span className={`inline-block px-2.5 py-0.5 rounded-full border text-[10px] font-black uppercase tracking-[0.14em] ${visual.pill}`}>{roleLabel(member.role)}</span>
-                    </CardItem>
-                </CardBody>
-            </CardContainer>
+        <button
+            type="button"
+            onClick={onClick}
+            data-testid={`nube-member-${member.id}`}
+            aria-label={`${member.display_name}, ${roleLabel(member.role)}`}
+            className="group relative flex flex-col items-center justify-start w-full min-w-[144px] sm:w-[176px] rounded-[24px] bg-white/95 dark:bg-slate-900/95 border border-slate-200/80 dark:border-slate-800 px-4 pt-6 pb-5 shadow-[0_4px_16px_rgba(15,23,42,0.05)] hover:shadow-[0_12px_28px_rgba(1,105,111,0.12)] hover:border-brand/35 dark:hover:border-brand/40 hover:-translate-y-1 active:translate-y-0 active:scale-[0.97] transition-all duration-200 cursor-pointer outline-none focus-visible:ring-4 focus-visible:ring-brand/30"
+        >
+            <div className="relative mb-4 transition-transform duration-200 group-hover:scale-[1.03]">
+                <LoginAvatar user={{ nombre: member.display_name, rol: appRole }} showBadge />
+                <AvatarSeasonalAccessory accessory={avatarAccessory} />
+            </div>
+            <div className="text-center w-full space-y-1.5">
+                <h3 className="text-[15px] sm:text-base font-extrabold text-slate-800 dark:text-white leading-snug line-clamp-2 break-words w-full">
+                    {titleCase(member.display_name)}
+                </h3>
+                <span className={`inline-block px-2.5 py-0.5 rounded-full border text-[10px] font-black uppercase tracking-[0.14em] ${visual.pill}`}>
+                    {roleLabel(member.role)}
+                </span>
+            </div>
         </button>
     );
 }
@@ -453,7 +451,10 @@ export function MemberPickerScreen({ status, members, onPick, onManage, onSignOu
                 {error && <div className="w-full max-w-md"><NubeError message={error} /></div>}
 
                 {members.length ? (
-                    <div className="w-full grid grid-cols-2 md:flex md:flex-row md:flex-wrap md:justify-center gap-8 sm:gap-14 max-w-[320px] md:max-w-5xl mx-auto">
+                    <div className={members.length === 1
+                        ? 'w-full flex justify-center max-w-[200px] mx-auto'
+                        : 'w-full grid grid-cols-2 sm:flex sm:flex-row sm:flex-wrap sm:justify-center gap-4 sm:gap-6 max-w-[360px] sm:max-w-4xl mx-auto'}
+                    >
                         {members.map((m) => (
                             <NubeMemberCard key={m.id} member={m} avatarAccessory={seasonalTheme?.avatarAccessory || null} onClick={() => onPick(m)} />
                         ))}
@@ -575,12 +576,6 @@ export function MemberPickerScreen({ status, members, onPick, onManage, onSignOu
  * Panel del dueño: equipos (renombrar, expulsar), empleados (agregar, editar, cambiar PIN,
  * desactivar) y su propio PIN. Las acciones de los modales lanzan si fallan (el modal muestra el error).
  */
-const ROLE_BADGE_CLASS = {
-    dueno: 'bg-brand/10 text-brand border-brand/20',
-    administrador: 'bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-500/20',
-    cajero: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/20',
-};
-
 const ICON_BTN = 'min-h-[38px] min-w-[38px] rounded-xl bg-slate-50 dark:bg-slate-800/80 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 hover:text-brand flex items-center justify-center cursor-pointer transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40';
 
 export function ManagePanel({

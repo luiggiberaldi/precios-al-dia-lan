@@ -1571,3 +1571,28 @@
 - `tests/inventoryCountModule.test.jsx`: nueva prueba de filtro *Solo diferencias*, listas reutilizables y aprobación remota en `SupervisorControlPanel`.
 **Verificación:** `vitest` (`inventoryCountModule`), `eslint` y `docs:check`.
 - Release `v2.3.36`: aprobación y rechazo remoto de conteos desde la PWA del Dueño (con ajuste por diferencia Delta en Caja Principal), bloque prioritario de Conteos pendientes arriba de *Control*, filtro *Solo diferencias*, nombres completos y sub-bloque de Listas reutilizables.
+
+
+
+## 2026-12-12 — Logo vectorial nítido e ícono multi-resolución para Windows y barra lateral
+
+**Contexto:** el dueño reportó que el logo de la barra lateral, la barra de título de la ventana y el ícono instalado en el escritorio de Windows se veían borrosos.
+**Cambios:**
+- `public/brand-mark.svg` (nuevo): recreación vectorial exacta del logo «D» con barras ascendentes en `#0F585F`, centrada y sin costuras para nitidez infinita en cualquier resolución o escala DPI.
+- `public/pwa-512x512.png`, `public/pwa-maskable-512.png`, `public/pwa-192x192.png`, `public/pwa-maskable-192.png`, `public/pwa-144x144.png`, `public/apple-touch-icon.png`, `public/apple-touch-icon-180x180.png`: regenerados en alta nitidez desde el SVG vectorial.
+- `desktop/build/icon.ico` (nuevo, 7 tamaños: `16, 24, 32, 48, 64, 128, 256 px`) y `public/favicon.ico` (`16, 24, 32, 48 px`): empaquetados como `.ico` multi-resolución reales con borde suave para escritorio y barra de tareas de Windows.
+- `src/app/SideNav.jsx`, `src/components/SafeImg.jsx`, `index.html`, `vite.config.js`: conectados a `./brand-mark.svg` (incluido en `includeAssets` offline).
+- `desktop/package.json` y `desktop/main.js`: `win.icon`, `nsis.installerIcon` y `nsis.uninstallerIcon` apuntando a `build/icon.ico`; `resolveWindowIconPath()` pasado explícitamente a `new BrowserWindow({ icon })` y `resolveTrayIcon()` respetando el `.ico` multi-resolución sin reescalado borroso.
+**Verificación:** inspección visual directa de los PNG generados, `eslint`, `bun run docs:check` y `bun run build`.
+
+## 2026-12-12 — Mejora visual y táctil de los recuadros de usuarios en entrada, bloqueo y ajustes
+
+**Contexto:** tras auditar los recuadros de usuarios (`/auditar-pestana`), el dueño aprobó aplicar las 5 victorias rápidas para darles presencia de tarjeta táctil firme, eliminar la doble sombra corrida/giro 3D y unificar colores de roles.
+**Cambios:**
+- `src/components/security/LoginAvatar.jsx`: aro interior limpio (`ring-1 ring-inset ring-white/15`) y emblema de esquina (corona y puestos) con recorte blanco (`ring-[3px] ring-white dark:ring-slate-900`) sin brillo difuso.
+- `src/components/security/UserCard.jsx` y `src/nube/NubeScreens.jsx` (`NubeMemberCard` y `MemberPickerScreen`): reemplazo del efecto 3D flotante y doble sombra por tarjeta blanca táctil (`rounded-[24px]`, borde suave, elevación al hover y respuesta al toque), nombres legibles en hasta 2 líneas (`line-clamp-2`) y centrado automático cuando hay 1 solo usuario.
+- `src/nube/NubeTeamSettings.jsx`: colores de pastillas de puesto unificados con `getRoleVisual` (misma paleta que en la pantalla de entrada).
+- `src/components/security/LockScreen.jsx`: corregidos tildes en `¿Quién está operando?`, fondo oficial `bg-canvas`, botón `bg-brand` y centrado con 1 usuario.
+- `src/components/security/LoginPinModal.jsx`: botón cerrar ampliado a `44×44 px` y enlace claro **Cambiar de usuario** debajo del teclado numérico.
+**Verificación:** `vitest` (`lockScreenBento`, `nubeTeamScreens`, `lanOfflineBoot`, `lanUiFlujos`, `memberFormRolePack` — 32/32 OK), `bun run lint` (0 errores), `bun run build` y `bun run docs:check`.
+- Release `v2.3.37`: versión actualizada en `desktop/package.json`, `AGENT.md` y `docs/ESTADO-ACTUAL.md` (logo vectorial nítido `brand-mark.svg` e ícono multi-resolución Windows/PWA + mejora visual y táctil de tarjetas de usuarios en entrada, bloqueo y ajustes).

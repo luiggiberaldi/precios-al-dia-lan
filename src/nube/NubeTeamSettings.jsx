@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Users, Lock, KeyRound, UserPlus, Pencil, UserX, UserCheck, Cloud, Wifi, ShieldCheck, Info, Loader2, RotateCw, BadgeCheck, SlidersHorizontal, X } from 'lucide-react';
 import { SectionCard } from '../components/SettingsShared';
-import LoginAvatar from '../components/security/LoginAvatar';
+import LoginAvatar, { getRoleVisual } from '../components/security/LoginAvatar';
 import { getDeviceClient } from './nubeSupabase';
 import { isLanModeEnabled } from '../lan/lanConfig';
 import * as svc from './accountService';
@@ -36,13 +36,6 @@ import {
     readRbacConfig,
     RBAC_UPDATED_EVENT,
 } from '../security/rbacConfig';
-
-const ROLE_BADGE = {
-    dueno: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/60',
-    administrador: 'bg-brand-light text-brand border-brand/20',
-    inventario: 'bg-orange-50 text-orange-700 border-orange-200 dark:bg-orange-950/40 dark:text-orange-300 dark:border-orange-800/60',
-    cajero: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/60',
-};
 
 export default function NubeTeamSettings({ autoLockMinutes, setAutoLockMinutes, showToast, triggerHaptic, client: clientProp, session: sessionProp }) {
     const lanMode = isLanModeEnabled();
@@ -128,7 +121,7 @@ export default function NubeTeamSettings({ autoLockMinutes, setAutoLockMinutes, 
                         {m.display_name}{isMe && <span className="ml-1.5 text-[10px] font-bold text-slate-400">(tú)</span>}
                     </p>
                     <div className="flex items-center gap-1.5 mt-0.5">
-                        <span className={`text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded-md border ${ROLE_BADGE[m.role] || ROLE_BADGE.cajero}`}>{roleLabel(m.role)}</span>
+                        <span className={`text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full border ${getRoleVisual(svc.toAppRole(m.role)).pill}`}>{roleLabel(m.role)}</span>
                         {!m.active && <span className="text-[9px] font-black uppercase tracking-wider text-slate-400">Desactivado</span>}
                         {(() => {
                             const pack = getMemberPack(m.id, normalizeRole(m.role));

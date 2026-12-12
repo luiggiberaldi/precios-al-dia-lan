@@ -157,8 +157,8 @@ export default function SideNav({ tabs, activeTab, setActiveTab, triggerHaptic, 
       >
         <div className={collapsed ? 'flex flex-col items-center gap-1.5 px-1.5 pt-2.5 pb-1' : 'flex items-center justify-between gap-2 px-3 pt-3 pb-1.5'}>
           <div className="flex items-center gap-2.5 min-w-0">
-            {/* El pwa-splash de Bodega viene en blanco: se usa el ícono «D» de la app. Ruta relativa para Electron. */}
-            <SafeImg src="./apple-touch-icon.png" alt="Precios al Día" className={`${collapsed ? 'w-9 h-9' : 'w-9 h-9'} rounded-xl shrink-0 object-contain`} />
+            {/* Ícono vectorial SVG de Precios al Día (nitidez perfecta en cualquier escala/DPI). Ruta relativa para Electron. */}
+            <SafeImg src="./brand-mark.svg" alt="Precios al Día" className="w-9 h-9 p-1 bg-white rounded-xl border border-slate-200/70 dark:border-white/10 shrink-0 object-contain" />
             {!collapsed && (
               <div className="leading-tight min-w-0">
                 <p className="text-sm font-black text-slate-800 dark:text-white truncate">Precios al Día</p>

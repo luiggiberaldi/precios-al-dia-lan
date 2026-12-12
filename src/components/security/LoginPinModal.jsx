@@ -115,7 +115,7 @@ export default function LoginPinModal({ isOpen, onClose, user, onSubmit, subtitl
           type="button"
           onClick={onClose}
           aria-label="Cerrar"
-          className="absolute top-4 right-4 p-2 text-slate-400 hover:text-slate-700 dark:hover:text-white transition-colors rounded-full hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"
+          className="absolute top-3 right-3 min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-white transition-colors rounded-full hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"
         >
           <X size={20} />
         </button>
@@ -208,6 +208,16 @@ export default function LoginPinModal({ isOpen, onClose, user, onSubmit, subtitl
         </div>
 
         {footer && <div className="mt-5 text-center">{footer}</div>}
+
+        <div className="mt-4 text-center">
+          <button
+            type="button"
+            onClick={onClose}
+            className="inline-flex items-center justify-center min-h-[44px] px-4 rounded-xl text-xs font-bold text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+          >
+            Cambiar de usuario
+          </button>
+        </div>
 
         {processing && (
           <div className="absolute inset-0 bg-white/80 dark:bg-slate-900/80 backdrop-blur-xs rounded-3xl flex items-center justify-center">

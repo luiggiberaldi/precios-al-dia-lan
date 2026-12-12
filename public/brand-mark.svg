@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <!-- Exact outer D silhouette for seamless clipping -->
+    <clipPath id="pda-d-clip">
+      <path d="M72 66 H254 A190 190 0 0 1 254 446 H72 Z" />
+    </clipPath>
+    <mask id="pda-d-mask">
+      <rect width="512" height="512" fill="white" />
+      <!-- Inner circular cutout -->
+      <circle cx="244" cy="256" r="137" fill="black" />
+      <!-- Clean vertical gaps separating the 3 rising bars all the way to the bottom -->
+      <rect x="192" y="245" width="22" height="220" fill="black" />
+      <rect x="258" y="210" width="22" height="255" fill="black" />
+    </mask>
+  </defs>
+
+  <!-- Outer bold D shape with inner circle & bar gaps masked cleanly -->
+  <path
+    d="M72 66 H254 A190 190 0 0 1 254 446 H72 Z"
+    fill="#0F585F"
+    mask="url(#pda-d-mask)"
+  />
+
+  <!-- Rising bars clipped to the exact D outer contour for zero-seam curves -->
+  <g clip-path="url(#pda-d-clip)">
+    <!-- Bar 1 (left, connected to D stem) -->
+    <rect x="148" y="308" width="44" height="145" fill="#0F585F" />
+
+    <!-- Bar 2 (center) -->
+    <rect x="214" y="266" width="44" height="190" fill="#0F585F" />
+
+    <!-- Bar 3 (rightmost rising arrow) -->
+    <path
+      d="M280 456 V234 H256 L302 162 L348 234 H324 V456 Z"
+      fill="#0F585F"
+    />
+  </g>
+</svg>

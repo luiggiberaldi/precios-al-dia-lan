@@ -2,7 +2,7 @@
 // muestra el respaldo que se le pase. Ver docs/plans/2026-11-14-plan-logos-offline.md (F2).
 import { useState } from 'react';
 
-export const APP_ICON_SRC = './apple-touch-icon.png'; // ícono «D»: siempre está en el precache
+export const APP_ICON_SRC = './brand-mark.svg'; // ícono vectorial «D»: siempre está en el precache y nítido en cualquier escala
 
 /**
  * @param fallback          Lo que se muestra si la imagen falla (o no hay src).

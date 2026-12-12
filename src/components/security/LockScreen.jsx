@@ -134,7 +134,7 @@ export default function LockScreen({ onOpenPairing, onOpenPairingIssuer = () => 
   };
 
   return (
-    <div className="fixed inset-0 z-[250] bg-slate-50 text-slate-800 font-sans overflow-y-auto overflow-x-hidden flex min-h-full flex-col">
+    <div className="fixed inset-0 z-[250] bg-canvas dark:bg-slate-950 text-slate-800 font-sans overflow-y-auto overflow-x-hidden flex min-h-full flex-col">
       {/* Background glow */}
       <div className="absolute inset-0 pointer-events-none overflow-hidden">
         <div className="absolute -top-[30%] -left-[15%] w-[600px] h-[600px] bg-sky-500/10 rounded-full blur-[120px]" />
@@ -158,7 +158,7 @@ export default function LockScreen({ onOpenPairing, onOpenPairingIssuer = () => 
           ) : (
             <button
               onClick={handleInstallClick}
-              className="flex items-center gap-2 px-3.5 py-1.5 sm:px-4 sm:py-2 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-xs font-bold rounded-2xl shadow-lg shadow-emerald-600/20 transition-all cursor-pointer animate-pulse"
+              className="flex items-center gap-2 px-3.5 py-1.5 sm:px-4 sm:py-2 bg-brand hover:bg-brand-dark active:scale-95 text-white text-xs font-bold rounded-2xl shadow-lg shadow-brand/20 transition-all cursor-pointer"
               title="Instalar como aplicación en este dispositivo"
             >
               <Download size={14} strokeWidth={2.5} />
@@ -189,14 +189,18 @@ export default function LockScreen({ onOpenPairing, onOpenPairingIssuer = () => 
               )}
             />
           </div>
-          <h1 className="text-xl sm:text-3xl font-light tracking-[0.15em] text-slate-600">
-            Quien esta{' '}
-            <strong className="text-slate-900 font-bold">operando</strong>?
+          <h1 className="text-xl sm:text-3xl font-light tracking-[0.15em] text-slate-600 dark:text-slate-300">
+            ¿Quién está{' '}
+            <strong className="text-slate-900 dark:text-white font-bold">operando</strong>?
           </h1>
         </div>
 
         {/* User Grid */}
-        <div className="w-full grid grid-cols-2 md:flex md:flex-row md:flex-wrap md:justify-center gap-8 sm:gap-14 max-w-[320px] md:max-w-5xl mx-auto">
+        <div
+          className={(usuarios || []).length === 1
+            ? 'w-full flex justify-center max-w-[200px] mx-auto'
+            : 'w-full grid grid-cols-2 sm:flex sm:flex-row sm:flex-wrap sm:justify-center gap-4 sm:gap-6 max-w-[360px] sm:max-w-4xl mx-auto'}
+        >
           {(usuarios || []).map(user => (
             <UserCard
               key={user.id}

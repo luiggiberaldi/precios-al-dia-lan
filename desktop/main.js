@@ -180,9 +180,33 @@ async function stopMasterServer() {
   }
 }
 
+function resolveWindowIconPath() {
+  const staticDir = resolveStaticDistDir();
+  const candidates = [
+    path.join(__dirname, 'build/icon.ico'),
+    ...(staticDir
+      ? [
+          path.join(staticDir, 'favicon.ico'),
+          path.join(staticDir, 'pwa-512x512.png'),
+        ]
+      : []),
+    path.join(__dirname, '../public/favicon.ico'),
+    path.join(__dirname, '../public/pwa-512x512.png'),
+  ];
+  for (const filePath of candidates) {
+    try {
+      if (fs.existsSync(filePath)) return filePath;
+    } catch {
+      /* probar siguiente ícono */
+    }
+  }
+  return undefined;
+}
+
 function resolveTrayIcon() {
   const staticDir = resolveStaticDistDir();
   const candidates = [
+    path.join(__dirname, 'build/icon.ico'),
     ...(staticDir
       ? [
           path.join(staticDir, 'favicon.ico'),
@@ -199,7 +223,8 @@ function resolveTrayIcon() {
       if (!fs.existsSync(filePath)) continue;
       const img = nativeImage.createFromPath(filePath);
       if (img && !img.isEmpty()) {
-        return img.resize({ width: 16, height: 16 });
+        // Los .ico multi-resolución ya traen frames nítidos de 16/24/32 px para HiDPI.
+        return filePath.toLowerCase().endsWith('.ico') ? img : img.resize({ width: 16, height: 16 });
       }
     } catch {
       /* probar siguiente ícono */
@@ -568,6 +593,7 @@ function repairWindowsFirewallRules() {
 }
 
 function createWindow() {
+  const windowIcon = resolveWindowIconPath();
   mainWindow = new BrowserWindow({
     width: 1280,
     height: 800,
@@ -576,6 +602,7 @@ function createWindow() {
     show: false,
     backgroundColor: '#fbfaf7',
     title: 'Precios al Día',
+    ...(windowIcon ? { icon: windowIcon } : {}),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       nodeIntegration: false,
