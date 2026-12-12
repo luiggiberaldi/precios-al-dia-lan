@@ -1968,6 +1968,109 @@ export async function createLanDb({
             return { data: res.data, events: res.events || [] };
         }
 
+        if (action === 'review_inventory_count') {
+            const countId = String(payload.countId || '').trim();
+            const decision = payload.decision === 'approve' ? 'approve' : 'reject';
+            if (!countId) throw new Error('Falta el identificador del conteo.');
+
+            const countRow = await asUser(ownerUser, async (tx) => {
+                const r = await tx.query(
+                    "select id, data from public.account_records where collection = 'inventory_counts' and id = $1 and deleted_at is null limit 1",
+                    [countId],
+                );
+                return r.rows?.[0] || null;
+            });
+            if (!countRow?.data) {
+                throw new Error('Conteo no encontrado en la Caja Principal.');
+            }
+            const existing = { ...countRow.data, id: countRow.id };
+            if (existing.status !== 'pending_review') {
+                return { data: { id: countId, status: existing.status, alreadyReviewed: true }, events: [] };
+            }
+
+            const nextStatus = decision === 'approve' ? 'approved' : 'rejected';
+            const nowIso = new Date().toISOString();
+            const reviewNote = String(payload.reviewNote || '').trim();
+            const updatedRecord = {
+                ...existing,
+                status: nextStatus,
+                reviewedBy: {
+                    id: ownerId,
+                    name: String(payload.reviewedByName || 'Dueño (Supervisor)'),
+                    role: 'DUENO',
+                },
+                reviewedAt: nowIso,
+                reviewNote,
+            };
+
+            let allEvents = [];
+            if (decision === 'approve') {
+                const items = (Array.isArray(existing.items) ? existing.items : [])
+                    .filter((it) => it && it.countedQty !== null && it.countedQty !== undefined && it.countedQty !== '');
+                if (items.length > 0) {
+                    const liveStockMap = await asUser(ownerUser, async (tx) => {
+                        const r = await tx.query('select product_id, qty from public.stock_levels');
+                        const map = new Map();
+                        for (const row of r.rows || []) {
+                            const pid = String(row.product_id);
+                            map.set(pid, (map.get(pid) || 0) + (Number(row.qty) || 0));
+                        }
+                        return map;
+                    });
+                    const movements = items.map((it) => {
+                        const pid = String(it.productId);
+                        const granel = Boolean(it.isGranel);
+                        const liveStock = liveStockMap.has(pid) ? liveStockMap.get(pid) : (Number(it.expectedQty) || 0);
+                        const diffQty = Number(it.diffQty) || 0;
+                        const rawTarget = granel
+                            ? Math.round((liveStock + diffQty) * 1000) / 1000
+                            : Math.round(liveStock + diffQty);
+                        const finalStock = Math.max(0, rawTarget);
+                        return {
+                            id: crypto.randomUUID(),
+                            product_id: pid,
+                            qty: finalStock,
+                            note: `Conteo aprobado desde Supervisor: ${existing.title || countId}`,
+                        };
+                    });
+                    const stRes = await runRpc(ownerUser, 'process_stock_movements', {
+                        p_session: null,
+                        p_reason: 'CONTEO',
+                        p_movements: movements,
+                        p_reference: 'conteo-supervisor',
+                    });
+                    if (stRes.error) throw new Error(stRes.error.message);
+                    allEvents = allEvents.concat(stRes.events || []);
+                }
+            }
+
+            const recordsToPush = [{ id: countId, data: updatedRecord }];
+            if (updatedRecord.sourceListId) {
+                const parentRow = await asUser(ownerUser, async (tx) => {
+                    const r = await tx.query(
+                        "select id, data from public.account_records where collection = 'inventory_counts' and id = $1 and deleted_at is null limit 1",
+                        [String(updatedRecord.sourceListId)],
+                    );
+                    return r.rows?.[0] || null;
+                });
+                if (parentRow?.data && parentRow.data.status === 'assigned' && parentRow.data.lastCountId === countId) {
+                    recordsToPush.push({
+                        id: parentRow.id,
+                        data: { ...parentRow.data, lastCountStatus: nextStatus },
+                    });
+                }
+            }
+
+            const recRes = await runRpc(ownerUser, 'push_records_v2', {
+                p_session: null,
+                p_collection: 'inventory_counts',
+                p_records: recordsToPush,
+            });
+            if (recRes.error) throw new Error(recRes.error.message);
+            allEvents = allEvents.concat(recRes.events || []);
+            return { data: { id: countId, status: nextStatus }, events: allEvents };
+        }
+
         throw new Error(`Acción desconocida: ${action}`);
     }
 

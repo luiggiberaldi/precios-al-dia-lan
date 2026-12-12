@@ -347,4 +347,70 @@ describe('Módulo de Conteo de Mercancía (ciego/visible, revisión jefe y PWA S
             expect(screen.getByTestId('count-assigned-card-cnt-reuse-1').textContent).toContain('Conteo diario bebidas');
         });
     });
+
+    it('SupervisorControlPanel (PWA) permite filtrar solo diferencias, ver listas reutilizables y aprobar/rechazar desde el celular', async () => {
+        const pendingWithZero = createCountRecord({
+            id: 'cnt-pwa-review',
+            title: 'Conteo nevera',
+            status: COUNT_STATUS.PENDING_REVIEW,
+            mode: 'blind',
+            products: [SAMPLE_PRODUCTS[0], SAMPLE_PRODUCTS[1]],
+            // p-1 tiene faltante (-2), p-2 cuadra exacto (12 === 12)
+            countedMap: { 'p-1': 28, 'p-2': 12 },
+            user: { id: 'c1', nombre: 'María', rol: 'CAJERO' },
+        });
+        const reusableList = {
+            ...createCountRecord({
+                id: 'cnt-list-1',
+                title: 'Nevera diaria',
+                status: COUNT_STATUS.ASSIGNED,
+                mode: 'blind',
+                reusable: true,
+                products: [SAMPLE_PRODUCTS[0]],
+                countedMap: {},
+                user: { id: 'boss-1', nombre: 'Luigi', rol: 'DUENO' },
+            }),
+            lastCountedAt: new Date().toISOString(),
+            lastCountedBy: { id: 'c1', nombre: 'María', role: 'CAJERO' },
+            lastCountStatus: COUNT_STATUS.APPROVED,
+        };
+        const onReviewCount = vi.fn(async () => {});
+
+        render(
+            <SupervisorControlPanel
+                data={{
+                    devices: [],
+                    discrepancies: [],
+                    inventoryCounts: [pendingWithZero, reusableList],
+                    recentCommands: [],
+                }}
+                canEdit
+                onReviewCount={onReviewCount}
+            />,
+        );
+
+        // Listas reutilizables se muestran aparte con estado "Contada hoy"
+        expect(screen.getByTestId('supervisor-reusable-lists').textContent).toContain('Nevera diaria');
+        expect(screen.getByTestId('supervisor-reusable-lists').textContent).toContain('Contada hoy');
+
+        // Al abrir el conteo pendiente, por defecto muestra solo los artículos con diferencia
+        fireEvent.click(screen.getByText('Conteo nevera'));
+        const row = screen.getByTestId('supervisor-count-row-cnt-pwa-review');
+        expect(row.textContent).toContain('Harina PAN 1Kg');
+        expect(row.textContent).not.toContain('Aceite 1L');
+
+        // Al tocar "Ver todos (2)" aparece también el que cuadró exacto
+        fireEvent.click(screen.getByTestId('supervisor-count-toggle-diffs-cnt-pwa-review'));
+        expect(row.textContent).toContain('Aceite 1L');
+
+        // Aprobar directo desde la PWA
+        await act(async () => {
+            fireEvent.click(screen.getByTestId('supervisor-count-approve-cnt-pwa-review'));
+        });
+        expect(onReviewCount).toHaveBeenCalledWith({
+            countId: 'cnt-pwa-review',
+            decision: 'approve',
+            reviewNote: '',
+        });
+    });
 });

@@ -1555,3 +1555,19 @@
 - `tests/inventoryCountModule.test.jsx`: prueba completa de reutilización de lista, chip *Enviada hoy* / *Contar de nuevo* y renombrado inline por el jefe.
 **Verificación:** `vitest` (`inventoryCountModule`), `eslint` y `docs:check`.
 - Release `v2.3.35`: listas de conteo reutilizables con nombre obligatorio, edición/eliminación inline para el jefe y chip de estado de último conteo (*Contada hoy* / *Enviada hoy* / *Último conteo*).
+
+
+## 2026-12-12 — Revisión y aprobación remota de conteos desde la PWA del Dueño (con regla Delta)
+
+**Contexto:** tras auditar la zona de conteo de la PWA del Dueño (`/auditar-pestana`), el dueño pidió poder aprobar o rechazar conteos directo desde su celular sin ir a la PC, subir los conteos pendientes al tope de *Control*, filtrar solo diferencias y ver aparte sus listas reutilizables.
+**Cambios:**
+- `desktop/server/lanDb.mjs`: nuevo comando remoto `review_inventory_count` en `executeSupervisorCommand`. Al aprobar, lee las existencias vivas en `stock_levels` y aplica solo la diferencia (`diffQty` · Delta Approach) vía `process_stock_movements` (`CONTEO`) sin pisar ventas recientes; actualiza el registro en `inventory_counts` y sincroniza `lastCountStatus` en la lista reutilizable padre.
+- `src/lan/cloudSupervisorClient.js` y `src/nube/NubeOwnerDashboard.jsx`: soporte optimista y acción `reviewSupervisorInventoryCount` conectada a `SupervisorControlPanel`.
+- `src/nube/supervisor/SupervisorControlPanel.jsx`:
+  - KPI **Conteos pendientes** + bloque **Conteos de mercancía** movido al tope de *Control*.
+  - Filtro **Solo diferencias** activo por defecto cuando hay desvíos, y nombres completos sin `truncate`.
+  - Botones **Aprobar y actualizar** y **Rechazar / Recontar** con chips rápidos de 1 toque (*Recontar depósito*, *Revisar mercancía abierta*, *Faltó un estante*).
+  - Sub-bloque separado **Listas reutilizables** con estado *Contada hoy* / *Enviada hoy* / *Sin conteos aún*.
+- `tests/inventoryCountModule.test.jsx`: nueva prueba de filtro *Solo diferencias*, listas reutilizables y aprobación remota en `SupervisorControlPanel`.
+**Verificación:** `vitest` (`inventoryCountModule`), `eslint` y `docs:check`.
+- Release `v2.3.36`: aprobación y rechazo remoto de conteos desde la PWA del Dueño (con ajuste por diferencia Delta en Caja Principal), bloque prioritario de Conteos pendientes arriba de *Control*, filtro *Solo diferencias*, nombres completos y sub-bloque de Listas reutilizables.

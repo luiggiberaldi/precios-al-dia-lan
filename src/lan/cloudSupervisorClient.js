@@ -118,6 +118,24 @@ export function applyOptimisticOverlay(snapshot = {}, pendingOps = []) {
             const discrepancies = (Array.isArray(next.discrepancies) ? next.discrepancies : [])
                 .filter((d) => d?.id !== payload.discrepancyId);
             next = { ...next, discrepancies };
+        } else if (action === 'review_inventory_count' && payload.countId) {
+            const nextStatus = payload.decision === 'approve' ? 'approved' : 'rejected';
+            const nowIso = new Date().toISOString();
+            const counts = (Array.isArray(next.inventoryCounts) ? next.inventoryCounts : []).map((c) => {
+                if (c?.id === payload.countId) {
+                    return {
+                        ...c,
+                        status: nextStatus,
+                        reviewedAt: nowIso,
+                        reviewNote: String(payload.reviewNote || '').trim(),
+                    };
+                }
+                if (c?.status === 'assigned' && c?.lastCountId === payload.countId) {
+                    return { ...c, lastCountStatus: nextStatus };
+                }
+                return c;
+            });
+            next = { ...next, inventoryCounts: counts };
         }
     }
 
@@ -705,6 +723,14 @@ export function createCloudSupervisorClient({
             return enqueue('resolve_discrepancy', {
                 discrepancyId,
                 note: String(note || '').trim() || 'Revisado desde Supervisor remoto',
+            });
+        },
+        async reviewSupervisorInventoryCount(_client, _session, { countId, decision, reviewNote }) {
+            if (!countId) throw new Error('Conteo inválido.');
+            return enqueue('review_inventory_count', {
+                countId,
+                decision: decision === 'approve' ? 'approve' : 'reject',
+                reviewNote: String(reviewNote || '').trim(),
             });
         },
     };

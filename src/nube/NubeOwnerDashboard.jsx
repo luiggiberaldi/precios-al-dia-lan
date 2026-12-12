@@ -1336,6 +1336,12 @@ export default function NubeOwnerDashboard({
                             discrepancies: list,
                             note: 'Diferencias revisadas y limpiadas desde Supervisor',
                         })}
+                        onReviewCount={typeof L.reviewSupervisorInventoryCount === 'function'
+                            ? async ({ countId, decision, reviewNote }) => {
+                                await L.reviewSupervisorInventoryCount(client, sessionToken, { countId, decision, reviewNote });
+                                await load('control', { force: true });
+                            }
+                            : undefined}
                     />
                 )}
             </main>
