@@ -339,5 +339,6 @@ export function applyProductFormEdit(existingProduct, productData, { stockTouche
         ...existingProduct,
         ...patch,
         image: finalImage !== undefined ? finalImage : existingProduct.image,
+        updatedAt: new Date().toISOString(),
     };
 }

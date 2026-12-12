@@ -1341,3 +1341,78 @@
   - Pulido visual: plural correcto (`1 registro` vs `N registros`) y reemplazo de emoji `⚠️` por ícono `AlertTriangle`.
 **Verificación:** `eslint` (`0` errores), `bun run build` y `bun run docs:check` (`0` errores). No verificado aún con importación manual en un segundo equipo real.
 - Release `v2.3.28`: versión actualizada en `desktop/package.json`, `docs/ESTADO-ACTUAL.md` y `AGENT.md` (PWA Supervisor UX + pestaña *Compras* inteligente en 1 toque, fix pantalla blanca/logo turquesa `ERR-055`, migración `036` de diferencias limpias, rotación 30d en snapshot y *Compartir Base de Datos* por archivo `.json.gz` conectado a Caja Principal).
+
+## 2026-12-10 — PWA Supervisor: mostrar nombre real de caja («Caja 1») en lugar de la letra interna («Caja B»)
+
+**Contexto:** el dueño notó que en *Hoy* del Supervisor aparecía `Caja B` (letra de recibos) en vez del nombre real `Caja 1` configurado en *Equipos*.
+**Cambios:**
+- `src/nube/NubeOwnerDashboard.jsx` y `src/nube/supervisor/SupervisorTodayPanel.jsx`: precarga `control` en segundo plano al abrir *Hoy* y pasa `devices` tanto a la barra de turno superior como a `DaySummary`, mostrando el nombre real del equipo (`Caja 1`, etc.) con respaldo en `Caja <letra>` solo si no tiene nombre.
+**Verificación:** `eslint` (`0` errores), `bun run build` y despliegue en Cloudflare (`preciosaldia-lan-supervisor`).
+
+
+## 2026-12-11 — Reiniciar saldo de clientes con RBAC y orden uniforme en Inventario y Zona de Ventas
+
+**Contexto:**
+- El dueño reportó que al confirmar *"Reiniciar saldo del cliente"* a `$0.00` el modal no aplicaba el cambio ni mostraba error.
+- Al auditar el orden de artículos entre PC, laptop y celular (`/auditar-pestana`), el dueño aprobó aplicar las 3 victorias rápidas.
+
+**Cambios:**
+- **Reinicio de saldo (`ADMIN_ADJUSTMENT`):**
+  - `src/services/customerWalletService.js`: `validateMovement` reemplaza la comprobación fija `rol === 'ADMIN'` por `can(user, PERMISSIONS.CUSTOMERS_DELETE, { requireLogin })` para aceptar `DUENO`, `ENCARGADO`, `ADMIN` y sesiones sin login obligatorio.
+  - `src/views/CustomersView.jsx`: `confirmResetBalance` pasa `requireLogin`, usa `getCustomerBalance`, sincroniza el estado `ledger` y muestra un toast de error si falla.
+- **Orden uniforme y «Últimos modificados»:**
+  - `src/hooks/useProductSorting.js` y `src/components/Products/ProductsToolbar.jsx`: *Inventario* arranca en **Nombre (A–Z)** en todos los equipos, recuerda la elección en `localStorage` (`inventory_sort_pref`) e incorpora **Últimos modificados** (`updatedAt:desc`) y **Más nuevos** (`createdAt:desc`).
+  - `src/hooks/useProductFiltering.js`: soporta `updatedAt`/`createdAt` y desempate alfabético `compareProductsByName` en todos los criterios.
+  - `src/utils/productProcessor.js`, `src/views/ProductsView.jsx`, `src/components/Sales/QuickCreateProductModal.jsx`, `src/components/Products/BulkPriceAdjustModal.jsx` y `src/context/ProductContext.jsx`: guardan `updatedAt` en creaciones, ediciones, correcciones COP, ajustes en lote y conteos/ajustes manuales de existencia (sin mover productos por ventas de caja).
+  - `src/utils/hotProducts.js`, `src/views/SalesView.jsx` y `src/components/Sales/CategoryBar.jsx`: *Zona de Ventas* ordena por velocidad real de ventas (`useInventoryVelocity`) + clics frecuentes locales + desempate alfabético A–Z consistente entre equipos.
+- **Pruebas:** nuevas pruebas en `tests/customerLedger.test.js`, `tests/hotProducts.test.js` y `tests/productSorting.test.jsx`.
+- **Docs:** actualizadas líneas de Venta e Inventario en `docs/ESTADO-ACTUAL.md`.
+**Verificación:** `vitest` en pruebas unitarias de orden, cartera y ventas (`hotProducts`, `productSorting`, `posCajaUpgrades`, `posSearchViewModes`, `salesThreePresentations`, `productContextCatalogRace`, `customerLedger`), `eslint`, `bun run docs:check` y `bun run build` (no probado con clics en pantalla entre PC y celular reales).
+
+
+## 2026-12-11 — Auditoría UX de Barra Lateral (`SideNav`): sin scrollbar en laptop, botón arriba y color Turquesa oficial
+
+**Contexto:** al revisar una captura real en laptop (`/auditar-pestana`), el dueño notó que la barra lateral plegada mostraba una barra de scroll gris junto a las pestañas, un óvalo verde sin texto, la pastilla activa negra chocando con el logo turquesa y el botón `>>` poco visible abajo; aprobó aplicar las 3 victorias rápidas.
+**Cambios:**
+- `src/app/SideNav.jsx`:
+  - Agregado `scrollbar-hide` al `<nav>` y compactada la altura de ítems y bloque de usuario/utilidades para caber sin scroll en laptops (`720–768 px` de alto).
+  - Movido el botón de expandir/plegar (`sidenav-toggle`, con `aria-expanded`, texto **«Menú»** en modo plegado y atajo **`Ctrl+B`** en PC) a la cabecera junto al logo, ampliando el área táctil de cerrar sesión en modo expandido.
+  - Unificada la pastilla activa al Turquesa oficial (`bg-brand text-white`) y añadidas etiquetas cortas legibles (`En línea`, `Local` / `Principal`, `Sin red`) en el indicador de conexión cuando la barra está plegada; unificado texto `"Precios al Día"`.
+- `src/App.jsx`: unificado el botón activo de `BottomNav` al Turquesa oficial (`bg-brand`) para mantener coherencia entre PC, laptop y móvil.
+- `tests/sideNavUpgrades.test.jsx`: agregada prueba para modo plegado (`Menú` arriba, `aria-expanded`, `bg-brand`, etiquetas de conexión `En línea`/`Sin red` y atajo `Ctrl+B`).
+**Verificación:** `vitest` (`tests/sideNavUpgrades.test.jsx` 5/5), `eslint`, `bun run docs:check` y `bun run build`. No verificado visualmente con clics en una laptop física.
+
+
+## 2026-12-11 — Auditoría UX de cabecera de Inventario (`ProductsToolbar`) para todas las resoluciones
+
+**Contexto:** al auditar una captura real de Inventario en PC (`/auditar-pestana`), el dueño observó que las 5 alertas juntas empujaban los botones principales (*Movimientos*, *Herramientas*, *Tarjetas/Tabla*, *+ Nuevo*) a una segunda fila y `1252` salía sin punto de miles; aprobó aplicar las 3 victorias rápidas para PC, laptop, tablet y celular.
+**Cambios:**
+- `src/components/Products/ProductsToolbar.jsx`:
+  - Separada la cabecera en **Nivel 1A** (*Título + Valoración* a la izquierda y *Acciones* ancladas siempre a la derecha) y **Nivel 1B** (*Cinta de Salud y Alertas* dedicada, ordenada por gravedad).
+  - Reducida la fatiga visual: errores reales (`negativos`, `con código repetido`) se mantienen en rojo; `agotados` y `por agotarse` pasan a pastillas suaves con punto de color y formato `es-VE` (`1.252 agotados`).
+  - En celular (`< 640 px`): resumen plegable **`Alertas del inventario (N)`**, buscador a ancho completo (`min-h-[44px]`), botones `Todos` y `Ordenar` cómodos debajo sin apretar el buscador, y oculto el switch `Tarjetas | Tabla` en pantallas muy estrechas.
+  - Lenguaje de mostrador: `"Menor/Mayor stock"` → `"Menor/Mayor existencia"`, `"Markup sobre costo"` → `"Ganancia sobre costo"`, y limpieza de `"stock"` en los banners de `src/views/ProductsView.jsx`.
+- `tests/productsToolbar.test.jsx`: nueva prueba unitaria para cinta separada, formato `1.252`, resumen móvil y etiquetas de mostrador.
+**Verificación:** `vitest` (`tests/productsToolbar.test.jsx`), `eslint`, `bun run docs:check` y `bun run build`. No verificado visualmente en navegador móvil real.
+
+
+## 2026-12-11 — Auditoría UX de creación de productos en móvil (`ProductFormQuick` / `ProductFormModal` / escáner cámara)
+
+**Contexto:** al auditar 6 capturas reales en Android (`/auditar-pestana`), el dueño aprobó aplicar las 3 victorias rápidas para corregir textos apretados en 360 px, chips `+1/+5/+10/+24` que reemplazaban en vez de sumar, falta de cámara para código de barras y el botón Guardar no fijo en Inventario móvil.
+**Cambios:**
+- `src/components/Products/BarcodeCameraModal.jsx` (nuevo): visor de cámara bajo demanda con `html5-qrcode` (importación diferida para no pesar en el arranque) con soporte 1D/2D y cambio de cámara.
+- `src/components/Products/form/ProductIdentitySection.jsx`: agregado botón **`Escanear`** (`Camera`) junto al campo de código de barras e IVA apilado en 2 líneas limpias (`General / Tasa de Ajustes` y `Exento / 0% sin impuesto`) sin aplastarse en 360 px.
+- `src/components/Products/ProductFormQuick.jsx`: chips `+1`, `+5`, `+10`, `+24` ahora **suman** al valor actual (con botón limpiar y altura `40 px`), botón pastilla claro **`Volver a vista compacta`** y lenguaje de mostrador (*Existencia Inicial*, *Así se verá en Caja*).
+- `src/components/Products/form/PresentationHierarchyBuilder.jsx`, `StockBreakdownInput.jsx` y `PricingLevelsMatrix.jsx`: ajuste móvil para que `PRESENTACIONES` respire dentro del botón, alineación uniforme de *Existencia* y *Alerta mín.*, y etiqueta unificada `+ Dos precios en $`.
+- `src/components/Products/ProductFormModal.jsx`: barra inferior fija (`sticky bottom-0`) con área segura en móvil/tablet también en Inventario.
+- `tests/quickCreateAndStockFlow.test.jsx`: agregadas pruebas para `+5` aditivo sobre `10` → `15`, presencia del botón de cámara y textos de mostrador.
+**Verificación:** `vitest` (`quickCreateAndStockFlow` 7/7 y `debuggingTandaFixes`), `eslint`, `bun run docs:check` y `bun run build`. No verificado con cámara física en teléfono Android.
+
+
+## 2026-12-11 — Acordeones móviles en «Más opciones» (`ProductFormQuick`) y publicación `v2.3.29`
+
+**Cambios:**
+- `src/components/Products/ProductFormQuick.jsx`: agrupadas las secciones avanzadas en acordeones plegables exclusivos de móvil/tablet (`Modo de venta`, `Costo y precios en Caja`, `Existencia y alerta mínima`) con resumen visible en la cabecera de cada bloque y apertura automática del bloque de existencia al editar; en escritorio (`lg+`) permanecen todas abiertas.
+- `tests/quickCreateAndStockFlow.test.jsx`: agregada verificación del estado inicial y apertura/cierre de los acordeones móviles (`7/7` pruebas OK).
+- Release `v2.3.29`: versión actualizada en `desktop/package.json`, `AGENT.md` y `docs/ESTADO-ACTUAL.md` (incluye fix de reinicio de saldo en Clientes con RBAC, orden uniforme en Inventario y Ventas con «Últimos modificados», mejoras UX de barra lateral en laptop, cabecera responsiva de Inventario, mejoras móviles de creación de productos + escáner de cámara y nombres reales de caja en Supervisor Hoy).
+**Verificación:** suites específicas de todos los módulos tocados (`56/56` pruebas en `customerLedger`, `productSorting`, `hotProducts`, `sideNavUpgrades`, `productsToolbar`, `quickCreateAndStockFlow`, `posCajaUpgrades`, `posSearchViewModes`, `salesThreePresentations`, `productContextCatalogRace`), `bun run typecheck`, `bun run lint`, `node scripts/docs-check.mjs --strict` y `bun run build`. En la suite completa previa quedaron `15` archivos (`21` pruebas antes de corregir la apertura de existencia al editar; `20` tras ese arreglo) con fallos preexistentes ajenos a estos cambios (pruebas previas de vista compacta, `pocketReconciliation`, `supervisorFinancials`, `supplierPaidInvoice`, `dashboardHierarchy`, `salesAndInventoryMultilevel`, `cloudPublishQueue`, `granelSaleVoidE2E`, `reinicioCuenta` y `ownerDashboard`).

@@ -1,6 +1,6 @@
 # Memoria Viva — Cómo funciona Precios al Día hoy
 
-**Última actualización:** 2026-12-10 · **Versión actual:** `v2.3.28` · **Ficha técnica completa:** [FICHA-TECNICA.md](sistema/FICHA-TECNICA.md) · **Diagramas de flujo:** [FLUJOS-DEL-SISTEMA.md](sistema/FLUJOS-DEL-SISTEMA.md) · **Manual por pantallas:** [INICIO.md](sistema/INICIO.md)
+**Última actualización:** 2026-12-11 · **Versión actual:** `v2.3.29` · **Ficha técnica completa:** [FICHA-TECNICA.md](sistema/FICHA-TECNICA.md) · **Diagramas de flujo:** [FLUJOS-DEL-SISTEMA.md](sistema/FLUJOS-DEL-SISTEMA.md) · **Manual por pantallas:** [INICIO.md](sistema/INICIO.md)
 
 ## En resumen
 
@@ -12,7 +12,7 @@
 ## 1. Caja, Ventas y Cobro (`CASO-003`, `CASO-004`, `CASO-011`)
 
 - **Monedas y cálculo:** el dinero se guarda en **USD** y los bolívares (`Bs`) se calculan con la tasa vigente (también soporta `COP`, con egresos, remesas y pagos COP cuadrando por monto físico exacto). Todos los cálculos pasan por un único motor financiero para evitar descuadres por redondeo (`CASO-014`).
-- **Pantalla de Venta:** fichas uniformes, buscador de 2 modos, cesta compacta con botón *"Vaciar"*, atajo de más vendidos y hora de la tasa visible.
+- **Pantalla de Venta:** fichas uniformes, buscador de 2 modos, cesta compacta con botón *"Vaciar"*, atajo de más vendidos y hora de la tasa visible; los artículos se ordenan igual en todos los equipos (velocidad real de ventas + clics recientes + desempate alfabético A–Z).
 - **Cobro rápido:** resumen único, botón `COBRAR` (`F9`) junto al total, botones de completar con monto exacto y botón limpiar (`✕`), vueltos sugeridos de un toque sin ofrecer `Todo en $` con centavos, confirmación inteligente de vuelto (directo en 1 toque con fondo suficiente `< $20`; confirma ante alertas de gaveta, reparto manual o vuelto alto), soporte de Biopago, referencia de pago, atajos (`F9` / `F10`) y teclado táctil.
 - **Correlativo único por caja (`ERR-035`):** historial, recibo en pantalla y tickets impresos muestran un único código legible por caja (`C1-00035`, `C2-00012`), y el servidor evita choques de numeración aunque una caja sea expulsada y reconectada con la misma letra.
 - **Sin internet:** la caja sigue vendiendo y también puede **anular ventas sin conexión** (se encolan y se sincronizan al volver la red).
@@ -20,6 +20,7 @@
 ## 2. Inventario, Presentaciones Multinivel y Fotos (`CASO-007`, `CASO-009`)
 
 - **Presentaciones multinivel:** cada producto soporta **1, 2 o 3 niveles** con nombres personalizables (ej. bulto, paquete, unidad), además de venta a granel (peso). El escaneo, los lotes y la vista previa en Caja respetan estos niveles.
+- **Orden uniforme entre equipos:** *Inventario* arranca en **Nombre (A–Z)** por defecto, recuerda la preferencia elegida por equipo y ofrece **Últimos modificados** y **Más nuevos** (registrando `updatedAt` en creaciones, ediciones, ajustes manuales y cambios de precio en lote).
 - **Kardex y Movimientos de inventario:** cada tarjeta de Inventario incluye su historial individual (solo lectura) y motivos rápidos al ajustar stock; además, la barra superior de Inventario incluye el botón **Movimientos**, que abre una ventana separada para auditar todos los productos por fecha, motivo o empleado y exportar el reporte a **PDF** (todo conectado bajo demanda al libro inmutable `stock_movements`, con respaldo local sin conexión).
 - **Super-Buscador Híbrido de fotos (`CASO-009`, `CASO-021`):** catálogo local ampliado a **1.266 fotos `.webp`** en 0 s sin internet (incluyendo todos los productos más vendidos de Venezuela) + tiendas venezolanas en vivo (**Farmatodo, Locatel, InstaMarket, TuttoFarma**), búsqueda por código de barras, reintento simplificado con tolerancia a errores de tipeo y respaldo web (DuckDuckGo + Bing) tanto en PC (`lanServer.mjs`) como en Web/Cloudflare (`worker.js` y `worker.lan-web.js`), activo en Caja (incluso al crear producto en Vista Compacta) y en el Supervisor móvil con botón **«Buscar más en internet»**.
 - **Etiquetas de precio de 1 toque:** `generarEtiquetas` imprime directo en silencio vía `printHtmlSmart` (mismo motor térmico 58/80mm que el ticket de venta, sin abrir el diálogo de impresora de Windows).

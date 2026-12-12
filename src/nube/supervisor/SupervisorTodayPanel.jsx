@@ -20,6 +20,7 @@ function isTodayIso(iso) {
 
 export default function SupervisorTodayPanel({
     daySummary = [],
+    devices = [],
     sales = [],
     products = [],
     customers = [],
@@ -149,6 +150,14 @@ export default function SupervisorTodayPanel({
     const [showTopProducts, setShowTopProducts] = useState(false);
     const [showLatestSales, setShowLatestSales] = useState(false);
 
+    const resolveCajaName = (r) => {
+        const matched = Array.isArray(devices)
+            ? devices.find((d) => (r.device_id && d.id === r.device_id) || (r.caja_letter && d.caja_letter === r.caja_letter))
+            : null;
+        const lbl = String(matched?.label || '').trim();
+        return lbl || `Caja ${r.caja_letter || '—'}`;
+    };
+
     const hasAlerts = metrics.outOfStockCount > 0 || metrics.lowStockCount > 0 || discrepanciesCount > 0 || metrics.receivablesUsd > 0;
     const shiftOpen = metrics.openRegisters.length > 0;
 
@@ -161,7 +170,7 @@ export default function SupervisorTodayPanel({
                     <div className="min-w-0">
                         <p className="text-xs font-black text-slate-800 dark:text-white truncate">
                             {shiftOpen
-                                ? `Turno en curso (${metrics.openRegisters.map((r) => `Caja ${r.caja_letter || '—'}`).join(', ')})`
+                                ? `Turno en curso (${metrics.openRegisters.map(resolveCajaName).join(', ')})`
                                 : 'Sin turno activo en cajas'}
                         </p>
                         <p className="text-[11px] text-slate-400 font-medium truncate">
@@ -308,7 +317,7 @@ export default function SupervisorTodayPanel({
             )}
 
             {daySummary.length ? (
-                <DaySummary rows={daySummary} />
+                <DaySummary rows={daySummary} devices={devices} />
             ) : (
                 <p className="text-center py-8 text-sm font-bold text-slate-400">Todavía no hay cajas registradas.</p>
             )}

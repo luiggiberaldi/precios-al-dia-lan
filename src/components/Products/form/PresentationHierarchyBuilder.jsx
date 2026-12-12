@@ -174,14 +174,14 @@ export default function PresentationHierarchyBuilder({
                                     setQtyDrafts({});
                                     onSelectMode(opt.id);
                                 }}
-                                className={`min-h-[60px] flex flex-col items-center justify-center gap-0.5 p-2.5 rounded-2xl border-2 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 ${
+                                className={`min-h-[60px] flex flex-col items-center justify-center gap-0.5 px-1.5 py-2 sm:p-2.5 rounded-2xl border-2 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 overflow-hidden ${
                                     selected
                                         ? 'border-brand bg-brand-light/70 dark:bg-surface-800 text-brand-dark dark:text-brand'
                                         : 'border-surface-200 dark:border-surface-700 bg-white dark:bg-surface-900 text-surface-600 dark:text-surface-300 hover:border-surface-300'
                                 }`}
                             >
                                 <Icon size={18} strokeWidth={2.2} aria-hidden="true" />
-                                <span className="text-[11px] font-black uppercase leading-tight">{opt.label}</span>
+                                <span className="text-[10px] sm:text-[11px] font-black uppercase leading-tight text-center tracking-tight">{opt.label}</span>
                                 <span className="text-[9px] font-semibold opacity-75 leading-tight text-center">{opt.desc}</span>
                             </button>
                         );

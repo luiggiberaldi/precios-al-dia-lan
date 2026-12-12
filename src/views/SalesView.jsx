@@ -62,7 +62,8 @@ import { buildReceiptWhatsAppUrl } from '../components/Sales/ReceiptShareHelper'
 import { useSalesData } from '../hooks/useSalesData';
 import { useCheckoutFlow } from '../hooks/useCheckoutFlow';
 import { formatRateStamp } from '../utils/rateStamp';
-import { topHotProducts } from '../utils/hotProducts';
+import { sortProductsBySalesAndName, topSellingProducts } from '../utils/hotProducts';
+import { useInventoryVelocity } from '../hooks/useInventoryVelocity';
 import { withLock } from '../utils/withLock';
 
 export default function SalesView({ triggerHaptic, isActive }) {
@@ -174,6 +175,11 @@ export default function SalesView({ triggerHaptic, isActive }) {
     } = useSalesData({ setCart, cartRef, isActive });
 
     const isLoading = isLoadingProducts || isLoadingLocal;
+    const { salesVelocityMap } = useInventoryVelocity(`${products.length}:${salesData?.length || 0}`);
+    const orderedProducts = useMemo(
+        () => sortProductsBySalesAndName(products, { velocityMap: salesVelocityMap }),
+        [products, salesVelocityMap],
+    );
     const [actionsMenuOpen, setActionsMenuOpen] = useState(false);
     const actionsMenuRef = useRef(null);
 
@@ -537,10 +543,10 @@ export default function SalesView({ triggerHaptic, isActive }) {
     const POS_SEARCH_MAX_RESULTS = 50;
     const searchResults = useMemo(() => {
         if (searchTerm.trim().length < 1 || deferredSearchTerm.length < 1) return [];
-        return products
+        return orderedProducts
             .filter(p => productMatchesSearch(p, deferredSearchTerm))
             .slice(0, POS_SEARCH_MAX_RESULTS);
-    }, [searchTerm, deferredSearchTerm, products]);
+    }, [searchTerm, deferredSearchTerm, orderedProducts]);
 
     // `searchResults` va un render detrás de lo que se escribe (useDeferredValue).
     // Con un lector de códigos o un tecleo rápido, Enter llega antes de que la
@@ -549,14 +555,14 @@ export default function SalesView({ triggerHaptic, isActive }) {
     const getResultsForEnter = () => {
         if (deferredSearchTerm === searchTerm) return searchResults;
         if (searchTerm.length < 1) return [];
-        return products
+        return orderedProducts
             .filter(p => productMatchesSearch(p, searchTerm))
             .slice(0, POS_SEARCH_MAX_RESULTS);
     };
 
     const filteredByCategory = useMemo(() => selectedCategory === 'todos'
-        ? products
-        : products.filter(p => p.category === selectedCategory), [selectedCategory, products]);
+        ? orderedProducts
+        : orderedProducts.filter(p => p.category === selectedCategory), [selectedCategory, orderedProducts]);
 
     const {
         subtotalUsd: cartSubtotalUsd,
@@ -637,8 +643,16 @@ export default function SalesView({ triggerHaptic, isActive }) {
     // Return focus after closing modals
     useEffect(() => { if (!showCheckout && !showReceipt && !saleSuccess && searchInputRef.current) searchInputRef.current.focus(); }, [showCheckout, showReceipt, saleSuccess]);
 
-    // Cesta vacía: atajos a los productos que más se agregan en esta caja (como Farmacia).
-    const frequentProducts = useMemo(() => (cart.length === 0 ? topHotProducts((products || []).filter((p) => Number(p.priceUsdt ?? p.priceUsd) > 0 || Number(p.priceCop) > 0), 6) : []), [cart.length, products]);
+    // Cesta vacía: atajos a los productos que más se venden (velocidad real + uso reciente en caja).
+    const frequentProducts = useMemo(() => (
+        cart.length === 0
+            ? topSellingProducts(
+                orderedProducts.filter((p) => Number(p.priceUsdt ?? p.priceUsd) > 0 || Number(p.priceCop) > 0),
+                6,
+                { velocityMap: salesVelocityMap },
+            )
+            : []
+    ), [cart.length, orderedProducts, salesVelocityMap]);
 
     const handleHoldCartRef = useRef(handleHoldCart);
     handleHoldCartRef.current = handleHoldCart;
@@ -1330,6 +1344,7 @@ export default function SalesView({ triggerHaptic, isActive }) {
                                     effectiveRate={effectiveRate}
                                     products={products}
                                     categories={categories}
+                                    salesVelocityMap={salesVelocityMap}
                                     onClearCart={() => { triggerHaptic && triggerHaptic(); setShowClearCartConfirm(true); }}
                                     onHoldCart={handleHoldCart}
                                     pendingCartsCount={pendingCarts.length}

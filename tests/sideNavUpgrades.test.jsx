@@ -9,6 +9,10 @@ vi.mock('../src/context/CartContext', () => ({
     useCart: () => mockCart,
 }));
 
+vi.mock('../src/context/RateContext', () => ({
+    useRateContext: () => ({ effectiveRate: 50 }),
+}));
+
 vi.mock('../src/hooks/useFullscreen', () => ({
     useFullscreen: () => ({ supported: true, active: false, byF11: false, toggle: vi.fn() }),
 }));
@@ -119,5 +123,37 @@ describe('SideNav · mejoras UX barra lateral', () => {
         expect(screen.getByTestId('sidenav-connection-status')).toBeTruthy();
         fireEvent(window, new Event('offline'));
         expect(screen.getByText('Sin internet')).toBeTruthy();
+    });
+
+    it('en modo plegado muestra etiqueta corta de conexión, botón Menú arriba con aria-expanded, Ctrl+B y pastilla Turquesa', () => {
+        Object.defineProperty(window, 'innerWidth', { value: 1366, writable: true, configurable: true });
+        const onToggle = vi.fn();
+        render(
+            <SideNav
+                tabs={TABS}
+                activeTab="inicio"
+                setActiveTab={vi.fn()}
+                triggerHaptic={vi.fn()}
+                collapsed={true}
+                onToggle={onToggle}
+                requireLogin={true}
+                usuarioActivo={{ nombre: 'Luigi', rol: 'DUENO' }}
+                logout={vi.fn()}
+            />,
+        );
+
+        const toggleBtn = screen.getByTestId('sidenav-toggle');
+        expect(toggleBtn.getAttribute('aria-expanded')).toBe('false');
+        expect(toggleBtn.textContent).toContain('Menú');
+
+        const activeBtn = screen.getByTestId('sidenav-inicio');
+        expect(activeBtn.innerHTML).toContain('bg-brand');
+
+        expect(screen.getByTestId('sidenav-connection-status').textContent).toContain('En línea');
+        fireEvent(window, new Event('offline'));
+        expect(screen.getByTestId('sidenav-connection-status').textContent).toContain('Sin red');
+
+        fireEvent.keyDown(window, { key: 'b', ctrlKey: true });
+        expect(onToggle).toHaveBeenCalledTimes(1);
     });
 });

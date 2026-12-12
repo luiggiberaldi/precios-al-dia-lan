@@ -131,10 +131,12 @@ export default function QuickCreateProductModal({
                 usePresentations: true,
             }, effectiveRate);
 
+            const nowIso = new Date().toISOString();
             const newProduct = {
                 id: crypto.randomUUID(),
                 ...productData,
-                createdAt: new Date().toISOString(),
+                createdAt: nowIso,
+                updatedAt: nowIso,
             };
 
             const updatedProducts = [newProduct, ...products];

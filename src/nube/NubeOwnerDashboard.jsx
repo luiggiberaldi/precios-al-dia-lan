@@ -228,6 +228,7 @@ export default function NubeOwnerDashboard({
                 ['clientes', Boolean(loaders.loadCustomers || loaders.loadSupervisorCustomers || canQuery)],
                 ['diferencias', Boolean(loaders.loadDiscrepancies || canQuery)],
                 ['tasa', Boolean(loaders.loadCurrentRate || canQuery)],
+                ['control', Boolean(loaders.loadSupervisorControl || canQuery)],
             ]
             : tab === 'productos' || tab === 'comprar'
                 ? [
@@ -784,6 +785,7 @@ export default function NubeOwnerDashboard({
                 {tab === 'hoy' && current && (
                     <SupervisorTodayPanel
                         daySummary={current}
+                        devices={data.control?.devices || []}
                         sales={data.ventas || []}
                         products={data.productos?.products || []}
                         customers={Array.isArray(data.clientes) ? data.clientes : []}

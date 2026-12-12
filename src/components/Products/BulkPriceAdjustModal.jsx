@@ -214,6 +214,7 @@ export default function BulkPriceAdjustModal({
 
             // 2. Mapear nuevos precios sincronizando TODAS las monedas
             const targetIds = new Set(affectedProducts.map(p => p.id));
+            const nowIso = new Date().toISOString();
             const scaleProduct = (p) => {
                 const oldPriceUsd = p.priceUsdt ?? p.priceUsd ?? 0;
                 // Si el precio base era 0, respetarlo para no inflar artículos en $0
@@ -223,6 +224,7 @@ export default function BulkPriceAdjustModal({
                     ...p,
                     priceUsdt: newPriceUsd,
                     priceUsd: newPriceUsd,
+                    updatedAt: nowIso,
                 };
 
                 // El margen cambia con el precio: el factor guardado sigue al real

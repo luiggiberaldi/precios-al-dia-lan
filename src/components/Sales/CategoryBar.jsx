@@ -7,7 +7,7 @@ import SmartImage from '../SmartImage';
 import { formatStockDisplay, granelStockUnitLabel, isGranelProduct, isLowStockProduct } from '../../utils/granel';
 import { showToast } from '../Toast';
 import { productInitials } from '../../utils/productInitials';
-import { bumpHot, sortByHot, topHotProducts } from '../../utils/hotProducts';
+import { bumpHot, sortByHot, sortProductsBySalesAndName, topHotProducts, topSellingProducts } from '../../utils/hotProducts';
 import { getSellablePresentations, resolveProductPresentations } from '../../utils/presentations';
 import { storageService } from '../../utils/storageService';
 
@@ -29,6 +29,7 @@ export default function CategoryBar({
     tasaCop,
     effectiveRate,
     categories = [],
+    salesVelocityMap = null,
     // Nuevos props:
     onClearCart,
     onHoldCart,
@@ -129,7 +130,12 @@ export default function CategoryBar({
     const showGrid = posSearchViewMode !== 'list' || !hasSearchTerm;
 
     const allowNegativeStock = localStorage.getItem('allow_negative_stock') === 'true';
-    const hotProductsList = useMemo(() => topHotProducts(products, 20), [products]);
+    const hotProductsList = useMemo(
+        () => (salesVelocityMap
+            ? topSellingProducts(products, 20, { velocityMap: salesVelocityMap })
+            : topHotProducts(products, 20)),
+        [products, salesVelocityMap],
+    );
     const outOfStockCount = useMemo(
         () => filteredByCategory.filter(p => (p.stock ?? 0) <= 0).length,
         [filteredByCategory]
@@ -152,17 +158,19 @@ export default function CategoryBar({
             return partitionByStock(matched);
         }
 
-        // Sin búsqueda: pestaña "Más vendidos" o categoría ordenada por frecuencia,
+        // Sin búsqueda: pestaña "Más vendidos" o categoría ordenada por ventas reales + A–Z,
         // siempre empujando agotados al final (u ocultándolos si el toggle está activo).
         const baseList = showHotOnly && hotProductsList.length > 0
             ? hotProductsList
-            : sortByHot(filteredByCategory);
+            : (salesVelocityMap
+                ? sortProductsBySalesAndName(filteredByCategory, { velocityMap: salesVelocityMap })
+                : sortByHot(filteredByCategory));
 
         if (hideOutOfStock && !allowNegativeStock) {
             return baseList.filter(p => (p.stock ?? 0) > 0);
         }
         return partitionByStock(baseList);
-    }, [filteredByCategory, activeSearchTerm, hasSearchTerm, showHotOnly, hotProductsList, hideOutOfStock, allowNegativeStock]);
+    }, [filteredByCategory, activeSearchTerm, hasSearchTerm, showHotOnly, hotProductsList, hideOutOfStock, allowNegativeStock, salesVelocityMap]);
 
     // Un producto sin precio no se vende: se avisa en vez de cobrar $0.00.
     const hasNoPrice = (p) => (

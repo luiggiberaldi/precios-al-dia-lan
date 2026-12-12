@@ -48,6 +48,7 @@ function useConnectionBadge() {
     return {
       tone: 'offline',
       label: 'Sin internet',
+      shortLabel: 'Sin red',
       tooltip: 'Modo sin conexión: las ventas se guardan en este equipo',
       dotCls: 'bg-amber-500 animate-pulse',
       textCls: 'text-amber-700 dark:text-amber-300',
@@ -60,6 +61,7 @@ function useConnectionBadge() {
   const role = getSavedLanRole();
   const isMaster = role === 'master' || isLocalMasterUrl();
   const label = isLan ? (isMaster ? 'Caja Principal' : 'Caja conectada') : 'En línea';
+  const shortLabel = isLan ? (isMaster ? 'Principal' : 'Local') : 'En línea';
   const tooltip = isLan
     ? (isMaster ? 'Caja Principal activa' : 'Conectada a la Caja Principal del local')
     : 'Conectado en línea';
@@ -67,6 +69,7 @@ function useConnectionBadge() {
   return {
     tone: 'online',
     label,
+    shortLabel,
     tooltip,
     dotCls: 'bg-emerald-500',
     textCls: 'text-emerald-700 dark:text-emerald-300',
@@ -117,9 +120,16 @@ export default function SideNav({ tabs, activeTab, setActiveTab, triggerHaptic, 
     };
   }, [usuarioActivo?.id]);
 
-  // Atajos Alt+1..Alt+N para saltar entre pestañas (solo PC; Alt+número no choca con las F-teclas de Vender).
+  // Atajos Alt+1..Alt+N para saltar entre pestañas y Ctrl+B para plegar/expandir (solo PC).
   useEffect(() => {
     const onKey = (e) => {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && String(e.key).toLowerCase() === 'b') {
+        const tag = document.activeElement?.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || window.innerWidth < 1024) return;
+        e.preventDefault();
+        onToggle?.();
+        return;
+      }
       if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
       const idx = parseInt(e.key, 10) - 1;
       if (!(idx >= 0 && idx < tabs.length)) return;
@@ -129,7 +139,7 @@ export default function SideNav({ tabs, activeTab, setActiveTab, triggerHaptic, 
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [tabs, setActiveTab]);
+  }, [tabs, setActiveTab, onToggle]);
 
   const handleLogoutClick = () => {
     triggerHaptic?.();
@@ -146,18 +156,40 @@ export default function SideNav({ tabs, activeTab, setActiveTab, triggerHaptic, 
         className={`hidden lg:flex fixed left-0 top-0 bottom-0 z-30 flex-col bg-white dark:bg-surface-900 border-r border-slate-200 dark:border-white/10 ${animateTransition ? 'transition-[width] duration-200' : ''} ${collapsed ? 'w-20' : 'w-56'}`}
         aria-label="Navegación principal"
       >
-        <div className={`flex items-center gap-3 px-3 pt-4 pb-2 ${collapsed ? 'justify-center px-0' : ''}`}>
-          {/* El pwa-splash de Bodega viene en blanco: se usa el ícono «D» de la app. Ruta relativa para Electron. */}
-          <SafeImg src="./apple-touch-icon.png" alt="Precios Al Día" className="w-10 h-10 rounded-xl shrink-0 object-contain" />
-          {!collapsed && (
-            <div className="leading-tight min-w-0">
-              <p className="text-sm font-black text-slate-800 dark:text-white truncate">Precios Al Día</p>
-              <p className="text-[10px] font-bold tracking-widest text-brand uppercase">{NUBE_BRAND.edition}</p>
-            </div>
-          )}
+        <div className={collapsed ? 'flex flex-col items-center gap-1.5 px-1.5 pt-2.5 pb-1' : 'flex items-center justify-between gap-2 px-3 pt-3 pb-1.5'}>
+          <div className="flex items-center gap-2.5 min-w-0">
+            {/* El pwa-splash de Bodega viene en blanco: se usa el ícono «D» de la app. Ruta relativa para Electron. */}
+            <SafeImg src="./apple-touch-icon.png" alt="Precios al Día" className={`${collapsed ? 'w-9 h-9' : 'w-9 h-9'} rounded-xl shrink-0 object-contain`} />
+            {!collapsed && (
+              <div className="leading-tight min-w-0">
+                <p className="text-sm font-black text-slate-800 dark:text-white truncate">Precios al Día</p>
+                <p className="text-[10px] font-bold tracking-widest text-brand uppercase">{NUBE_BRAND.edition}</p>
+              </div>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => { triggerHaptic?.(); onToggle?.(); }}
+            title={collapsed ? 'Expandir barra (Ctrl+B)' : 'Plegar barra (Ctrl+B)'}
+            aria-label={collapsed ? 'Expandir barra lateral' : 'Plegar barra lateral'}
+            aria-expanded={!collapsed}
+            data-testid="sidenav-toggle"
+            className={collapsed
+              ? 'w-full h-7 rounded-lg border border-slate-200/80 dark:border-white/10 bg-slate-50/90 dark:bg-white/5 hover:border-brand/40 hover:text-brand text-slate-500 dark:text-slate-300 flex items-center justify-center gap-1 text-[10px] font-bold transition-colors cursor-pointer'
+              : 'w-9 h-9 rounded-xl border border-slate-200/80 dark:border-white/10 bg-slate-50/90 dark:bg-white/5 hover:border-brand/40 hover:text-brand text-slate-500 dark:text-slate-300 flex items-center justify-center shrink-0 transition-colors cursor-pointer'}
+          >
+            {collapsed ? (
+              <>
+                <ChevronsRight size={13} className="shrink-0" />
+                <span>Menú</span>
+              </>
+            ) : (
+              <ChevronsLeft size={17} className="shrink-0" />
+            )}
+          </button>
         </div>
-        <div className="mx-3 my-2 border-t border-slate-200 dark:border-white/15" aria-hidden="true" />
-        <nav className={`flex-1 flex flex-col pb-2 pt-0 overflow-y-auto ${collapsed ? 'gap-1.5 px-1.5' : 'gap-1 px-2.5'}`}>
+        <div className="mx-3 my-1.5 border-t border-slate-200 dark:border-white/15" aria-hidden="true" />
+        <nav className={`flex-1 flex flex-col pb-1.5 pt-0 overflow-y-auto scrollbar-hide ${collapsed ? 'gap-1 px-1.5' : 'gap-1 px-2.5'}`}>
           {tabs.map((tab, idx) => {
             const isActive = activeTab === tab.id;
             const badge = tab.id === 'ventas' ? totalCartItems : (tab.badge || 0);
@@ -172,21 +204,21 @@ export default function SideNav({ tabs, activeTab, setActiveTab, triggerHaptic, 
                   title={`${tab.label} (Alt+${idx + 1})`}
                   aria-current={isActive ? 'page' : undefined}
                   onClick={() => { triggerHaptic?.(); setActiveTab(tab.id); }}
-                  className="group relative w-full flex flex-col items-center justify-center gap-1 py-1.5 px-1 rounded-[12px] transition-colors"
+                  className="group relative w-full flex flex-col items-center justify-center gap-0.5 py-1 px-1 rounded-[12px] transition-colors cursor-pointer"
                 >
                   <span
-                    className={`w-12 h-8 rounded-full flex items-center justify-center transition-all duration-200 ${
+                    className={`w-11 h-[30px] rounded-full flex items-center justify-center transition-all duration-200 ${
                       isActive
-                        ? 'bg-slate-800 text-white shadow-sm dark:bg-white dark:text-slate-900'
+                        ? 'bg-brand text-white shadow-sm shadow-brand/25'
                         : 'text-slate-500 group-hover:bg-slate-100 group-hover:text-slate-800 dark:text-slate-400 dark:group-hover:bg-white/10 dark:group-hover:text-white'
                     }`}
                   >
-                    <tab.icon size={19} strokeWidth={isActive ? 2.4 : 1.9} className="shrink-0" />
+                    <tab.icon size={18} strokeWidth={isActive ? 2.4 : 1.9} className="shrink-0" />
                   </span>
                   <span
                     className={`text-[10.5px] leading-tight text-center whitespace-nowrap transition-colors ${
                       isActive
-                        ? 'font-bold text-slate-900 dark:text-white'
+                        ? 'font-bold text-brand dark:text-brand'
                         : 'font-medium text-slate-500 group-hover:text-slate-800 dark:text-slate-400 dark:group-hover:text-white'
                     }`}
                   >
@@ -208,13 +240,13 @@ export default function SideNav({ tabs, activeTab, setActiveTab, triggerHaptic, 
                 data-testid={`sidenav-${tab.id}`}
                 aria-current={isActive ? 'page' : undefined}
                 onClick={() => { triggerHaptic?.(); setActiveTab(tab.id); }}
-                className={`relative w-full h-11 flex items-center gap-3 px-3 rounded-[12px] text-sm font-bold transition-colors ${
+                className={`relative w-full h-10 flex items-center gap-3 px-3 rounded-[12px] text-sm font-bold transition-colors cursor-pointer ${
                   isActive
-                    ? 'bg-slate-800 text-white shadow-sm dark:bg-white dark:text-slate-900'
+                    ? 'bg-brand text-white shadow-sm shadow-brand/25'
                     : ITEM_IDLE
                 }`}
               >
-                <tab.icon size={20} strokeWidth={isActive ? 2.4 : 2} className="shrink-0" />
+                <tab.icon size={19} strokeWidth={isActive ? 2.4 : 2} className="shrink-0" />
                 <span className="truncate">{tab.label}</span>
                 {badge > 0 && (
                   <span className="ml-auto min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-black flex items-center justify-center">
@@ -222,38 +254,40 @@ export default function SideNav({ tabs, activeTab, setActiveTab, triggerHaptic, 
                   </span>
                 )}
                 {!badge && (
-                  <kbd className={`ml-auto text-[9px] font-mono font-bold px-1.5 py-0.5 rounded border ${isActive ? 'border-white/25 text-white/80 dark:border-slate-900/20 dark:text-slate-700' : 'border-slate-200 text-slate-400 dark:border-white/10 dark:text-slate-500'}`}>Alt+{idx + 1}</kbd>
+                  <kbd className={`ml-auto text-[9px] font-mono font-bold px-1.5 py-0.5 rounded border ${isActive ? 'border-white/30 text-white/90' : 'border-slate-200 text-slate-400 dark:border-white/10 dark:text-slate-500'}`}>Alt+{idx + 1}</kbd>
                 )}
               </button>
             );
           })}
         </nav>
 
-        <div className="p-2 flex flex-col gap-1.5 border-t border-slate-200 dark:border-white/10">
-          {/* Indicador semáforo discreto de conexión (LAN / En línea / Sin internet) */}
+        <div className="p-1.5 flex flex-col gap-1.5 border-t border-slate-200 dark:border-white/10">
+          {/* Indicador semáforo con texto claro incluso en modo plegado */}
           <div
             data-testid="sidenav-connection-status"
             title={conn.tooltip}
-            className={`flex items-center border transition-colors ${conn.bgCls} ${collapsed ? 'justify-center py-1.5 px-1 gap-1 rounded-full' : 'px-2.5 py-1.5 gap-2 rounded-[12px]'}`}
+            className={`flex items-center border transition-colors ${conn.bgCls} ${collapsed ? 'flex-col justify-center py-1 px-1 gap-0.5 rounded-xl' : 'px-2.5 py-1.5 gap-2 rounded-[12px]'}`}
           >
-            <span className={`w-2 h-2 rounded-full shrink-0 ${conn.dotCls}`} aria-hidden="true" />
-            <conn.Icon size={13} className={`shrink-0 ${conn.textCls}`} aria-hidden="true" />
-            {!collapsed && (
-              <span className={`text-[11px] font-bold truncate ${conn.textCls}`}>{conn.label}</span>
-            )}
+            <div className="flex items-center gap-1">
+              <span className={`w-2 h-2 rounded-full shrink-0 ${conn.dotCls}`} aria-hidden="true" />
+              <conn.Icon size={12} className={`shrink-0 ${conn.textCls}`} aria-hidden="true" />
+            </div>
+            <span className={`${collapsed ? 'text-[9.5px] leading-none' : 'text-[11px] truncate'} font-bold ${conn.textCls}`}>
+              {collapsed ? conn.shortLabel : conn.label}
+            </span>
           </div>
 
           {requireLogin && usuarioActivo && (
-            <div className={`flex items-center gap-2 rounded-[14px] bg-slate-100/80 dark:bg-white/5 ${collapsed ? 'flex-col p-1.5' : 'p-2'}`}>
+            <div className={`flex items-center rounded-[14px] bg-slate-100/80 dark:bg-white/5 ${collapsed ? 'flex-col gap-1 p-1' : 'gap-2 p-1.5'}`}>
               {hasLinkedPayroll ? (
                 <button
                   type="button"
                   data-testid="sidenav-my-payroll"
                   onClick={() => { triggerHaptic?.(); setMyPayrollOpen(true); }}
                   title={`${usuarioActivo.nombre} · Ver mi nómina`}
-                  className={`flex items-center gap-2 min-w-0 text-left rounded-xl transition-colors hover:bg-white/80 dark:hover:bg-white/10 cursor-pointer ${collapsed ? 'p-0.5' : 'flex-1 p-1 -m-1'}`}
+                  className={`flex items-center gap-2 min-w-0 text-left rounded-xl transition-colors hover:bg-white/80 dark:hover:bg-white/10 cursor-pointer ${collapsed ? 'p-0.5' : 'flex-1 p-1 -m-0.5'}`}
                 >
-                  <div className="relative w-9 h-9 rounded-full bg-brand-light text-brand dark:bg-brand/20 dark:text-brand border border-brand/30 font-black text-xs flex items-center justify-center shrink-0">
+                  <div className="relative w-8 h-8 rounded-full bg-brand-light text-brand dark:bg-brand/20 dark:text-brand border border-brand/30 font-black text-xs flex items-center justify-center shrink-0">
                     {(usuarioActivo.nombre || 'U').substring(0, 2).toUpperCase()}
                   </div>
                   {!collapsed && (
@@ -269,7 +303,7 @@ export default function SideNav({ tabs, activeTab, setActiveTab, triggerHaptic, 
               ) : (
                 <>
                   <div
-                    className="w-9 h-9 rounded-full bg-slate-200/90 text-slate-800 dark:bg-white/15 dark:text-white border border-slate-300/70 dark:border-white/15 font-black text-xs flex items-center justify-center shrink-0"
+                    className="w-8 h-8 rounded-full bg-slate-200/90 text-slate-800 dark:bg-white/15 dark:text-white border border-slate-300/70 dark:border-white/15 font-black text-xs flex items-center justify-center shrink-0"
                     title={`${usuarioActivo.nombre} (${getRoleLabel(usuarioActivo)})`}
                   >
                     {(usuarioActivo.nombre || 'U').substring(0, 2).toUpperCase()}
@@ -287,66 +321,27 @@ export default function SideNav({ tabs, activeTab, setActiveTab, triggerHaptic, 
                 onClick={handleLogoutClick}
                 title="Cerrar sesión"
                 aria-label="Cerrar sesión"
-                className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 text-slate-500 hover:text-rose-600 hover:bg-rose-500/10 dark:text-slate-400 dark:hover:text-rose-400 transition-colors"
+                className={`${collapsed ? 'w-full h-8' : 'w-10 h-10'} rounded-lg flex items-center justify-center shrink-0 text-slate-500 hover:text-rose-600 hover:bg-rose-500/10 dark:text-slate-400 dark:hover:text-rose-400 transition-colors cursor-pointer`}
               >
-                <LogOut size={17} />
+                <LogOut size={16} />
               </button>
             </div>
           )}
 
-          {/* Utilidades compactas: en modo plegado Sonido + Pantalla completa van lado a lado para ahorrar altura */}
-          {collapsed ? (
-            <div className="flex flex-col gap-1">
-              <div className="grid grid-cols-2 gap-1">
-                <SoundToggleButton
-                  showLabel={false}
-                  iconSize={16}
-                  triggerHaptic={triggerHaptic}
-                  className={`h-9 ${ITEM_BASE} ${ITEM_IDLE} justify-center w-full px-0 cursor-pointer border border-slate-200/70 dark:border-white/10`}
-                />
-                <FullscreenButton
-                  showLabel={false}
-                  iconSize={16}
-                  className={`h-9 ${ITEM_BASE} ${ITEM_IDLE} justify-center w-full px-0 border border-slate-200/70 dark:border-white/10`}
-                />
-              </div>
-              <button
-                type="button"
-                onClick={onToggle}
-                title="Expandir barra"
-                aria-label="Expandir barra lateral"
-                data-testid="sidenav-toggle"
-                className={`h-9 ${ITEM_BASE} ${ITEM_IDLE} w-full justify-center px-0`}
-              >
-                <ChevronsRight size={18} className="shrink-0" />
-              </button>
-            </div>
-          ) : (
-            <div className="flex items-center gap-1">
-              <SoundToggleButton
-                showLabel={false}
-                iconSize={18}
-                triggerHaptic={triggerHaptic}
-                className={`h-10 ${ITEM_BASE} ${ITEM_IDLE} justify-center cursor-pointer w-10 shrink-0 px-0 border border-slate-200/70 dark:border-white/10`}
-              />
-              <FullscreenButton
-                showLabel={false}
-                iconSize={18}
-                className={`h-10 ${ITEM_BASE} ${ITEM_IDLE} justify-center w-10 shrink-0 px-0 border border-slate-200/70 dark:border-white/10`}
-              />
-              <button
-                type="button"
-                onClick={onToggle}
-                title="Plegar barra"
-                aria-label="Plegar barra lateral"
-                data-testid="sidenav-toggle"
-                className={`h-10 ${ITEM_BASE} ${ITEM_IDLE} flex-1 justify-center gap-2 px-3 border border-slate-200/70 dark:border-white/10`}
-              >
-                <ChevronsLeft size={18} className="shrink-0" />
-                <span className="text-xs">Plegar</span>
-              </button>
-            </div>
-          )}
+          {/* Utilidades compactas: Sonido + Pantalla completa lado a lado (el plegar/expandir vive arriba) */}
+          <div className={`grid grid-cols-2 ${collapsed ? 'gap-1' : 'gap-1.5'}`}>
+            <SoundToggleButton
+              showLabel={false}
+              iconSize={collapsed ? 16 : 17}
+              triggerHaptic={triggerHaptic}
+              className={`${collapsed ? 'h-9' : 'h-10'} ${ITEM_BASE} ${ITEM_IDLE} justify-center w-full px-0 cursor-pointer border border-slate-200/70 dark:border-white/10`}
+            />
+            <FullscreenButton
+              showLabel={false}
+              iconSize={collapsed ? 16 : 17}
+              className={`${collapsed ? 'h-9' : 'h-10'} ${ITEM_BASE} ${ITEM_IDLE} justify-center w-full px-0 cursor-pointer border border-slate-200/70 dark:border-white/10`}
+            />
+          </div>
         </div>
       </aside>
 

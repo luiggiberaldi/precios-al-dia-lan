@@ -44,6 +44,7 @@ const ProductsToolbar = ({
     const [showLeftFade, setShowLeftFade] = useState(false);
     const { inventoryFinancials, effectiveRate, copEnabled, tasaCop } = useProductContext();
     const [showFinancials, setShowFinancials] = useState(false);
+    const [showMobileAlerts, setShowMobileAlerts] = useState(false);
     const [showToolsMenu, setShowToolsMenu] = useState(false);
     // Posición fixed calculada al abrir: en móviles angostos el ancla `absolute right-0`
     // hacía que el menú de 256px se saliera del viewport por la izquierda.
@@ -134,16 +135,133 @@ const ProductsToolbar = ({
     const isOutActive = activeCategory === INVENTORY_STOCK_FILTERS.OUT;
     const isLowStockActive = activeCategory === INVENTORY_STOCK_FILTERS.LOW;
     const isDupActive = activeCategory === DUPLICATE_CODE_FILTER;
-    const sortValue = sortField ? `${sortField}:${sortDir}` : '';
+    const sortValue = sortField ? `${sortField}:${sortDir}` : 'name:asc';
     const duplicateCodeCount = useMemo(() => findDuplicateCodeIndex(products).size, [products]);
+    const hasDupCodeAlert = duplicateCodeCount > 0 && !isCajero;
+    const hasDupGroupAlert = duplicateGroupCount > 0 && !isCajero && Boolean(onOpenDuplicateMerge);
+    const hasAnyAlert = negativeCount > 0 || hasDupCodeAlert || hasDupGroupAlert || outOfStockCount > 0 || lowStockCount > 0;
+    const totalAlertTypes = [
+        negativeCount > 0,
+        hasDupCodeAlert,
+        hasDupGroupAlert,
+        outOfStockCount > 0,
+        lowStockCount > 0,
+    ].filter(Boolean).length;
+    const criticalAlertCount = negativeCount + (hasDupCodeAlert ? duplicateCodeCount : 0);
+    const isAnyAlertFilterActive = isNegativeActive || isDupActive || isOutActive || isLowStockActive;
+
+    const alertChipsContent = (
+        <>
+            {/* 1. Crítico: Existencia negativa */}
+            {negativeCount > 0 && (
+                <button
+                    type="button"
+                    onClick={() => {
+                        handleSetActiveCategory(isNegativeActive ? 'todos' : INVENTORY_STOCK_FILTERS.NEGATIVE);
+                        triggerHaptic && triggerHaptic();
+                    }}
+                    className={`min-h-[34px] text-[11px] font-bold px-2.5 py-1 rounded-xl inline-flex items-center gap-1.5 cursor-pointer transition-all shadow-2xs active:scale-95 border ${
+                        isNegativeActive
+                            ? 'bg-red-600 text-white border-red-700 shadow-sm font-black'
+                            : 'bg-red-50 dark:bg-red-950/30 text-red-700 dark:text-red-300 border-red-200/80 dark:border-red-800/40 hover:bg-red-100 dark:hover:bg-red-900/40'
+                    }`}
+                    title={isNegativeActive ? 'Quitar filtro de existencia negativa' : 'Ver productos con existencia negativa (revisar conteo)'}
+                >
+                    <AlertTriangle size={12} className={isNegativeActive ? 'text-white shrink-0' : 'text-red-600 shrink-0'} />
+                    <span>{negativeCount.toLocaleString('es-VE')} {negativeCount === 1 ? 'negativo' : 'negativos'}</span>
+                    {isNegativeActive && <X size={11} className="ml-0.5 opacity-80" />}
+                </button>
+            )}
+
+            {/* 2. Crítico: Códigos de barras repetidos */}
+            {hasDupCodeAlert && (
+                <button
+                    type="button"
+                    onClick={() => {
+                        handleSetActiveCategory(isDupActive ? 'todos' : DUPLICATE_CODE_FILTER);
+                        triggerHaptic && triggerHaptic();
+                    }}
+                    className={`min-h-[34px] text-[11px] font-bold px-2.5 py-1 rounded-xl inline-flex items-center gap-1.5 cursor-pointer transition-all shadow-2xs active:scale-95 border ${
+                        isDupActive
+                            ? 'bg-rose-500 text-white border-rose-600 shadow-sm font-black'
+                            : 'bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 border-rose-200/70 dark:border-rose-800/40 hover:bg-rose-100 dark:hover:bg-rose-900/40'
+                    }`}
+                    title={isDupActive ? 'Quitar filtro de códigos repetidos' : 'Ver los artículos que comparten código de barras'}
+                >
+                    <AlertTriangle size={12} className={isDupActive ? 'text-white shrink-0' : 'text-rose-500 shrink-0'} />
+                    <span>{duplicateCodeCount.toLocaleString('es-VE')} con código repetido</span>
+                    {isDupActive && <X size={11} className="ml-0.5 opacity-80" />}
+                </button>
+            )}
+
+            {/* 3. Atención: Fusionar duplicados */}
+            {hasDupGroupAlert && (
+                <button
+                    type="button"
+                    onClick={() => {
+                        onOpenDuplicateMerge();
+                        triggerHaptic && triggerHaptic();
+                    }}
+                    data-testid="dup-merge-chip"
+                    className="min-h-[34px] text-[11px] font-bold px-2.5 py-1 rounded-xl inline-flex items-center gap-1.5 cursor-pointer transition-all shadow-2xs active:scale-95 border bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 border-amber-200/80 dark:border-amber-800/40 hover:bg-amber-100 dark:hover:bg-amber-900/40"
+                    title="Revisar y fusionar artículos duplicados"
+                >
+                    <GitMerge size={12} className="text-amber-600 dark:text-amber-400 shrink-0" />
+                    <span>Fusionar duplicados ({duplicateGroupCount.toLocaleString('es-VE')})</span>
+                </button>
+            )}
+
+            {/* 4. Informativo: Agotados (suave para evitar fatiga visual) */}
+            {outOfStockCount > 0 && (
+                <button
+                    type="button"
+                    onClick={() => {
+                        handleSetActiveCategory(isOutActive ? 'todos' : INVENTORY_STOCK_FILTERS.OUT);
+                        triggerHaptic && triggerHaptic();
+                    }}
+                    className={`min-h-[34px] text-[11px] font-bold px-2.5 py-1 rounded-xl inline-flex items-center gap-1.5 cursor-pointer transition-all shadow-2xs active:scale-95 border ${
+                        isOutActive
+                            ? 'bg-rose-500 text-white border-rose-600 shadow-sm font-black'
+                            : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-rose-300 dark:hover:border-rose-800'
+                    }`}
+                    title={isOutActive ? 'Quitar filtro de agotados' : 'Ver productos agotados (existencia en 0)'}
+                >
+                    <span className={`w-2 h-2 rounded-full shrink-0 ${isOutActive ? 'bg-white' : 'bg-rose-500'}`} aria-hidden="true" />
+                    <span>{outOfStockCount.toLocaleString('es-VE')} {outOfStockCount === 1 ? 'agotado' : 'agotados'}</span>
+                    {isOutActive && <X size={11} className="ml-0.5 opacity-80" />}
+                </button>
+            )}
+
+            {/* 5. Informativo: Por agotarse (suave) */}
+            {lowStockCount > 0 && (
+                <button
+                    type="button"
+                    onClick={() => {
+                        handleSetActiveCategory(isLowStockActive ? 'todos' : INVENTORY_STOCK_FILTERS.LOW);
+                        triggerHaptic && triggerHaptic();
+                    }}
+                    className={`min-h-[34px] text-[11px] font-bold px-2.5 py-1 rounded-xl inline-flex items-center gap-1.5 cursor-pointer transition-all shadow-2xs active:scale-95 border ${
+                        isLowStockActive
+                            ? 'bg-amber-500 text-white border-amber-600 shadow-sm font-black'
+                            : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-amber-300 dark:hover:border-amber-800'
+                    }`}
+                    title={isLowStockActive ? 'Quitar filtro de por agotarse' : 'Filtrar productos por agotarse'}
+                >
+                    <span className={`w-2 h-2 rounded-full shrink-0 ${isLowStockActive ? 'bg-white' : 'bg-amber-500'}`} aria-hidden="true" />
+                    <span>{lowStockCount.toLocaleString('es-VE')} por agotarse</span>
+                    {isLowStockActive && <X size={11} className="ml-0.5 opacity-80" />}
+                </button>
+            )}
+        </>
+    );
 
     return (
-        <div className="shrink-0 mb-3 space-y-2.5">
+        <div className="shrink-0 mb-3 space-y-2">
             {/* ═══════════════════════════════════════════════════════════════════
-                NIVEL 1: CABECERA MAESTRA (Identidad, Métricas y Acciones)
+                NIVEL 1A: CABECERA MAESTRA (Título + Valoración a la izq | Acciones a la der)
             ═══════════════════════════════════════════════════════════════════ */}
-            <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-4">
-                {/* LADO IZQUIERDO: Tienda + Título + Conteo + Valoración + Alertas */}
+            <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+                {/* LADO IZQUIERDO: Tienda + Título + Conteo + Valoración */}
                 <div className="flex items-center gap-2 sm:gap-2.5 flex-wrap min-w-0">
                     <div className="w-9 h-9 rounded-xl bg-brand/10 dark:bg-brand/20 flex items-center justify-center text-brand shrink-0 shadow-2xs">
                         <Store size={18} strokeWidth={2.3} />
@@ -166,7 +284,7 @@ const ProductsToolbar = ({
                                 setShowFinancials(!showFinancials);
                                 triggerHaptic && triggerHaptic();
                             }}
-                            className={`text-[11px] font-bold px-2.5 py-1 rounded-xl flex items-center gap-1.5 cursor-pointer transition-all border shadow-2xs active:scale-95 ${
+                            className={`min-h-[34px] text-[11px] font-bold px-2.5 py-1 rounded-xl flex items-center gap-1.5 cursor-pointer transition-all border shadow-2xs active:scale-95 ${
                                 showFinancials
                                     ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
                                     : 'bg-emerald-50/80 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 border-emerald-200/60 dark:border-emerald-800/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/40'
@@ -178,117 +296,16 @@ const ProductsToolbar = ({
                             {showFinancials ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
                         </button>
                     )}
-
-                    {/* Chip de códigos repetidos (Toggle): artículos que comparten código de barras */}
-                    {duplicateCodeCount > 0 && !isCajero && (
-                        <button
-                            type="button"
-                            onClick={() => {
-                                handleSetActiveCategory(isDupActive ? 'todos' : DUPLICATE_CODE_FILTER);
-                                triggerHaptic && triggerHaptic();
-                            }}
-                            className={`text-[11px] font-bold px-2.5 py-1 rounded-xl flex items-center gap-1.5 cursor-pointer transition-all shadow-2xs active:scale-95 border ${
-                                isDupActive
-                                    ? 'bg-rose-500 text-white border-rose-600 shadow-sm font-black'
-                                    : 'bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 border-rose-200/70 dark:border-rose-800/40 hover:bg-rose-100 dark:hover:bg-rose-900/40'
-                            }`}
-                            title={isDupActive ? 'Quitar filtro de códigos repetidos' : 'Ver los artículos que comparten código de barras'}
-                        >
-                            <AlertTriangle size={12} className={isDupActive ? 'text-white shrink-0' : 'text-rose-500 shrink-0'} />
-                            <span>{duplicateCodeCount} con código repetido</span>
-                            {isDupActive && <X size={11} className="ml-0.5 opacity-80" />}
-                        </button>
-                    )}
-
-                    {/* Chip de fusión de duplicados (nombres repetidos o acceso directo al limpiador) */}
-                    {duplicateGroupCount > 0 && !isCajero && onOpenDuplicateMerge && (
-                        <button
-                            type="button"
-                            onClick={() => {
-                                onOpenDuplicateMerge();
-                                triggerHaptic && triggerHaptic();
-                            }}
-                            data-testid="dup-merge-chip"
-                            className="text-[11px] font-bold px-2.5 py-1 rounded-xl flex items-center gap-1.5 cursor-pointer transition-all shadow-2xs active:scale-95 border bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 border-amber-200/80 dark:border-amber-800/40 hover:bg-amber-100 dark:hover:bg-amber-900/40"
-                            title="Revisar y fusionar artículos duplicados"
-                        >
-                            <GitMerge size={12} className="text-amber-600 dark:text-amber-400 shrink-0" />
-                            <span>Fusionar duplicados ({duplicateGroupCount})</span>
-                        </button>
-                    )}
-
-                    {/* Chip de Alerta de Stock Negativo (Toggle) */}
-                    {negativeCount > 0 && (
-                        <button
-                            type="button"
-                            onClick={() => {
-                                handleSetActiveCategory(isNegativeActive ? 'todos' : INVENTORY_STOCK_FILTERS.NEGATIVE);
-                                triggerHaptic && triggerHaptic();
-                            }}
-                            className={`text-[11px] font-bold px-2.5 py-1 rounded-xl flex items-center gap-1.5 cursor-pointer transition-all shadow-2xs active:scale-95 border ${
-                                isNegativeActive
-                                    ? 'bg-red-600 text-white border-red-700 shadow-sm font-black'
-                                    : 'bg-red-50 dark:bg-red-950/30 text-red-700 dark:text-red-300 border-red-200/80 dark:border-red-800/40 hover:bg-red-100 dark:hover:bg-red-900/40'
-                            }`}
-                            title={isNegativeActive ? 'Quitar filtro de stock negativo' : 'Ver productos con stock negativo (revisar conteo)'}
-                        >
-                            <AlertTriangle size={12} className={isNegativeActive ? 'text-white shrink-0' : 'text-red-600 shrink-0'} />
-                            <span>{negativeCount} {negativeCount === 1 ? 'negativo' : 'negativos'}</span>
-                            {isNegativeActive && <X size={11} className="ml-0.5 opacity-80" />}
-                        </button>
-                    )}
-
-                    {/* Chip de Alerta de Agotados (stock en 0) */}
-                    {outOfStockCount > 0 && (
-                        <button
-                            type="button"
-                            onClick={() => {
-                                handleSetActiveCategory(isOutActive ? 'todos' : INVENTORY_STOCK_FILTERS.OUT);
-                                triggerHaptic && triggerHaptic();
-                            }}
-                            className={`text-[11px] font-bold px-2.5 py-1 rounded-xl flex items-center gap-1.5 cursor-pointer transition-all shadow-2xs active:scale-95 border ${
-                                isOutActive
-                                    ? 'bg-rose-500 text-white border-rose-600 shadow-sm font-black'
-                                    : 'bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 border-rose-200/70 dark:border-rose-800/40 hover:bg-rose-100 dark:hover:bg-rose-900/40'
-                            }`}
-                            title={isOutActive ? 'Quitar filtro de agotados' : 'Ver productos agotados (stock en 0)'}
-                        >
-                            <AlertTriangle size={12} className={isOutActive ? 'text-white shrink-0' : 'text-rose-500 shrink-0'} />
-                            <span>{outOfStockCount} {outOfStockCount === 1 ? 'agotado' : 'agotados'}</span>
-                            {isOutActive && <X size={11} className="ml-0.5 opacity-80" />}
-                        </button>
-                    )}
-
-                    {/* Chip de Alerta de Bajo Stock (Toggle) */}
-                    {lowStockCount > 0 && (
-                        <button
-                            type="button"
-                            onClick={() => {
-                                handleSetActiveCategory(isLowStockActive ? 'todos' : INVENTORY_STOCK_FILTERS.LOW);
-                                triggerHaptic && triggerHaptic();
-                            }}
-                            className={`text-[11px] font-bold px-2.5 py-1 rounded-xl flex items-center gap-1.5 cursor-pointer transition-all shadow-2xs active:scale-95 border ${
-                                isLowStockActive
-                                    ? 'bg-amber-500 text-white border-amber-600 shadow-sm font-black'
-                                    : 'bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-300 border-amber-200/70 dark:border-amber-800/40 hover:bg-amber-100 dark:hover:bg-amber-900/40'
-                            }`}
-                            title={isLowStockActive ? "Quitar filtro de por agotarse" : "Filtrar productos por agotarse"}
-                        >
-                            <AlertTriangle size={12} className={isLowStockActive ? 'text-white shrink-0' : 'text-amber-500 shrink-0'} />
-                            <span>{lowStockCount} por agotarse</span>
-                            {isLowStockActive && <X size={11} className="ml-0.5 opacity-80" />}
-                        </button>
-                    )}
                 </div>
 
                 {/* LADO DERECHO: Movimientos + Herramientas en Lote + Toggle Vista + Botón Nuevo */}
-                <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 ml-auto sm:ml-0">
+                <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 ml-auto">
                     {onOpenMovements && (
                         <button
                             type="button"
                             onClick={() => { triggerHaptic && triggerHaptic(); onOpenMovements(); }}
-                            className="h-9 px-2.5 sm:px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:border-indigo-400 hover:text-indigo-600 dark:hover:text-indigo-400 text-xs font-bold inline-flex items-center gap-1.5 shadow-2xs active:scale-95 transition-all"
-                            title="Ver movimientos de inventario (Kardex)"
+                            className="min-h-[40px] sm:min-h-[38px] px-2.5 sm:px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:border-brand/50 hover:text-brand text-xs font-bold inline-flex items-center gap-1.5 shadow-2xs active:scale-95 transition-all cursor-pointer"
+                            title="Ver movimientos de inventario"
                             aria-label="Movimientos de inventario"
                         >
                             <History size={15} className="shrink-0" />
@@ -303,7 +320,7 @@ const ProductsToolbar = ({
                                     toggleToolsMenu();
                                     triggerHaptic && triggerHaptic();
                                 }}
-                                className={`flex items-center gap-1.5 px-2.5 py-1.5 sm:py-2 rounded-xl text-xs font-bold transition-all border shadow-2xs active:scale-95 cursor-pointer ${
+                                className={`min-h-[40px] sm:min-h-[38px] flex items-center gap-1.5 px-2.5 sm:px-3 rounded-xl text-xs font-bold transition-all border shadow-2xs active:scale-95 cursor-pointer ${
                                     showToolsMenu
                                         ? 'bg-slate-200/90 dark:bg-slate-700 text-slate-900 dark:text-white border-slate-300 dark:border-slate-600'
                                         : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
@@ -442,10 +459,10 @@ const ProductsToolbar = ({
                         </div>
                     )}
 
-                    {/* Toggle Vista: Tarjetas vs Tabla compacta */}
+                    {/* Toggle Vista: Tarjetas vs Tabla compacta (solo tablet/PC) */}
                     {onChangeViewMode && (
                         <div
-                            className="inline-flex items-center p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700"
+                            className="hidden sm:inline-flex items-center p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700"
                             role="group"
                             aria-label="Cambiar vista de inventario"
                         >
@@ -493,7 +510,7 @@ const ProductsToolbar = ({
                         <button
                             type="button"
                             onClick={() => { triggerHaptic && triggerHaptic(); setIsModalOpen(true); }}
-                            className="flex items-center gap-1.5 px-3 sm:px-3.5 py-2 bg-brand hover:bg-brand-dark text-white rounded-xl shadow-sm hover:shadow-brand/20 transition-all active:scale-95 font-bold text-xs"
+                            className="min-h-[40px] sm:min-h-[38px] flex items-center gap-1.5 px-3 sm:px-3.5 py-2 bg-brand hover:bg-brand-dark text-white rounded-xl shadow-sm hover:shadow-brand/20 transition-all active:scale-95 font-bold text-xs cursor-pointer"
                             title="Agregar nuevo producto al catálogo"
                         >
                             <Plus size={15} strokeWidth={2.5} />
@@ -502,6 +519,50 @@ const ProductsToolbar = ({
                     )}
                 </div>
             </div>
+
+            {/* ═══════════════════════════════════════════════════════════════════
+                NIVEL 1B: CINTA DE SALUD Y ALERTAS (Ordenadas por gravedad; resumidas en móvil)
+            ═══════════════════════════════════════════════════════════════════ */}
+            {hasAnyAlert && (
+                <>
+                    {/* Tablet y PC: franja dedicada de filtros de salud */}
+                    <div data-testid="inventory-alerts-strip" className="hidden sm:flex flex-wrap items-center gap-1.5">
+                        {alertChipsContent}
+                    </div>
+
+                    {/* Celular (< 640px): resumen de 1 toque para no empujar los productos */}
+                    <div className="sm:hidden space-y-1.5">
+                        <button
+                            type="button"
+                            data-testid="inventory-mobile-alerts-toggle"
+                            aria-expanded={showMobileAlerts || isAnyAlertFilterActive}
+                            onClick={() => {
+                                setShowMobileAlerts((v) => !v);
+                                triggerHaptic && triggerHaptic();
+                            }}
+                            className={`w-full min-h-[40px] px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                                criticalAlertCount > 0
+                                    ? 'bg-red-50/80 dark:bg-red-950/20 border-red-200/80 dark:border-red-900/40 text-red-700 dark:text-red-300'
+                                    : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200'
+                            }`}
+                        >
+                            <span className="flex items-center gap-2 min-w-0 truncate">
+                                <AlertTriangle size={13} className={criticalAlertCount > 0 ? 'text-red-500 shrink-0' : 'text-amber-500 shrink-0'} />
+                                <span className="truncate">
+                                    Alertas del inventario ({totalAlertTypes})
+                                    {criticalAlertCount > 0 ? ` · ${criticalAlertCount.toLocaleString('es-VE')} urgentes` : ''}
+                                </span>
+                            </span>
+                            {(showMobileAlerts || isAnyAlertFilterActive) ? <ChevronUp size={14} className="shrink-0" /> : <ChevronDown size={14} className="shrink-0" />}
+                        </button>
+                        {(showMobileAlerts || isAnyAlertFilterActive) && (
+                            <div className="flex flex-wrap items-center gap-1.5">
+                                {alertChipsContent}
+                            </div>
+                        )}
+                    </div>
+                </>
+            )}
 
             {/* ═══════════════════════════════════════════════════════════════════
                 BANNER FINANCIERO DESPLEGABLE (Métricas Bento Grid)
@@ -549,19 +610,19 @@ const ProductsToolbar = ({
                         <p className="text-base sm:text-lg font-outfit font-bold text-cyan-600 dark:text-cyan-400 mt-0.5">
                             {marginPct.toFixed(1)}% <span className="text-xs font-bold text-slate-400">Margen</span>
                         </p>
-                        <p className="text-[9.5px] font-semibold text-cyan-500/80 truncate">{markupPct.toFixed(1)}% Markup sobre costo</p>
+                        <p className="text-[9.5px] font-semibold text-cyan-500/80 truncate">{markupPct.toFixed(1)}% Ganancia sobre costo</p>
                     </div>
                 </div>
             )}
 
             {/* ═══════════════════════════════════════════════════════════════════
-                NIVEL 2: BARRA OPERATIVA (Búsqueda + Selección + Categorías)
+                NIVEL 2: BARRA OPERATIVA (Buscador ancho en móvil + Selección + Orden + Categorías)
             ═══════════════════════════════════════════════════════════════════ */}
             <div className="flex flex-col sm:flex-row sm:items-center gap-2 pt-0.5 w-full">
-                {/* Bloque Búsqueda + Selección */}
-                <div className="flex items-center gap-2 w-full sm:w-auto shrink-0">
-                    {/* Buscador con Botón Limpiar */}
-                    <div className="relative flex-1 sm:w-60 md:w-72 xl:w-80">
+                {/* Bloque Búsqueda + Selección + Orden */}
+                <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 w-full sm:w-auto shrink-0">
+                    {/* Buscador con Botón Limpiar (ancho completo en celular) */}
+                    <div className="relative w-full sm:w-60 md:w-72 xl:w-80">
                         <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
                         <input
                             type="text"
@@ -569,7 +630,7 @@ const ProductsToolbar = ({
                             value={searchTerm}
                             onChange={(e) => handleSetSearchTerm(e.target.value)}
                             onKeyDown={(e) => { if (e.key === 'Enter' && onScanCode?.(searchTerm)) e.preventDefault(); }}
-                            className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl py-2 pl-9 pr-7 text-xs text-slate-700 dark:text-white outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand transition-all shadow-2xs placeholder:text-slate-400"
+                            className="w-full min-h-[44px] sm:min-h-[38px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl py-2 pl-9 pr-8 text-xs text-slate-700 dark:text-white outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand transition-all shadow-2xs placeholder:text-slate-400"
                         />
                         {searchTerm && (
                             <button
@@ -578,10 +639,10 @@ const ProductsToolbar = ({
                                     handleSetSearchTerm('');
                                     triggerHaptic && triggerHaptic();
                                 }}
-                                className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors"
+                                className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors"
                                 title="Limpiar búsqueda"
                             >
-                                <X size={12} />
+                                <X size={13} />
                             </button>
                         )}
                     </div>
@@ -598,7 +659,7 @@ const ProductsToolbar = ({
                                 onSelectAllToast && onSelectAllToast();
                             }
                         }}
-                        className={`shrink-0 px-2.5 py-2 rounded-xl text-[11px] font-bold border transition-colors flex items-center gap-1.5 cursor-pointer active:scale-95 shadow-2xs ${
+                        className={`min-h-[42px] sm:min-h-[38px] shrink-0 px-2.5 py-2 rounded-xl text-[11px] font-bold border transition-colors flex items-center gap-1.5 cursor-pointer active:scale-95 shadow-2xs ${
                             isAllSelected
                                 ? 'bg-brand text-white border-brand shadow-xs'
                                 : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-brand-light hover:text-brand'
@@ -620,15 +681,16 @@ const ProductsToolbar = ({
                                 triggerHaptic && triggerHaptic();
                             }}
                             icon={<ArrowUpDown size={13} className="text-slate-400" />}
-                            className="shrink-0"
-                            buttonClassName="!bg-white dark:!bg-slate-900 !border-slate-200 dark:!border-slate-800 !rounded-xl !py-2 !px-2.5 !text-[11px] !font-bold !text-slate-600 dark:!text-slate-300 !shadow-2xs"
-                            menuClassName="min-w-[170px]"
+                            className="flex-1 sm:flex-none shrink-0"
+                            buttonClassName="!min-h-[42px] sm:!min-h-[38px] !bg-white dark:!bg-slate-900 !border-slate-200 dark:!border-slate-800 !rounded-xl !py-2 !px-2.5 !text-[11px] !font-bold !text-slate-600 dark:!text-slate-300 !shadow-2xs"
+                            menuClassName="min-w-[185px]"
                             options={[
-                                { value: '', label: 'Ordenar' },
                                 { value: 'name:asc', label: 'Nombre (A–Z)' },
                                 { value: 'name:desc', label: 'Nombre (Z–A)' },
-                                { value: 'stock:asc', label: 'Menor stock' },
-                                { value: 'stock:desc', label: 'Mayor stock' },
+                                { value: 'updatedAt:desc', label: 'Últimos modificados' },
+                                { value: 'createdAt:desc', label: 'Más nuevos' },
+                                { value: 'stock:asc', label: 'Menor existencia' },
+                                { value: 'stock:desc', label: 'Mayor existencia' },
                                 { value: 'price:asc', label: 'Menor precio' },
                                 { value: 'price:desc', label: 'Mayor precio' },
                                 ...(canViewCost ? [

@@ -154,6 +154,51 @@ describe('Flujo acelerado: stock 0, vista compacta y crear-y-vender', () => {
 
         rerender(<ProductFormQuick {...baseProps} editingId="prod-123" />);
         expect(screen.queryByTestId('product-quick-essentials')).toBeNull();
+        expect(screen.getByTestId('product-barcode-camera-btn')).toBeTruthy();
+        expect(screen.getByTestId('mobile-accordion-packaging').getAttribute('aria-expanded')).toBe('false');
+        expect(screen.getByTestId('mobile-accordion-pricing').getAttribute('aria-expanded')).toBe('true');
+        expect(screen.getByTestId('mobile-accordion-stock').getAttribute('aria-expanded')).toBe('true');
+
+        fireEvent.click(screen.getByTestId('mobile-accordion-packaging'));
+        expect(screen.getByTestId('mobile-accordion-packaging').getAttribute('aria-expanded')).toBe('true');
+    });
+
+    it('los botones +1/+5/+10/+24 de vista compacta suman al valor actual en vez de reemplazarlo', () => {
+        const setStock = vi.fn();
+        const baseProps = {
+            name: 'Harina',
+            setName: vi.fn(),
+            barcode: '',
+            setBarcode: vi.fn(),
+            category: 'otros',
+            setCategory: vi.fn(),
+            priceUsd: '1.50',
+            handlePriceUsdChange: vi.fn(),
+            priceBs: '',
+            handlePriceBsChange: vi.fn(),
+            priceCop: '',
+            handlePriceCopChange: vi.fn(),
+            costUsd: '',
+            handleCostUsdChange: vi.fn(),
+            costBs: '',
+            handleCostBsChange: vi.fn(),
+            costCop: '',
+            handleCostCopChange: vi.fn(),
+            costFactor: '0',
+            handleCostFactorChange: vi.fn(),
+            stock: '10',
+            setStock,
+            lowStockAlert: '5',
+            setLowStockAlert: vi.fn(),
+            effectiveRate: 50,
+            categories: [{ id: 'otros', label: 'Otros' }],
+        };
+
+        render(<ProductFormQuick {...baseProps} editingId={null} />);
+        expect(screen.getByText('Existencia Inicial (Unidades)')).toBeTruthy();
+        expect(screen.getByText('Así se verá en Caja')).toBeTruthy();
+        fireEvent.click(screen.getByTestId('quick-stock-add-5'));
+        expect(setStock).toHaveBeenCalledWith('15');
     });
 
     it('SearchBar muestra botón de crear rápido solo si el rol tiene permiso (onQuickCreateProduct)', () => {

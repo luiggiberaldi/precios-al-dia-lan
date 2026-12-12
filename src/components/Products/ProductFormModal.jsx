@@ -321,13 +321,13 @@ export default function ProductFormModal({
                     <ProductFormWizard wizardStep={wizardStep} {...commonProps} />
                 )}
 
-                {/* ─── BOTONES DE ACCIÓN / NAVEGACIÓN ─── */}
+                {/* ─── BOTONES DE ACCIÓN / NAVEGACIÓN (fijos abajo en móvil) ─── */}
                 {formMode === 'quick' ? (
-                    <div className="lg:hidden pt-1">
+                    <div className="lg:hidden sticky bottom-0 -mx-4 -mb-8 sm:-mx-6 sm:-mb-10 px-4 pt-3 pb-[max(0.85rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-4 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-100 dark:border-slate-800 z-10">
                         {saveCtaButton}
                     </div>
                 ) : (
-                    <div className="flex gap-3 pt-2">
+                    <div className="sticky bottom-0 -mx-4 -mb-8 sm:-mx-6 sm:-mb-10 px-4 pt-3 pb-[max(0.85rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-4 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-100 dark:border-slate-800 flex gap-3 z-10">
                         {wizardStep > 1 && (
                             <button
                                 type="button"

@@ -848,7 +848,7 @@ function TabButton({ id, icon, label, isActive, badgeCount, onClick, 'data-tour'
     >
       <div className={`relative flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-full transition-all duration-300 shrink-0 ${
         isActive 
-          ? 'bg-emerald-500 text-white shadow-lg shadow-emerald-500/40 ring-2 ring-emerald-400/50 scale-105' 
+          ? 'bg-brand text-white shadow-lg shadow-brand/35 ring-2 ring-brand/35 scale-105' 
           : 'bg-white/5 text-slate-400 hover:text-white hover:bg-white/10'
       }`}>
         {icon}

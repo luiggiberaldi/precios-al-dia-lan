@@ -308,7 +308,11 @@ export function ProductProvider({ children }) {
             const allowNeg = localStorage.getItem('allow_negative_stock') === 'true';
             const isGranel = isGranelProduct(p);
             const newStock = mutator(p, isGranel, allowNeg);
-            return { ...p, stock: allowNeg ? newStock : Math.max(0, newStock) };
+            return {
+                ...p,
+                stock: allowNeg ? newStock : Math.max(0, newStock),
+                updatedAt: new Date().toISOString(),
+            };
         }), { storage: storageService })
             .then(written => {
                 setProducts(prev => {

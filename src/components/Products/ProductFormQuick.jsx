@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { ChevronDown, ChevronUp, Eye, CheckCircle, SlidersHorizontal, Camera, Sparkles, X } from 'lucide-react';
+import { ChevronDown, ChevronUp, Eye, CheckCircle, SlidersHorizontal, Camera, Sparkles, X, Layers, Banknote, Boxes } from 'lucide-react';
 import { useGranelUnitMode } from '../../utils/granel';
 import { computeFactorToBase } from '../../utils/presentations';
 import { formatBs } from '../../utils/calculatorUtils';
@@ -70,12 +70,47 @@ export default function ProductFormQuick(props) {
     const isCompactEligible = !editingId && packagingMode === 'simple';
     const [showMoreOptions, setShowMoreOptions] = useState(() => !isCompactEligible);
     const [quickPriceDraft, setQuickPriceDraft] = useState(null);
+    const [openMobileSections, setOpenMobileSections] = useState(() => ({
+        packaging: packagingMode !== 'simple',
+        pricing: true,
+        stock: Boolean(editingId),
+    }));
 
     useEffect(() => {
         if (!isCompactEligible) {
             setShowMoreOptions(true);
         }
-    }, [isCompactEligible]);
+        if (packagingMode !== 'simple') {
+            setOpenMobileSections((prev) => (prev.packaging ? prev : { ...prev, packaging: true }));
+        }
+        if (editingId) {
+            setOpenMobileSections((prev) => (prev.stock ? prev : { ...prev, stock: true }));
+        }
+    }, [editingId, isCompactEligible, packagingMode]);
+
+    const toggleMobileSection = (key) => {
+        setOpenMobileSections((prev) => ({ ...prev, [key]: !prev[key] }));
+    };
+
+    const packagingSummary = packagingMode === 'granel'
+        ? `A granel (${granelUnit || 'kg'})`
+        : packagingMode === 'multilevel'
+            ? `Presentaciones (${Array.isArray(presentations) ? presentations.length : 2} niveles)`
+            : 'Unidad simple (1:1)';
+
+    const pricingSummary = (() => {
+        const p = Number(priceUsd) || 0;
+        const c = Number(costUsd) || 0;
+        if (p > 0 && c > 0) return `Costo $${c.toFixed(2)} · Venta $${p.toFixed(2)}`;
+        if (p > 0) return `Venta $${p.toFixed(2)}`;
+        return 'Sin precio';
+    })();
+
+    const stockSummary = (() => {
+        const st = Number(stock) || 0;
+        const al = Number(lowStockAlert) || 0;
+        return `${st} uds · Alerta ${al}`;
+    })();
 
     const useCompactView = isCompactEligible && !showMoreOptions;
     const isCopPrimaryMode = Boolean(copEnabled && copPrimary && tasaCop > 0);
@@ -290,7 +325,7 @@ export default function ProductFormQuick(props) {
 
                             <div>
                                 <label htmlFor="product-stock-single" className="text-xs font-bold text-surface-500 dark:text-surface-400 ml-1 mb-1 block uppercase tracking-wide">
-                                    Stock Inicial (Unidades)
+                                    Existencia Inicial (Unidades)
                                 </label>
                                 <input
                                     id="product-stock-single"
@@ -310,12 +345,27 @@ export default function ProductFormQuick(props) {
                                         <button
                                             key={n}
                                             type="button"
-                                            onClick={() => setStock(String(n))}
-                                            className="flex-1 py-1 rounded-lg text-[11px] font-bold bg-surface-100 dark:bg-surface-800 hover:bg-brand/10 hover:text-brand text-surface-600 dark:text-surface-300 transition-colors cursor-pointer"
+                                            data-testid={`quick-stock-add-${n}`}
+                                            onClick={() => {
+                                                const current = Math.max(0, Math.round(Number(stock) || 0));
+                                                setStock(String(current + n));
+                                            }}
+                                            className="flex-1 min-h-[40px] py-1.5 rounded-xl text-xs font-black bg-surface-100 dark:bg-surface-800 hover:bg-brand/10 hover:text-brand text-surface-700 dark:text-surface-200 transition-colors cursor-pointer active:scale-95"
                                         >
                                             +{n}
                                         </button>
                                     ))}
+                                    {(Number(stock) || 0) > 0 && (
+                                        <button
+                                            type="button"
+                                            aria-label="Limpiar existencia"
+                                            title="Limpiar existencia"
+                                            onClick={() => setStock('')}
+                                            className="min-h-[40px] px-2.5 rounded-xl text-xs font-bold bg-surface-100 dark:bg-surface-800 hover:bg-rose-50 hover:text-rose-600 text-surface-400 transition-colors cursor-pointer"
+                                        >
+                                            <X size={14} aria-hidden="true" />
+                                        </button>
+                                    )}
                                 </div>
                             </div>
                         </div>
@@ -340,14 +390,14 @@ export default function ProductFormQuick(props) {
                 ) : (
                     <>
                         {isCompactEligible && (
-                            <div className="flex justify-end -mb-2">
+                            <div className="flex justify-end -mb-1">
                                 <button
                                     type="button"
                                     data-testid="product-less-options-toggle"
                                     onClick={() => setShowMoreOptions(false)}
-                                    className="inline-flex items-center gap-1 text-[11px] font-bold text-brand hover:text-brand-dark cursor-pointer"
+                                    className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-brand/25 bg-brand/5 hover:bg-brand/10 text-xs font-bold text-brand dark:text-brand transition-colors cursor-pointer"
                                 >
-                                    <ChevronUp size={13} aria-hidden="true" />
+                                    <ChevronUp size={14} aria-hidden="true" />
                                     <span>Volver a vista compacta</span>
                                 </button>
                             </div>
@@ -369,7 +419,14 @@ export default function ProductFormQuick(props) {
                             handleSelectImage={handleSelectImage}
                         />
 
-                        <div className="border-t border-surface-200 dark:border-surface-800 pt-4">
+                        <MobileSectionAccordion
+                            title="Modo de venta"
+                            summary={packagingSummary}
+                            icon={Layers}
+                            isOpen={openMobileSections.packaging}
+                            onToggle={() => toggleMobileSection('packaging')}
+                            testId="mobile-accordion-packaging"
+                        >
                             <PresentationHierarchyBuilder
                                 editingId={editingId}
                                 packagingMode={packagingMode}
@@ -380,9 +437,16 @@ export default function ProductFormQuick(props) {
                                 setGranelUnit={setGranelUnit}
                                 granelMode={granelMode}
                             />
-                        </div>
+                        </MobileSectionAccordion>
 
-                        <div className="border-t border-surface-200 dark:border-surface-800 pt-4">
+                        <MobileSectionAccordion
+                            title="Costo y precios en Caja"
+                            summary={pricingSummary}
+                            icon={Banknote}
+                            isOpen={openMobileSections.pricing}
+                            onToggle={() => toggleMobileSection('pricing')}
+                            testId="mobile-accordion-pricing"
+                        >
                             <PricingLevelsMatrix
                                 packagingMode={packagingMode}
                                 presentations={presentations}
@@ -405,9 +469,16 @@ export default function ProductFormQuick(props) {
                                 ivaMode={ivaMode}
                                 granelUnit={granelUnit}
                             />
-                        </div>
+                        </MobileSectionAccordion>
 
-                        <div className="border-t border-surface-200 dark:border-surface-800 pt-4">
+                        <MobileSectionAccordion
+                            title="Existencia y alerta mínima"
+                            summary={stockSummary}
+                            icon={Boxes}
+                            isOpen={openMobileSections.stock}
+                            onToggle={() => toggleMobileSection('stock')}
+                            testId="mobile-accordion-stock"
+                        >
                             <StockBreakdownInput
                                 packagingMode={packagingMode}
                                 presentations={presentations}
@@ -420,7 +491,7 @@ export default function ProductFormQuick(props) {
                                 granelUnit={granelUnit}
                                 granelMode={granelMode}
                             />
-                        </div>
+                        </MobileSectionAccordion>
                     </>
                 )}
 
@@ -432,7 +503,7 @@ export default function ProductFormQuick(props) {
                         className="w-full min-h-[44px] flex items-center justify-between px-3.5 py-2.5 bg-surface-50 dark:bg-surface-800/60 text-xs font-bold text-surface-600 dark:text-surface-300 cursor-pointer"
                     >
                         <span className="flex items-center gap-1.5">
-                            <Eye size={14} aria-hidden="true" /> Vista previa y coherencia en Caja
+                            <Eye size={14} aria-hidden="true" /> Así se verá en Caja
                         </span>
                         {showMobilePreview ? <ChevronUp size={15} aria-hidden="true" /> : <ChevronDown size={15} aria-hidden="true" />}
                     </button>
@@ -444,6 +515,32 @@ export default function ProductFormQuick(props) {
             <div className="hidden lg:block lg:col-span-5 lg:sticky lg:top-2 space-y-4">
                 {previewNode}
                 {footerAction}
+            </div>
+        </div>
+    );
+}
+
+function MobileSectionAccordion({ title, summary, icon: Icon, isOpen, onToggle, testId, children }) {
+    return (
+        <div className="border-t border-surface-200 dark:border-surface-800 pt-3 lg:pt-4">
+            <button
+                type="button"
+                data-testid={testId}
+                aria-expanded={isOpen}
+                onClick={onToggle}
+                className="lg:hidden w-full min-h-[44px] flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-surface-50 dark:bg-surface-800/60 border border-surface-200/80 dark:border-surface-700/70 text-left cursor-pointer transition-colors hover:border-brand/40"
+            >
+                <span className="flex items-center gap-2 min-w-0">
+                    {Icon && <Icon size={14} className="text-brand shrink-0" aria-hidden="true" />}
+                    <span className="text-xs font-black text-surface-700 dark:text-surface-200 truncate">{title}</span>
+                </span>
+                <span className="flex items-center gap-1.5 shrink-0">
+                    <span className="text-[11px] font-bold text-surface-500 dark:text-surface-400 max-w-[140px] truncate">{summary}</span>
+                    {isOpen ? <ChevronUp size={15} className="text-surface-400" aria-hidden="true" /> : <ChevronDown size={15} className="text-surface-400" aria-hidden="true" />}
+                </span>
+            </button>
+            <div className={isOpen ? 'pt-3 lg:pt-0' : 'hidden lg:block'}>
+                {children}
             </div>
         </div>
     );

@@ -430,13 +430,13 @@ export default function PricingLevelsMatrix({
                         <button
                             type="button"
                             onClick={() => setPricingMode(pricingMode === 'dual_usd' ? 'tasa_dia' : 'dual_usd')}
-                            className={`text-[10px] font-black px-2.5 py-1 rounded-lg border cursor-pointer transition-colors ${
+                            className={`min-h-[34px] text-[10px] font-black px-2.5 py-1 rounded-lg border cursor-pointer transition-colors ${
                                 pricingMode === 'dual_usd'
                                     ? 'border-emerald-500 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
-                                    : 'border-surface-200 bg-surface-50 text-surface-500 hover:border-surface-300'
+                                    : 'border-surface-200 bg-surface-50 text-surface-600 hover:border-surface-300'
                             }`}
                         >
-                            {pricingMode === 'dual_usd' ? 'Dual $ Ref activo' : '+ Dual $ para Bs'}
+                            {pricingMode === 'dual_usd' ? 'Dos precios en $ activo' : '+ Dos precios en $'}
                         </button>
                     )}
                 </div>

@@ -4,7 +4,7 @@ import {
     getInventoryStockStatus,
     computeDaysRemaining,
 } from '../utils/inventoryStockStatus';
-import { matchesSearch as matchesSearchFields } from '../utils/searchMatch';
+import { matchesSearch as matchesSearchFields, compareProductsByName } from '../utils/searchMatch';
 import { marginOverPricePercent } from '../utils/productCostFactor';
 import { DUPLICATE_CODE_FILTER, findDuplicateCodeIndex } from '../utils/barcodeAssign';
 
@@ -37,9 +37,20 @@ export function useProductFiltering(products, searchTerm, activeCategory, sortFi
         // Apply sort if active
         if (sortField) {
             result = [...result].sort((a, b) => {
+                if (sortField === 'name') {
+                    const cmp = compareProductsByName(a, b);
+                    return sortDir === 'asc' ? cmp : -cmp;
+                }
                 let valA, valB;
                 switch (sortField) {
-                    case 'name': valA = (a.name || '').toLowerCase(); valB = (b.name || '').toLowerCase(); break;
+                    case 'updatedAt':
+                        valA = Date.parse(a.updatedAt || a.createdAt || '') || 0;
+                        valB = Date.parse(b.updatedAt || b.createdAt || '') || 0;
+                        break;
+                    case 'createdAt':
+                        valA = Date.parse(a.createdAt || a.updatedAt || '') || 0;
+                        valB = Date.parse(b.createdAt || b.updatedAt || '') || 0;
+                        break;
                     case 'price': valA = a.priceUsdt || 0; valB = b.priceUsdt || 0; break;
                     case 'stock': valA = a.stock ?? 0; valB = b.stock ?? 0; break;
                     case 'margin': {
@@ -53,7 +64,7 @@ export function useProductFiltering(products, searchTerm, activeCategory, sortFi
                 }
                 if (valA < valB) return sortDir === 'asc' ? -1 : 1;
                 if (valA > valB) return sortDir === 'asc' ? 1 : -1;
-                return 0;
+                return compareProductsByName(a, b);
             });
         }
         return result;

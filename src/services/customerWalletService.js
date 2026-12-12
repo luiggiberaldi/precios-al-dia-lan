@@ -1,6 +1,7 @@
 import { storageService } from '../utils/storageService.js';
 import { withLock } from '../utils/withLock.js';
 import { round2 } from '../utils/dinero.js';
+import { can, PERMISSIONS } from '../security/permissions.js';
 import {
     CUSTOMER_LEDGER_KEY,
     CUSTOMER_MOVEMENT_TYPES,
@@ -21,10 +22,14 @@ function currentUser(user) {
     return user || { id: 'SYSTEM', nombre: 'Sistema' };
 }
 
-function validateMovement(movement, user) {
+function validateMovement(movement, user, { requireLogin = true } = {}) {
     if (!movement?.type) throw new Error('La operación de cartera requiere un tipo.');
-    if (movement.sourceType === 'ADMIN_ADJUSTMENT' && user?.rol && user.rol !== 'ADMIN') {
-        throw new Error('Solo ADMIN puede realizar ajustes administrativos de cartera.');
+    if (
+        movement.sourceType === 'ADMIN_ADJUSTMENT'
+        && user?.rol
+        && !can(user, PERMISSIONS.CUSTOMERS_DELETE, { requireLogin })
+    ) {
+        throw new Error('No tienes permiso para realizar ajustes administrativos de cartera.');
     }
     const amount = Number(movement.amountUsd);
     if (!Number.isFinite(amount) || amount < 0) {
@@ -43,6 +48,7 @@ export async function applyCustomerMovementsWithinLock({
     customerId,
     movements,
     user,
+    requireLogin = true,
     customers: suppliedCustomers,
     ledger: suppliedLedger,
 }) {
@@ -50,7 +56,7 @@ export async function applyCustomerMovementsWithinLock({
     if (!Array.isArray(movements) || movements.length === 0) {
         throw new Error('La operación de cartera no contiene movimientos.');
     }
-    movements.forEach(movement => validateMovement(movement, user));
+    movements.forEach(movement => validateMovement(movement, user, { requireLogin }));
 
     const customers = suppliedCustomers || await storageService.getItem(CUSTOMERS_KEY, []);
     const ledger = suppliedLedger || await storageService.getItem(CUSTOMER_LEDGER_KEY, []);
@@ -132,19 +138,21 @@ export async function applyCustomerMovementsWithinLock({
     };
 }
 
-export async function applyCustomerMovement({ customerId, movement, user }) {
+export async function applyCustomerMovement({ customerId, movement, user, requireLogin = true }) {
     return withLock('pos_write_lock', () => applyCustomerMovementsWithinLock({
         customerId,
         movements: [movement],
         user,
+        requireLogin,
     }));
 }
 
-export async function applyCustomerMovements({ customerId, movements, user }) {
+export async function applyCustomerMovements({ customerId, movements, user, requireLogin = true }) {
     return withLock('pos_write_lock', () => applyCustomerMovementsWithinLock({
         customerId,
         movements,
         user,
+        requireLogin,
     }));
 }
 

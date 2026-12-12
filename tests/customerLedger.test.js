@@ -95,6 +95,74 @@ describe('customerWalletService', () => {
             },
         })).rejects.toThrow(/insuficiente/i);
     });
+
+    it('permite reiniciar saldo a $0.00 para roles DUENO y ENCARGADO, y rechaza CAJERO con login activo', async () => {
+        memoryStore.set('bodega_customers_v1', [
+            { id: 'c-dueno', name: 'Jose', deuda: 15, favor: 0 },
+            { id: 'c-encargado', name: 'Maria', deuda: 0, favor: 8 },
+            { id: 'c-cajero', name: 'Pedro', deuda: 10, favor: 0 },
+        ]);
+
+        const byDueno = await applyCustomerMovement({
+            customerId: 'c-dueno',
+            user: { id: 'u1', nombre: 'Dueño', rol: 'DUENO' },
+            movement: {
+                type: CUSTOMER_MOVEMENT_TYPES.CREDIT_ADJUSTMENT,
+                direction: 'CREDIT',
+                amountUsd: 15,
+                sourceType: 'ADMIN_ADJUSTMENT',
+                sourceId: 'reset_balance:c-dueno:1',
+                reason: 'Reinicio administrativo de saldo a cero',
+            },
+        });
+        expect(byDueno.updatedCustomer.deuda).toBe(0);
+        expect(byDueno.updatedCustomer.favor).toBe(0);
+
+        const byEncargado = await applyCustomerMovement({
+            customerId: 'c-encargado',
+            user: { id: 'u2', nombre: 'Encargado', rol: 'ENCARGADO' },
+            movement: {
+                type: CUSTOMER_MOVEMENT_TYPES.DEBIT_ADJUSTMENT,
+                direction: 'DEBIT',
+                amountUsd: 8,
+                sourceType: 'ADMIN_ADJUSTMENT',
+                sourceId: 'reset_balance:c-encargado:1',
+                reason: 'Reinicio administrativo de saldo a cero',
+            },
+        });
+        expect(byEncargado.updatedCustomer.deuda).toBe(0);
+        expect(byEncargado.updatedCustomer.favor).toBe(0);
+
+        await expect(applyCustomerMovement({
+            customerId: 'c-cajero',
+            user: { id: 'u3', nombre: 'Cajero', rol: 'CAJERO' },
+            requireLogin: true,
+            movement: {
+                type: CUSTOMER_MOVEMENT_TYPES.CREDIT_ADJUSTMENT,
+                direction: 'CREDIT',
+                amountUsd: 10,
+                sourceType: 'ADMIN_ADJUSTMENT',
+                sourceId: 'reset_balance:c-cajero:1',
+                reason: 'Reinicio administrativo de saldo a cero',
+            },
+        })).rejects.toThrow(/permiso/i);
+
+        const openRegister = await applyCustomerMovement({
+            customerId: 'c-cajero',
+            user: { id: 'u3', nombre: 'Cajero', rol: 'CAJERO' },
+            requireLogin: false,
+            movement: {
+                type: CUSTOMER_MOVEMENT_TYPES.CREDIT_ADJUSTMENT,
+                direction: 'CREDIT',
+                amountUsd: 10,
+                sourceType: 'ADMIN_ADJUSTMENT',
+                sourceId: 'reset_balance:c-cajero:2',
+                reason: 'Reinicio administrativo de saldo a cero',
+            },
+        });
+        expect(openRegister.updatedCustomer.deuda).toBe(0);
+        expect(openRegister.updatedCustomer.favor).toBe(0);
+    });
 });
 
 describe('customerMigration', () => {

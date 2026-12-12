@@ -4,6 +4,7 @@ import { useProductContext } from '../../../context/ProductContext';
 import CustomSelect from '../../CustomSelect';
 import { showToast } from '../../Toast';
 import BarcodeDuplicateHint from '../BarcodeDuplicateHint';
+import BarcodeCameraModal from '../BarcodeCameraModal';
 import SimilarNameHint from '../SimilarNameHint';
 import SmartImage from '../../SmartImage';
 import AutoPhotoGallery from './AutoPhotoGallery';
@@ -32,6 +33,7 @@ export default function ProductIdentitySection({
 
     const [isAddingCategory, setIsAddingCategory] = useState(false);
     const [newCategoryName, setNewCategoryName] = useState('');
+    const [isScannerOpen, setIsScannerOpen] = useState(false);
 
     const handleAddCategory = () => {
         if (!newCategoryName.trim()) return;
@@ -173,18 +175,39 @@ export default function ProductIdentitySection({
                     <label htmlFor="product-barcode-input" className="text-xs font-bold text-surface-500 dark:text-surface-400 ml-1 mb-1 block uppercase tracking-wide">
                         Cód. de Barras Base (Opcional)
                     </label>
-                    <div className="relative">
-                        <input
-                            id="product-barcode-input"
-                            value={barcode}
-                            onChange={(e) => setBarcode(e.target.value)}
-                            onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }}
-                            placeholder="Ej: 7591111222233"
-                            className="w-full min-h-[44px] bg-surface-50 dark:bg-surface-800 px-3.5 py-2.5 pl-10 rounded-xl font-mono font-bold text-surface-800 dark:text-white border border-surface-200 dark:border-surface-700 outline-none focus-visible:ring-2 focus-visible:ring-brand/50 text-sm"
-                        />
-                        <Barcode size={17} aria-hidden="true" className="absolute left-3 top-1/2 -translate-y-1/2 text-surface-400" />
+                    <div className="flex items-center gap-2">
+                        <div className="relative flex-1 min-w-0">
+                            <input
+                                id="product-barcode-input"
+                                value={barcode}
+                                onChange={(e) => setBarcode(e.target.value)}
+                                onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }}
+                                placeholder="Ej: 7591111222233"
+                                className="w-full min-h-[44px] bg-surface-50 dark:bg-surface-800 px-3.5 py-2.5 pl-10 rounded-xl font-mono font-bold text-surface-800 dark:text-white border border-surface-200 dark:border-surface-700 outline-none focus-visible:ring-2 focus-visible:ring-brand/50 text-sm"
+                            />
+                            <Barcode size={17} aria-hidden="true" className="absolute left-3 top-1/2 -translate-y-1/2 text-surface-400" />
+                        </div>
+                        <button
+                            type="button"
+                            data-testid="product-barcode-camera-btn"
+                            onClick={() => setIsScannerOpen(true)}
+                            title="Escanear código con cámara"
+                            aria-label="Escanear código con cámara"
+                            className="min-h-[44px] px-3 rounded-xl border border-brand/30 bg-brand/10 hover:bg-brand/20 text-brand-dark dark:text-brand font-bold text-xs flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors"
+                        >
+                            <Camera size={16} aria-hidden="true" />
+                            <span className="sm:hidden">Escanear</span>
+                        </button>
                     </div>
                     <BarcodeDuplicateHint barcode={barcode} exceptId={editingId} />
+                    <BarcodeCameraModal
+                        isOpen={isScannerOpen}
+                        onClose={() => setIsScannerOpen(false)}
+                        onScan={(code) => {
+                            setBarcode(code);
+                            showToast(`Código leído: ${code}`, 'success');
+                        }}
+                    />
                 </div>
 
                 <div>
@@ -252,14 +275,14 @@ export default function ProductIdentitySection({
                                 role="radio"
                                 aria-checked={selected}
                                 onClick={() => setIvaMode(opt.id)}
-                                className={`min-h-[44px] flex items-center justify-between px-3.5 py-2 rounded-xl border-2 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 ${
+                                className={`min-h-[52px] flex flex-col items-start justify-center gap-0.5 px-3.5 py-2 rounded-xl border-2 text-left transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 ${
                                     selected
                                         ? 'border-brand bg-brand-light/70 dark:bg-surface-800 text-brand-dark dark:text-brand'
                                         : 'border-surface-200 dark:border-surface-700 bg-white dark:bg-surface-900 text-surface-600 dark:text-surface-300 hover:border-surface-300'
                                 }`}
                             >
-                                <span className="text-xs font-black uppercase">{opt.label}</span>
-                                <span className="text-[10px] font-semibold opacity-75">{opt.desc}</span>
+                                <span className="text-xs font-black uppercase leading-tight">{opt.label}</span>
+                                <span className="text-[10.5px] font-semibold opacity-75 leading-tight">{opt.desc}</span>
                             </button>
                         );
                     })}

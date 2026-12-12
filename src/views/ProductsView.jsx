@@ -482,7 +482,7 @@ export const ProductsView = ({ rates, triggerHaptic, onNavigate }) => {
     };
     const handleChangeSort = (value) => {
         if (!value) {
-            setSortField(null);
+            setSortField('name');
             setSortDir('asc');
         } else {
             const [field, dir] = value.split(':');
@@ -549,12 +549,13 @@ export const ProductsView = ({ rates, triggerHaptic, onNavigate }) => {
     const handleFixCopPrices = () => {
         if (suspectCopProducts.length === 0 || !tasaCop || tasaCop <= 0) return;
         const idsToFix = new Set(suspectCopProducts.map(p => p.id));
+        const nowIso = new Date().toISOString();
         setProducts(prev =>
             prev.map(p => {
                 if (!idsToFix.has(p.id)) return p;
                 const correctedUsd = parseFloat((p.priceUsdt / tasaCop).toFixed(4));
                 // FIN-030: mantener el par de alias sincronizado (priceUsdt + priceUsd)
-                const updated = { ...p, priceUsdt: correctedUsd, priceUsd: correctedUsd };
+                const updated = { ...p, priceUsdt: correctedUsd, priceUsd: correctedUsd, updatedAt: nowIso };
                 if (p.unitPriceUsd && p.unitPriceUsd > 0) {
                     updated.unitPriceUsd = parseFloat((p.unitPriceUsd / tasaCop).toFixed(4));
                 }
@@ -1088,11 +1089,13 @@ export const ProductsView = ({ rates, triggerHaptic, onNavigate }) => {
                 );
                 auditLog('INVENTARIO', 'PRODUCTO_EDITADO', `Producto "${name}" editado`);
             } else {
+                const nowIso = new Date().toISOString();
                 createdProduct = {
                     id: productId,
                     ...productData,
                     image: finalImage,
-                    createdAt: new Date().toISOString()
+                    createdAt: nowIso,
+                    updatedAt: nowIso,
                 };
                 updatedProducts = [createdProduct, ...products];
                 auditLog('INVENTARIO', 'PRODUCTO_CREADO', `Producto "${name}" creado - $${priceUsd || '0'}`);
@@ -1559,8 +1562,8 @@ export const ProductsView = ({ rates, triggerHaptic, onNavigate }) => {
                                     : 'text-amber-700 dark:text-amber-400'
                             }`}>
                                 {smartStockFilter.mode === 'out'
-                                    ? `Reponiendo ${filteredProducts.length} productos activos sin stock (ordenados por más vendidos)`
-                                    : `Mostrando ${filteredProducts.length} productos activos con stock bajo o ≤ 3 días de cobertura`}
+                                    ? `Reponiendo ${filteredProducts.length} productos activos sin existencia (ordenados por más vendidos)`
+                                    : `Mostrando ${filteredProducts.length} productos activos con existencia baja o ≤ 3 días de cobertura`}
                             </span>
                             <button
                                 type="button"
@@ -1575,10 +1578,10 @@ export const ProductsView = ({ rates, triggerHaptic, onNavigate }) => {
                             </button>
                         </div>
                     )}
-                    {/* Stock negativo banner */}
+                    {/* Existencia negativa banner */}
                     {activeCategory === INVENTORY_STOCK_FILTERS.NEGATIVE && (
                         <div className="reveal flex items-center justify-between bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800/30 px-3 py-2 rounded-xl mb-3 shrink-0">
-                            <span className="text-xs font-bold text-red-600 dark:text-red-400">Mostrando productos con stock negativo (revisar conteo)</span>
+                            <span className="text-xs font-bold text-red-600 dark:text-red-400">Mostrando productos con existencia negativa (revisar conteo)</span>
                             <button onClick={() => handleSetActiveCategory('todos')} className="px-3 py-2 min-h-[40px] flex items-center text-xs font-bold text-red-500 hover:text-red-700 transition-colors gap-1">
                                 × Ver todos
                             </button>
@@ -1587,17 +1590,17 @@ export const ProductsView = ({ rates, triggerHaptic, onNavigate }) => {
                     {/* Agotados (0) banner */}
                     {activeCategory === INVENTORY_STOCK_FILTERS.OUT && (
                         <div className="reveal flex items-center justify-between bg-rose-50 dark:bg-rose-900/20 border border-rose-200 dark:border-rose-800/30 px-3 py-2 rounded-xl mb-3 shrink-0">
-                            <span className="text-xs font-bold text-rose-600 dark:text-rose-400">Mostrando productos agotados (stock en 0)</span>
+                            <span className="text-xs font-bold text-rose-600 dark:text-rose-400">Mostrando productos agotados (existencia en 0)</span>
                             <button onClick={() => handleSetActiveCategory('todos')} className="px-3 py-2 min-h-[40px] flex items-center text-xs font-bold text-rose-500 hover:text-rose-700 transition-colors gap-1">
                                 × Ver todos
                             </button>
                         </div>
                     )}
-                    {/* Bajo stock banner */}
+                    {/* Existencia baja banner */}
                     {activeCategory === INVENTORY_STOCK_FILTERS.LOW && (
                         // v1.2.0: reveal-on-scroll + border-surface-300 (warm border).
                         <div className="reveal flex items-center justify-between bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800/30 px-3 py-2 rounded-xl mb-3 shrink-0">
-                            <span className="text-xs font-bold text-amber-600 dark:text-amber-400">Mostrando productos con stock bajo</span>
+                            <span className="text-xs font-bold text-amber-600 dark:text-amber-400">Mostrando productos con existencia baja</span>
                             {/* v1.2.0: touch target ≥ 48px (a11y WCAG AA) */}
                             <button onClick={() => handleSetActiveCategory('todos')} className="px-3 py-2 min-h-[40px] flex items-center text-xs font-bold text-amber-500 hover:text-amber-700 transition-colors gap-1">
                                 × Ver todos

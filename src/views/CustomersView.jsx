@@ -13,7 +13,7 @@ import { mergeScreenList } from '../nube/staleListGuard';
 import { showToast } from '../components/Toast';
 import { formatBs, formatUsd, formatCop } from '../utils/calculatorUtils';
 import { applyCustomerMovement } from '../services/customerWalletService';
-import { CUSTOMER_MOVEMENT_TYPES, CUSTOMER_LEDGER_KEY } from '../utils/customerLedger';
+import { CUSTOMER_MOVEMENT_TYPES, CUSTOMER_LEDGER_KEY, getCustomerBalance } from '../utils/customerLedger';
 import { buildCustomerCreditLens, fiadoCustomerIds } from '../utils/customerCreditLens';
 import TransactionModal from '../components/Customers/TransactionModal';
 import { saleWalletNotes } from '../utils/customerBalanceText';
@@ -308,29 +308,45 @@ export default function CustomersView({ triggerHaptic, isActive }) {
         const customer = resetBalanceCustomer;
         if (!customer) return;
 
-        // casheaDeuda NO se toca: es una cuenta por cobrar A CASHEA, no saldo del
-        // cliente. Reiniciar deuda/favor es un ajuste auditable, no una edición directa.
-        const freshCustomers = await storageService.getItem('bodega_customers_v1', []);
-        const freshCustomer = freshCustomers.find(c => c.id === customer.id);
-        const balance = (freshCustomer?.favor || 0) - (freshCustomer?.deuda || 0);
-        if (Math.abs(balance) > 0.005) {
-            const result = await applyCustomerMovement({
-                customerId: customer.id,
-                user: usuarioActivo,
-                movement: {
-                    type: balance > 0 ? CUSTOMER_MOVEMENT_TYPES.DEBIT_ADJUSTMENT : CUSTOMER_MOVEMENT_TYPES.CREDIT_ADJUSTMENT,
-                    direction: balance > 0 ? 'DEBIT' : 'CREDIT',
-                    amountUsd: Math.abs(balance),
-                    sourceType: 'ADMIN_ADJUSTMENT',
-                    sourceId: `reset_balance:${customer.id}:${Date.now()}`,
-                    reason: 'Reinicio administrativo de saldo a cero',
-                },
-            });
-            setCustomers(result.updatedCustomers);
+        try {
+            // casheaDeuda NO se toca: es una cuenta por cobrar A CASHEA, no saldo del
+            // cliente. Reiniciar deuda/favor es un ajuste auditable, no una edición directa.
+            const freshCustomers = await storageService.getItem('bodega_customers_v1', []);
+            const freshCustomer = freshCustomers.find(c => c.id === customer.id);
+            if (!freshCustomer) {
+                showToast('El cliente ya no existe o fue eliminado.', 'error');
+                setResetBalanceCustomer(null);
+                return;
+            }
+            const balance = getCustomerBalance(freshCustomer);
+            if (Math.abs(balance) > 0.005) {
+                const result = await applyCustomerMovement({
+                    customerId: customer.id,
+                    user: usuarioActivo,
+                    requireLogin,
+                    movement: {
+                        type: balance > 0 ? CUSTOMER_MOVEMENT_TYPES.DEBIT_ADJUSTMENT : CUSTOMER_MOVEMENT_TYPES.CREDIT_ADJUSTMENT,
+                        direction: balance > 0 ? 'DEBIT' : 'CREDIT',
+                        amountUsd: Math.abs(balance),
+                        sourceType: 'ADMIN_ADJUSTMENT',
+                        sourceId: `reset_balance:${customer.id}:${Date.now()}`,
+                        reason: 'Reinicio administrativo de saldo a cero',
+                    },
+                });
+                setCustomers(result.updatedCustomers);
+                if (Array.isArray(result.ledger)) {
+                    setLedger(result.ledger);
+                }
+            }
+            showToast(`Saldo reiniciado a cero para ${customer.name}`, 'success');
+            auditLog('CLIENTE', 'DEUDA_CONDONADA', `Saldo reiniciado a $0 para ${customer.name}`);
+            setResetBalanceCustomer(null);
+        } catch (error) {
+            console.error('[CustomersView] Error reiniciando saldo:', error);
+            playError?.();
+            showToast(error?.message || 'No se pudo reiniciar el saldo del cliente.', 'error');
+            throw error;
         }
-        showToast(`Saldo reiniciado a cero para ${customer.name}`, 'success');
-        auditLog('CLIENTE', 'DEUDA_CONDONADA', `Saldo reiniciado a $0 para ${customer.name}`);
-        setResetBalanceCustomer(null);
     };
 
     // Registra la REMESA que Cashea envía a la bodega. Antes esto solo ponía

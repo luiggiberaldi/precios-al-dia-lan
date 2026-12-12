@@ -60,14 +60,14 @@ export default function StockBreakdownInput({
     if (!hasMultipleLevels) {
         const stockLabel = isGranel
             ? (granelMode === GRANEL_MODE_GR_ML
-                ? (isLiquidProduct(granelUnit) ? 'Stock Inicial (ml)' : 'Stock Inicial (gramos)')
-                : (isLiquidProduct(granelUnit) ? 'Stock Inicial (Litro)' : 'Stock Inicial (Kg)'))
-            : `Stock (${pluralizePresentationName(baseLevel.name, 2)})`;
+                ? (isLiquidProduct(granelUnit) ? 'Existencia (ml)' : 'Existencia (gramos)')
+                : (isLiquidProduct(granelUnit) ? 'Existencia (Litro)' : 'Existencia (Kg)'))
+            : `Existencia (${pluralizePresentationName(baseLevel.name, 2)})`;
 
         return (
-            <section className="grid grid-cols-2 gap-3" aria-label="Inventario y alerta">
+            <section className="grid grid-cols-2 gap-3 items-end" aria-label="Inventario y alerta">
                 <div>
-                    <label htmlFor="product-stock-single" className="text-xs font-bold text-surface-500 ml-1 mb-1 block uppercase">
+                    <label htmlFor="product-stock-single" className="text-[11px] sm:text-xs font-bold text-surface-500 ml-1 mb-1 block uppercase leading-tight">
                         {stockLabel}
                     </label>
                     <input
@@ -78,7 +78,7 @@ export default function StockBreakdownInput({
                         value={stock}
                         onChange={(e) => setStock(e.target.value)}
                         placeholder={isGranel ? (granelMode === GRANEL_MODE_GR_ML ? '1000' : '0.000') : '0'}
-                        className="w-full min-h-[44px] bg-surface-50 dark:bg-surface-800 px-3.5 py-2.5 rounded-xl font-mono font-bold text-surface-800 dark:text-white border border-surface-200 dark:border-surface-700 outline-none focus-visible:ring-2 focus-visible:ring-brand/50 text-sm tabular-nums"
+                        className="w-full min-h-[44px] bg-surface-50 dark:bg-surface-800 px-3.5 py-2.5 rounded-xl font-mono font-bold text-surface-800 dark:text-white border border-surface-200 dark:border-surface-700 outline-none focus-visible:ring-2 focus-visible:ring-brand/50 text-sm tabular-nums placeholder:text-slate-300 dark:placeholder:text-slate-600"
                     />
                     {isGranel && granelMode === GRANEL_MODE_GR_ML && stock !== '' && (() => {
                         const pWeight = parseWeightInput(stock, GRANEL_MODE_GR_ML);
@@ -93,8 +93,9 @@ export default function StockBreakdownInput({
                 </div>
 
                 <div>
-                    <label htmlFor="product-alert-single" className="text-xs font-bold text-amber-600 dark:text-amber-400 ml-1 mb-1 flex items-center gap-1 uppercase">
-                        <AlertTriangle size={11} aria-hidden="true" /> Alerta mín. ({alertLabel})
+                    <label htmlFor="product-alert-single" className="text-[11px] sm:text-xs font-bold text-amber-600 dark:text-amber-400 ml-1 mb-1 flex items-center gap-1 uppercase leading-tight">
+                        <AlertTriangle size={11} className="shrink-0" aria-hidden="true" />
+                        <span className="truncate">Alerta mín. ({alertLabel})</span>
                     </label>
                     <input
                         id="product-alert-single"
@@ -104,7 +105,7 @@ export default function StockBreakdownInput({
                         value={displayedAlert}
                         onChange={(e) => handleAlertChange(e.target.value)}
                         placeholder={isGranel ? (granelMode === GRANEL_MODE_GR_ML ? '5000' : '5') : '5'}
-                        className="w-full min-h-[44px] bg-amber-50/70 dark:bg-amber-900/15 border border-amber-200 dark:border-amber-800/40 px-3.5 py-2.5 rounded-xl font-mono font-bold text-amber-800 dark:text-amber-300 outline-none focus-visible:ring-2 focus-visible:ring-amber-500/50 text-sm tabular-nums"
+                        className="w-full min-h-[44px] bg-amber-50/70 dark:bg-amber-900/15 border border-amber-200 dark:border-amber-800/40 px-3.5 py-2.5 rounded-xl font-mono font-bold text-amber-800 dark:text-amber-300 outline-none focus-visible:ring-2 focus-visible:ring-amber-500/50 text-sm tabular-nums placeholder:text-amber-300 dark:placeholder:text-amber-700"
                     />
                 </div>
             </section>
