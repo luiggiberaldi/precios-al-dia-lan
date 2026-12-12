@@ -1,8 +1,9 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
     ClipboardCheck, Search, X, Plus, Minus, Check, EyeOff, Eye,
     Camera, Package, ListChecks, CheckCircle2, XCircle, Send, UserCheck,
+    Pencil, Trash2, RefreshCw, Clock,
 } from 'lucide-react';
 import { matchesSearch as matchesSearchFields } from '../../utils/searchMatch';
 import { findProductAndPresentationByCode } from '../../utils/barcodeAssign';
@@ -18,10 +19,15 @@ import {
     COUNT_STATUS,
     computeApprovalAdjustments,
     createCountRecord,
+    deleteInventoryCount,
+    isSameLocalDay,
+    markAssignedListCounted,
     readInventoryCounts,
+    renameInventoryCount,
     reviewCountRecord,
     submitAssignedCount,
     upsertInventoryCount,
+    upsertInventoryCountsBatch,
 } from '../../services/inventoryCountService';
 import { showToast } from '../Toast';
 import BarcodeCameraModal from './BarcodeCameraModal';
@@ -73,6 +79,10 @@ export default function InventoryCountModal({
     const [busy, setBusy] = useState(false);
     const [scannerOpen, setScannerOpen] = useState(false);
     const [reviewNotes, setReviewNotes] = useState({});
+    const [renamingId, setRenamingId] = useState(null);
+    const [renameDraft, setRenameDraft] = useState('');
+    const [confirmDeleteId, setConfirmDeleteId] = useState(null);
+    const titleInputRef = useRef(null);
 
     const allProducts = useMemo(() => (products || []).filter((p) => !p?.isCombo), [products]);
     const productsById = useMemo(() => new Map(allProducts.map((p) => [String(p.id), p])), [allProducts]);
@@ -209,17 +219,12 @@ export default function InventoryCountModal({
 
     const startAssignedCount = (record) => {
         const ids = (record.items || []).map((it) => String(it.productId));
-        const map = {};
-        for (const it of record.items || []) {
-            if (it.countedQty !== null && it.countedQty !== undefined) {
-                map[String(it.productId)] = String(it.countedQty);
-            }
-        }
         setActiveAssigned(record);
         setTitle(record.title || '');
         setNote(record.note || '');
         setSelectedIds(ids);
-        setCountedValues(map);
+        // Al iniciar una lista reutilizable siempre arranca limpia para el conteo nuevo
+        setCountedValues({});
         setViewTab('count');
         setMobilePane('tray');
     };
@@ -248,12 +253,19 @@ export default function InventoryCountModal({
             showToast('Agrega al menos 1 artículo para armar la lista de conteo', 'warning');
             return;
         }
+        if (!String(title || '').trim()) {
+            showToast('Ponle un nombre a la lista antes de guardarla (ej. Conteo diario de bebidas)', 'warning');
+            setMobilePane('tray');
+            setTimeout(() => titleInputRef.current?.focus(), 60);
+            return;
+        }
         setBusy(true);
         try {
             const record = createCountRecord({
                 title,
                 status: COUNT_STATUS.ASSIGNED,
                 mode: 'blind',
+                reusable: true,
                 products: selectedProducts,
                 countedMap: {},
                 user: currentUser,
@@ -263,9 +275,45 @@ export default function InventoryCountModal({
             const next = await upsertInventoryCount(record);
             setCounts(next);
             onCountsChanged?.(next);
-            showToast(`Lista «${record.title}» asignada (${selectedProducts.length} artículos)`, 'success');
+            showToast(`Lista reutilizable «${record.title}» guardada (${selectedProducts.length} artículos)`, 'success');
             resetDraft();
             setViewTab('assigned');
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    const handleSaveRename = async (listId) => {
+        const clean = String(renameDraft || '').trim();
+        if (!clean) {
+            showToast('Escribe un nombre para la lista', 'warning');
+            return;
+        }
+        setBusy(true);
+        try {
+            const next = await renameInventoryCount(listId, clean);
+            setCounts(next);
+            onCountsChanged?.(next);
+            setRenamingId(null);
+            setRenameDraft('');
+            showToast(`Lista renombrada a «${clean}»`, 'success');
+        } catch (err) {
+            showToast(err?.message || 'No se pudo renombrar la lista', 'error');
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    const handleDeleteAssigned = async (listId, listTitle) => {
+        setBusy(true);
+        try {
+            const next = await deleteInventoryCount(listId);
+            setCounts(next);
+            onCountsChanged?.(next);
+            setConfirmDeleteId(null);
+            showToast(`Lista «${listTitle}» eliminada`, 'info');
+        } catch (err) {
+            showToast(err?.message || 'No se pudo eliminar la lista', 'error');
         } finally {
             setBusy(false);
         }
@@ -311,7 +359,13 @@ export default function InventoryCountModal({
                 await onApplyApprovedCount(record);
             }
 
-            const next = await upsertInventoryCount(record);
+            let next;
+            if (activeAssigned && activeAssigned.reusable !== false) {
+                const updatedTemplate = markAssignedListCounted(activeAssigned, record);
+                next = await upsertInventoryCountsBatch([record, updatedTemplate]);
+            } else {
+                next = await upsertInventoryCount(record);
+            }
             setCounts(next);
             onCountsChanged?.(next);
             showToast(
@@ -341,7 +395,16 @@ export default function InventoryCountModal({
             if (decision === 'approve' && onApplyApprovedCount) {
                 await onApplyApprovedCount(updated);
             }
-            const next = await upsertInventoryCount(updated);
+            let next;
+            const parentTemplate = updated.sourceListId
+                ? counts.find((c) => c.id === updated.sourceListId && c.status === COUNT_STATUS.ASSIGNED)
+                : null;
+            if (parentTemplate && parentTemplate.lastCountId === updated.id) {
+                const updatedTemplate = { ...parentTemplate, lastCountStatus: updated.status };
+                next = await upsertInventoryCountsBatch([updated, updatedTemplate]);
+            } else {
+                next = await upsertInventoryCount(updated);
+            }
             setCounts(next);
             onCountsChanged?.(next);
             showToast(
@@ -702,12 +765,13 @@ export default function InventoryCountModal({
                                 ) : (
                                 <div className="flex items-center gap-2 shrink-0">
                                     <input
+                                        ref={titleInputRef}
                                         type="text"
                                         data-testid="count-title-input"
-                                        placeholder="Título opcional (ej. Conteo de bebidas)"
+                                        placeholder="Nombre de la lista (ej. Conteo diario, Nevera 1)"
                                         value={title}
                                         onChange={(e) => setTitle(e.target.value)}
-                                        className="flex-1 min-h-[38px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-1.5 text-xs font-bold text-slate-800 dark:text-white outline-none focus:border-brand"
+                                        className="flex-1 min-h-[38px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-1.5 text-xs font-bold text-slate-800 dark:text-white outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand"
                                     />
                                     {selectedProducts.length > 0 && (
                                         <button
@@ -892,29 +956,165 @@ export default function InventoryCountModal({
                                         : 'Puedes iniciar un conteo libre desde «Nuevo conteo» o esperar que el jefe asigne una lista.'}
                                 </p>
                             </div>
-                        ) : assignedCounts.map((cnt) => (
+                        ) : assignedCounts.map((cnt) => {
+                            const countedToday = isSameLocalDay(cnt.lastCountedAt);
+                            const isRenaming = renamingId === cnt.id;
+                            const isConfirmingDel = confirmDeleteId === cnt.id;
+                            const lastBy = cnt.lastCountedBy?.name || 'Equipo';
+                            const statusChip = (() => {
+                                if (!cnt.lastCountedAt) {
+                                    return {
+                                        cls: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300',
+                                        text: 'Sin conteos aún',
+                                        icon: Clock,
+                                    };
+                                }
+                                if (countedToday && cnt.lastCountStatus === COUNT_STATUS.APPROVED) {
+                                    return {
+                                        cls: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300',
+                                        text: `Contada hoy · ${formatDateTime(cnt.lastCountedAt)} (${lastBy})`,
+                                        icon: CheckCircle2,
+                                    };
+                                }
+                                if (countedToday && cnt.lastCountStatus === COUNT_STATUS.PENDING_REVIEW) {
+                                    return {
+                                        cls: 'bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300',
+                                        text: `Enviada hoy · ${formatDateTime(cnt.lastCountedAt)} (${lastBy}) · En revisión`,
+                                        icon: Clock,
+                                    };
+                                }
+                                if (countedToday && cnt.lastCountStatus === COUNT_STATUS.REJECTED) {
+                                    return {
+                                        cls: 'bg-rose-100 text-rose-800 dark:bg-rose-950/50 dark:text-rose-300',
+                                        text: `Rechazada hoy · Volver a contar`,
+                                        icon: XCircle,
+                                    };
+                                }
+                                return {
+                                    cls: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300',
+                                    text: `Último conteo: ${formatDateTime(cnt.lastCountedAt)} (${lastBy})`,
+                                    icon: Clock,
+                                };
+                            })();
+                            const StatusIcon = statusChip.icon;
+                            const doneToday = countedToday && cnt.lastCountStatus !== COUNT_STATUS.REJECTED;
+
+                            return (
                             <div
                                 key={cnt.id}
                                 data-testid={`count-assigned-card-${cnt.id}`}
                                 className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 shadow-2xs"
                             >
-                                <div className="min-w-0 flex-1">
-                                    <p className="text-sm font-black text-slate-900 dark:text-white truncate">{cnt.title}</p>
-                                    <p className="text-xs text-slate-500 mt-0.5">
-                                        Asignada por <strong>{cnt.assignedBy?.name || 'Jefe'}</strong> · {formatDateTime(cnt.createdAt)} · {(cnt.items || []).length} artículos
+                                <div className="min-w-0 flex-1 space-y-1">
+                                    {isRenaming ? (
+                                        <div className="flex items-center gap-1.5 flex-wrap">
+                                            <input
+                                                type="text"
+                                                autoFocus
+                                                data-testid={`count-rename-input-${cnt.id}`}
+                                                value={renameDraft}
+                                                onChange={(e) => setRenameDraft(e.target.value)}
+                                                onKeyDown={(e) => {
+                                                    if (e.key === 'Enter') handleSaveRename(cnt.id);
+                                                    if (e.key === 'Escape') { setRenamingId(null); setRenameDraft(''); }
+                                                }}
+                                                className="flex-1 min-w-[160px] min-h-[34px] px-2.5 py-1 rounded-xl border border-brand bg-slate-50 dark:bg-slate-950 text-xs font-bold text-slate-900 dark:text-white outline-none"
+                                            />
+                                            <button
+                                                type="button"
+                                                data-testid={`count-rename-save-${cnt.id}`}
+                                                disabled={busy}
+                                                onClick={() => handleSaveRename(cnt.id)}
+                                                className="px-2.5 py-1.5 rounded-lg bg-brand text-white text-[11px] font-black cursor-pointer"
+                                            >
+                                                Guardar
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => { setRenamingId(null); setRenameDraft(''); }}
+                                                className="px-2 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 text-[11px] font-bold cursor-pointer"
+                                            >
+                                                Cancelar
+                                            </button>
+                                        </div>
+                                    ) : (
+                                        <div className="flex items-center gap-2 flex-wrap">
+                                            <p className="text-sm font-black text-slate-900 dark:text-white truncate">{cnt.title}</p>
+                                            {cnt.reusable !== false && (
+                                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-brand-light text-brand">
+                                                    <RefreshCw size={10} /> Reutilizable
+                                                </span>
+                                            )}
+                                        </div>
+                                    )}
+                                    <p className="text-xs text-slate-500">
+                                        Asignada por <strong>{cnt.assignedBy?.name || 'Jefe'}</strong> · {(cnt.items || []).length} artículos
+                                        {cnt.countRuns > 0 && ` · ${cnt.countRuns} conteo${cnt.countRuns === 1 ? '' : 's'} hecho${cnt.countRuns === 1 ? '' : 's'}`}
                                     </p>
-                                    {cnt.note && <p className="text-[11px] text-slate-400 mt-1">{cnt.note}</p>}
+                                    <div className="pt-0.5">
+                                        <span
+                                            data-testid={`count-assigned-status-${cnt.id}`}
+                                            className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-black ${statusChip.cls}`}
+                                        >
+                                            <StatusIcon size={11} />
+                                            {statusChip.text}
+                                        </span>
+                                    </div>
+                                    {cnt.note && <p className="text-[11px] text-slate-400">{cnt.note}</p>}
                                 </div>
-                                <button
-                                    type="button"
-                                    data-testid={`count-start-assigned-${cnt.id}`}
-                                    onClick={() => startAssignedCount(cnt)}
-                                    className="px-4 py-2 rounded-xl bg-brand hover:bg-brand-dark text-white text-xs font-black cursor-pointer shrink-0"
-                                >
-                                    Empezar a contar
-                                </button>
+                                <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
+                                    {isBoss && !isRenaming && (
+                                        <>
+                                            <button
+                                                type="button"
+                                                data-testid={`count-rename-btn-${cnt.id}`}
+                                                aria-label={`Renombrar lista ${cnt.title}`}
+                                                title="Cambiar nombre de la lista"
+                                                onClick={() => { setRenamingId(cnt.id); setRenameDraft(cnt.title || ''); setConfirmDeleteId(null); }}
+                                                className="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center cursor-pointer"
+                                            >
+                                                <Pencil size={14} />
+                                            </button>
+                                            {isConfirmingDel ? (
+                                                <button
+                                                    type="button"
+                                                    data-testid={`count-delete-confirm-${cnt.id}`}
+                                                    disabled={busy}
+                                                    onClick={() => handleDeleteAssigned(cnt.id, cnt.title)}
+                                                    className="px-2.5 h-9 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-black cursor-pointer"
+                                                >
+                                                    ¿Eliminar?
+                                                </button>
+                                            ) : (
+                                                <button
+                                                    type="button"
+                                                    data-testid={`count-delete-btn-${cnt.id}`}
+                                                    aria-label={`Eliminar lista ${cnt.title}`}
+                                                    title="Eliminar lista"
+                                                    onClick={() => setConfirmDeleteId(cnt.id)}
+                                                    className="w-9 h-9 rounded-xl bg-slate-100 hover:bg-rose-50 hover:text-rose-600 dark:bg-slate-800 text-slate-500 flex items-center justify-center cursor-pointer"
+                                                >
+                                                    <Trash2 size={14} />
+                                                </button>
+                                            )}
+                                        </>
+                                    )}
+                                    <button
+                                        type="button"
+                                        data-testid={`count-start-assigned-${cnt.id}`}
+                                        onClick={() => startAssignedCount(cnt)}
+                                        className={`px-4 py-2 rounded-xl text-xs font-black cursor-pointer shrink-0 transition-colors ${
+                                            doneToday
+                                                ? 'bg-brand-light text-brand border border-brand/30 hover:bg-brand hover:text-white'
+                                                : 'bg-brand hover:bg-brand-dark text-white'
+                                        }`}
+                                    >
+                                        {doneToday ? 'Contar de nuevo' : 'Empezar a contar'}
+                                    </button>
+                                </div>
                             </div>
-                        ))}
+                            );
+                        })}
                     </div>
                 )}
 

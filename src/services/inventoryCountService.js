@@ -112,11 +112,22 @@ function defaultCountTitle(now = new Date()) {
     return `Conteo ${dd}/${mm} ${hh}:${min}`;
 }
 
+export function isSameLocalDay(iso, refDate = new Date()) {
+    if (!iso) return false;
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return false;
+    return d.getFullYear() === refDate.getFullYear()
+        && d.getMonth() === refDate.getMonth()
+        && d.getDate() === refDate.getDate();
+}
+
 export function createCountRecord({
     id = null,
     title = '',
     status = COUNT_STATUS.PENDING_REVIEW,
     mode = 'blind',
+    reusable = true,
+    sourceListId = null,
     products = [],
     countedMap = {},
     user = null,
@@ -132,19 +143,27 @@ export function createCountRecord({
     });
     const summary = summarizeCountItems(items);
     const isSubmitted = status === COUNT_STATUS.PENDING_REVIEW || status === COUNT_STATUS.APPROVED;
+    const isAssigned = status === COUNT_STATUS.ASSIGNED;
 
     return {
         id: id || `cnt_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
         title: String(title || '').trim() || defaultCountTitle(now),
         status,
         mode: mode === 'visible' ? 'visible' : 'blind',
+        reusable: isAssigned ? Boolean(reusable) : false,
+        sourceListId: sourceListId || null,
         createdBy: actor,
-        assignedBy: assignedBy ? actorFromUser(assignedBy) : (status === COUNT_STATUS.ASSIGNED ? actor : null),
+        assignedBy: assignedBy ? actorFromUser(assignedBy) : (isAssigned ? actor : null),
         countedBy: isSubmitted ? actor : null,
         reviewedBy: status === COUNT_STATUS.APPROVED ? actor : null,
         createdAt: nowIso,
         submittedAt: isSubmitted ? nowIso : null,
         reviewedAt: status === COUNT_STATUS.APPROVED ? nowIso : null,
+        lastCountedAt: null,
+        lastCountedBy: null,
+        lastCountId: null,
+        lastCountStatus: null,
+        countRuns: 0,
         note: String(note || '').trim(),
         reviewNote: '',
         items,
@@ -155,6 +174,7 @@ export function createCountRecord({
 export function submitAssignedCount(existingRecord, { productsById = new Map(), countedMap = {}, user = null, mode = 'blind', note = '' } = {}) {
     const nowIso = new Date().toISOString();
     const actor = actorFromUser(user);
+    const isReusable = existingRecord?.reusable !== false;
     const items = (existingRecord?.items || []).map((orig) => {
         const liveProduct = productsById.get(orig.productId) || {
             id: orig.productId,
@@ -168,19 +188,39 @@ export function submitAssignedCount(existingRecord, { productsById = new Map(), 
         };
         const raw = Object.prototype.hasOwnProperty.call(countedMap, orig.productId)
             ? countedMap[orig.productId]
-            : orig.countedQty;
+            : null;
         return buildCountItem(liveProduct, raw);
     });
 
     return {
         ...existingRecord,
+        id: isReusable ? `cnt_${Date.now()}_${Math.random().toString(36).slice(2, 7)}` : existingRecord.id,
         status: COUNT_STATUS.PENDING_REVIEW,
+        reusable: false,
+        sourceListId: isReusable ? existingRecord.id : (existingRecord.sourceListId || null),
         mode: mode === 'visible' ? 'visible' : 'blind',
         countedBy: actor,
+        createdAt: isReusable ? nowIso : existingRecord.createdAt,
         submittedAt: nowIso,
+        reviewedBy: null,
+        reviewedAt: null,
+        reviewNote: '',
         note: String(note || existingRecord?.note || '').trim(),
         items,
         summary: summarizeCountItems(items),
+    };
+}
+
+export function markAssignedListCounted(existingList, submissionRecord) {
+    if (!existingList || existingList.status !== COUNT_STATUS.ASSIGNED) return existingList;
+    return {
+        ...existingList,
+        reusable: true,
+        lastCountedAt: submissionRecord?.submittedAt || new Date().toISOString(),
+        lastCountedBy: submissionRecord?.countedBy || null,
+        lastCountId: submissionRecord?.id || null,
+        lastCountStatus: submissionRecord?.status || COUNT_STATUS.PENDING_REVIEW,
+        countRuns: (Number(existingList.countRuns) || 0) + 1,
     };
 }
 
@@ -257,6 +297,39 @@ export async function upsertInventoryCount(record, storage = storageService) {
         const current = await readInventoryCounts(storage);
         const filtered = current.filter((r) => r && r.id !== record.id);
         const next = [record, ...filtered].slice(0, MAX_STORED_COUNTS);
+        await storage.setItem(INVENTORY_COUNTS_KEY, next);
+        return next;
+    });
+}
+
+export async function upsertInventoryCountsBatch(records = [], storage = storageService) {
+    return withLock('pos_write_lock', async () => {
+        const valid = (Array.isArray(records) ? records : []).filter((r) => r && r.id);
+        if (!valid.length) return readInventoryCounts(storage);
+        const ids = new Set(valid.map((r) => r.id));
+        const current = await readInventoryCounts(storage);
+        const filtered = current.filter((r) => r && !ids.has(r.id));
+        const next = [...valid, ...filtered].slice(0, MAX_STORED_COUNTS);
+        await storage.setItem(INVENTORY_COUNTS_KEY, next);
+        return next;
+    });
+}
+
+export async function renameInventoryCount(countId, nextTitle, storage = storageService) {
+    const clean = String(nextTitle || '').trim();
+    if (!clean) throw new Error('Escribe un nombre válido para la lista');
+    return withLock('pos_write_lock', async () => {
+        const current = await readInventoryCounts(storage);
+        const next = current.map((r) => (r && r.id === countId ? { ...r, title: clean } : r));
+        await storage.setItem(INVENTORY_COUNTS_KEY, next);
+        return next;
+    });
+}
+
+export async function deleteInventoryCount(countId, storage = storageService) {
+    return withLock('pos_write_lock', async () => {
+        const current = await readInventoryCounts(storage);
+        const next = current.filter((r) => r && r.id !== countId);
         await storage.setItem(INVENTORY_COUNTS_KEY, next);
         return next;
     });

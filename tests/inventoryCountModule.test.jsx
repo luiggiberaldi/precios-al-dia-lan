@@ -273,4 +273,78 @@ describe('Módulo de Conteo de Mercancía (ciego/visible, revisión jefe y PWA S
         expect(screen.queryByLabelText('Quitar Harina PAN 1Kg del conteo')).toBeNull();
         expect(screen.getByTestId('count-submit-review-btn').textContent).toContain('Enviar al jefe para revisión');
     });
+
+    it('lista asignada reutilizable conserva la plantilla tras contar, marca "Enviada hoy" y permite renombrar', async () => {
+        const assignedRecord = createCountRecord({
+            id: 'cnt-reuse-1',
+            title: 'Nevera bebidas',
+            status: COUNT_STATUS.ASSIGNED,
+            mode: 'blind',
+            reusable: true,
+            products: [SAMPLE_PRODUCTS[0]],
+            countedMap: {},
+            user: { id: 'boss-1', nombre: 'Luigi', rol: 'DUENO' },
+            assignedBy: { id: 'boss-1', nombre: 'Luigi', rol: 'DUENO' },
+        });
+        mockStorage.set(INVENTORY_COUNTS_KEY, [assignedRecord]);
+
+        const { unmount } = render(
+            <InventoryCountModal
+                isOpen
+                onClose={vi.fn()}
+                products={SAMPLE_PRODUCTS}
+                categories={[{ id: 'alimentos', label: 'Alimentos' }]}
+                currentUser={{ id: 'c1', nombre: 'María', rol: 'CAJERO' }}
+                isBoss={false}
+                countMode="blind"
+                onApplyApprovedCount={vi.fn(async () => {})}
+            />,
+        );
+
+        await waitFor(() => expect(screen.getByTestId('count-tab-assigned').textContent).toContain('1'));
+        fireEvent.click(screen.getByTestId('count-tab-assigned'));
+        expect(screen.getByTestId('count-assigned-status-cnt-reuse-1').textContent).toContain('Sin conteos aún');
+
+        // Empezar a contar y enviar
+        fireEvent.click(screen.getByTestId('count-start-assigned-cnt-reuse-1'));
+        fireEvent.change(screen.getByTestId('count-input-p-1'), { target: { value: '29' } });
+        await act(async () => {
+            fireEvent.click(screen.getByTestId('count-submit-review-btn'));
+        });
+
+        // La lista asignada sigue existiendo y aparece marcada como Enviada hoy
+        fireEvent.click(screen.getByTestId('count-tab-assigned'));
+        await waitFor(() => {
+            expect(screen.getByTestId('count-assigned-status-cnt-reuse-1').textContent).toContain('Enviada hoy');
+            expect(screen.getByTestId('count-start-assigned-cnt-reuse-1').textContent).toContain('Contar de nuevo');
+        });
+        const stored = mockStorage.get(INVENTORY_COUNTS_KEY) || [];
+        expect(stored.some((r) => r.id === 'cnt-reuse-1' && r.status === COUNT_STATUS.ASSIGNED && r.countRuns === 1)).toBe(true);
+        expect(stored.some((r) => r.sourceListId === 'cnt-reuse-1' && r.status === COUNT_STATUS.PENDING_REVIEW)).toBe(true);
+        unmount();
+
+        // El jefe puede renombrar la lista reutilizable inline
+        render(
+            <InventoryCountModal
+                isOpen
+                onClose={vi.fn()}
+                products={SAMPLE_PRODUCTS}
+                categories={[{ id: 'alimentos', label: 'Alimentos' }]}
+                currentUser={{ id: 'boss-1', nombre: 'Luigi', rol: 'DUENO' }}
+                isBoss
+                countMode="visible"
+                onApplyApprovedCount={vi.fn(async () => {})}
+            />,
+        );
+        await waitFor(() => expect(screen.getByTestId('count-tab-assigned').textContent).toContain('1'));
+        fireEvent.click(screen.getByTestId('count-tab-assigned'));
+        fireEvent.click(screen.getByTestId('count-rename-btn-cnt-reuse-1'));
+        fireEvent.change(screen.getByTestId('count-rename-input-cnt-reuse-1'), { target: { value: 'Conteo diario bebidas' } });
+        await act(async () => {
+            fireEvent.click(screen.getByTestId('count-rename-save-cnt-reuse-1'));
+        });
+        await waitFor(() => {
+            expect(screen.getByTestId('count-assigned-card-cnt-reuse-1').textContent).toContain('Conteo diario bebidas');
+        });
+    });
 });

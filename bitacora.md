@@ -1544,3 +1544,14 @@
 **Verificación:** `vitest` (`webPushNotifications`, `inventoryCountModule`), `eslint`, `docs:check` y `build` (`injectManifest`). Pendiente ejecutar `004_supervisor_push.sql` en Supabase y cargar `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` en Cloudflare Worker.
 - Migración de PWA Supervisor a la cuenta Cloudflare `preciosaldiaoficial@gmail.com`: nueva URL `https://preciosaldia-lan-supervisor.preciosaldiaoficial.workers.dev` actualizada en `src/lan/cloudSupervisorClient.js` y `desktop/server/cloudBridge.mjs`, desplegada con `dist/sw.js` (`injectManifest`) y secretos `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` verificados en vivo (`/api/push/public-key` → `configured: true`).
 - Release `v2.3.34`: versión actualizada en `desktop/package.json`, `AGENT.md` y `docs/ESTADO-ACTUAL.md` (prueba 5 días + códigos promocionales, permiso «Ver cantidades de mercancía» + candado de Conteo Ciego, fix de identidad y lista enfocada en Conteo para Cajero, aprobación por diferencia con tienda abierta, Alertas Web Push reales en PWA del Dueño y nuevo dominio `preciosaldiaoficial.workers.dev`).
+
+
+## 2026-12-12 — Listas de conteo reutilizables con nombre obligatorio, edición inline y estado «Contada hoy»
+
+**Contexto:** el dueño pidió poder ponerle nombre claro a cada lista asignada de conteo, que sea reutilizable (no desaparezca al contarla) y que muestre claramente cuándo ya se realizó el conteo.
+**Cambios:**
+- `src/services/inventoryCountService.js`: soporte de listas asignadas reutilizables (`reusable: true`, `sourceListId`, `lastCountedAt`, `lastCountedBy`, `lastCountId`, `lastCountStatus`, `countRuns`), `markAssignedListCounted`, `upsertInventoryCountsBatch`, `renameInventoryCount`, `deleteInventoryCount` e `isSameLocalDay`. Al enviar un conteo desde una lista asignada, crea un nuevo envío en `Revisión y resultados` y conserva la lista lista para reutilizar.
+- `src/components/Products/InventoryCountModal.jsx`: exige nombre al guardar una lista asignada, muestra chip de estado (*Sin conteos aún* / *Enviada hoy · En revisión* / *Contada hoy · hora y empleado* / *Último conteo*), cambia el botón a **Contar de nuevo** si ya se contó hoy, sincroniza el estado al aprobar/rechazar y permite al jefe renombrar o eliminar listas inline.
+- `tests/inventoryCountModule.test.jsx`: prueba completa de reutilización de lista, chip *Enviada hoy* / *Contar de nuevo* y renombrado inline por el jefe.
+**Verificación:** `vitest` (`inventoryCountModule`), `eslint` y `docs:check`.
+- Release `v2.3.35`: listas de conteo reutilizables con nombre obligatorio, edición/eliminación inline para el jefe y chip de estado de último conteo (*Contada hoy* / *Enviada hoy* / *Último conteo*).
