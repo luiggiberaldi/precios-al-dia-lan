@@ -46,12 +46,17 @@ function isPrivate172(ip) {
     return second >= 16 && second <= 31;
 }
 
+function isLinkLocalIpv4(ip) {
+    return /^169\.254\./.test(ip);
+}
+
 function scoreLanCandidate(ifaceName, ip) {
     let score = 0;
     if (PHYSICAL_IFACE_RE.test(ifaceName)) score += 50;
     if (/^192\.168\./.test(ip)) score += 30;
     else if (/^10\./.test(ip)) score += 20;
     else if (isPrivate172(ip)) score += 10;
+    else if (isLinkLocalIpv4(ip)) score += 2;
     else score += 5;
     return score;
 }
@@ -59,9 +64,12 @@ function scoreLanCandidate(ifaceName, ip) {
 /**
  * Devuelve las direcciones IPv4 LAN ordenadas por prioridad, filtrando interfaces
  * virtuales (Hyper-V, WSL, Docker, VPNs) cuando existe al menos un adaptador físico real.
+ * Incluye enlaces directos PC-a-PC (APIPA 169.254.x.x) solo en adaptadores físicos reales,
+ * con menor prioridad que redes con router (192.168/10/172).
  */
 export function getLanIpv4Addresses(interfaces = os.networkInterfaces()) {
     const physical = [];
+    const linkLocalFallback = [];
     const virtualFallback = [];
 
     for (const [ifaceName, list] of Object.entries(interfaces || {})) {
@@ -70,12 +78,19 @@ export function getLanIpv4Addresses(interfaces = os.networkInterfaces()) {
             if (!isIpv4 || info.internal) continue;
 
             const ip = String(info.address || '').trim();
-            if (!ip || ip === '0.0.0.0' || ip.startsWith('127.') || ip.startsWith('169.254.')) continue;
+            if (!ip || ip === '0.0.0.0' || ip.startsWith('127.')) continue;
 
             const mac = String(info.mac || '').toLowerCase();
             const isVirtual = VIRTUAL_IFACE_RE.test(ifaceName)
                 || VIRTUAL_MAC_PREFIXES.some((prefix) => mac.startsWith(prefix))
                 || isCgnatIpv4(ip);
+
+            // Las IP 169.254.x.x solo sirven como cable directo en adaptadores físicos reales;
+            // en interfaces virtuales (Hyper-V/WSL/Docker) son ruido sin conectividad.
+            if (isLinkLocalIpv4(ip)) {
+                if (!isVirtual) linkLocalFallback.push({ ip, score: scoreLanCandidate(ifaceName, ip) });
+                continue;
+            }
 
             const entry = { ip, score: scoreLanCandidate(ifaceName, ip) };
             if (isVirtual) virtualFallback.push(entry);
@@ -83,7 +98,9 @@ export function getLanIpv4Addresses(interfaces = os.networkInterfaces()) {
         }
     }
 
-    const pool = physical.length > 0 ? physical : virtualFallback;
+    const pool = physical.length > 0
+        ? physical
+        : (linkLocalFallback.length > 0 ? linkLocalFallback : virtualFallback);
     pool.sort((a, b) => b.score - a.score);
 
     const seen = new Set();
@@ -123,7 +140,7 @@ export function getLanBroadcastAddresses(interfaces = os.networkInterfaces()) {
             if (!isIpv4 || info.internal) continue;
 
             const ip = String(info.address || '').trim();
-            if (!ip || ip === '0.0.0.0' || ip.startsWith('127.') || ip.startsWith('169.254.')) continue;
+            if (!ip || ip === '0.0.0.0' || ip.startsWith('127.')) continue;
 
             const bcast = computeDirectedBroadcast(ip, info.netmask);
             if (!bcast) continue;
@@ -132,6 +149,8 @@ export function getLanBroadcastAddresses(interfaces = os.networkInterfaces()) {
             const isVirtual = VIRTUAL_IFACE_RE.test(ifaceName)
                 || VIRTUAL_MAC_PREFIXES.some((prefix) => mac.startsWith(prefix))
                 || isCgnatIpv4(ip);
+
+            if (isLinkLocalIpv4(ip) && isVirtual) continue;
 
             const entry = { bcast, score: scoreLanCandidate(ifaceName, ip) };
             if (isVirtual) virtualFallback.push(entry);
@@ -1185,6 +1204,7 @@ export function discoverLanServers({ timeoutMs = 1500, discoveryPort = DEFAULT_D
                 const preferredUrl = `http://${rinfo.address}:${parsed.port}`;
                 found.set(parsed.lanId || preferredUrl, {
                     lanId: parsed.lanId || null,
+                    accountId: parsed.accountId || null,
                     businessName: parsed.businessName || 'Caja Principal',
                     hasAccount: Boolean(parsed.hasAccount),
                     protocolVersion: parsed.protocolVersion || 1,

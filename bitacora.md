@@ -1446,3 +1446,18 @@
 - `tests/salesAndInventoryMultilevel.test.jsx`: agregada prueba para altura fija al filtrar, paginación `Ver más` y etiquetas de mostrador.
 **Verificación:** `vitest` (`salesAndInventoryMultilevel` 5/5 y `stockBatchModal` 10/10), `eslint` (`0` errores) y `bun run docs:check`. No verificado visualmente con clics en pantalla real.
 - Release `v2.3.31`: versión actualizada en `desktop/package.json`, `AGENT.md` y `docs/ESTADO-ACTUAL.md` (altura fija sin saltos y paginación suave en *Ajuste de Inventario* en Caja y Supervisor).
+
+
+## 2026-12-12 — Soporte automático de cable LAN directo PC-a-PC (`169.254.x.x`) y auto-reconexión por cuenta
+
+**Contexto:** el dueño consultó si las cajas pueden conectarse directo con un cable LAN PC-a-PC sin router y configurarse en automático sin tocar ajustes de Windows; aprobó implementarlo.
+**Cambios:**
+- `desktop/server/lanServer.mjs`:
+  - `getLanBroadcastAddresses` incluye el broadcast dirigido `169.254.255.255` en adaptadores físicos reales (excluyendo interfaces virtuales) para que el autodescubrimiento UDP alcance enlaces directos PC-a-PC incluso si existe Wi-Fi simultáneo.
+  - `getLanIpv4Addresses` usa `169.254.x.x` físico como respaldo automático cuando no hay router (`192.168/10/172`), manteniendo limpias las URLs de router cuando sí existe.
+  - `discoverLanServers` incluye `accountId` en el resumen descubierto.
+- `src/lan/lanAutoReconnect.js` (nuevo) y `src/nube/NubeGate.jsx`:
+  - Agregada auto-reconexión segura (`tryRediscoverSameAccountServer`): si una Caja Secundaria pierde contacto porque Windows cambió la IP `169.254.x.x` (o el router DHCP cambió la IP de la Caja Principal), redescubre por UDP, verifica que coincida el `accountId` de la misma cuenta, actualiza la URL en Electron y reconecta automáticamente.
+- `tests/lan/lanDirectCable.test.js` (nuevo): pruebas para detección de cable directo, prioridad frente a router y auto-reconexión validada por `accountId`.
+**Verificación:** `vitest` (`lanDirectCable` 3/3, `lanNetworkAddresses` 5/5, `lanOfflineBoot` 2/2, `nubeGate` 11/11), `eslint` (`0` errores) y `bun run docs:check`. No verificado aún físicamente con un cable Ethernet entre dos PC Windows.
+- Release `v2.3.32`: versión actualizada en `desktop/package.json`, `AGENT.md` y `docs/ESTADO-ACTUAL.md` (cable LAN directo PC-a-PC automático con `169.254.x.x` y auto-reconexión segura por `accountId`).

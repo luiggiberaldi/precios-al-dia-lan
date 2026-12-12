@@ -38,6 +38,7 @@ import {
 import {
     clearOfflinePassport, isPassportValid, readOfflinePassport, saveOfflinePassport, verifyOfflinePin,
 } from '../lan/offlinePassport';
+import { tryRediscoverSameAccountServer } from '../lan/lanAutoReconnect';
 import {
     createCloudSupervisorClient,
     getLanCloudBridgeConfig,
@@ -154,6 +155,25 @@ function NubeGateFlow({ children }) {
         try { return await fn(); } catch (e) { setError(svc.toNubeError(e).message); return undefined; } finally { setBusy(false); }
     }, []);
 
+    const rediscoverAndSwitchLanServer = useCallback(async () => {
+        if (!lanMode || isMasterDevice || !electronLan?.discoverServers) return false;
+        const expectedAccountId = status?.account?.id || readOfflinePassport()?.account?.id || null;
+        if (!expectedAccountId) return false;
+        const found = await tryRediscoverSameAccountServer({
+            currentUrl: lanUrl || getLanServerUrl(),
+            expectedAccountId,
+            discoverServers: electronLan.discoverServers,
+        });
+        if (!found?.url) return false;
+        const clean = setLanServerUrl(found.url, 'client');
+        if (electronLan?.setClientMode) {
+            await electronLan.setClientMode({ serverUrl: clean }).catch(() => {});
+        }
+        resetDeviceClient();
+        setLanUrl(clean);
+        return true;
+    }, [lanMode, isMasterDevice, electronLan, lanUrl, status?.account?.id]);
+
     const refresh = useCallback(async () => {
         if (lanMode && !getLanServerUrl()) return;
         setError(null);
@@ -227,6 +247,9 @@ function NubeGateFlow({ children }) {
             setPhase('elegir');
         } catch (e) {
             if (lanMode && (isNetworkError(e) || isNetworkError(e?.cause))) {
+                if (await rediscoverAndSwitchLanServer()) {
+                    return;
+                }
                 const passport = readOfflinePassport();
                 if (isPassportValid(passport)) {
                     setStatus({
@@ -252,7 +275,7 @@ function NubeGateFlow({ children }) {
             setError(svc.toNubeError(e).message);
             setPhase('error');
         }
-    }, [device, guardReset, lanMode]);
+    }, [device, guardReset, lanMode, rediscoverAndSwitchLanServer]);
 
     useEffect(() => {
         if (!lanMode || lanUrl) refresh();
@@ -287,7 +310,10 @@ function NubeGateFlow({ children }) {
                     phase,
                 });
             } catch {
-                /* sigue sin conexión con Caja Principal */
+                /* sigue sin conexión con Caja Principal: intentar redescubrir si cambió de IP (cable directo o DHCP) */
+                if (active) {
+                    await rediscoverAndSwitchLanServer().catch(() => {});
+                }
             }
         };
         const timer = setInterval(probeAndUpgrade, 15_000);
@@ -297,7 +323,7 @@ function NubeGateFlow({ children }) {
             clearInterval(timer);
             window.removeEventListener('online', probeAndUpgrade);
         };
-    }, [lanMode, offlineMode, phase, device, refresh, guardReset]);
+    }, [lanMode, offlineMode, phase, device, refresh, guardReset, rediscoverAndSwitchLanServer]);
 
     const loadMembersWithOfflineFallback = useCallback(async () => {
         if (!offlineMode) {
@@ -776,6 +802,9 @@ function NubeGateFlow({ children }) {
             return { success: true };
         } catch (e) {
             if (lanMode && (isNetworkError(e) || isNetworkError(e?.cause))) {
+                if (await rediscoverAndSwitchLanServer()) {
+                    return;
+                }
                 const passport = readOfflinePassport();
                 const check = verifyOfflinePin(passport, member.id, pin);
                 if (!check.valid) return { success: false, error: check.error };
