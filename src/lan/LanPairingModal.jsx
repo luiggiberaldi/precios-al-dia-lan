@@ -13,6 +13,8 @@ import { setNubeLicense } from '../nube/nubeLicense';
 import { buildCloudSupervisorUrl, getLanCloudBridgeConfig } from './cloudSupervisorClient';
 import { getElectronLanApi } from './lanConfig';
 
+const ESTACION_ACTIVATION_ORIGIN = 'https://estacion-precios-al-dia.preciosaldiaoficial.workers.dev';
+
 /** Extrae un token firmado `base64.base64` desde texto pegado (WhatsApp, .pdalic JSON o token directo). */
 function extractLicenseToken(rawInput) {
     const trimmed = String(rawInput ?? '').trim();
@@ -76,6 +78,9 @@ export default function LanPairingModal({ client, accountId, initialTab = 'conec
     const [promoCode, setPromoCode] = useState('');
     const [promoBusy, setPromoBusy] = useState(false);
     const [promoRedeemed, setPromoRedeemed] = useState(null);
+    const [qrActivation, setQrActivation] = useState(null); // { requestId, pollSecret, expiresAtMs, qrDataUrl, status: 'pending'|'expired'|'fulfilled' }
+    const [qrActivationBusy, setQrActivationBusy] = useState(false);
+    const [qrSecondsLeft, setQrSecondsLeft] = useState(0);
     const [pendingRestoreFile, setPendingRestoreFile] = useState(null);
     const [autoStart, setAutoStart] = useState({ loaded: false, supported: false, enabled: false });
     const [autoStartBusy, setAutoStartBusy] = useState(false);
@@ -286,6 +291,7 @@ export default function LanPairingModal({ client, accountId, initialTab = 'conec
         setStatusMsg(null);
         try {
             const res = await client.lan.applyLicense(tokenToApply);
+            if (res?.license) setNubeLicense(res.license);
             const max = res?.license?.max_cajas || '';
             setStatusMsg(`Licencia activada${max ? ` (${max} cajas permitidas)` : ''}.`);
             setLicenseToken('');
@@ -340,6 +346,92 @@ export default function LanPairingModal({ client, accountId, initialTab = 'conec
             setError(err?.message || 'No se pudo canjear el código promocional.');
         } finally {
             setPromoBusy(false);
+        }
+    };
+
+    useEffect(() => {
+        if (tab !== 'licencia' && qrActivation?.status === 'pending') {
+            setQrActivation(null);
+        }
+    }, [tab, qrActivation?.status]);
+
+    useEffect(() => {
+        if (!qrActivation || qrActivation.status !== 'pending') return undefined;
+        let cancelled = false;
+        const tickCountdown = () => {
+            const left = Math.max(0, Math.ceil((qrActivation.expiresAtMs - Date.now()) / 1000));
+            setQrSecondsLeft(left);
+            if (left <= 0) {
+                setQrActivation((prev) => (prev ? { ...prev, status: 'expired' } : null));
+            }
+        };
+        tickCountdown();
+        const cdTimer = setInterval(tickCountdown, 1000);
+        const pollTimer = setInterval(async () => {
+            if (cancelled) return;
+            try {
+                const resp = await fetch(`${ESTACION_ACTIVATION_ORIGIN}/api/activation/poll`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        requestId: qrActivation.requestId,
+                        pollSecret: qrActivation.pollSecret,
+                    }),
+                });
+                const data = await resp.json().catch(() => ({}));
+                if (cancelled) return;
+                if (data?.status === 'fulfilled' && data?.token) {
+                    clearInterval(pollTimer);
+                    clearInterval(cdTimer);
+                    setQrActivation((prev) => (prev ? { ...prev, status: 'fulfilled' } : null));
+                    await applyLicenseValue(data.token);
+                } else if (data?.status === 'expired') {
+                    clearInterval(pollTimer);
+                    clearInterval(cdTimer);
+                    setQrActivation((prev) => (prev ? { ...prev, status: 'expired' } : null));
+                }
+            } catch {
+                // Reintentar en el siguiente ciclo si hay microcorte de internet
+            }
+        }, 3000);
+
+        return () => {
+            cancelled = true;
+            clearInterval(pollTimer);
+            clearInterval(cdTimer);
+        };
+    }, [qrActivation?.requestId, qrActivation?.pollSecret, qrActivation?.status, qrActivation?.expiresAtMs]);
+
+    const handleStartQrActivation = async (lanBusinessCode) => {
+        if (!lanBusinessCode) return;
+        setQrActivationBusy(true);
+        setError(null);
+        setStatusMsg(null);
+        try {
+            const bizName = typeof localStorage !== 'undefined' ? (localStorage.getItem('business_name') || 'Mi Negocio') : 'Mi Negocio';
+            const resp = await fetch(`${ESTACION_ACTIVATION_ORIGIN}/api/activation/request`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ accountId: lanBusinessCode, businessName: bizName }),
+            });
+            const data = await resp.json().catch(() => ({}));
+            if (!resp.ok || !data?.requestId || !data?.qrUrl) {
+                throw new Error(data?.error || 'No se pudo generar el QR de activación.');
+            }
+            const qrDataUrl = await QRCode.toDataURL(data.qrUrl, { width: 220, margin: 1 });
+            const expiresAtMs = Date.parse(data.expiresAt) || (Date.now() + 180_000);
+            setQrActivation({
+                requestId: data.requestId,
+                pollSecret: data.pollSecret,
+                expiresAtMs,
+                qrDataUrl,
+                status: 'pending',
+            });
+            setQrSecondsLeft(Math.max(1, Math.ceil((expiresAtMs - Date.now()) / 1000)));
+        } catch (err) {
+            setError(err?.message || 'Sin conexión a internet para generar el QR. Usa el archivo .pdalic offline abajo.');
+        } finally {
+            setQrActivationBusy(false);
         }
     };
 
@@ -927,6 +1019,80 @@ export default function LanPairingModal({ client, accountId, initialTab = 'conec
                 };
                 return (
                 <div className="space-y-4">
+                {lanBusinessCode && (
+                    <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-3 space-y-2.5" data-testid="lan-qr-activation-card">
+                        <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-black text-slate-800 dark:text-white flex items-center gap-1.5">
+                                <QrCode size={14} className="text-brand shrink-0" />
+                                Activar licencia por QR (con internet)
+                            </span>
+                            {qrActivation?.status === 'pending' && (
+                                <span className="text-[11px] font-mono font-bold text-brand tabular-nums">
+                                    {Math.floor(qrSecondsLeft / 60)}:{String(qrSecondsLeft % 60).padStart(2, '0')}
+                                </span>
+                            )}
+                        </div>
+                        {!qrActivation ? (
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                                    Genera un QR temporal para que soporte escanee desde su teléfono y active tu licencia al instante.
+                                </p>
+                                <button
+                                    type="button"
+                                    disabled={qrActivationBusy || busy}
+                                    onClick={() => handleStartQrActivation(lanBusinessCode)}
+                                    data-testid="lan-qr-activation-start"
+                                    className="shrink-0 inline-flex items-center justify-center gap-1.5 rounded-lg bg-brand hover:bg-brand-dark disabled:opacity-50 text-white px-3 py-2 text-xs font-black cursor-pointer transition-colors"
+                                >
+                                    {qrActivationBusy ? <Loader2 size={13} className="animate-spin" /> : <QrCode size={13} />}
+                                    {qrActivationBusy ? 'Generando…' : 'Generar QR'}
+                                </button>
+                            </div>
+                        ) : qrActivation.status === 'pending' ? (
+                            <div className="flex flex-col items-center gap-2 py-1">
+                                <div className="rounded-xl border border-slate-200 bg-white p-2">
+                                    <img
+                                        src={qrActivation.qrDataUrl}
+                                        alt="QR de activación de licencia"
+                                        className="w-44 h-44 block"
+                                        style={{ imageRendering: 'pixelated' }}
+                                    />
+                                </div>
+                                <p className="text-[11px] font-bold text-slate-600 dark:text-slate-300 text-center flex items-center gap-1.5">
+                                    <Loader2 size={12} className="animate-spin text-brand" />
+                                    Esperando activación desde la Estación…
+                                </p>
+                                <button
+                                    type="button"
+                                    onClick={() => setQrActivation(null)}
+                                    className="text-[11px] font-bold text-slate-400 hover:text-slate-600 cursor-pointer"
+                                >
+                                    Cancelar QR
+                                </button>
+                            </div>
+                        ) : qrActivation.status === 'expired' ? (
+                            <div className="flex items-center justify-between gap-2 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 px-3 py-2">
+                                <span className="text-[11px] font-bold text-amber-800 dark:text-amber-300">
+                                    El QR venció (3 min). Genera uno nuevo para activar.
+                                </span>
+                                <button
+                                    type="button"
+                                    disabled={qrActivationBusy}
+                                    onClick={() => handleStartQrActivation(lanBusinessCode)}
+                                    className="shrink-0 inline-flex items-center gap-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white px-2.5 py-1.5 text-[11px] font-black cursor-pointer"
+                                >
+                                    <RefreshCw size={11} /> Nuevo QR
+                                </button>
+                            </div>
+                        ) : (
+                            <div className="flex items-center gap-2 rounded-lg bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 px-3 py-2 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+                                <CheckCircle2 size={14} className="shrink-0" />
+                                ¡Licencia recibida y activada por QR!
+                            </div>
+                        )}
+                    </div>
+                )}
+
                 <div className="rounded-xl border border-brand/25 bg-brand-light/20 dark:bg-brand/10 p-3 space-y-2" data-testid="lan-promo-card">
                     <div className="flex items-center gap-1.5">
                         <Tag size={14} className="text-brand shrink-0" />

@@ -27,6 +27,12 @@
       }
     ]
   },
+  "r2_buckets": [
+    {
+      "binding": "LAN_BACKUPS_R2",
+      "bucket_name": "preciosaldia-backups"
+    }
+  ],
   "migrations": [
     {
       "tag": "v1",

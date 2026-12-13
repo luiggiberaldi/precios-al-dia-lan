@@ -4,6 +4,7 @@ import localforage from 'localforage';
 import { showToast } from '../components/Toast';
 import { IDB_KEYS, LS_KEYS, PROTECTED_KEYS } from '../config/backupKeys';
 import { validateBackupJson, applyBackupToStorage, clearAppKeysForRestore } from '../utils/backupRestoreService';
+import { readSharedFileToJson } from '../utils/shareTransfer';
 import { markBackupExported, backupFileName } from '../utils/backupReminder';
 import { getNubeBackupRestorer } from '../nube/localWriteHook';
 import { isNubeAccountsEnabled } from '../nube/nubeSupabase';
@@ -48,7 +49,7 @@ export function useDataImportExport({
             const backupData = {
                 timestamp: new Date().toISOString(),
                 version: '2.0',
-                appName: 'TasasAlDia_Bodegas',
+                appName: 'PreciosAlDia',
                 data: { idb: idbData, ls: lsData }
             };
 
@@ -132,41 +133,37 @@ export function useDataImportExport({
         setStatusMessage('');
     };
 
-    const handleFileChange = (event) => {
+    const handleFileChange = async (event) => {
         const file = event.target.files[0];
         if (!file) return;
         event.target.value = '';
-        const reader = new FileReader();
-        reader.onload = async (e) => {
-            try {
-                setImportStatus('loading');
-                setStatusMessage('Validando archivo...');
-                const json = JSON.parse(e.target.result);
+        try {
+            setImportStatus('loading');
+            setStatusMessage('Validando archivo...');
+            const json = await readSharedFileToJson(file);
 
-                // BACKUP-002: validar COMPLETAMENTE antes de pedir confirmación o borrar nada.
-                validateBackupJson(json);
+            // BACKUP-002: validar COMPLETAMENTE antes de pedir confirmación o borrar nada.
+            validateBackupJson(json);
 
-                const nube = getNubeBackupRestorer();
-                if (nube) {
-                    const allowed = nube.check();
-                    if (!allowed.ok) {
-                        setImportStatus('error');
-                        setStatusMessage(allowed.message);
-                        return;
-                    }
+            const nube = getNubeBackupRestorer();
+            if (nube) {
+                const allowed = nube.check();
+                if (!allowed.ok) {
+                    setImportStatus('error');
+                    setStatusMessage(allowed.message);
+                    return;
                 }
-
-                // Pedir confirmación explícita antes de sobrescribir los datos actuales.
-                setImportStatus(null);
-                setStatusMessage('');
-                setPendingImport({ fileName: file.name, json });
-            } catch (error) {
-                console.error('[IMPORT ERROR]', error);
-                setImportStatus('error');
-                setStatusMessage('Error: El archivo está dañado o no es un respaldo válido.');
             }
-        };
-        reader.readAsText(file);
+
+            // Pedir confirmación explícita antes de sobrescribir los datos actuales.
+            setImportStatus(null);
+            setStatusMessage('');
+            setPendingImport({ fileName: file.name, json });
+        } catch (error) {
+            console.error('[IMPORT ERROR]', error);
+            setImportStatus('error');
+            setStatusMessage('Error: El archivo está dañado o no es un respaldo válido.');
+        }
     };
 
     const handleDeleteAllData = async () => {

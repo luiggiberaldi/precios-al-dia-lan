@@ -75,7 +75,14 @@ export default function SettingsView({ onClose, theme, toggleTheme, triggerHapti
         setActiveTab(nextTab);
     };
     const [idCopied, setIdCopied] = useState(false);
-    const [isShareOpen, setIsShareOpen] = useState(false);
+    const [shareModalTab, setShareModalTab] = useState(null);
+    const [backupRefreshTick, setBackupRefreshTick] = useState(0);
+    const isShareOpen = Boolean(shareModalTab);
+    const setIsShareOpen = (openOrTab) => {
+        if (!openOrTab) setShareModalTab(null);
+        else if (openOrTab === 'import' || openOrTab === 'export') setShareModalTab(openOrTab);
+        else setShareModalTab('export');
+    };
 
     // Business Data
     const [businessName, setBusinessName] = useState(() => localStorage.getItem('business_name') || '');
@@ -309,6 +316,7 @@ export default function SettingsView({ onClose, theme, toggleTheme, triggerHapti
                                     lastError={lastError}
                                     onDismissError={() => setLastError(null)}
                                     setIsShareOpen={setIsShareOpen}
+                                    backupRefreshTick={backupRefreshTick}
                                     setShowDeleteConfirm={setShowDeleteConfirm}
                                     isLicensedCloud={isLicensedCloud}
                                     theme={theme}
@@ -387,7 +395,7 @@ export default function SettingsView({ onClose, theme, toggleTheme, triggerHapti
             <input
                 ref={fileInputRef}
                 type="file"
-                accept=".json"
+                accept=".json,.gz,application/gzip,application/json"
                 onChange={handleFileChange}
                 className="hidden"
             />
@@ -405,7 +413,10 @@ export default function SettingsView({ onClose, theme, toggleTheme, triggerHapti
 
             <ShareInventoryModal
                 isOpen={isShareOpen}
-                onClose={() => setIsShareOpen(false)}
+                initialTab={shareModalTab || 'export'}
+                deviceId={deviceId}
+                onBackupExported={() => setBackupRefreshTick((t) => t + 1)}
+                onClose={() => setShareModalTab(null)}
             />
         </div>
     );

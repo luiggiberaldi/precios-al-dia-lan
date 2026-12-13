@@ -1,6 +1,6 @@
 # Memoria Viva — Cómo funciona Precios al Día hoy
 
-**Última actualización:** 2026-12-12 · **Versión actual:** `v2.3.40` · **Ficha técnica completa:** [FICHA-TECNICA.md](sistema/FICHA-TECNICA.md) · **Diagramas de flujo:** [FLUJOS-DEL-SISTEMA.md](sistema/FLUJOS-DEL-SISTEMA.md) · **Manual por pantallas:** [INICIO.md](sistema/INICIO.md)
+**Última actualización:** 2026-12-12 · **Versión actual:** `v2.3.41` · **Ficha técnica completa:** [FICHA-TECNICA.md](sistema/FICHA-TECNICA.md) · **Diagramas de flujo:** [FLUJOS-DEL-SISTEMA.md](sistema/FLUJOS-DEL-SISTEMA.md) · **Manual por pantallas:** [INICIO.md](sistema/INICIO.md)
 
 ## En resumen
 
@@ -55,5 +55,5 @@
 ## 7. Licencias, Respaldos y Despliegue
 
 - **Licencias:** atadas al negocio/servidor y validadas contra la Estación Maestra (Supabase) o vía token `.pdalic` firmado con RSA-SHA256. Al restaurar un respaldo LAN, la licencia solo se restaura como activa si trae su token RSA válido (evitando edición manual de `.json.gz`); además, tanto la Caja Principal como el cliente mantienen una marca de agua temporal (*High-Water Mark*, tolerancia 15 min) para impedir revivir licencias vencidas atrasando el reloj de Windows.
-- **Respaldos:** copias diarias locales comprimidas (`.json.gz`, restaurables hasta 200 MB) y respaldo en la nube sin incluir contraseñas ni hashes de PIN.
+- **Respaldos y paso de datos:** copias locales comprimidas cada 30 min en disco (`.json.gz`, restaurables hasta 200 MB), **copia automática diaria en Cloudflare R2** (`preciosaldia-backups`, 1 vez/día, deduplicada por SHA-256, 7 días rotativos, sin contraseñas ni PIN, con panel **Respaldos** en la Estación de Licencias para entregar por código 24 h, archivo `.json.gz` o WhatsApp), y modal híbrido en *Ajustes › Sistema* que permite elegir bloques (Inventario con o sin cantidades, Clientes, Ventas y Configuración) y entregar o recibir **por código temporal de 8 caracteres válido 24 h** o **por archivo `.json.gz` / `.json`** sin internet, con *Reiniciar la cuenta* separado en la Zona de peligro.
 - **Publicación actual:** Web / PWA en **Cloudflare** (`wrangler.jsonc` como `preciosaldia-app` y `wrangler.lan-web.jsonc`), escritorio en `desktop/` (`Precios-al-Dia-Setup`) y Android vía Capacitor. Marca oficial unificada: **Precios al Día** (*Actualizado donde vayas*, Turquesa `#01696f` + Crema `#fbfaf7`, `CASO-018`). Gestor de paquetes oficial: **`bun`**.

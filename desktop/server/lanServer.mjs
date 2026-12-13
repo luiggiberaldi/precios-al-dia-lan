@@ -15,6 +15,7 @@ import { promisify } from 'node:util';
 import zlib from 'node:zlib';
 import { createLanDb } from './lanDb.mjs';
 import { createCloudBridge } from './cloudBridge.mjs';
+import { createDailyCloudBackupManager } from './dailyCloudBackup.mjs';
 import { searchProductImagesMultiTier, fetchExternalImageSafe } from './imageSearchEngine.mjs';
 
 const gzipAsync = promisify(zlib.gzip);
@@ -429,6 +430,11 @@ export async function createLanServer({
     });
     await cloudBridge.initFromDb();
 
+    const dailyCloudBackup = createDailyCloudBackupManager({ lanDb });
+    if (!process.env.VITEST) {
+        dailyCloudBackup.start();
+    }
+
     const server = http.createServer(async (req, res) => {
         const reqOrigin = req.headers.origin;
         if (reqOrigin && isAllowedLanOrigin(reqOrigin)) {
@@ -823,6 +829,30 @@ export async function createLanServer({
                 return;
             }
 
+            if (req.method === 'GET' && pathname === '/lan/daily-backup/status') {
+                const token = bearerToken(req, urlObj);
+                const session = await lanDb.getSessionByToken(token);
+                if (!session && !hasValidLocalSecret(req)) {
+                    sendJson(res, 401, { error: 'Sesión requerida.' });
+                    return;
+                }
+                const status = await dailyCloudBackup.getStatus();
+                sendJson(res, 200, { ok: true, status });
+                return;
+            }
+
+            if (req.method === 'POST' && pathname === '/lan/daily-backup/run') {
+                const token = bearerToken(req, urlObj);
+                const session = await lanDb.getSessionByToken(token);
+                if (!session && !hasValidLocalSecret(req)) {
+                    sendJson(res, 401, { error: 'Sesión requerida.' });
+                    return;
+                }
+                const result = await dailyCloudBackup.runBackup({ force: true });
+                sendJson(res, result.ok ? 200 : 502, result);
+                return;
+            }
+
             if (req.method === 'GET' && pathname === '/lan/promo/status') {
                 const token = bearerToken(req, urlObj);
                 const session = await lanDb.getSessionByToken(token);
@@ -1175,6 +1205,7 @@ export async function createLanServer({
     }
 
     async function close() {
+        dailyCloudBackup?.stop?.();
         cloudBridge?.stop?.();
         clearInterval(keepaliveTimer);
         for (const client of sseClients) {
@@ -1206,6 +1237,7 @@ export async function createLanServer({
         localAdminSecret,
         lanDb,
         cloudBridge,
+        dailyCloudBackup,
         saveDiskBackupNow,
         restoreLanImagesSnapshot,
         close,

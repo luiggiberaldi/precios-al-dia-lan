@@ -766,6 +766,16 @@ export function createLanClient({
                 if (!res.ok) throw new Error(res.error?.message || 'No se pudo canjear el código promocional');
                 return res.data;
             },
+            async getDailyCloudBackupStatus() {
+                const res = await requestJson('/lan/daily-backup/status', { method: 'GET' });
+                if (!res.ok) throw new Error(res.error?.message || 'No se pudo consultar la copia diaria en la nube');
+                return res.data?.status || null;
+            },
+            async runDailyCloudBackupNow() {
+                const res = await requestJson('/lan/daily-backup/run', { method: 'POST', body: {} });
+                if (!res.ok) throw new Error(res.error?.message || res.data?.error || 'No se pudo subir la copia ahora');
+                return res.data;
+            },
             async getBridgeStatus() {
                 const res = await requestJson('/lan/bridge/status', { method: 'GET' });
                 if (!res.ok) throw new Error(res.error?.message || 'No se pudo consultar el puente');

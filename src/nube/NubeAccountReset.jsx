@@ -11,8 +11,8 @@ import { ownerResetAccount, ownerPinResetAccount } from './accountReset';
 import { readMemberSession, clearMemberSession } from './memberSession';
 import { isLanModeEnabled } from '../lan/lanConfig';
 
-const BORRA = ['Productos, categorías y stock de todas las sedes', 'Clientes con sus deudas y saldos a favor', 'Proveedores',
-    'Ventas, cierres y movimientos de caja de todas las cajas', 'Diferencias de stock pendientes', 'La numeración de ventas (vuelve a #A-00001)'];
+const BORRA = ['Productos, categorías y cantidades de todas las sedes', 'Clientes con sus deudas y saldos a favor', 'Proveedores',
+    'Ventas, cierres y movimientos de caja de todas las cajas', 'Diferencias de conteo pendientes', 'La numeración de ventas (vuelve a #A-00001)'];
 const QUEDA = ['La cuenta y la licencia', 'Las sedes y los equipos registrados', 'Los empleados con sus PIN', 'Los métodos de pago y la tasa del día'];
 
 export function isOwnerHere(session = readMemberSession()) {
@@ -58,10 +58,10 @@ export default function NubeAccountReset({ deps = {}, fullSpan = true }) {
 
     return (
         <div className={fullSpan ? 'col-span-full' : ''} data-testid="nube-account-reset">
-            <SectionCard icon={AlertTriangle} title="Reiniciar la cuenta" subtitle="Deja vacías TODAS las cajas del negocio" iconColor="text-red-500">
+            <SectionCard icon={AlertTriangle} title="Zona de peligro · Reiniciar la cuenta" subtitle="Acción irreversible: deja vacías TODAS las cajas del negocio" iconColor="text-red-500">
                 {!open ? (
                     <button type="button" onClick={() => setOpen(true)} data-testid="nube-reset-open"
-                        className="w-full flex items-center gap-3 p-3.5 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800/30 rounded hover:bg-red-100 dark:hover:bg-red-900/40 transition-colors active:scale-[0.98]">
+                        className="w-full flex items-center gap-3 p-3.5 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800/30 rounded-xl hover:bg-red-100 dark:hover:bg-red-900/40 transition-colors active:scale-[0.98] cursor-pointer">
                         <div className="p-2 bg-red-100 dark:bg-red-900/40 rounded-lg"><RotateCcw size={18} className="text-red-600 dark:text-red-400" /></div>
                         <div className="text-left flex-1">
                             <p className="text-sm font-bold text-red-700 dark:text-red-400">Reiniciar la cuenta (todas las cajas)</p>
@@ -89,7 +89,7 @@ export default function NubeAccountReset({ deps = {}, fullSpan = true }) {
                             <div className="flex gap-2 text-xs font-bold">
                                 <button type="button" onClick={() => setAuthMode('pin')}
                                     className={`flex-1 py-1.5 rounded-lg border ${authMode === 'pin' ? 'bg-red-50 border-red-300 text-red-700' : 'border-slate-200 text-slate-500'}`}>
-                                    PIN de dueño (LAN local)
+                                    PIN de dueño (Caja Principal)
                                 </button>
                                 <button type="button" onClick={() => setAuthMode('password')}
                                     className={`flex-1 py-1.5 rounded-lg border ${authMode === 'password' ? 'bg-red-50 border-red-300 text-red-700' : 'border-slate-200 text-slate-500'}`}>

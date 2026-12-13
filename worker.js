@@ -15,14 +15,16 @@ import {
 import { parseInvoiceWithGroq } from "./desktop/server/invoiceParserCore.mjs";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
-// INFRA-004: 10 chars alfanuméricos (36^10 ≈ 3.6×10^15 combinaciones) en vez de
-// 6 dígitos decimales (10^6 = 1M, brute-forceable en minutos).
-const SHARE_CODE_LENGTH = 10;
-const SHARE_CODE_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-const SHARE_CODE_FORMAT_RE = /^[A-Za-z0-9]{10}$/;
+// Código criptográficamente seguro de 8 caracteres sin letras confusas (0/O/1/I/L):
+// 32^8 ≈ 1.1×10^12 combinaciones, fácil de dictar en formato XXXX-XXXX.
+// También se aceptan códigos legados de 10 caracteres alfanuméricos.
+const SHARE_CODE_LENGTH = 8;
+const SHARE_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const SHARE_CODE_FORMAT_RE = /^([A-HJ-NP-Z2-9]{8}|[A-Za-z0-9]{10})$/;
 
-// INFRA-004: rate-limit por IP — máx 5 POST/hora/IP en /api/share.
-const RATE_LIMIT_MAX_POSTS = 5;
+// Rate-limit por IP en /api/share (generación y reclamo de códigos).
+const RATE_LIMIT_MAX_POSTS = 10;
+const RATE_LIMIT_MAX_GETS = 25;
 const RATE_LIMIT_WINDOW_S = 3600;
 const AI_CHAT_RATE_LIMIT_MAX = 30;      // máx 30 consultas de chat/hora/IP
 const AI_INVOICE_RATE_LIMIT_MAX = 15;   // máx 15 lecturas de factura/hora/IP
@@ -81,7 +83,7 @@ export class ShareStorage extends DurableObject {
 
   // ── rates_cache (sin cambios funcionales) ──
   async getRatesCache() {
-    const row = this.sql.exec(`SELECT data, updated_at FROM rates_cache WHERE key = 'bcv'`).one();
+    const row = this.sql.exec(`SELECT data, updated_at FROM rates_cache WHERE key = 'bcv'`).toArray()[0];
     if (!row) return null;
     const ageMs = (Date.now() / 1000 - row.updated_at) * 1000;
     if (ageMs > 14 * 60 * 1000) return null; // stale after 14 min
@@ -104,23 +106,22 @@ export class ShareStorage extends DurableObject {
     );
   }
 
-  // INFRA-004: retrieve exige code Y device_id matching.
-  async retrieve(code, deviceId) {
+  // Recuperar paquete por código (válido 24h, reclamable desde otro equipo).
+  async retrieve(code) {
     this.sql.exec(`DELETE FROM share_codes WHERE expires_at < unixepoch()`);
     const row = this.sql.exec(
       `SELECT device_id, iv, data FROM share_codes WHERE code = ? AND expires_at >= unixepoch()`,
       code
-    ).one();
+    ).toArray()[0];
     if (!row) return null;
-    if (row.device_id !== deviceId) return null; // device_id mismatch
-    return { iv: row.iv, data: row.data };
+    return { deviceId: row.device_id, iv: row.iv, data: row.data };
   }
 
   async exists(code) {
     const row = this.sql.exec(
       `SELECT 1 FROM share_codes WHERE code = ? AND expires_at >= unixepoch()`,
       code
-    ).one();
+    ).toArray()[0];
     return !!row;
   }
 
@@ -130,7 +131,7 @@ export class ShareStorage extends DurableObject {
     const now = Math.floor(Date.now() / 1000);
     const row = this.sql.exec(
       `SELECT count, window_start FROM rate_limits WHERE ip = ?`, bucketKey
-    ).one();
+    ).toArray()[0];
 
     if (!row || (now - row.window_start) >= windowSeconds) {
       // Ventana nueva o expirada → reset.
@@ -159,15 +160,20 @@ function getAllowedOrigins(env) {
   return raw.split(',').map((s) => s.trim()).filter(Boolean);
 }
 
+function isLocalOrTrustedAppOrigin(origin) {
+  if (!origin) return false;
+  if (/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) return true;
+  if (/^http:\/\/(192\.168\.\d{1,3}\.\d{1,3}|10\.\d{1,3}\.\d{1,3}\.\d{1,3})(:\d+)?$/.test(origin)) return true;
+  if (/^https:\/\/preciosaldia[a-z0-9-]*\.preciosaldiaoficial\.workers\.dev$/.test(origin)) return true;
+  return false;
+}
+
 function getCorsHeaders(request, env) {
   const allowed = getAllowedOrigins(env);
   const origin = request.headers.get('Origin') || '';
 
   let corsOrigin = '';
-  if (origin && allowed.includes(origin)) {
-    corsOrigin = origin;
-  } else if (!allowed.length && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) {
-    // Dev fallback: si no hay whitelist configurada, permitir localhost.
+  if (origin && (allowed.includes(origin) || isLocalOrTrustedAppOrigin(origin))) {
     corsOrigin = origin;
   }
 
@@ -201,14 +207,13 @@ function withSecurityHeaders(response) {
 }
 
 function jsonResponse(body, init = {}, extraHeaders = {}) {
-  const headers = { 'Content-Type': 'application/json', ...extraHeaders };
+  const headers = { 'Content-Type': 'application/json', ...(init.headers || {}), ...extraHeaders };
   return new Response(JSON.stringify(body), { ...init, headers });
 }
 
 // ─── Crypto helpers (INFRA-004) ───────────────────────────────────────────────
 
-// Código criptográficamente seguro de 10 chars alfanuméricos.
-// Formato legible: XXXXX-XXXXX (10 chars útiles + 1 guion).
+// Código criptográficamente seguro de 8 caracteres (formato XXXX-XXXX).
 function generateShareCode() {
   const bytes = new Uint8Array(SHARE_CODE_LENGTH);
   crypto.getRandomValues(bytes);
@@ -216,20 +221,30 @@ function generateShareCode() {
   for (let i = 0; i < SHARE_CODE_LENGTH; i++) {
     out += SHARE_CODE_ALPHABET[bytes[i] % SHARE_CODE_ALPHABET.length];
   }
-  return `${out.slice(0, 5)}-${out.slice(5)}`;
+  return `${out.slice(0, 4)}-${out.slice(4)}`;
+}
+
+function bytesToBase64Worker(bytes) {
+  const chunkSize = 0x8000;
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
 }
 
 // Decodifica la master key (acepta hex de 64 chars o base64) a Uint8Array.
 function decodeMasterKey(raw) {
-  if (/^[0-9a-fA-F]+$/.test(raw) && raw.length >= 64) {
-    const arr = new Uint8Array(raw.length / 2);
+  const clean = String(raw || '').trim();
+  if (/^[0-9a-fA-F]+$/.test(clean) && clean.length >= 64) {
+    const arr = new Uint8Array(clean.length / 2);
     for (let i = 0; i < arr.length; i++) {
-      arr[i] = parseInt(raw.substr(i * 2, 2), 16);
+      arr[i] = parseInt(clean.substr(i * 2, 2), 16);
     }
     return arr;
   }
   // Asumimos base64.
-  const bin = atob(raw);
+  const bin = atob(clean);
   const arr = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
   return arr;
@@ -261,8 +276,8 @@ async function encryptBackup(env, deviceId, plaintextStr) {
   const plaintext = new TextEncoder().encode(plaintextStr);
   const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, plaintext);
   return {
-    iv: btoa(String.fromCharCode(...iv)),
-    data: btoa(String.fromCharCode(...new Uint8Array(ct))),
+    iv: bytesToBase64Worker(iv),
+    data: bytesToBase64Worker(new Uint8Array(ct)),
   };
 }
 
@@ -352,31 +367,23 @@ async function handleShare(request, env) {
   try {
     // ── POST — Guardar backup completo y generar código ──
     if (request.method === 'POST') {
-      // INFRA-004: rate-limit por IP.
+      // Rate-limit por IP en generación de códigos.
       const ip =
         request.headers.get('CF-Connecting-IP') ||
         request.headers.get('X-Forwarded-For') ||
         'unknown';
-      const rl = await storage.checkRateLimit(ip);
+      const rl = await storage.checkRateLimit(`share:post:${ip}`, RATE_LIMIT_MAX_POSTS, RATE_LIMIT_WINDOW_S);
       if (!rl.allowed) {
         return withSecurityHeaders(
           jsonResponse(
-            { error: 'Rate limit exceeded. Intenta más tarde.' },
+            { error: 'Demasiados códigos generados en poco tiempo. Intenta más tarde.' },
             { status: 429, headers: { ...corsHeaders, 'Retry-After': String(rl.retryAfter || RATE_LIMIT_WINDOW_S) } }
           )
         );
       }
 
-      // INFRA-004: exigir device_id header.
-      const deviceId = request.headers.get('X-Device-Id');
-      if (!deviceId || deviceId.length < 8 || deviceId.length > 128) {
-        return withSecurityHeaders(
-          jsonResponse(
-            { error: 'X-Device-Id header requerido (8-128 chars).' },
-            { status: 400, headers: corsHeaders }
-          )
-        );
-      }
+      // device_id del emisor (opcional para transferencia entre equipos; se guarda para auditoría).
+      const deviceId = (request.headers.get('X-Device-Id') || 'transfer-client').slice(0, 128);
 
       // Verificar BACKUP_ENCRYPTION_KEY configurada.
       if (!env.BACKUP_ENCRYPTION_KEY) {
@@ -401,10 +408,11 @@ async function handleShare(request, env) {
         );
       }
 
-      const { products, categories, idb, ls } = body;
+      const { products, categories, idb, ls, encoding, data: compressedData } = body;
+      const isGzipPayload = encoding === 'gzip-base64' && typeof compressedData === 'string' && compressedData.length > 0;
 
-      // Aceptar formato completo (idb + ls) o formato legado (products).
-      if (!idb && (!products || !Array.isArray(products) || products.length === 0)) {
+      // Aceptar paquete comprimido (gzip-base64), formato completo (idb + ls) o legado (products).
+      if (!isGzipPayload && !idb && (!products || !Array.isArray(products) || products.length === 0)) {
         return withSecurityHeaders(
           jsonResponse(
             { error: 'No hay datos para compartir.' },
@@ -414,84 +422,107 @@ async function handleShare(request, env) {
       }
 
       // Construir payload.
-      const payload = idb
-        ? { idb, ls: ls || {}, isComplete: true, groups: Array.isArray(body.groups) ? body.groups : [], createdAt: new Date().toISOString() }
-        : { products, categories: categories || null, groups: [], createdAt: new Date().toISOString() };
+      const payload = isGzipPayload
+        ? {
+            encoding: 'gzip-base64',
+            data: compressedData,
+            groups: Array.isArray(body.groups) ? body.groups : [],
+            includeStock: body.includeStock !== false,
+            counts: body.counts && typeof body.counts === 'object' ? body.counts : undefined,
+            createdAt: new Date().toISOString(),
+          }
+        : idb
+          ? { idb, ls: ls || {}, isComplete: true, groups: Array.isArray(body.groups) ? body.groups : [], includeStock: body.includeStock !== false, createdAt: new Date().toISOString() }
+          : { products, categories: categories || null, groups: [], createdAt: new Date().toISOString() };
 
       // Validar tamaño (máximo 10MB).
       const payloadStr = JSON.stringify(payload);
       if (payloadStr.length > MAX_PAYLOAD_BYTES) {
         return withSecurityHeaders(
           jsonResponse(
-            { error: `Datos demasiado grandes (${(payloadStr.length / 1024 / 1024).toFixed(1)}MB). Máximo: 10MB.` },
+            { error: `El paquete es demasiado grande (${(payloadStr.length / 1024 / 1024).toFixed(1)} MB). Usa «Descargar archivo», que no tiene límite de tamaño.` },
             { status: 413, headers: corsHeaders }
           )
         );
       }
 
-      // INFRA-004: cifrar payload con AES-GCM antes de almacenar.
-      const { iv, data } = await encryptBackup(env, deviceId, payloadStr);
-
-      // INFRA-004: código criptográficamente seguro (10 alfanuméricos).
-      let code;
+      // Generar código criptográficamente seguro (XXXX-XXXX).
+      let formattedCode;
+      let cleanCode;
       for (let i = 0; i < 5; i++) {
-        code = generateShareCode();
-        if (!(await storage.exists(code))) break;
+        formattedCode = generateShareCode();
+        cleanCode = formattedCode.replace(/-/g, '');
+        if (!(await storage.exists(cleanCode))) break;
       }
 
-      await storage.store(code, deviceId, iv, data);
+      // Cifrar con clave derivada del código para que otro equipo autorizado pueda reclamarlo en 24h.
+      const { iv, data } = await encryptBackup(env, cleanCode, payloadStr);
+      await storage.store(cleanCode, deviceId, iv, data);
 
-      const productCount = idb ? idb.bodega_products_v1?.length ?? 0 : products.length;
+      const productCount = isGzipPayload
+        ? Number(body?.counts?.inventory || 0)
+        : (idb ? idb.bodega_products_v1?.length ?? 0 : products.length);
 
       return withSecurityHeaders(
         jsonResponse(
-          { code, expiresIn: '24 horas', isComplete: !!idb, productCount },
+          { code: formattedCode, expiresIn: '24 horas', isComplete: !!(isGzipPayload || idb), productCount },
           { status: 200, headers: { ...corsHeaders, 'X-RateLimit-Remaining': String(rl.remaining) } }
         )
       );
     }
 
-    // ── GET — Obtener backup por código + device_id ──
+    // ── GET — Obtener backup por código (reclamable desde cualquier equipo durante 24h) ──
     if (request.method === 'GET') {
+      const ip =
+        request.headers.get('CF-Connecting-IP') ||
+        request.headers.get('X-Forwarded-For') ||
+        'unknown';
+      const rl = await storage.checkRateLimit(`share:get:${ip}`, RATE_LIMIT_MAX_GETS, RATE_LIMIT_WINDOW_S);
+      if (!rl.allowed) {
+        return withSecurityHeaders(
+          jsonResponse(
+            { error: 'Demasiados intentos. Espera unos minutos antes de volver a probar.' },
+            { status: 429, headers: { ...corsHeaders, 'Retry-After': String(rl.retryAfter || RATE_LIMIT_WINDOW_S) } }
+          )
+        );
+      }
+
       const url = new URL(request.url);
       const rawCode = url.searchParams.get('code') || '';
-      const code = rawCode.replace(/[-\s]/g, '');
+      const cleanRaw = rawCode.replace(/[-\s]/g, '');
+      const normalizedCode = cleanRaw.length === 8 ? cleanRaw.toUpperCase() : cleanRaw;
 
-      // INFRA-004: validar formato 10 alfanuméricos.
-      if (!SHARE_CODE_FORMAT_RE.test(code)) {
+      if (!SHARE_CODE_FORMAT_RE.test(normalizedCode)) {
         return withSecurityHeaders(
           jsonResponse(
-            { error: 'Código inválido. Usa el formato XXXXX-XXXXX.' },
+            { error: 'Código inválido. Verifica que tenga 8 caracteres (ejemplo: ABCD-2345).' },
             { status: 400, headers: corsHeaders }
           )
         );
       }
 
-      // INFRA-004: exigir device_id header.
-      const deviceId = request.headers.get('X-Device-Id');
-      if (!deviceId) {
-        return withSecurityHeaders(
-          jsonResponse(
-            { error: 'X-Device-Id header requerido.' },
-            { status: 400, headers: corsHeaders }
-          )
-        );
-      }
-
-      const entry = await storage.retrieve(code, deviceId);
+      const entry = await storage.retrieve(normalizedCode);
       if (!entry) {
-        // Mismo mensaje para code-no-existe y device_id-mismatch → no filtrar.
         return withSecurityHeaders(
           jsonResponse(
-            { error: 'Código no encontrado, expirado, o device_id no coincide.' },
+            { error: 'Código no encontrado o vencido (los códigos duran 24 horas).' },
             { status: 404, headers: corsHeaders }
           )
         );
       }
 
-      // Descifrar.
+      // Descifrar: primero con el código (transferencia entre equipos), con fallback al device_id legado.
       try {
-        const plaintext = await decryptBackup(env, deviceId, entry.iv, entry.data);
+        let plaintext;
+        try {
+          plaintext = await decryptBackup(env, normalizedCode, entry.iv, entry.data);
+        } catch {
+          const reqDeviceId = request.headers.get('X-Device-Id') || '';
+          if (!reqDeviceId || reqDeviceId !== entry.deviceId) {
+            throw new Error('Legacy device_id mismatch');
+          }
+          plaintext = await decryptBackup(env, entry.deviceId, entry.iv, entry.data);
+        }
         return withSecurityHeaders(
           jsonResponse(JSON.parse(plaintext), { headers: corsHeaders })
         );
@@ -499,7 +530,7 @@ async function handleShare(request, env) {
         console.error('[Share API] Decrypt failed:', decryptErr);
         return withSecurityHeaders(
           jsonResponse(
-            { error: 'No se pudo descifrar el backup.' },
+            { error: 'No se pudo abrir el paquete de datos.' },
             { status: 500, headers: corsHeaders }
           )
         );
@@ -791,10 +822,367 @@ async function handleImageProxy(request, env) {
   }
 }
 
+// ─── Handler: /api/daily-backup/* (Respaldo diario automático en Cloudflare R2) ──
+const DAILY_BACKUP_RETENTION_DAYS = 7;
+const DAILY_BACKUP_MAX_GZIP_BYTES = 15 * 1024 * 1024; // 15 MB comprimido (≈ 120+ MB reales)
+const DAILY_ACCOUNT_ID_RE = /^[A-Za-z0-9_-]{8,80}$/;
+const DAILY_DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+async function sha256HexWorker(text) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(text || '')));
+  return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function base64ToBytesWorker(b64) {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+function timingSafeEqualStr(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+function isAuthorizedDailyBackupAdmin(request, env) {
+  const expected = String(env?.LAN_BACKUPS_ADMIN_SECRET || '').trim();
+  if (!expected) return false;
+  const auth = String(request.headers.get('Authorization') || '').trim();
+  if (!auth.startsWith('Bearer ')) return false;
+  const token = auth.slice(7).trim();
+  return timingSafeEqualStr(token, expected);
+}
+
+async function readDailyBackupIndex(bucket, accountId) {
+  const obj = await bucket.get(`backups/${accountId}/index.json`);
+  if (!obj) return null;
+  try {
+    return await obj.json();
+  } catch {
+    return null;
+  }
+}
+
+async function handleDailyBackup(request, env, url) {
+  const corsHeaders = getCorsHeaders(request, env);
+  if (request.method === 'OPTIONS') {
+    return withSecurityHeaders(new Response(null, { status: 204, headers: corsHeaders }));
+  }
+
+  const bucket = env?.LAN_BACKUPS_R2;
+  if (!bucket) {
+    return withSecurityHeaders(
+      jsonResponse({ error: 'Almacenamiento R2 no configurado (LAN_BACKUPS_R2).' }, { status: 500, headers: corsHeaders })
+    );
+  }
+
+  const sub = url.pathname.slice('/api/daily-backup/'.length);
+
+  try {
+    // ── 1. POST /api/daily-backup/upload (Caja Principal -> R2, 1 vez/día, deduplicado) ──
+    if (sub === 'upload' && request.method === 'POST') {
+      const storage = env.SHARE_STORAGE.get(env.SHARE_STORAGE.idFromName('global'));
+      const ip = request.headers.get('CF-Connecting-IP') || request.headers.get('X-Forwarded-For') || 'unknown';
+      const rl = await storage.checkRateLimit(`daily:upload:${ip}`, 30, 3600);
+      if (!rl.allowed) {
+        return withSecurityHeaders(
+          jsonResponse({ error: 'Demasiadas subidas en una hora. Intenta más tarde.' }, { status: 429, headers: corsHeaders })
+        );
+      }
+
+      let body;
+      try {
+        body = await request.json();
+      } catch {
+        return withSecurityHeaders(jsonResponse({ error: 'JSON inválido.' }, { status: 400, headers: corsHeaders }));
+      }
+
+      const accountId = String(body?.accountId || '').trim().replace(/^PDL-/i, '');
+      const day = String(body?.day || '').trim();
+      const sha256 = String(body?.sha256 || '').trim().toLowerCase();
+      const backupSecret = String(request.headers.get('X-Backup-Secret') || body?.backupSecret || '').trim();
+      const businessName = String(body?.businessName || 'Negocio').trim().slice(0, 120);
+      const dataB64 = typeof body?.data === 'string' ? body.data : '';
+      const counts = body?.counts && typeof body.counts === 'object' ? body.counts : {};
+
+      if (!DAILY_ACCOUNT_ID_RE.test(accountId)) {
+        return withSecurityHeaders(jsonResponse({ error: 'accountId inválido.' }, { status: 400, headers: corsHeaders }));
+      }
+      if (!DAILY_DAY_RE.test(day)) {
+        return withSecurityHeaders(jsonResponse({ error: 'Fecha (day) inválida.' }, { status: 400, headers: corsHeaders }));
+      }
+      if (!backupSecret || backupSecret.length < 16) {
+        return withSecurityHeaders(jsonResponse({ error: 'X-Backup-Secret requerido.' }, { status: 401, headers: corsHeaders }));
+      }
+      if (!dataB64) {
+        return withSecurityHeaders(jsonResponse({ error: 'Falta el paquete comprimido (data).' }, { status: 400, headers: corsHeaders }));
+      }
+
+      const existingIndex = await readDailyBackupIndex(bucket, accountId);
+      const secretHash = await sha256HexWorker(`${accountId}:${backupSecret}`);
+      if (existingIndex?.ownerSecretHash && !timingSafeEqualStr(existingIndex.ownerSecretHash, secretHash)) {
+        return withSecurityHeaders(
+          jsonResponse({ error: 'Secreto de respaldo no coincide con esta cuenta.' }, { status: 403, headers: corsHeaders })
+        );
+      }
+
+      // Deduplicación: si la huella es idéntica a la última subida y ya existe el día, no escribimos nada.
+      if (sha256 && existingIndex?.lastSha256 === sha256 && existingIndex?.items?.some((it) => it.day === day)) {
+        return withSecurityHeaders(
+          jsonResponse(
+            {
+              ok: true,
+              skipped: true,
+              reason: 'unchanged',
+              day,
+              lastBackupAt: existingIndex.lastBackupAt,
+            },
+            { status: 200, headers: corsHeaders }
+          )
+        );
+      }
+
+      const gzipBytes = base64ToBytesWorker(dataB64);
+      if (gzipBytes.length > DAILY_BACKUP_MAX_GZIP_BYTES) {
+        return withSecurityHeaders(
+          jsonResponse({ error: 'El respaldo comprimido supera el límite de 15 MB.' }, { status: 413, headers: corsHeaders })
+        );
+      }
+
+      const objectKey = `backups/${accountId}/${day}.json.gz`;
+      await bucket.put(objectKey, gzipBytes, {
+        httpMetadata: { contentType: 'application/gzip' },
+        customMetadata: { accountId, day, sha256, businessName },
+      });
+
+      const nowIso = new Date().toISOString();
+      const prevItems = Array.isArray(existingIndex?.items) ? existingIndex.items : [];
+      const filtered = prevItems.filter((it) => it.day !== day);
+      filtered.push({
+        day,
+        createdAt: nowIso,
+        key: objectKey,
+        sha256,
+        sizeBytes: gzipBytes.length,
+        counts: {
+          products: Number(counts.products || 0),
+          customers: Number(counts.customers || 0),
+          sales: Number(counts.sales || 0),
+        },
+      });
+      filtered.sort((a, b) => String(b.day).localeCompare(String(a.day)));
+
+      // Rotación automática: conservar solo los últimos 7 días y eliminar los más viejos de R2.
+      const keep = filtered.slice(0, DAILY_BACKUP_RETENTION_DAYS);
+      const toDelete = filtered.slice(DAILY_BACKUP_RETENTION_DAYS);
+      if (toDelete.length > 0) {
+        await Promise.allSettled(toDelete.map((it) => bucket.delete(it.key)));
+      }
+
+      const nextIndex = {
+        accountId,
+        businessName,
+        ownerSecretHash: existingIndex?.ownerSecretHash || secretHash,
+        lastBackupAt: nowIso,
+        lastDay: keep[0]?.day || day,
+        lastSha256: sha256 || existingIndex?.lastSha256 || '',
+        lastSizeBytes: gzipBytes.length,
+        items: keep,
+      };
+      await bucket.put(`backups/${accountId}/index.json`, JSON.stringify(nextIndex), {
+        httpMetadata: { contentType: 'application/json' },
+      });
+
+      return withSecurityHeaders(
+        jsonResponse(
+          {
+            ok: true,
+            skipped: false,
+            day,
+            sizeBytes: gzipBytes.length,
+            lastBackupAt: nowIso,
+            keptDays: keep.length,
+          },
+          { status: 200, headers: corsHeaders }
+        )
+      );
+    }
+
+    // ── Las siguientes rutas son SOLO para la Estación de Licencias autenticada ──
+    if (!isAuthorizedDailyBackupAdmin(request, env)) {
+      return withSecurityHeaders(
+        jsonResponse({ error: 'No autorizado.' }, { status: 401, headers: corsHeaders })
+      );
+    }
+
+    // ── 2. POST /api/daily-backup/summary (lote de accountIds para tabla de la Estación) ──
+    if (sub === 'summary' && request.method === 'POST') {
+      const body = await request.json().catch(() => ({}));
+      const rawIds = Array.isArray(body?.accountIds) ? body.accountIds.slice(0, 200) : [];
+      const entries = await Promise.all(
+        rawIds.map(async (rawId) => {
+          const cleanId = String(rawId || '').trim().replace(/^PDL-/i, '');
+          if (!DAILY_ACCOUNT_ID_RE.test(cleanId)) return [cleanId, null];
+          const idx = await readDailyBackupIndex(bucket, cleanId);
+          if (!idx) return [cleanId, null];
+          const latest = idx.items?.[0] || null;
+          return [
+            cleanId,
+            {
+              accountId: cleanId,
+              businessName: idx.businessName || '',
+              lastBackupAt: idx.lastBackupAt || null,
+              lastDay: latest?.day || idx.lastDay || null,
+              lastSizeBytes: latest?.sizeBytes || idx.lastSizeBytes || 0,
+              totalBackups: Array.isArray(idx.items) ? idx.items.length : 0,
+              counts: latest?.counts || null,
+            },
+          ];
+        })
+      );
+      const summaries = {};
+      for (const [id, info] of entries) {
+        if (id && info) summaries[id] = info;
+      }
+      return withSecurityHeaders(jsonResponse({ ok: true, summaries }, { status: 200, headers: corsHeaders }));
+    }
+
+    // ── 3. GET /api/daily-backup/list?accountId=... ──
+    if (sub === 'list' && request.method === 'GET') {
+      const accountId = String(url.searchParams.get('accountId') || '').trim().replace(/^PDL-/i, '');
+      if (!DAILY_ACCOUNT_ID_RE.test(accountId)) {
+        return withSecurityHeaders(jsonResponse({ error: 'accountId inválido.' }, { status: 400, headers: corsHeaders }));
+      }
+      const idx = await readDailyBackupIndex(bucket, accountId);
+      if (!idx) {
+        return withSecurityHeaders(
+          jsonResponse({ ok: true, accountId, items: [], lastBackupAt: null }, { status: 200, headers: corsHeaders })
+        );
+      }
+      return withSecurityHeaders(
+        jsonResponse(
+          {
+            ok: true,
+            accountId,
+            businessName: idx.businessName || '',
+            lastBackupAt: idx.lastBackupAt || null,
+            items: Array.isArray(idx.items) ? idx.items : [],
+          },
+          { status: 200, headers: corsHeaders }
+        )
+      );
+    }
+
+    // ── 4. GET /api/daily-backup/download?accountId=...&day=... ──
+    if (sub === 'download' && request.method === 'GET') {
+      const accountId = String(url.searchParams.get('accountId') || '').trim().replace(/^PDL-/i, '');
+      const day = String(url.searchParams.get('day') || '').trim();
+      if (!DAILY_ACCOUNT_ID_RE.test(accountId) || !DAILY_DAY_RE.test(day)) {
+        return withSecurityHeaders(jsonResponse({ error: 'Parámetros inválidos.' }, { status: 400, headers: corsHeaders }));
+      }
+      const obj = await bucket.get(`backups/${accountId}/${day}.json.gz`);
+      if (!obj) {
+        return withSecurityHeaders(jsonResponse({ error: 'Respaldo no encontrado.' }, { status: 404, headers: corsHeaders }));
+      }
+      const fileName = `preciosaldia-respaldo-${day}.json.gz`;
+      return withSecurityHeaders(
+        new Response(obj.body, {
+          status: 200,
+          headers: {
+            ...corsHeaders,
+            'Content-Type': 'application/gzip',
+            'Content-Disposition': `attachment; filename="${fileName}"`,
+          },
+        })
+      );
+    }
+
+    // ── 5. POST /api/daily-backup/share-code (publica un respaldo de R2 en /api/share con código XXXX-XXXX válido 24h) ──
+    if (sub === 'share-code' && request.method === 'POST') {
+      if (!env.BACKUP_ENCRYPTION_KEY) {
+        return withSecurityHeaders(
+          jsonResponse({ error: 'Falta BACKUP_ENCRYPTION_KEY en el servidor.' }, { status: 500, headers: corsHeaders })
+        );
+      }
+      const body = await request.json().catch(() => ({}));
+      const accountId = String(body?.accountId || '').trim().replace(/^PDL-/i, '');
+      const day = String(body?.day || '').trim();
+      if (!DAILY_ACCOUNT_ID_RE.test(accountId) || !DAILY_DAY_RE.test(day)) {
+        return withSecurityHeaders(jsonResponse({ error: 'Parámetros inválidos.' }, { status: 400, headers: corsHeaders }));
+      }
+      const obj = await bucket.get(`backups/${accountId}/${day}.json.gz`);
+      if (!obj) {
+        return withSecurityHeaders(jsonResponse({ error: 'Respaldo no encontrado en la nube.' }, { status: 404, headers: corsHeaders }));
+      }
+
+      const gzipBytes = new Uint8Array(await obj.arrayBuffer());
+      const dataB64 = bytesToBase64Worker(gzipBytes);
+      const idx = await readDailyBackupIndex(bucket, accountId);
+      const itemMeta = idx?.items?.find((it) => it.day === day);
+
+      const sharePayload = {
+        encoding: 'gzip-base64',
+        data: dataB64,
+        groups: ['inventory', 'customers', 'sales', 'config'],
+        includeStock: true,
+        counts: itemMeta?.counts || undefined,
+        createdAt: new Date().toISOString(),
+      };
+      const payloadStr = JSON.stringify(sharePayload);
+      if (payloadStr.length > MAX_PAYLOAD_BYTES) {
+        return withSecurityHeaders(
+          jsonResponse(
+            { error: 'Este respaldo supera 10 MB comprimido. Usa «Descargar archivo» para enviárselo.' },
+            { status: 413, headers: corsHeaders }
+          )
+        );
+      }
+
+      const storage = env.SHARE_STORAGE.get(env.SHARE_STORAGE.idFromName('global'));
+      let formattedCode;
+      let cleanCode;
+      for (let i = 0; i < 5; i++) {
+        formattedCode = generateShareCode();
+        cleanCode = formattedCode.replace(/-/g, '');
+        if (!(await storage.exists(cleanCode))) break;
+      }
+
+      const { iv, data } = await encryptBackup(env, cleanCode, payloadStr);
+      await storage.store(cleanCode, `station:${accountId}`, iv, data);
+
+      return withSecurityHeaders(
+        jsonResponse(
+          {
+            ok: true,
+            code: formattedCode,
+            expiresIn: '24 horas',
+            day,
+            sizeBytes: gzipBytes.length,
+            counts: itemMeta?.counts || null,
+          },
+          { status: 200, headers: corsHeaders }
+        )
+      );
+    }
+
+    return withSecurityHeaders(jsonResponse({ error: 'Ruta no encontrada.' }, { status: 404, headers: corsHeaders }));
+  } catch (err) {
+    console.error('[DailyBackup API] Error:', err);
+    return withSecurityHeaders(jsonResponse({ error: 'Error interno en respaldo diario.' }, { status: 500, headers: corsHeaders }));
+  }
+}
+
 // ─── Worker principal ─────────────────────────────────────────────────────────
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+
+    if (url.pathname.startsWith('/api/daily-backup/')) {
+      return handleDailyBackup(request, env, url);
+    }
 
     if (url.pathname === '/api/rates') {
       return handleRates(request, env);

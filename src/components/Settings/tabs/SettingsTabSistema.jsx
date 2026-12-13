@@ -7,7 +7,8 @@ import {
 import { SectionCard } from '../../SettingsShared';
 import { showToast } from '../../Toast';
 import PairingManager from '../PairingManager';
-import { isNubeAccountsEnabled } from '../../../nube/nubeSupabase';
+import { isNubeAccountsEnabled, getDeviceClient } from '../../../nube/nubeSupabase';
+import { isLanModeEnabled } from '../../../lan/lanConfig';
 import NubeAccountReset, { isOwnerHere } from '../../../nube/NubeAccountReset';
 import SystemHealthPanel from '../SystemHealthPanel';
 import ConfirmModal from '../../ConfirmModal';
@@ -49,12 +50,13 @@ export default function SettingsTabSistema({
     deviceId, idCopied, setIdCopied,
     isAdmin,
     importStatus, statusMessage,
-    handleExport, handleImportClick,
+    handleExport: _handleExport, handleImportClick: _handleImportClick,
     handleSyncCloud,
     isLicensedCloud = true,
     dataConflictPending, handleDataConflictChoice,
     lastError, onDismissError,
     setIsShareOpen,
+    backupRefreshTick = 0,
     setShowDeleteConfirm,
     theme,
     toggleTheme,
@@ -83,8 +85,47 @@ export default function SettingsTabSistema({
         let alive = true;
         getLastBackupAt().then(v => { if (alive) setLastBackupAt(v); }).catch(() => {});
         return () => { alive = false; };
-    }, [importStatus]);
+    }, [importStatus, backupRefreshTick]);
     const backupStale = isBackupStale(lastBackupAt);
+
+    // Estado de la copia automática diaria en la nube (solo en Caja Principal LAN).
+    const lanMode = isLanModeEnabled();
+    const [dailyCloudStatus, setDailyCloudStatus] = useState(null);
+    const [uploadingDailyCloud, setUploadingDailyCloud] = useState(false);
+
+    useEffect(() => {
+        if (!lanMode || !isAdmin) return;
+        const client = getDeviceClient();
+        if (!client?.lan?.getDailyCloudBackupStatus) return;
+        let alive = true;
+        client.lan.getDailyCloudBackupStatus()
+            .then((st) => { if (alive && st) setDailyCloudStatus(st); })
+            .catch(() => {});
+        return () => { alive = false; };
+    }, [lanMode, isAdmin]);
+
+    const handleRunDailyCloudBackup = async () => {
+        if (uploadingDailyCloud) return;
+        const client = getDeviceClient();
+        if (!client?.lan?.runDailyCloudBackupNow) return;
+        triggerHaptic?.();
+        setUploadingDailyCloud(true);
+        try {
+            const res = await client.lan.runDailyCloudBackupNow();
+            if (res?.status) setDailyCloudStatus(res.status);
+            if (res?.skipped && res?.reason === 'cooldown') {
+                showToast(res.message || 'Ya se guardó una copia hace unos minutos', 'info');
+            } else if (res?.skipped && res?.reason === 'empty') {
+                showToast('Aún no hay datos suficientes para subir copia', 'info');
+            } else {
+                showToast('Copia diaria en la nube actualizada', 'success');
+            }
+        } catch (err) {
+            showToast(err?.message || 'Sin conexión para subir la copia ahora', 'error');
+        } finally {
+            setUploadingDailyCloud(false);
+        }
+    };
 
     const electronUpdater = getElectronUpdaterApi();
 
@@ -258,10 +299,10 @@ export default function SettingsTabSistema({
         <div className="cq-grid cq-3 items-start">
             {/* COLUMNA 1: Respaldo local + Nube (si aplica) + Reinicio de cuenta (solo dueño) */}
             <div className="space-y-4 min-w-0">
-                <SectionCard icon={HardDrive} title="Respaldo local" subtitle="Exportar, importar y compartir" iconColor="text-cyan-500">
+                <SectionCard icon={HardDrive} title="Respaldo local" subtitle="Copias de seguridad y paso de datos" iconColor="text-cyan-500">
                     <div
                         data-testid="backup-age"
-                        className={`p-3 rounded flex gap-2.5 border ${backupStale ? 'bg-amber-50 dark:bg-amber-900/20 border-amber-200 dark:border-amber-800/40' : 'bg-emerald-50 dark:bg-emerald-900/20 border-emerald-100 dark:border-emerald-800/30'}`}
+                        className={`p-3 rounded-xl flex gap-2.5 border ${backupStale ? 'bg-amber-50 dark:bg-amber-900/20 border-amber-200 dark:border-amber-800/40' : 'bg-emerald-50 dark:bg-emerald-900/20 border-emerald-100 dark:border-emerald-800/30'}`}
                     >
                         {backupStale
                             ? <AlertTriangle size={18} className="text-amber-600 dark:text-amber-500 shrink-0 mt-0.5" />
@@ -272,47 +313,82 @@ export default function SettingsTabSistema({
                             </p>
                             {backupStale && (
                                 <p className="text-[11px] text-amber-700 dark:text-amber-500/90 leading-relaxed mt-0.5">
-                                    Exporta un respaldo al menos una vez por semana para no perder tus datos.
+                                    Guarda una copia de seguridad al menos una vez por semana para proteger tus datos.
                                 </p>
                             )}
                         </div>
                     </div>
 
-                    {/* Exportar, importar (reemplaza todo) y compartir son del Administrador. */}
+                    {/* Respaldar/pasar y restaurar/recibir son del Administrador. */}
                     {!isAdmin && (
-                        <p className="text-xs font-bold text-slate-500 dark:text-slate-400">Solo el Administrador puede exportar, importar o compartir datos.</p>
+                        <p className="text-xs font-bold text-slate-500 dark:text-slate-400">Solo el Administrador puede respaldar, restaurar o pasar datos.</p>
                     )}
                     {isAdmin && <div className="space-y-2">
-                        <button onClick={handleExport} className="w-full flex items-center gap-3 p-3.5 min-h-[54px] bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-700 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors group active:scale-[0.98]">
-                            <div className="p-2 bg-brand-light dark:bg-surface-800/30 rounded-lg shrink-0"><Download size={18} className="text-brand" /></div>
-                            <div className="text-left flex-1 min-w-0">
-                                <p className="text-sm font-bold text-slate-700 dark:text-slate-200">Exportar respaldo</p>
-                                <p className="text-xs text-slate-500 dark:text-slate-400">Descargar archivo .json</p>
-                            </div>
-                            <ChevronRight size={16} className="text-slate-300 shrink-0" />
-                        </button>
-
-                        <button onClick={handleImportClick} className="w-full flex items-center gap-3 p-3.5 min-h-[54px] bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-700 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors group active:scale-[0.98]">
-                            <div className="p-2 bg-emerald-50 dark:bg-emerald-900/30 rounded-lg shrink-0"><Upload size={18} className="text-emerald-500" /></div>
-                            <div className="text-left flex-1 min-w-0">
-                                <p className="text-sm font-bold text-slate-700 dark:text-slate-200">Importar respaldo</p>
-                                <p className="text-xs text-slate-500 dark:text-slate-400">Restaurar desde archivo (reemplaza todo)</p>
-                            </div>
-                            <ChevronRight size={16} className="text-slate-300 shrink-0" />
-                        </button>
-
-                        <button onClick={() => setIsShareOpen(true)} className="w-full flex items-center gap-3 p-3.5 min-h-[54px] bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-700 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors group active:scale-[0.98]">
+                        <button
+                            type="button"
+                            onClick={() => setIsShareOpen('export')}
+                            data-testid="backup-open-export"
+                            className="w-full flex items-center gap-3 p-3.5 min-h-[54px] bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-700 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors group active:scale-[0.98] cursor-pointer"
+                        >
                             <div className="p-2 bg-brand-light dark:bg-surface-800/30 rounded-lg shrink-0"><Share2 size={18} className="text-brand" /></div>
                             <div className="text-left flex-1 min-w-0">
-                                <p className="text-sm font-bold text-slate-700 dark:text-slate-200">Compartir inventario</p>
-                                <p className="text-xs text-slate-500 dark:text-slate-400">Código de 6 dígitos, válido 24 h</p>
+                                <p className="text-sm font-bold text-slate-700 dark:text-slate-200">Respaldar o pasar datos</p>
+                                <p className="text-xs text-slate-500 dark:text-slate-400">Elige qué incluir · Por código (24 h) o archivo</p>
                             </div>
-                            <ChevronRight size={16} className="text-slate-300 shrink-0" />
+                            <ChevronRight size={16} className="text-slate-400 shrink-0" />
+                        </button>
+
+                        <button
+                            type="button"
+                            onClick={() => setIsShareOpen('import')}
+                            data-testid="backup-open-import"
+                            className="w-full flex items-center gap-3 p-3.5 min-h-[54px] bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-700 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors group active:scale-[0.98] cursor-pointer"
+                        >
+                            <div className="p-2 bg-emerald-50 dark:bg-emerald-900/30 rounded-lg shrink-0"><Upload size={18} className="text-emerald-600" /></div>
+                            <div className="text-left flex-1 min-w-0">
+                                <p className="text-sm font-bold text-slate-700 dark:text-slate-200">Restaurar o recibir datos</p>
+                                <p className="text-xs text-slate-500 dark:text-slate-400">Desde código temporal o archivo guardado</p>
+                            </div>
+                            <ChevronRight size={16} className="text-slate-400 shrink-0" />
                         </button>
                     </div>}
 
+                    {/* Estado tranquilo de la copia diaria automática en la nube (LAN) */}
+                    {lanMode && isAdmin && (
+                        <div
+                            data-testid="daily-cloud-backup-status"
+                            className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-700/60 flex items-center justify-between gap-2.5"
+                        >
+                            <div className="flex items-start gap-2.5 min-w-0">
+                                <Cloud size={16} className={`shrink-0 mt-0.5 ${dailyCloudStatus?.upToDateToday ? 'text-emerald-600' : 'text-brand'}`} />
+                                <div className="min-w-0">
+                                    <p className="text-xs font-bold text-slate-700 dark:text-slate-200 leading-tight">
+                                        Copia automática diaria en la nube
+                                    </p>
+                                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
+                                        {dailyCloudStatus?.lastUploadedAt
+                                            ? `Última copia: ${dailyCloudStatus.upToDateToday ? 'hoy' : dailyCloudStatus.lastUploadedDay} (${formatCheckTime(dailyCloudStatus.lastUploadedAt) || ''})${dailyCloudStatus.lastSizeBytes ? ` · ${Math.max(1, Math.trunc((dailyCloudStatus.lastSizeBytes + 512) / 1024))} KB` : ''}`
+                                            : dailyCloudStatus?.lastError
+                                                ? 'Esperando internet para guardar la copia de hoy'
+                                                : 'Se guarda sola 1 vez al día (7 días de historial)'}
+                                    </p>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={handleRunDailyCloudBackup}
+                                disabled={uploadingDailyCloud}
+                                className="shrink-0 px-2.5 py-1.5 min-h-[36px] rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-brand/50 hover:text-brand text-[11px] font-bold text-slate-600 dark:text-slate-300 transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                            >
+                                {uploadingDailyCloud ? 'Subiendo…' : 'Subir ahora'}
+                            </button>
+                        </div>
+                    )}
+
                     <p className="text-[11px] text-amber-800 dark:text-amber-400 leading-relaxed font-bold">
-                        PRECAUCIÓN: al restaurar un respaldo se sobrescribirá por completo todo el historial de ventas, inventario, deudores y configuraciones de este dispositivo.
+                        {isNubeAccountsEnabled()
+                            ? 'AVISO: al cargar un respaldo o código en la Caja Principal, los datos incluidos se actualizarán en todas las cajas del negocio.'
+                            : 'PRECAUCIÓN: al restaurar un respaldo se sustituirán los bloques elegidos en este equipo.'}
                     </p>
 
                     {importStatus && (
@@ -412,9 +488,6 @@ export default function SettingsTabSistema({
                     )}
                 </SectionCard>
                 )}
-
-                {/* Nube/LAN: reinicio de fábrica de TODA la cuenta, solo el dueño (apilado en Columna 1 sin dejar huecos). */}
-                {isNubeAccountsEnabled() && isOwnerHere() && <NubeAccountReset fullSpan={false} />}
             </div>
 
             {/* COLUMNA 2: Apariencia + Salud del sistema (apiladas para eliminar el hueco central) */}
@@ -811,6 +884,9 @@ export default function SettingsTabSistema({
                     </SectionCard>
                 </div>
             )}
+
+            {/* Zona de peligro (Nube/LAN): separada al final de la pestaña, lejos de Respaldo local, solo para el dueño. */}
+            {isNubeAccountsEnabled() && isOwnerHere() && <NubeAccountReset fullSpan />}
 
             {/* Zona de Peligro — Habilitado para Administradores. Nube: no aparece. Los dos
                 botones son de Bodega: «Borrar historial» borraba en el servidor el turno de esta
