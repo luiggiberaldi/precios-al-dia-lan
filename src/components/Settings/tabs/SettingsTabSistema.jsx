@@ -10,14 +10,13 @@ import PairingManager from '../PairingManager';
 import { isNubeAccountsEnabled, getDeviceClient } from '../../../nube/nubeSupabase';
 import { isLanModeEnabled } from '../../../lan/lanConfig';
 import NubeAccountReset, { isOwnerHere } from '../../../nube/NubeAccountReset';
-import SystemHealthPanel from '../SystemHealthPanel';
 import ConfirmModal from '../../ConfirmModal';
 import QRCode from 'qrcode';
 import { resetPOSDataToEmpty } from '../../../hooks/useCloudSync';
 import { useSecurity } from '../../../hooks/useSecurity';
 import { applyUiScale } from '../../../utils/uiScale';
 import { getLastBackupAt, describeBackupAge, isBackupStale } from '../../../utils/backupReminder';
-import { getElectronUpdaterApi, triggerManualUpdateCheck } from '../../../lan/lanConfig';
+import { getElectronUpdaterApi } from '../../../lan/lanConfig';
 import { getNotificationPrefs, saveNotificationPrefs } from '../../../utils/notificationPrefs';
 
 const DESKTOP_UPDATE_BADGES = {
@@ -92,6 +91,7 @@ export default function SettingsTabSistema({
     const lanMode = isLanModeEnabled();
     const [dailyCloudStatus, setDailyCloudStatus] = useState(null);
     const [uploadingDailyCloud, setUploadingDailyCloud] = useState(false);
+    const isProtectedToday = Boolean(dailyCloudStatus?.upToDateToday) || !backupStale;
 
     useEffect(() => {
         if (!lanMode || !isAdmin) return;
@@ -297,27 +297,67 @@ export default function SettingsTabSistema({
 
     return (
         <div className="cq-grid cq-3 items-start">
-            {/* COLUMNA 1: Respaldo local + Nube (si aplica) + Reinicio de cuenta (solo dueño) */}
+            {/* COLUMNA 1: Respaldos y copias (nube + local) */}
             <div className="space-y-4 min-w-0">
-                <SectionCard icon={HardDrive} title="Respaldo local" subtitle="Copias de seguridad y paso de datos" iconColor="text-cyan-500">
+                <SectionCard icon={HardDrive} title="Respaldos y copias" subtitle="Copia en la nube y paso de datos" iconColor="text-cyan-500">
                     <div
                         data-testid="backup-age"
-                        className={`p-3 rounded-xl flex gap-2.5 border ${backupStale ? 'bg-amber-50 dark:bg-amber-900/20 border-amber-200 dark:border-amber-800/40' : 'bg-emerald-50 dark:bg-emerald-900/20 border-emerald-100 dark:border-emerald-800/30'}`}
+                        className={`p-3 rounded-xl flex gap-2.5 border ${!isProtectedToday ? 'bg-amber-50 dark:bg-amber-900/20 border-amber-200 dark:border-amber-800/40' : 'bg-emerald-50 dark:bg-emerald-900/20 border-emerald-100 dark:border-emerald-800/30'}`}
                     >
-                        {backupStale
+                        {!isProtectedToday
                             ? <AlertTriangle size={18} className="text-amber-600 dark:text-amber-500 shrink-0 mt-0.5" />
                             : <Check size={18} className="text-emerald-600 dark:text-emerald-500 shrink-0 mt-0.5" />}
                         <div className="min-w-0">
-                            <p className={`text-xs font-bold ${backupStale ? 'text-amber-800 dark:text-amber-400' : 'text-emerald-800 dark:text-emerald-400'}`}>
-                                {describeBackupAge(lastBackupAt)}
+                            <p className={`text-xs font-bold ${!isProtectedToday ? 'text-amber-800 dark:text-amber-400' : 'text-emerald-800 dark:text-emerald-400'}`}>
+                                {dailyCloudStatus?.upToDateToday
+                                    ? `Respaldado hoy en la nube${formatCheckTime(dailyCloudStatus.lastUploadedAt) ? ` (${formatCheckTime(dailyCloudStatus.lastUploadedAt)})` : ''}`
+                                    : describeBackupAge(lastBackupAt)}
                             </p>
-                            {backupStale && (
+                            {!isProtectedToday && (
                                 <p className="text-[11px] text-amber-700 dark:text-amber-500/90 leading-relaxed mt-0.5">
-                                    Guarda una copia de seguridad al menos una vez por semana para proteger tus datos.
+                                    Sube una copia a la nube o guarda un archivo para proteger los datos del negocio.
                                 </p>
                             )}
                         </div>
                     </div>
+
+                    {/* Copia en la nube (Caja Principal LAN) con botón destacado de subida manual */}
+                    {lanMode && isAdmin && (
+                        <div
+                            data-testid="daily-cloud-backup-status"
+                            className="p-3.5 rounded-xl bg-brand-light/40 dark:bg-brand/10 border border-brand/20 dark:border-brand/30 space-y-2.5"
+                        >
+                            <div className="flex items-start gap-2.5 min-w-0">
+                                <div className="p-2 bg-white dark:bg-slate-900 rounded-lg border border-brand/15 shrink-0">
+                                    <Cloud size={18} className={dailyCloudStatus?.upToDateToday ? 'text-emerald-600' : 'text-brand'} />
+                                </div>
+                                <div className="min-w-0 flex-1">
+                                    <p className="text-sm font-bold text-slate-800 dark:text-slate-100 leading-tight">
+                                        Copia automática en la nube
+                                    </p>
+                                    <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5 leading-snug">
+                                        {dailyCloudStatus?.lastUploadedAt
+                                            ? `Última subida: ${dailyCloudStatus.upToDateToday ? 'hoy' : dailyCloudStatus.lastUploadedDay}${formatCheckTime(dailyCloudStatus.lastUploadedAt) ? ` · ${formatCheckTime(dailyCloudStatus.lastUploadedAt)}` : ''}${dailyCloudStatus.lastSizeBytes ? ` · ${Math.max(1, Math.trunc((dailyCloudStatus.lastSizeBytes + 512) / 1024))} KB` : ''}`
+                                            : dailyCloudStatus?.lastError
+                                                ? 'Esperando internet para guardar la copia de hoy'
+                                                : 'Se guarda sola 1 vez al día (conserva los últimos 7 días)'}
+                                    </p>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                data-testid="daily-cloud-backup-upload-btn"
+                                onClick={handleRunDailyCloudBackup}
+                                disabled={uploadingDailyCloud}
+                                className="w-full flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] rounded-xl bg-brand hover:bg-brand-dark disabled:opacity-60 text-white text-xs font-black uppercase tracking-wider transition-all active:scale-[0.98] cursor-pointer shadow-xs"
+                            >
+                                {uploadingDailyCloud
+                                    ? <Loader2 size={15} className="animate-spin shrink-0" />
+                                    : <Cloud size={15} className="shrink-0" />}
+                                <span>{uploadingDailyCloud ? 'Subiendo respaldo…' : 'Subir respaldo a la nube ahora'}</span>
+                            </button>
+                        </div>
+                    )}
 
                     {/* Respaldar/pasar y restaurar/recibir son del Administrador. */}
                     {!isAdmin && (
@@ -352,38 +392,6 @@ export default function SettingsTabSistema({
                             <ChevronRight size={16} className="text-slate-400 shrink-0" />
                         </button>
                     </div>}
-
-                    {/* Estado tranquilo de la copia diaria automática en la nube (LAN) */}
-                    {lanMode && isAdmin && (
-                        <div
-                            data-testid="daily-cloud-backup-status"
-                            className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-700/60 flex items-center justify-between gap-2.5"
-                        >
-                            <div className="flex items-start gap-2.5 min-w-0">
-                                <Cloud size={16} className={`shrink-0 mt-0.5 ${dailyCloudStatus?.upToDateToday ? 'text-emerald-600' : 'text-brand'}`} />
-                                <div className="min-w-0">
-                                    <p className="text-xs font-bold text-slate-700 dark:text-slate-200 leading-tight">
-                                        Copia automática diaria en la nube
-                                    </p>
-                                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
-                                        {dailyCloudStatus?.lastUploadedAt
-                                            ? `Última copia: ${dailyCloudStatus.upToDateToday ? 'hoy' : dailyCloudStatus.lastUploadedDay} (${formatCheckTime(dailyCloudStatus.lastUploadedAt) || ''})${dailyCloudStatus.lastSizeBytes ? ` · ${Math.max(1, Math.trunc((dailyCloudStatus.lastSizeBytes + 512) / 1024))} KB` : ''}`
-                                            : dailyCloudStatus?.lastError
-                                                ? 'Esperando internet para guardar la copia de hoy'
-                                                : 'Se guarda sola 1 vez al día (7 días de historial)'}
-                                    </p>
-                                </div>
-                            </div>
-                            <button
-                                type="button"
-                                onClick={handleRunDailyCloudBackup}
-                                disabled={uploadingDailyCloud}
-                                className="shrink-0 px-2.5 py-1.5 min-h-[36px] rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-brand/50 hover:text-brand text-[11px] font-bold text-slate-600 dark:text-slate-300 transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
-                            >
-                                {uploadingDailyCloud ? 'Subiendo…' : 'Subir ahora'}
-                            </button>
-                        </div>
-                    )}
 
                     <p className="text-[11px] text-amber-800 dark:text-amber-400 leading-relaxed font-bold">
                         {isNubeAccountsEnabled()
@@ -490,7 +498,7 @@ export default function SettingsTabSistema({
                 )}
             </div>
 
-            {/* COLUMNA 2: Apariencia + Salud del sistema (apiladas para eliminar el hueco central) */}
+            {/* COLUMNA 2: Apariencia */}
             <div className="space-y-4 min-w-0">
                 <SectionCard icon={Palette} title="Apariencia" subtitle="Estilo visual de la app" iconColor="text-pink-500">
                     {typeof toggleTheme === 'function' && (
@@ -581,69 +589,9 @@ export default function SettingsTabSistema({
                         </div>
                     </div>
                 </SectionCard>
-
-                {/* Salud del sistema (Fase 3): reloj vs servidor, último comando y última sincronización */}
-                <SystemHealthPanel triggerHaptic={triggerHaptic} />
-
-                {/* Notificaciones: control granular para evitar ruido en caja */}
-                <SectionCard icon={Bell} title="Notificaciones" subtitle="Avisos en caja y escritorio" iconColor="text-amber-500">
-                    <div className="space-y-2.5" data-testid="settings-notifications-card">
-                        {[
-                            {
-                                key: 'stockAlerts',
-                                label: 'Avisar al agotarse un producto vendido',
-                                desc: 'Solo avisa cuando un producto recién vendido llega a 0 o baja de su mínimo.',
-                            },
-                            ...(notifPrefs.stockAlerts ? [{
-                                key: 'stockAlertsAdminOnly',
-                                label: 'Solo para dueño / administrador',
-                                desc: 'Oculta los avisos de reposición mientras cobra un cajero.',
-                            }] : []),
-                            {
-                                key: 'cierreReminder',
-                                label: 'Recordatorio de cierre de caja (7:00 p. m.)',
-                                desc: 'Un aviso diario al final de la jornada si hubo ventas.',
-                            },
-                            {
-                                key: 'silenceOsWhenVisible',
-                                label: 'Sin avisos de Windows con la app abierta',
-                                desc: 'Usa avisos discretos arriba para no tapar el botón COBRAR.',
-                            },
-                        ].map((item) => {
-                            const checked = Boolean(notifPrefs[item.key]);
-                            return (
-                                <div
-                                    key={item.key}
-                                    className="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800"
-                                >
-                                    <div className="min-w-0">
-                                        <p className="text-xs font-bold text-slate-700 dark:text-slate-200 leading-tight">{item.label}</p>
-                                        <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">{item.desc}</p>
-                                    </div>
-                                    <button
-                                        type="button"
-                                        role="switch"
-                                        aria-checked={checked}
-                                        aria-label={item.label}
-                                        onClick={() => toggleNotifPref(item.key)}
-                                        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 ${
-                                            checked ? 'bg-brand' : 'bg-slate-300 dark:bg-slate-700'
-                                        }`}
-                                    >
-                                        <span
-                                            className={`pointer-events-none inline-block h-5 w-5 rounded-full bg-white shadow transition-transform ${
-                                                checked ? 'translate-x-5' : 'translate-x-0'
-                                            }`}
-                                        />
-                                    </button>
-                                </div>
-                            );
-                        })}
-                    </div>
-                </SectionCard>
             </div>
 
-            {/* COLUMNA 3: Dispositivo / Actualizaciones */}
+            {/* COLUMNA 3: Actualizaciones + Notificaciones (columnas balanceadas sin huecos) */}
             <div className="space-y-4 min-w-0">
                 <SectionCard
                     icon={isNubeAccountsEnabled() ? RefreshCw : Fingerprint}
@@ -731,14 +679,6 @@ export default function SettingsTabSistema({
                                     </div>
 
                                     <div className="flex flex-wrap items-center gap-2">
-                                        <button
-                                            type="button"
-                                            data-testid="lan-settings-open-center"
-                                            onClick={() => triggerManualUpdateCheck()}
-                                            className="px-3 py-2 min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] font-bold text-slate-600 dark:text-slate-300 transition-colors cursor-pointer whitespace-nowrap"
-                                        >
-                                            Ver detalles
-                                        </button>
                                         <button
                                             type="button"
                                             data-testid="check-update"
@@ -861,6 +801,63 @@ export default function SettingsTabSistema({
                             </p>
                         </div>
                     )}
+                </SectionCard>
+
+                {/* Notificaciones: control granular para evitar ruido en caja */}
+                <SectionCard icon={Bell} title="Notificaciones" subtitle="Avisos en caja y escritorio" iconColor="text-amber-500">
+                    <div className="space-y-2.5" data-testid="settings-notifications-card">
+                        {[
+                            {
+                                key: 'stockAlerts',
+                                label: 'Avisar al agotarse un producto vendido',
+                                desc: 'Solo avisa cuando un producto recién vendido llega a 0 o baja de su mínimo.',
+                            },
+                            ...(notifPrefs.stockAlerts ? [{
+                                key: 'stockAlertsAdminOnly',
+                                label: 'Solo para dueño / administrador',
+                                desc: 'Oculta los avisos de reposición mientras cobra un cajero.',
+                            }] : []),
+                            {
+                                key: 'cierreReminder',
+                                label: 'Recordatorio de cierre de caja (7:00 p. m.)',
+                                desc: 'Un aviso diario al final de la jornada si hubo ventas.',
+                            },
+                            {
+                                key: 'silenceOsWhenVisible',
+                                label: 'Sin avisos de Windows con la app abierta',
+                                desc: 'Usa avisos discretos arriba para no tapar el botón COBRAR.',
+                            },
+                        ].map((item) => {
+                            const checked = Boolean(notifPrefs[item.key]);
+                            return (
+                                <div
+                                    key={item.key}
+                                    className="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800"
+                                >
+                                    <div className="min-w-0">
+                                        <p className="text-xs font-bold text-slate-700 dark:text-slate-200 leading-tight">{item.label}</p>
+                                        <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">{item.desc}</p>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        role="switch"
+                                        aria-checked={checked}
+                                        aria-label={item.label}
+                                        onClick={() => toggleNotifPref(item.key)}
+                                        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 ${
+                                            checked ? 'bg-brand' : 'bg-slate-300 dark:bg-slate-700'
+                                        }`}
+                                    >
+                                        <span
+                                            className={`pointer-events-none inline-block h-5 w-5 rounded-full bg-white shadow transition-transform ${
+                                                checked ? 'translate-x-5' : 'translate-x-0'
+                                            }`}
+                                        />
+                                    </button>
+                                </div>
+                            );
+                        })}
+                    </div>
                 </SectionCard>
             </div>
 

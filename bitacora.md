@@ -1629,3 +1629,19 @@
 - Nuevo `tests/dailyCloudBackup.test.js`: pruebas de armado seguro sin credenciales y deduplicación diaria.
 **Verificación:** `bunx vitest run` (17/17 en verde), `bunx eslint --quiet` (0 errores), `bunx tsc --noEmit` en `estacion-precios-al-dia` (0 errores), despliegue real de `preciosaldia-app` con R2 y prueba en vivo 5/5 (`upload` → `list` → `share-code` → `claim` en `/api/share` → `download` `.json.gz`).
 - Release `v2.3.41`: versión actualizada en `desktop/package.json`, `AGENT.md` y `docs/ESTADO-ACTUAL.md` (activación online de licencia por QR móvil→PC, transferencia/respaldo híbrido por código o archivo, respaldo diario automático en Cloudflare R2 y entrega asistida de respaldos desde la Estación).
+
+
+## 2026-12-13 — Auditoría y limpieza de Ajustes › Sistema (nube destacada, 3 columnas parejas)
+
+**Contexto:** el dueño pidió auditar *Ajustes › Sistema*, destacar el botón para subir respaldo a la nube, quitar lo que sobraba y equilibrar el orden de la pantalla.
+**Cambios:**
+- `src/components/Settings/tabs/SettingsTabSistema.jsx`:
+  - Renombrada la tarjeta principal a **Respaldos y copias**, con semáforo unificado (toma en cuenta tanto la copia diaria en la nube como el respaldo local) y un bloque destacado para **Copia automática en la nube** con botón principal `min-h-[44px]` **«Subir respaldo a la nube ahora»**.
+  - Eliminada la tarjeta **Salud del sistema** (`SystemHealthPanel`) de la vista principal (en modo LAN mostraba 3 campos en *«Sin datos»* y cargaba la columna central).
+  - Equilibradas las 3 columnas: **Columna 1** (*Respaldos y copias*), **Columna 2** (*Apariencia*), **Columna 3** (*Actualizaciones* + *Notificaciones* debajo, eliminando el hueco vacío).
+  - En *Actualizaciones*: eliminado el botón redundante *«Ver detalles»*, dejando un solo botón claro **«Buscar actualizaciones»**.
+- `src/nube/NubeAccountReset.jsx`: en modo LAN, la *Zona de peligro · Reiniciar la cuenta* pide directamente el **PIN de dueño (Caja Principal)** sin el selector innecesario de *Correo y contraseña* y sin menciones heredadas a *«sedes»*.
+**Verificación:** pruebas unitarias de Sistema y Zona de peligro, `eslint --quiet`, `bun run docs:check` y `bun run build`.
+
+- Presencia en vivo y versión para la Estación de Licencias: creada y aplicada migración `supabase/lan/007_lan_live_presence.sql` (`last_seen_at` en `lan_cloud_accounts` actualizado máx. 1 vez cada 45 s desde `lan_bridge_claim_commands` sin consumo extra) y añadido `appVersion` en `desktop/server/lanDb.mjs` (`buildSupervisorSnapshot`). En `estacion-precios-al-dia`: nueva **Ficha Completa del Cliente y Licencia** (`business-detail-drawer.tsx`, `getBusinessLiveDetailAction`, `updateLanLicenseAction`) con estado **En línea ahora**, lista de cajas conectadas, versión instalada, edición profunda (datos administrativos al instante o re-firma RSA automática) e historial.
+- Release `v2.3.42`: versión actualizada en `desktop/package.json`, `AGENT.md` y `docs/ESTADO-ACTUAL.md` (*Ajustes › Sistema* limpia y balanceada en 3 columnas con botón destacado para subir respaldo a la nube, Zona de peligro solo con PIN en LAN, presencia en tiempo real y envío de versión instalada `appVersion` para la Estación).

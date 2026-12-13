@@ -19,6 +19,14 @@ const scryptAsync = promisify(crypto.scrypt);
 export const DEFAULT_LAN_MASTER_KEY = '24457713';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+let LAN_APP_VERSION = null;
+try {
+    const pkgPath = path.resolve(__dirname, '../package.json');
+    const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+    if (pkg?.version) LAN_APP_VERSION = String(pkg.version);
+} catch {
+    LAN_APP_VERSION = null;
+}
 
 const SUPABASE_SHIM = `
 create schema if not exists extensions;
@@ -1840,6 +1848,7 @@ export async function createLanDb({
                 return {
                     accountId: acc.id,
                     accountName: acc.name,
+                    appVersion: LAN_APP_VERSION,
                     generatedAt: new Date().toISOString(),
                     daySummary: daySummary.rows,
                     sales: sales.rows,
