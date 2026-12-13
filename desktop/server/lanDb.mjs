@@ -851,6 +851,29 @@ export async function createLanDb({
                 });
             }
         }
+        // Sincronizar el nombre oficial de la cuenta (`public.accounts.name`) cuando se guarda
+        // `business_name` desde Ajustes → Negocio (`pdn_business_config_v1`).
+        if ((safeFn === 'push_records' || safeFn === 'push_records_v2') && args?.p_collection === 'settings') {
+            const pushedList = Array.isArray(args?.p_records)
+                ? args.p_records
+                : (Array.isArray(args?.p_items) ? args.p_items : []);
+            const bizCfg = pushedList.find((item) => (item?.id || item?.record_id) === 'pdn_business_config_v1');
+            const nextBizName = String(bizCfg?.data?.business_name ?? '').trim().slice(0, 80);
+            if (nextBizName) {
+                try {
+                    const targetAccountId = syncRows[0]?.account_id
+                        || (await db.query('select id from public.accounts order by created_at asc limit 1')).rows[0]?.id;
+                    if (targetAccountId) {
+                        await db.query(
+                            'update public.accounts set name = $2 where id = $1 and name is distinct from $2',
+                            [targetAccountId, nextBizName],
+                        );
+                    }
+                } catch {
+                    // No interrumpir el guardado de ajustes si falla la sincronización del nombre
+                }
+            }
+        }
         const isShiftRpc = safeFn === 'open_shared_cash_shift'
             || safeFn === 'close_shared_cash_shift'
             || safeFn === 'open_cash_shift'

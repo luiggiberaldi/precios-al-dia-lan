@@ -386,9 +386,27 @@ export function MemberPickerScreen({ status, members, onPick, onManage, onSignOu
         };
     }, []);
 
+    const [savedBusinessName, setSavedBusinessName] = useState(() => {
+        try { return String(localStorage.getItem('business_name') || '').trim(); } catch { return ''; }
+    });
+    useEffect(() => {
+        if (typeof window === 'undefined') return undefined;
+        const refresh = (e) => {
+            if (e?.detail?.key && e.detail.key !== 'business_name') return;
+            try { setSavedBusinessName(String(localStorage.getItem('business_name') || '').trim()); } catch { /* noop */ }
+        };
+        window.addEventListener('app_storage_update', refresh);
+        window.addEventListener('storage', refresh);
+        return () => {
+            window.removeEventListener('app_storage_update', refresh);
+            window.removeEventListener('storage', refresh);
+        };
+    }, []);
+
     const displayVersion = desktopUpdate?.currentVersion || import.meta.env.VITE_APP_VERSION;
+    const displayBusinessName = savedBusinessName || loc.business;
     const chips = [
-        loc.business && { icon: Store, text: loc.business, testId: 'nube-loc-business' },
+        displayBusinessName && { icon: Store, text: displayBusinessName, testId: 'nube-loc-business' },
         loc.sede && { icon: MapPin, text: loc.sede, testId: 'nube-loc-sede' },
         loc.device && { icon: status?.device?.role === 'consulta' ? Smartphone : Monitor, text: loc.device, testId: 'nube-loc-device' },
     ].filter(Boolean);

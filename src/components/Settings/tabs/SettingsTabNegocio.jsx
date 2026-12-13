@@ -25,7 +25,7 @@ export default function SettingsTabNegocio({
         <div className="cq-grid cq-3 items-start">
             {/* Mi Negocio */}
             <div className="col-span-full">
-                <SectionCard icon={Store} title="Mi Negocio" subtitle="Datos que aparecen en tickets" iconColor="text-brand">
+                <SectionCard icon={Store} title="Mi Negocio" subtitle="Datos que aparecen en la entrada, tickets y reportes" iconColor="text-brand">
                     <div className="space-y-4">
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                         <div>
