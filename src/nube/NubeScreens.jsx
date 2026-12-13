@@ -11,6 +11,7 @@ import {
 import { NUBE_BRAND } from './brand';
 import { isLanModeEnabled, getElectronUpdaterApi, triggerManualUpdateCheck } from '../lan/lanConfig';
 import LoginAvatar, { getRoleVisual } from '../components/security/LoginAvatar';
+import { CardBody, CardContainer, CardItem } from '../components/ui/3d-card';
 import { SeasonalBackground, SeasonalGreetingPill, SeasonalThemeSelector, AvatarSeasonalAccessory } from '../components/security/SeasonalBackdrop';
 import { SEASONAL_THEMES_ENABLED, useSeasonalTheme } from '../theme/seasonalThemes';
 import { toAppRole } from './accountService';
@@ -274,7 +275,7 @@ export function RegisterDeviceScreen({ account, sedes, devices = [], license = n
 
 const titleCase = (s) => String(s || '').toLowerCase().split(' ').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
 
-/** Tarjeta táctil de empleado: paleta unificada por rol, emblema recortado y 2 iniciales limpias. */
+/** Tarjeta 3D pulida de empleado: avatar flotante con profundidad, paleta unificada por rol y nombre en 2 líneas. */
 export function NubeMemberCard({ member, onClick, avatarAccessory = null }) {
     const appRole = toAppRole(member.role);
     const visual = getRoleVisual(appRole);
@@ -284,20 +285,30 @@ export function NubeMemberCard({ member, onClick, avatarAccessory = null }) {
             onClick={onClick}
             data-testid={`nube-member-${member.id}`}
             aria-label={`${member.display_name}, ${roleLabel(member.role)}`}
-            className="group relative flex flex-col items-center justify-start w-full min-w-[144px] sm:w-[176px] rounded-[24px] bg-white/95 dark:bg-slate-900/95 border border-slate-200/80 dark:border-slate-800 px-4 pt-6 pb-5 shadow-[0_4px_16px_rgba(15,23,42,0.05)] hover:shadow-[0_12px_28px_rgba(1,105,111,0.12)] hover:border-brand/35 dark:hover:border-brand/40 hover:-translate-y-1 active:translate-y-0 active:scale-[0.97] transition-all duration-200 cursor-pointer outline-none focus-visible:ring-4 focus-visible:ring-brand/30"
+            className="cursor-pointer outline-none focus-visible:ring-4 focus-visible:ring-brand/30 rounded-3xl px-2 py-1 active:scale-95 transition-transform duration-200 min-w-[136px] sm:min-w-[152px]"
         >
-            <div className="relative mb-4 transition-transform duration-200 group-hover:scale-[1.03]">
-                <LoginAvatar user={{ nombre: member.display_name, rol: appRole }} showBadge />
-                <AvatarSeasonalAccessory accessory={avatarAccessory} />
-            </div>
-            <div className="text-center w-full space-y-1.5">
-                <h3 className="text-[15px] sm:text-base font-extrabold text-slate-800 dark:text-white leading-snug line-clamp-2 break-words w-full">
-                    {titleCase(member.display_name)}
-                </h3>
-                <span className={`inline-block px-2.5 py-0.5 rounded-full border text-[10px] font-black uppercase tracking-[0.14em] ${visual.pill}`}>
-                    {roleLabel(member.role)}
-                </span>
-            </div>
+            <CardContainer className="inter-var py-0">
+                <CardBody className="relative group/card w-auto h-auto rounded-xl p-0 border-transparent bg-transparent">
+                    <CardItem translateZ="85" rotateX={8} rotateZ={-3} className="w-full flex justify-center">
+                        <div className="relative">
+                            <div className="absolute inset-0 bg-black/20 rounded-3xl translate-y-4 translate-x-2 blur-xl" />
+                            <div className={`absolute inset-0 rounded-2xl translate-y-2 translate-x-1 ${visual.depth}`} />
+                            <div className="relative z-10">
+                                <LoginAvatar user={{ nombre: member.display_name, rol: appRole }} showBadge />
+                                <AvatarSeasonalAccessory accessory={avatarAccessory} />
+                            </div>
+                        </div>
+                    </CardItem>
+                    <CardItem translateZ="55" className="text-center w-full mt-6 space-y-1.5">
+                        <h3 className="text-base sm:text-lg font-extrabold text-slate-800 dark:text-white drop-shadow-sm leading-snug line-clamp-2 break-words max-w-[10.5rem] mx-auto">
+                            {titleCase(member.display_name)}
+                        </h3>
+                        <span className={`inline-block px-2.5 py-0.5 rounded-full border text-[10px] font-black uppercase tracking-[0.14em] ${visual.pill}`}>
+                            {roleLabel(member.role)}
+                        </span>
+                    </CardItem>
+                </CardBody>
+            </CardContainer>
         </button>
     );
 }

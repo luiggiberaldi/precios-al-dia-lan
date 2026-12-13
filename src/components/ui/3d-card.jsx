@@ -4,6 +4,10 @@ import React, { createContext, useState, useContext, useRef, useEffect } from "r
 
 const MouseEnterContext = createContext(undefined);
 
+const prefersReducedMotion = () =>
+    typeof window !== "undefined"
+    && Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
+
 export const CardContainer = ({
     children,
     className,
@@ -13,15 +17,16 @@ export const CardContainer = ({
     const [isMouseEntered, setIsMouseEntered] = useState(false);
 
     const handleMouseMove = (e) => {
-        if (!containerRef.current) return;
+        if (!containerRef.current || prefersReducedMotion()) return;
         const { left, top, width, height } =
             containerRef.current.getBoundingClientRect();
-        const x = (e.clientX - left - width / 2) / 10;
-        const y = (e.clientY - top - height / 2) / 10;
+        const x = (e.clientX - left - width / 2) / 12;
+        const y = (e.clientY - top - height / 2) / 12;
         containerRef.current.style.transform = `rotateY(${x}deg) rotateX(${y}deg)`;
     };
 
     const handleMouseEnter = () => {
+        if (prefersReducedMotion()) return;
         setIsMouseEntered(true);
     };
 
@@ -34,15 +39,15 @@ export const CardContainer = ({
     return (
         <MouseEnterContext.Provider value={[isMouseEntered, setIsMouseEntered]}>
             <div
-                className={`py-5 flex items-center justify-center ${containerClassName || ''}`}
-                style={{ perspective: "600px" }}
+                className={`py-4 flex items-center justify-center ${containerClassName || ''}`}
+                style={{ perspective: "700px" }}
             >
                 <div
                     ref={containerRef}
                     onMouseEnter={handleMouseEnter}
                     onMouseMove={handleMouseMove}
                     onMouseLeave={handleMouseLeave}
-                    className={`flex items-center justify-center relative transition-all duration-200 ease-linear ${className || ''}`}
+                    className={`flex items-center justify-center relative transition-transform duration-200 ease-out ${className || ''}`}
                     style={{ transformStyle: "preserve-3d" }}
                 >
                     {children}
@@ -83,7 +88,7 @@ export const CardItem = ({
 
     const handleAnimations = () => {
         if (!ref.current) return;
-        if (isMouseEntered) {
+        if (isMouseEntered && !prefersReducedMotion()) {
             ref.current.style.transform = `translateX(${translateX}px) translateY(${translateY}px) translateZ(${translateZ}px) rotateX(${rotateX}deg) rotateY(${rotateY}deg) rotateZ(${rotateZ}deg)`;
         } else {
             ref.current.style.transform = `translateX(0px) translateY(0px) translateZ(0px) rotateX(0deg) rotateY(0deg) rotateZ(0deg)`;

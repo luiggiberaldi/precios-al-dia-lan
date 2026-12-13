@@ -1596,3 +1596,5 @@
 - `src/components/security/LoginPinModal.jsx`: botón cerrar ampliado a `44×44 px` y enlace claro **Cambiar de usuario** debajo del teclado numérico.
 **Verificación:** `vitest` (`lockScreenBento`, `nubeTeamScreens`, `lanOfflineBoot`, `lanUiFlujos`, `memberFormRolePack` — 32/32 OK), `bun run lint` (0 errores), `bun run build` y `bun run docs:check`.
 - Release `v2.3.37`: versión actualizada en `desktop/package.json`, `AGENT.md` y `docs/ESTADO-ACTUAL.md` (logo vectorial nítido `brand-mark.svg` e ícono multi-resolución Windows/PWA + mejora visual y táctil de tarjetas de usuarios en entrada, bloqueo y ajustes).
+- Restaurado efecto «3D Pulido» en `src/components/security/UserCard.jsx`, `src/nube/NubeScreens.jsx` (`NubeMemberCard`) y `src/components/ui/3d-card.jsx`: recupera el avatar flotante 3D interactivo con capas de profundidad, conservando nombres en 2 líneas, centrado de 1 usuario, paleta unificada, respuesta táctil `active:scale-95` y respeto automático a `prefers-reduced-motion`.
+- Release `v2.3.38`: versión actualizada en `desktop/package.json`, `AGENT.md` y `docs/ESTADO-ACTUAL.md` (tarjetas de usuarios «3D Pulido» en entrada y bloqueo).
