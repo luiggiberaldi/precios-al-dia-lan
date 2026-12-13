@@ -1,6 +1,6 @@
 import { saleSellerName, formatSaleCode } from './saleHistoryInfo';
 import { getLocalISODate } from './dateHelpers';
-import { mulR, round2 } from './dinero';
+import { mulR, divR, round0, round2 } from './dinero';
 
 function parseTimeToMinutes(hhmm) {
     if (!hhmm || typeof hhmm !== 'string') return null;
@@ -139,6 +139,106 @@ export function buildSalesCsv(sales = [], { bcvRate = 0 } = {}) {
             CSV_MONEY_FMT.format(totalUsd),
             CSV_MONEY_FMT.format(totalBs),
             estado,
+        ].map(escapeCsvCell).join(',');
+    });
+
+    return `\uFEFF${[headers.map(escapeCsvCell).join(','), ...rows].join('\r\n')}`;
+}
+
+const LIBRO_SALE_TYPES = new Set(['VENTA', 'VENTA_FIADA', 'VENTA_CASHEA']);
+
+/**
+ * Construye el Libro de Ventas en CSV (UTF-8 con BOM, compatible con Excel)
+ * con las columnas fiscales estándar de Venezuela (Providencia SNAT/2026/00093):
+ * Fecha, Hora, N° Comprobante, N° Control, RIF/C.I., Cliente, Exento, Base, % IVA, IVA, IGTF, Total Bs, Total USD, Tasa BCV, Estatus.
+ * Las ventas anuladas permanecen listadas con montos en 0 para preservar la secuencia correlativa.
+ */
+export function buildLibroVentasCsv(sales = [], { bcvRate = 0 } = {}) {
+    const headers = [
+        'Fecha',
+        'Hora',
+        'N° Comprobante',
+        'N° Control',
+        'RIF / C.I.',
+        'Cliente / Razón Social',
+        'Ventas Exentas (Bs)',
+        'Base Imponible (Bs)',
+        '% IVA',
+        'IVA (Bs)',
+        'IGTF (Bs)',
+        'Total Factura (Bs)',
+        'Total USD',
+        'Tasa BCV',
+        'Estatus',
+    ];
+
+    const list = (Array.isArray(sales) ? sales : [])
+        .filter((s) => s && LIBRO_SALE_TYPES.has(s.tipo || 'VENTA'))
+        .slice()
+        .sort((a, b) => new Date(a.timestamp || 0) - new Date(b.timestamp || 0));
+
+    const rows = list.map((s) => {
+        const d = s?.timestamp ? new Date(s.timestamp) : null;
+        const validDate = d && !Number.isNaN(d.getTime());
+        const fecha = validDate ? getLocalISODate(d) : '';
+        const hora = validDate
+            ? `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`
+            : '';
+        const isVoid = s?.status === 'ANULADA';
+        const rate = Number(s?.rate) > 0 ? Number(s.rate) : (Number(bcvRate) > 0 ? Number(bcvRate) : 0);
+        const totalUsd = isVoid ? 0 : round2(Number(s?.totalUsd) || 0);
+        const rawBs = Number(s?.totalBs);
+        const totalBs = isVoid
+            ? 0
+            : (Number.isFinite(rawBs) && rawBs > 0 ? round2(rawBs) : round2(mulR(totalUsd, rate)));
+
+        let exemptBs = 0;
+        let baseBs = 0;
+        let ivaBs = 0;
+        let ivaPct = '0%';
+        const igtfBs = isVoid
+            ? 0
+            : (Number(s?.igtfBs) > 0
+                ? round2(Number(s.igtfBs))
+                : (Number(s?.igtfUsd) > 0 ? round2(mulR(Number(s.igtfUsd), rate)) : 0));
+
+        if (!isVoid) {
+            const b = s?.ivaBreakdown;
+            if (b && Array.isArray(b.groups)) {
+                exemptBs = round2(Number(b.exemptBs) || 0);
+                baseBs = round2(b.groups.reduce((acc, g) => acc + (Number(g.baseBs) || 0), 0));
+                ivaBs = round2(b.groups.reduce((acc, g) => acc + (Number(g.ivaBs) || 0), 0));
+                const rates = b.groups.filter((g) => Number(g.rate) > 0).map((g) => `${g.rate}%`);
+                ivaPct = rates.length > 0 ? rates.join(' / ') : '0%';
+            } else if (Number(s?.ivaUsd) > 0) {
+                const ivaU = round2(Number(s.ivaUsd));
+                const baseU = round2(s?.baseUsd != null ? Number(s.baseUsd) : Math.max(0, totalUsd - ivaU - (Number(s?.igtfUsd) || 0)));
+                baseBs = round2(mulR(baseU, rate));
+                ivaBs = round2(s?.ivaBs != null ? Number(s.ivaBs) : mulR(ivaU, rate));
+                const inferred = baseU > 0 ? round0(mulR(divR(ivaU, baseU), 100)) : 0;
+                ivaPct = inferred > 0 ? `${inferred}%` : '16%';
+            } else {
+                // Venta registrada sin IVA activo: se refleja en Exento para cuadrar el total del libro.
+                exemptBs = round2(Math.max(0, totalBs - igtfBs));
+            }
+        }
+
+        return [
+            fecha,
+            hora,
+            formatSaleCode(s),
+            s?.fiscalControlNumber || '',
+            s?.customerDocument || '',
+            s?.customerName || s?.clientName || 'Consumidor Final',
+            CSV_MONEY_FMT.format(exemptBs),
+            CSV_MONEY_FMT.format(baseBs),
+            ivaPct,
+            CSV_MONEY_FMT.format(ivaBs),
+            CSV_MONEY_FMT.format(igtfBs),
+            CSV_MONEY_FMT.format(totalBs),
+            CSV_MONEY_FMT.format(totalUsd),
+            CSV_MONEY_FMT.format(rate),
+            isVoid ? 'Anulada' : 'Activa',
         ].map(escapeCsvCell).join(',');
     });
 

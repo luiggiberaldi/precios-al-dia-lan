@@ -22,6 +22,7 @@ import { RateProvider } from './context/RateContext';
 import { ProductProvider } from './context/ProductContext';
 import { CartProvider, useCart } from './context/CartContext';
 import PremiumGuard from './components/security/PremiumGuard';
+import LicenseExpiryBanner from './components/security/LicenseExpiryBanner';
 import TermsOverlay from './components/TermsOverlay';
 import ErrorBoundary from './components/ErrorBoundary';
 import { useOfflineQueue } from './hooks/useOfflineQueue';
@@ -223,7 +224,7 @@ export default function App() {
 
   const lastClickTimeRef = useRef(0);
 
-  const { rates, rateDiscrepancyWarning } = useRates();
+  const { rates, rateDiscrepancyWarning, updateData, loading: ratesLoading } = useRates();
 
   // Purge old audit log entries on startup
   useEffect(() => { purgeOldEntries(); }, []);
@@ -403,7 +404,7 @@ export default function App() {
   if (isMonitorMode) {
     return (
       <ErrorBoundary>
-        <RateProvider rates={rates} rateDiscrepancyWarning={rateDiscrepancyWarning}>
+        <RateProvider rates={rates} rateDiscrepancyWarning={rateDiscrepancyWarning} updateData={updateData} ratesLoading={ratesLoading}>
           <ProductProvider rates={rates} rateDiscrepancyWarning={rateDiscrepancyWarning}>
             <ImagePrecacheRunner />
             <Suspense fallback={<div className="flex-1 flex items-center justify-center p-6 text-slate-500 font-bold">Cargando monitor...</div>}>
@@ -540,7 +541,7 @@ export default function App() {
       )}
 
 
-      <RateProvider rates={rates} rateDiscrepancyWarning={rateDiscrepancyWarning}>
+      <RateProvider rates={rates} rateDiscrepancyWarning={rateDiscrepancyWarning} updateData={updateData} ratesLoading={ratesLoading}>
       <CartProvider>
       <ProductProvider>
         {/* OFFLINE-IMG: precalienta el cache del SW con TODAS las imágenes del inventario */}
@@ -567,6 +568,8 @@ export default function App() {
           onClick={handleLogoClick}
           title="Ssshh..."
         ></div>
+
+        <LicenseExpiryBanner />
 
         {/* Vistas principales montadas en el mismo ciclo de render sin esqueletos intermedios */}
         <div className={`flex-1 min-h-0 flex flex-col overflow-hidden ${activeTab === 'ventas' ? '' : 'hidden'}`}>

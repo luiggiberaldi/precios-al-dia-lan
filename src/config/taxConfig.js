@@ -1,21 +1,27 @@
-// Configuración fiscal (IVA). Fase 1 del plan 2026-10-13-iva-configurable-plan.md.
+// Configuración fiscal (IVA + IGTF).
 //
 // - IVA general editable desde Ajustes; 16% de fábrica.
 // - Cada producto puede tener `ivaRate` propio: undefined/null = usar la general, 0 = exento.
 // - `ivaEnabled` arranca en false: no cambia ningún total hasta que el dueño lo active.
 // - `ivaIncluded`: los precios ya traen el IVA. El total no cambia; el IVA se saca del
 //   precio (base = precio / (1 + %)). En false (de fábrica) el IVA se suma encima.
+// - `igtfEnabled`: apagado de fábrica (solo Sujetos Pasivos Especiales). Cuando está activo,
+//   aplica `igtfRate` (3% por defecto) únicamente sobre el monto pagado en divisas (USD/COP).
 
 import { notifyBusinessConfigChanged } from '../nube/businessConfigSync';
+import { mulR, round2, sumR } from '../utils/dinero';
 
 const TAX_CONFIG_KEY = 'tax_config_v1';
 
 export const IVA_FACTORY_RATE = 16;
+export const IGTF_FACTORY_RATE = 3;
 
 export const DEFAULT_TAX_CONFIG = Object.freeze({
     ivaEnabled: false,
     ivaRate: IVA_FACTORY_RATE,
     ivaIncluded: false,
+    igtfEnabled: false,
+    igtfRate: IGTF_FACTORY_RATE,
 });
 
 /** Devuelve un número válido entre 0 y 100, o null si la entrada no es válida. */
@@ -29,11 +35,56 @@ export function normalizeIvaRate(value) {
 /** Normaliza una configuración cruda (de localStorage o de entrada) a una válida. */
 export function sanitizeTaxConfig(raw) {
     const rate = normalizeIvaRate(raw?.ivaRate);
+    const igtfRate = normalizeIvaRate(raw?.igtfRate);
     return {
         ivaEnabled: raw?.ivaEnabled === true,
         ivaRate: rate ?? IVA_FACTORY_RATE,
         ivaIncluded: raw?.ivaIncluded === true,
+        igtfEnabled: raw?.igtfEnabled === true,
+        igtfRate: igtfRate ?? IGTF_FACTORY_RATE,
     };
+}
+
+/** Determina si un pago corresponde a moneda extranjera gravable con IGTF (USD/COP, excluye Bs, crédito interno y Cashea). */
+export function isForeignCurrencyPayment(payment) {
+    if (!payment) return false;
+    if (payment.isInternalCredit || payment.methodId === 'saldo_favor' || payment.currency === 'INTERNAL_CREDIT') return false;
+    if (payment.isCashea || payment.methodId === 'cashea') return false;
+    const curr = String(payment.currency || payment.tipo || '').toUpperCase();
+    if (curr === 'BS') return false;
+    if (curr === 'USD' || curr === 'DIVISA' || curr === 'COP') return true;
+    return false;
+}
+
+/**
+ * Calcula el IGTF (3% por defecto) únicamente sobre la porción pagada en divisas,
+ * con techo en el subtotal de la venta (el vuelto entregado no genera IGTF).
+ */
+export function computeIgtfSummary({ payments = [], saleSubtotalUsd = 0, rate = 0, taxConfig = loadTaxConfig() } = {}) {
+    const cfg = sanitizeTaxConfig(taxConfig);
+    if (!cfg.igtfEnabled || cfg.igtfRate <= 0) {
+        return { enabled: false, rate: cfg.igtfRate, baseUsd: 0, igtfUsd: 0, igtfBs: 0 };
+    }
+    const list = Array.isArray(payments) ? payments : [];
+    const divisaPaidUsd = sumR(
+        list
+            .filter(isForeignCurrencyPayment)
+            .map((p) => {
+                const n = Number(p?.amountUsd);
+                return Number.isFinite(n) && n > 0 ? n : 0;
+            }),
+    );
+    const capUsd = Number.isFinite(Number(saleSubtotalUsd)) && Number(saleSubtotalUsd) > 0
+        ? round2(Number(saleSubtotalUsd))
+        : 0;
+    const baseUsd = round2(Math.min(divisaPaidUsd, capUsd));
+    if (baseUsd <= 0) {
+        return { enabled: true, rate: cfg.igtfRate, baseUsd: 0, igtfUsd: 0, igtfBs: 0 };
+    }
+    const igtfUsd = round2(mulR(baseUsd, cfg.igtfRate / 100));
+    const safeRate = Number.isFinite(Number(rate)) && Number(rate) > 0 ? Number(rate) : 0;
+    const igtfBs = safeRate > 0 ? round2(mulR(igtfUsd, safeRate)) : 0;
+    return { enabled: true, rate: cfg.igtfRate, baseUsd, igtfUsd, igtfBs };
 }
 
 /**

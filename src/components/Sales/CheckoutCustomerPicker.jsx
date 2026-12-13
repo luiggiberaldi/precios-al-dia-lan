@@ -3,6 +3,7 @@ import { matchesSearch as matchesSearchFields } from '../../utils/searchMatch';
 import { ChevronDown, UserPlus, Check, Search, X, User } from 'lucide-react';
 import { formatBs } from '../../utils/calculatorUtils';
 import { customerBalanceChip } from '../../utils/customerBalanceText';
+import { FISCAL_DOC_PREFIXES, joinFiscalDoc, normalizeOptionalEmail } from '../../utils/fiscalDocument';
 
 const AVATAR_COLORS = [
     'bg-brand-light text-brand-dark dark:bg-surface-800/40 dark:text-brand',
@@ -52,8 +53,10 @@ export default function CheckoutCustomerPicker({
     const [showNewCustomerForm, setShowNewCustomerForm] = useState(false);
     const [search, setSearch] = useState('');
     const [newClientName, setNewClientName] = useState('');
+    const [newClientDocPrefix, setNewClientDocPrefix] = useState('V');
     const [newClientDocument, setNewClientDocument] = useState('');
     const [newClientPhone, setNewClientPhone] = useState('');
+    const [newClientEmail, setNewClientEmail] = useState('');
     const [savingClient, setSavingClient] = useState(false);
     const searchRef = useRef(null);
     const nameRef = useRef(null);
@@ -62,7 +65,7 @@ export default function CheckoutCustomerPicker({
     const hasDebt = Number(selectedCustomer?.deuda) > 0.01;
 
     const filteredCustomers = customers.filter(c =>
-        matchesSearchFields([c.name, c.documentId, c.code, c.phone], search)
+        matchesSearchFields([c.name, c.documentId, c.code, c.phone, c.email], search)
     );
 
     useEffect(() => {
@@ -76,7 +79,7 @@ export default function CheckoutCustomerPicker({
             setShowCustomerPicker(false);
             setSearch('');
             setShowNewCustomerForm(false);
-            setNewClientName(''); setNewClientDocument(''); setNewClientPhone('');
+            setNewClientName(''); setNewClientDocPrefix('V'); setNewClientDocument(''); setNewClientPhone(''); setNewClientEmail('');
         } else {
             setShowCustomerPicker(true);
         }
@@ -97,7 +100,7 @@ export default function CheckoutCustomerPicker({
 
     const cancelNewForm = () => {
         setShowNewCustomerForm(false);
-        setNewClientName(''); setNewClientDocument(''); setNewClientPhone('');
+        setNewClientName(''); setNewClientDocPrefix('V'); setNewClientDocument(''); setNewClientPhone(''); setNewClientEmail('');
         setTimeout(() => searchRef.current?.focus(), 60);
     };
 
@@ -105,9 +108,11 @@ export default function CheckoutCustomerPicker({
         if (!newClientName.trim() || !onCreateCustomer) return;
         setSavingClient(true);
         try {
-            const newCustomer = await onCreateCustomer(newClientName.trim(), newClientDocument.trim(), newClientPhone.trim());
-            setSelectedCustomerId(newCustomer.id);
-            setNewClientName(''); setNewClientDocument(''); setNewClientPhone('');
+            const fullDoc = joinFiscalDoc(newClientDocPrefix, newClientDocument);
+            const cleanEmail = normalizeOptionalEmail(newClientEmail);
+            const newCustomer = await onCreateCustomer(newClientName.trim(), fullDoc, newClientPhone.trim(), cleanEmail);
+            if (newCustomer) setSelectedCustomerId(newCustomer.id);
+            setNewClientName(''); setNewClientDocPrefix('V'); setNewClientDocument(''); setNewClientPhone(''); setNewClientEmail('');
             setShowNewCustomerForm(false);
             setShowCustomerPicker(false);
             setSearch('');
@@ -229,14 +234,28 @@ export default function CheckoutCustomerPicker({
                                     <label className="block text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">
                                         Cédula / RIF
                                     </label>
-                                    <input
-                                        type="text"
-                                        placeholder="V-12345678"
-                                        value={newClientDocument}
-                                        onChange={e => setNewClientDocument(e.target.value.toUpperCase())}
-                                        onKeyDown={e => e.key === 'Enter' && handleCreateClient()}
-                                        className="w-full text-sm bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-slate-700 dark:text-white outline-none focus:ring-2 focus:ring-brand/40 focus:border-brand transition-all uppercase"
-                                    />
+                                    <div className="flex items-center bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus-within:ring-2 focus-within:ring-brand/40 focus-within:border-brand transition-all overflow-hidden">
+                                        <div className="flex items-center gap-0.5 pl-1 pr-1 py-1 border-r border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 shrink-0">
+                                            {FISCAL_DOC_PREFIXES.slice(0, 4).map(p => (
+                                                <button
+                                                    key={p}
+                                                    type="button"
+                                                    onClick={() => setNewClientDocPrefix(p)}
+                                                    className={`w-6 h-7 rounded-lg text-[10px] font-black transition-all ${newClientDocPrefix === p ? 'bg-brand text-white shadow-xs' : 'text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-800'}`}
+                                                >
+                                                    {p}
+                                                </button>
+                                            ))}
+                                        </div>
+                                        <input
+                                            type="text"
+                                            placeholder="12345678"
+                                            value={newClientDocument}
+                                            onChange={e => setNewClientDocument(e.target.value.toUpperCase().replace(/^[VJEGP]\s*-?\s*/, ''))}
+                                            onKeyDown={e => e.key === 'Enter' && handleCreateClient()}
+                                            className="flex-1 min-w-0 bg-transparent px-2 py-2.5 text-sm text-slate-700 dark:text-white outline-none uppercase"
+                                        />
+                                    </div>
                                 </div>
                                 <div>
                                     <label className="block text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">
@@ -254,6 +273,20 @@ export default function CheckoutCustomerPicker({
                                         />
                                     </div>
                                 </div>
+                            </div>
+
+                            <div>
+                                <label className="block text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">
+                                    Correo (opcional · para facturas digitales)
+                                </label>
+                                <input
+                                    type="email"
+                                    placeholder="cliente@correo.com"
+                                    value={newClientEmail}
+                                    onChange={e => setNewClientEmail(e.target.value)}
+                                    onKeyDown={e => e.key === 'Enter' && handleCreateClient()}
+                                    className="w-full text-sm bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-slate-700 dark:text-white outline-none focus:ring-2 focus:ring-brand/40 focus:border-brand transition-all"
+                                />
                             </div>
 
                             {/* Actions */}

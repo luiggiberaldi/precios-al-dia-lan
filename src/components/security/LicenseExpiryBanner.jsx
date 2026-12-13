@@ -1,0 +1,125 @@
+import React, { useEffect, useState } from 'react';
+import { AlertTriangle, KeyRound, X } from 'lucide-react';
+import { isLanModeEnabled } from '../../lan/lanConfig';
+import {
+    getNubeLicense,
+    isAccountLicenseValid,
+    licenseExpiresAtMs,
+    subscribeNubeLicense,
+} from '../../nube/nubeLicense';
+import LanPairingModal from '../../lan/LanPairingModal';
+
+function formatShortDateVe(ms) {
+    try {
+        return new Date(ms).toLocaleDateString('es-VE', {
+            timeZone: 'America/Caracas',
+            day: '2-digit',
+            month: 'short',
+        });
+    } catch {
+        return '';
+    }
+}
+
+function getCalendarDaysLeftVe(expMs, nowMs = Date.now()) {
+    try {
+        const fmt = new Intl.DateTimeFormat('en-CA', {
+            timeZone: 'America/Caracas',
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit',
+        });
+        const [ty, tm, td] = fmt.format(new Date(nowMs)).split('-').map(Number);
+        const [ey, em, ed] = fmt.format(new Date(expMs)).split('-').map(Number);
+        return Math.max(0, Math.round((Date.UTC(ey, em - 1, ed) - Date.UTC(ty, tm - 1, td)) / 86_400_000));
+    } catch {
+        return Math.max(0, Math.floor((expMs - nowMs) / 86_400_000));
+    }
+}
+
+/**
+ * Aviso previo de vencimiento de licencia mensual (últimos 5 días).
+ * - Faltan 5 a 2 días: franja ámbar suave (se puede ocultar por esta sesión).
+ * - Vence hoy o mañana: franja roja clara siempre visible hasta renovar.
+ * - Botón directo «Activar / Renovar» abre el modal de QR y archivo .pdalic.
+ */
+export default function LicenseExpiryBanner() {
+    const lanMode = isLanModeEnabled();
+    const [license, setLicense] = useState(getNubeLicense);
+    const [dismissed, setDismissed] = useState(false);
+    const [showModal, setShowModal] = useState(false);
+
+    useEffect(() => subscribeNubeLicense(setLicense), []);
+
+    if (!lanMode || !license) return null;
+    if (!isAccountLicenseValid(license)) return null;
+    if (license.status !== 'active') return null;
+
+    const expMs = licenseExpiresAtMs(license);
+    if (!expMs) return null; // Permanente
+
+    const daysLeft = getCalendarDaysLeftVe(expMs);
+    if (daysLeft > 5) return null;
+
+    const isCritical = daysLeft <= 1;
+    if (dismissed && !isCritical) return null;
+
+    const dateLabel = formatShortDateVe(expMs);
+    const headline = daysLeft === 0
+        ? `Tu licencia mensual vence hoy (${dateLabel})`
+        : daysLeft === 1
+            ? `Tu licencia mensual vence mañana (${dateLabel})`
+            : `Tu licencia mensual vence en ${daysLeft} días (${dateLabel})`;
+
+    return (
+        <>
+            <div
+                data-testid="license-expiry-banner"
+                role="status"
+                className={`mx-2 sm:mx-3 mt-2 mb-1 px-3.5 py-2 rounded-2xl border flex flex-wrap items-center justify-between gap-2 shrink-0 ${
+                    isCritical
+                        ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800/60 text-rose-900 dark:text-rose-200'
+                        : 'bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800/50 text-amber-900 dark:text-amber-200'
+                }`}
+            >
+                <div className="flex items-center gap-2 min-w-0">
+                    <AlertTriangle
+                        size={16}
+                        className={`shrink-0 ${isCritical ? 'text-rose-600 dark:text-rose-400' : 'text-amber-600 dark:text-amber-400'}`}
+                    />
+                    <p className="text-xs font-extrabold leading-snug">
+                        {headline}
+                        <span className="font-medium opacity-85">
+                            {' '}· Renuévala a tiempo para seguir vendiendo sin pausas.
+                        </span>
+                    </p>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                        type="button"
+                        onClick={() => setShowModal(true)}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[34px] rounded-xl text-xs font-black text-white cursor-pointer transition-colors ${
+                            isCritical
+                                ? 'bg-rose-600 hover:bg-rose-700'
+                                : 'bg-brand hover:bg-brand-dark'
+                        }`}
+                    >
+                        <KeyRound size={13} />
+                        Activar / Renovar
+                    </button>
+                    {!isCritical && (
+                        <button
+                            type="button"
+                            onClick={() => setDismissed(true)}
+                            aria-label="Ocultar aviso por hoy"
+                            className="p-1.5 rounded-lg hover:bg-amber-200/50 dark:hover:bg-amber-900/40 text-amber-700 dark:text-amber-300 cursor-pointer"
+                        >
+                            <X size={14} />
+                        </button>
+                    )}
+                </div>
+            </div>
+            <LanPairingModal open={showModal} onClose={() => setShowModal(false)} />
+        </>
+    );
+}

@@ -88,15 +88,18 @@ export default function SettingsView({ onClose, theme, toggleTheme, triggerHapti
     const [businessName, setBusinessName] = useState(() => localStorage.getItem('business_name') || '');
     const [businessRif, setBusinessRif] = useState(() => localStorage.getItem('business_rif') || '');
     const [businessPhone, setBusinessPhone] = useState(() => localStorage.getItem('business_phone') || '');
+    const [businessAddress, setBusinessAddress] = useState(() => localStorage.getItem('business_address') || '');
     const [savedBusinessData, setSavedBusinessData] = useState(() => ({
         name: localStorage.getItem('business_name') || '',
         rif: localStorage.getItem('business_rif') || '',
         phone: localStorage.getItem('business_phone') || '',
+        address: localStorage.getItem('business_address') || '',
     }));
     const hasUnsavedBusinessData = (
         businessName !== savedBusinessData.name
         || businessRif !== savedBusinessData.rif
         || businessPhone !== savedBusinessData.phone
+        || businessAddress !== savedBusinessData.address
     );
     const [paperWidth, setPaperWidth] = useState(() => localStorage.getItem('printer_paper_width') || '58');
     const [labelCurrencyMode, setLabelCurrencyMode] = useState(() => localStorage.getItem('label_currency_mode') || 'mixto');
@@ -121,6 +124,11 @@ export default function SettingsView({ onClose, theme, toggleTheme, triggerHapti
                 const v = localStorage.getItem('business_phone') || '';
                 setBusinessPhone(v);
                 setSavedBusinessData(prev => ({ ...prev, phone: v }));
+            }
+            if (!key || key === 'business_address') {
+                const v = localStorage.getItem('business_address') || '';
+                setBusinessAddress(v);
+                setSavedBusinessData(prev => ({ ...prev, address: v }));
             }
             if (!key || key === 'label_currency_mode') setLabelCurrencyMode(localStorage.getItem('label_currency_mode') || 'mixto');
             if (!key || key === 'allow_negative_stock') setAllowNegativeStock(localStorage.getItem('allow_negative_stock') === 'true');
@@ -178,13 +186,16 @@ export default function SettingsView({ onClose, theme, toggleTheme, triggerHapti
             return;
         }
         const normalizedPhone = normalizeVzlaPhone(businessPhone) || '';
+        const cleanAddress = businessAddress.trim();
         localStorage.setItem('business_name', businessName);
         pushLocalSync('business_name', businessName);
         localStorage.setItem('business_rif', businessRif);
         localStorage.setItem('business_phone', normalizedPhone);
+        localStorage.setItem('business_address', cleanAddress);
         localStorage.setItem('printer_paper_width', paperWidth);
         setBusinessPhone(normalizedPhone);
-        setSavedBusinessData({ name: businessName, rif: businessRif, phone: normalizedPhone });
+        setBusinessAddress(cleanAddress);
+        setSavedBusinessData({ name: businessName, rif: businessRif, phone: normalizedPhone, address: cleanAddress });
         notifyBusinessConfigChanged();
         forceHeartbeat();
         showToast('Datos del negocio guardados', 'success');
@@ -258,6 +269,7 @@ export default function SettingsView({ onClose, theme, toggleTheme, triggerHapti
                                     businessName={businessName} setBusinessName={setBusinessName}
                                     businessRif={businessRif} setBusinessRif={setBusinessRif}
                                     businessPhone={businessPhone} setBusinessPhone={setBusinessPhone}
+                                    businessAddress={businessAddress} setBusinessAddress={setBusinessAddress}
                                     labelCurrencyMode={labelCurrencyMode} setLabelCurrencyMode={setLabelCurrencyMode}
                                     copEnabled={copEnabled} setCopEnabled={setCopEnabled}
                                     autoCopEnabled={autoCopEnabled} setAutoCopEnabled={setAutoCopEnabled}

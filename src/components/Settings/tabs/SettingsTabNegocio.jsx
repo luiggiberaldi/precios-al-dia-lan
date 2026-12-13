@@ -9,6 +9,7 @@ export default function SettingsTabNegocio({
     businessName, setBusinessName,
     businessRif, setBusinessRif,
     businessPhone, setBusinessPhone,
+    businessAddress = '', setBusinessAddress,
     labelCurrencyMode, setLabelCurrencyMode,
     copEnabled, setCopEnabled,
     autoCopEnabled, setAutoCopEnabled,
@@ -42,10 +43,10 @@ export default function SettingsTabNegocio({
                             <label className="text-[11px] uppercase tracking-wider font-extrabold text-slate-500 dark:text-slate-400 block mb-1.5">RIF o Documento</label>
                             <input
                                 type="text"
-                                placeholder="Ej: J-12345678"
+                                placeholder="Ej: J-12345678-9"
                                 value={businessRif}
-                                onChange={e => setBusinessRif(e.target.value)}
-                                className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand/30 transition-all"
+                                onChange={e => setBusinessRif(e.target.value.toUpperCase())}
+                                className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand/30 transition-all uppercase"
                             />
                         </div>
                         <div>
@@ -62,6 +63,21 @@ export default function SettingsTabNegocio({
                             <p className="text-[10px] text-slate-400 mt-1">Te contactaremos por WhatsApp sobre tu licencia, soporte y novedades.</p>
                         </div>
                         </div>
+                        {setBusinessAddress && (
+                            <div>
+                                <label className="text-[11px] uppercase tracking-wider font-extrabold text-slate-500 dark:text-slate-400 block mb-1.5">
+                                    Domicilio Fiscal / Dirección del Local
+                                </label>
+                                <input
+                                    type="text"
+                                    placeholder="Ej: Av. Bolívar, Local 4, Centro, Valencia, Carabobo"
+                                    value={businessAddress}
+                                    onChange={e => setBusinessAddress(e.target.value)}
+                                    className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand/30 transition-all"
+                                />
+                                <p className="text-[10px] text-slate-400 mt-1">Aparece en tus recibos impresos y queda listo para facturación digital.</p>
+                            </div>
+                        )}
                         <BrandLogoSettings />
                         <div className="flex flex-wrap items-center gap-3">
                             <button

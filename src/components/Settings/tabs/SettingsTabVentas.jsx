@@ -11,7 +11,7 @@ import SoundSettingsCard from '../SoundSettingsCard';
 import CasheaIcon from '../../CasheaIcon';
 import PrinterHardwareManager from '../PrinterHardwareManager';
 import { useProductContext } from '../../../context/ProductContext';
-import { loadTaxConfig, saveTaxConfig as saveTaxConfigLocal, resetTaxConfig as resetTaxConfigLocal, IVA_FACTORY_RATE, normalizeIvaRate } from '../../../config/taxConfig';
+import { loadTaxConfig, saveTaxConfig as saveTaxConfigLocal, resetTaxConfig as resetTaxConfigLocal, IVA_FACTORY_RATE, IGTF_FACTORY_RATE, normalizeIvaRate } from '../../../config/taxConfig';
 import { pushLocalSync } from '../../../hooks/useCloudSync';
 import { notifyBusinessConfigChanged } from '../../../nube/businessConfigSync';
 import { useCartCompact, setCartCompactMode } from '../../../config/salesFeatures';
@@ -156,6 +156,15 @@ export default function SettingsTabVentas({
         setTaxConfig(next);
         forceHeartbeat?.();
         showToast?.(next.ivaIncluded ? 'Precios con IVA incluido' : 'IVA se suma al precio', 'success');
+        triggerHaptic?.();
+    };
+
+    const handleIgtfToggle = () => {
+        const current = loadTaxConfig();
+        const next = saveTaxConfig({ ...current, igtfEnabled: !current.igtfEnabled, igtfRate: current.igtfRate || IGTF_FACTORY_RATE });
+        setTaxConfig(next);
+        forceHeartbeat?.();
+        showToast?.(next.igtfEnabled ? `IGTF (${next.igtfRate}%) activado en pagos en divisas` : 'IGTF desactivado', 'success');
         triggerHaptic?.();
     };
 
@@ -378,8 +387,8 @@ export default function SettingsTabVentas({
                     {/* Sonidos de la caja (silencio, volumen y prueba) */}
                     <SoundSettingsCard triggerHaptic={triggerHaptic} showToast={showToast} />
 
-                    {/* Ticket de Venta */}
-                    <SectionCard icon={DollarSign} title="IVA" subtitle="Impuesto al valor agregado sobre la venta" iconColor="text-emerald-600">
+                    {/* Impuestos: IVA e IGTF */}
+                    <SectionCard icon={DollarSign} title="Impuestos (IVA e IGTF)" subtitle="Reglas fiscales sobre ventas y pagos en divisas" iconColor="text-emerald-600">
                         <div className="space-y-3">
                             <div className="flex items-center justify-between">
                                 <div>
@@ -437,6 +446,18 @@ export default function SettingsTabVentas({
                                         Restaurar {IVA_FACTORY_RATE}% (de fábrica)
                                     </button>
                                 </div>
+                            </div>
+
+                            <div className="pt-3 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between gap-3">
+                                <div>
+                                    <p className="text-xs font-extrabold text-slate-700 dark:text-slate-200">
+                                        Cobrar IGTF ({taxConfig.igtfRate || IGTF_FACTORY_RATE}%) en divisas
+                                    </p>
+                                    <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
+                                        Solo para Contribuyentes Especiales: suma {taxConfig.igtfRate || IGTF_FACTORY_RATE}% únicamente sobre la parte pagada en dólares o pesos.
+                                    </p>
+                                </div>
+                                <Toggle enabled={taxConfig.igtfEnabled} onChange={handleIgtfToggle} aria-label="Cobrar IGTF en divisas" />
                             </div>
                         </div>
                     </SectionCard>

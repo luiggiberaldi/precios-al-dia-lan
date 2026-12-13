@@ -17,7 +17,7 @@ import {
 describe('valores de fábrica', () => {
     it('IVA de fábrica es 16% y arranca desactivado', () => {
         expect(IVA_FACTORY_RATE).toBe(16);
-        expect(DEFAULT_TAX_CONFIG).toEqual({ ivaEnabled: false, ivaRate: 16, ivaIncluded: false });
+        expect(DEFAULT_TAX_CONFIG).toEqual({ ivaEnabled: false, ivaRate: 16, ivaIncluded: false, igtfEnabled: false, igtfRate: 3 });
     });
 
     it('DEFAULT_TAX_CONFIG está congelado', () => {
@@ -58,6 +58,8 @@ describe('sanitizeTaxConfig', () => {
             ivaEnabled: true,
             ivaRate: 16,
             ivaIncluded: false,
+            igtfEnabled: false,
+            igtfRate: 3,
         });
     });
 
@@ -68,8 +70,8 @@ describe('sanitizeTaxConfig', () => {
     });
 
     it('maneja entrada nula sin lanzar', () => {
-        expect(sanitizeTaxConfig(null)).toEqual({ ivaEnabled: false, ivaRate: 16, ivaIncluded: false });
-        expect(sanitizeTaxConfig(undefined)).toEqual({ ivaEnabled: false, ivaRate: 16, ivaIncluded: false });
+        expect(sanitizeTaxConfig(null)).toEqual({ ivaEnabled: false, ivaRate: 16, ivaIncluded: false, igtfEnabled: false, igtfRate: 3 });
+        expect(sanitizeTaxConfig(undefined)).toEqual({ ivaEnabled: false, ivaRate: 16, ivaIncluded: false, igtfEnabled: false, igtfRate: 3 });
     });
 });
 
@@ -111,28 +113,28 @@ describe('persistencia en localStorage', () => {
     });
 
     it('sin nada guardado devuelve los valores de fábrica', () => {
-        expect(loadTaxConfig()).toEqual({ ivaEnabled: false, ivaRate: 16, ivaIncluded: false });
+        expect(loadTaxConfig()).toEqual({ ivaEnabled: false, ivaRate: 16, ivaIncluded: false, igtfEnabled: false, igtfRate: 3 });
     });
 
     it('guarda y vuelve a leer la configuración', () => {
         saveTaxConfig({ ivaEnabled: true, ivaRate: 12 });
-        expect(loadTaxConfig()).toEqual({ ivaEnabled: true, ivaRate: 12, ivaIncluded: false });
+        expect(loadTaxConfig()).toEqual({ ivaEnabled: true, ivaRate: 12, ivaIncluded: false, igtfEnabled: false, igtfRate: 3 });
     });
 
     it('saveTaxConfig sanea antes de guardar', () => {
         const saved = saveTaxConfig({ ivaEnabled: true, ivaRate: 500 });
-        expect(saved).toEqual({ ivaEnabled: true, ivaRate: 16, ivaIncluded: false });
-        expect(loadTaxConfig()).toEqual({ ivaEnabled: true, ivaRate: 16, ivaIncluded: false });
+        expect(saved).toEqual({ ivaEnabled: true, ivaRate: 16, ivaIncluded: false, igtfEnabled: false, igtfRate: 3 });
+        expect(loadTaxConfig()).toEqual({ ivaEnabled: true, ivaRate: 16, ivaIncluded: false, igtfEnabled: false, igtfRate: 3 });
     });
 
     it('JSON corrupto en localStorage vuelve a valores de fábrica', () => {
         localStorage.setItem('tax_config_v1', '{no es json');
-        expect(loadTaxConfig()).toEqual({ ivaEnabled: false, ivaRate: 16, ivaIncluded: false });
+        expect(loadTaxConfig()).toEqual({ ivaEnabled: false, ivaRate: 16, ivaIncluded: false, igtfEnabled: false, igtfRate: 3 });
     });
 
     it('resetTaxConfig restaura 16% y desactivado', () => {
         saveTaxConfig({ ivaEnabled: true, ivaRate: 3 });
-        expect(resetTaxConfig()).toEqual({ ivaEnabled: false, ivaRate: 16, ivaIncluded: false });
-        expect(loadTaxConfig()).toEqual({ ivaEnabled: false, ivaRate: 16, ivaIncluded: false });
+        expect(resetTaxConfig()).toEqual({ ivaEnabled: false, ivaRate: 16, ivaIncluded: false, igtfEnabled: false, igtfRate: 3 });
+        expect(loadTaxConfig()).toEqual({ ivaEnabled: false, ivaRate: 16, ivaIncluded: false, igtfEnabled: false, igtfRate: 3 });
     });
 });

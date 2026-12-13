@@ -8,6 +8,7 @@ import {
     getPaperConfig,
 } from './ticketConstants';
 import { buildTicketHtml, buildIvaTicketRows, isExemptLine } from './ticketHtmlTemplate';
+import { loadTaxConfig } from '../config/taxConfig';
 import { printHtmlSmart } from './printerUtils';
 import { mulR, divR } from './dinero';
 import { getGranelUnitMode, formatGranelDisplay, isGranelProduct } from './granel';
@@ -87,7 +88,11 @@ export async function generateTicketPDF(sale, bcvRate) {
     const safeFileCode = saleCode.replace(/^#/, '').replace(/[^a-zA-Z0-9_-]/g, '');
     const d = new Date(sale.timestamp);
     const fecha = d.toLocaleDateString('es-VE');
-    const hora = d.toLocaleTimeString('es-VE', { hour: '2-digit', minute: '2-digit' });
+    const taxCfg = loadTaxConfig();
+    const showFiscalMeta = Boolean(taxCfg.ivaEnabled || taxCfg.igtfEnabled || sale.ivaUsd > 0 || sale.igtfUsd > 0 || sale.ivaBreakdown);
+    const hora = d.toLocaleTimeString('es-VE', showFiscalMeta
+        ? { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true }
+        : { hour: '2-digit', minute: '2-digit' });
 
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(8);
@@ -99,6 +104,14 @@ export async function generateTicketPDF(sale, bcvRate) {
     doc.setTextColor(...MUTED);
     doc.text(`${fecha}  ${hora}`, RIGHT, y, { align: 'right' });
     y += 5;
+
+    if (showFiscalMeta && (Number(sale.igtfUsd) > 0 || sale.fiscalControlNumber) && rate > 0) {
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(7);
+        doc.setTextColor(...MUTED);
+        doc.text(`Tasa BCV: Bs ${formatBs(rate)}`, M, y);
+        y += 4.5;
+    }
 
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(8);

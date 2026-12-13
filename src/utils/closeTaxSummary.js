@@ -45,12 +45,18 @@ export function buildCloseTaxSummary(sales = []) {
 
     let exemptUsd = 0;
     let exemptBs = 0;
+    let igtfUsd = 0;
+    let igtfBs = 0;
     const byRate = new Map();
     const unc = { count: 0, baseUsd: 0, baseBs: 0, ivaUsd: 0, ivaBs: 0 };
     let saleCount = 0;
     let noTaxCount = 0;
 
     for (const sale of list) {
+        if (num(sale.igtfUsd) > 0) {
+            igtfUsd += num(sale.igtfUsd);
+            igtfBs += sale.igtfBs != null ? num(sale.igtfBs) : mulR(num(sale.igtfUsd), num(sale.rate) || 0);
+        }
         const b = sale.ivaBreakdown;
         if (b && Array.isArray(b.groups)) {
             saleCount += 1;
@@ -110,7 +116,9 @@ export function buildCloseTaxSummary(sales = []) {
 
     const ivaUsd = round2(sumR([...groups.map((g) => g.ivaUsd), unclassified?.ivaUsd || 0]));
     const ivaBs = round2(sumR([...groups.map((g) => g.ivaBs), unclassified?.ivaBs || 0]));
-    const hasTax = ivaUsd > 0 || exemptUsd > 0 || exemptBs > 0 || unclassified !== null;
+    igtfUsd = round2(igtfUsd);
+    igtfBs = round2(igtfBs);
+    const hasTax = ivaUsd > 0 || exemptUsd > 0 || exemptBs > 0 || unclassified !== null || igtfUsd > 0;
 
     const rows = [];
     if (exemptUsd > 0 || exemptBs > 0) {
@@ -124,9 +132,12 @@ export function buildCloseTaxSummary(sales = []) {
         rows.push({ key: 'sin_desglose_base', label: `BASE sin desglose (${unclassified.count} venta${unclassified.count === 1 ? '' : 's'} anterior${unclassified.count === 1 ? '' : 'es'})`, usd: unclassified.baseUsd, bs: unclassified.baseBs });
         rows.push({ key: 'sin_desglose_iva', label: 'IVA sin desglose', usd: unclassified.ivaUsd, bs: unclassified.ivaBs });
     }
-    if (hasTax) {
+    if (hasTax && (ivaUsd > 0 || exemptUsd > 0 || unclassified !== null)) {
         rows.push({ key: 'total_iva', label: 'TOTAL IVA RECAUDADO', usd: ivaUsd, bs: ivaBs, bold: true });
     }
+    if (igtfUsd > 0) {
+        rows.push({ key: 'total_igtf', label: 'IGTF RECAUDADO (3%)', usd: igtfUsd, bs: igtfBs, bold: true });
+    }
 
-    return { hasTax, saleCount, noTaxCount, exemptUsd, exemptBs, groups, unclassified, ivaUsd, ivaBs, rows };
+    return { hasTax, saleCount, noTaxCount, exemptUsd, exemptBs, groups, unclassified, ivaUsd, ivaBs, igtfUsd, igtfBs, rows };
 }

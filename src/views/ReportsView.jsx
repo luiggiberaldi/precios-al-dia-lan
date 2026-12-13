@@ -89,7 +89,7 @@ export default function ReportsView({ rates, triggerHaptic, onNavigate, isActive
     // CASO-011: sin conexión, la anulación se firma con carnet o PIN de un encargado.
     const [voidNeedsAuthSale, setVoidNeedsAuthSale] = useState(null);
 
-    const { handleExportPDF, handleExportCSV } = useReportExport({ triggerHaptic });
+    const { handleExportPDF, handleExportCSV, handleExportLibroVentas } = useReportExport({ triggerHaptic });
     const { purchases, savePurchase, deletePurchase } = useMerchandisePurchases({ enabled: isActive !== false });
 
     // ── Void Sale Handler ──
@@ -401,6 +401,16 @@ export default function ReportsView({ rates, triggerHaptic, onNavigate, isActive
                     )}
                     {activeTab !== 'expenses' && activeTab !== 'purchases' && activeTab !== 'history' && (
                         <>
+                            <button
+                                type="button"
+                                data-testid="reports-export-libro"
+                                onClick={() => handleExportLibroVentas({ sales: historySales, from, to, bcvRate })}
+                                disabled={historySales.length === 0}
+                                title={historySales.length === 0 ? 'No hay ventas en este período para exportar' : 'Descargar Libro de Ventas fiscal (IVA, Exento, IGTF, RIF y Tasa BCV) para tu contador'}
+                                className="flex items-center gap-2 px-3.5 py-2.5 min-h-[48px] bg-white dark:bg-surface-900 hover:bg-brand-light/40 dark:hover:bg-brand/15 border border-slate-300 dark:border-surface-700 disabled:opacity-45 disabled:cursor-not-allowed text-slate-700 dark:text-slate-200 font-bold rounded-xl text-sm shadow-2xs active:scale-95 transition-colors duration-150"
+                            >
+                                <Receipt size={16} className="text-brand" aria-hidden="true" /> Libro de Ventas
+                            </button>
                             <button
                                 type="button"
                                 data-testid="reports-export-csv"

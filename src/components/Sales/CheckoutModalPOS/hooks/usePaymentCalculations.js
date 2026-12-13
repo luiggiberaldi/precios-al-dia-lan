@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { round2, divR, mulR, subR, sumR } from '../../../../utils/dinero';
 import { FINANCIAL_EPSILON } from '../../../../utils/securityConstants';
 import { CurrencyService } from '../../../../services/CurrencyService';
+import { computeIgtfSummary, loadTaxConfig } from '../../../../config/taxConfig';
 
 /**
  * usePaymentCalculations — Portado de Listo POS ModalPago.
@@ -72,14 +73,29 @@ export const usePaymentCalculations = ({
         return round2(totalPagadoUSD + casheaAmountUsd + pagoSaldoFavorNum);
     }, [totalPagadoUSD, casheaAmountUsd, pagoSaldoFavorNum]);
 
-    const faltaPorPagar = Math.max(0, subR(totalUSD, totalPagadoGlobalUSD));
-    const faltaPorPagarBS = Math.max(0, subR(totalBS, totalPagadoBS + mulR(casheaAmountUsd, tasaSegura) + mulR(pagoSaldoFavorNum, tasaSegura)));
-    const cambioUSD = Math.max(0, subR(totalPagadoGlobalUSD, totalUSD));
+    // IGTF (3% opcional para Contribuyentes Especiales, solo sobre pagos en divisas)
+    const igtfSummary = useMemo(() => {
+        const taxConfig = loadTaxConfig();
+        if (!taxConfig.igtfEnabled) return { enabled: false, rate: taxConfig.igtfRate, baseUsd: 0, igtfUsd: 0, igtfBs: 0 };
+        const divisaPayments = metodosActivos
+            .map(m => {
+                const v = val(m.id);
+                if (v <= 0) return null;
+                if (m.tipo === 'DIVISA') return { currency: 'USD', amountUsd: round2(v) };
+                if (m.tipo === 'COP' && safeTasaCop > 0) return { currency: 'COP', amountUsd: divR(v, safeTasaCop) };
+                return null;
+            })
+            .filter(Boolean);
+        return computeIgtfSummary({ payments: divisaPayments, saleSubtotalUsd: totalUSD, rate: tasaSegura, taxConfig });
+    }, [metodosActivos, pagos, totalUSD, tasaSegura, safeTasaCop]);
 
-    // IGTF — simplificado (la bodega no usa FinancialController de Listo POS)
-    const montoIGTF = 0; // La bodega calcula IGTF en useCheckoutCalculations; en POS mode no se recalcula aquí
-    const totalConIGTF = totalUSD;
-    const totalConIGTFBS = totalBS;
+    const montoIGTF = igtfSummary.igtfUsd;
+    const totalConIGTF = round2(sumR([totalUSD, montoIGTF]));
+    const totalConIGTFBS = round2(sumR([totalBS, igtfSummary.igtfBs]));
+
+    const faltaPorPagar = Math.max(0, subR(totalConIGTF, totalPagadoGlobalUSD));
+    const faltaPorPagarBS = Math.max(0, subR(totalConIGTFBS, totalPagadoBS + mulR(casheaAmountUsd, tasaSegura) + mulR(pagoSaldoFavorNum, tasaSegura)));
+    const cambioUSD = Math.max(0, subR(totalPagadoGlobalUSD, totalConIGTF));
 
     return {
         totalPagadoUSD,

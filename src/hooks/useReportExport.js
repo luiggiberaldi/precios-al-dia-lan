@@ -1,4 +1,4 @@
-import { buildSalesCsv } from '../utils/reportsFilters';
+import { buildSalesCsv, buildLibroVentasCsv } from '../utils/reportsFilters';
 
 /**
  * Hook that encapsulates PDF / CSV (Excel) export logic for the Reports view.
@@ -82,5 +82,25 @@ export function useReportExport({ triggerHaptic }) {
         }
     };
 
-    return { handleExportPDF, handleExportCSV };
+    const handleExportLibroVentas = ({ sales = [], from = '', to = '', bcvRate = 0 }) => {
+        triggerHaptic && triggerHaptic();
+        try {
+            const csv = buildLibroVentasCsv(sales, { bcvRate });
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            const safeFrom = from || 'inicio';
+            const safeTo = to || safeFrom;
+            link.href = url;
+            link.download = `libro_ventas_${safeFrom}_a_${safeTo}.csv`;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+        } catch (e) {
+            console.error('Error exportando Libro de Ventas:', e);
+        }
+    };
+
+    return { handleExportPDF, handleExportCSV, handleExportLibroVentas };
 }

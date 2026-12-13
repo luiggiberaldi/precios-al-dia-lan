@@ -1,6 +1,6 @@
 # Memoria Viva — Cómo funciona Precios al Día hoy
 
-**Última actualización:** 2026-12-13 · **Versión actual:** `v2.3.42` · **Ficha técnica completa:** [FICHA-TECNICA.md](sistema/FICHA-TECNICA.md) · **Diagramas de flujo:** [FLUJOS-DEL-SISTEMA.md](sistema/FLUJOS-DEL-SISTEMA.md) · **Manual por pantallas:** [INICIO.md](sistema/INICIO.md)
+**Última actualización:** 2026-12-13 · **Versión actual:** `v2.3.43` · **Ficha técnica completa:** [FICHA-TECNICA.md](sistema/FICHA-TECNICA.md) · **Diagramas de flujo:** [FLUJOS-DEL-SISTEMA.md](sistema/FLUJOS-DEL-SISTEMA.md) · **Manual por pantallas:** [INICIO.md](sistema/INICIO.md)
 
 ## En resumen
 
@@ -16,6 +16,7 @@
 - **Cobro rápido:** resumen único, botón `COBRAR` (`F9`) junto al total, botones de completar con monto exacto y botón limpiar (`✕`), vueltos sugeridos de un toque sin ofrecer `Todo en $` con centavos, confirmación inteligente de vuelto (directo en 1 toque con fondo suficiente `< $20`; confirma ante alertas de gaveta, reparto manual o vuelto alto), soporte de Biopago, referencia de pago, atajos (`F9` / `F10`) y teclado táctil.
 - **Correlativo único por caja (`ERR-035`):** historial, recibo en pantalla y tickets impresos muestran un único código legible por caja (`C1-00035`, `C2-00012`), y el servidor evita choques de numeración aunque una caja sea expulsada y reconectada con la misma letra.
 - **Sin internet:** la caja sigue vendiendo y también puede **anular ventas sin conexión** (se encolan y se sincronizan al volver la red).
+- **Preparación fiscal SENIAT (Fase 1, opcional):** *Ajustes › Mi Negocio* incluye **Domicilio Fiscal** (sincronizado entre cajas LAN), *Clientes* y Caja soportan prefijos de **C.I./RIF (`V / J / E / G / P`)** y **correo opcional**, *Ajustes › Ventas* suma **IGTF (3%) opcional** (apagado de fábrica, solo sobre pagos en divisas con techo en la venta), los tickets con impuestos muestran **hora con segundos y Tasa BCV**, y *Reportes* exporta el **Libro de Ventas (CSV)** para contadores preservando ventas anuladas en cero.
 
 ## 2. Inventario, Presentaciones Multinivel y Fotos (`CASO-007`, `CASO-009`)
 

@@ -125,7 +125,7 @@ describe('Ajustes → Ventas → Terminal: tarjeta IVA', () => {
         await act(async () => {
             restoreBtn().click();
         });
-        expect(loadTaxConfig()).toEqual({ ivaEnabled: false, ivaRate: 16, ivaIncluded: false });
+        expect(loadTaxConfig()).toEqual({ ivaEnabled: false, ivaRate: 16, ivaIncluded: false, igtfEnabled: false, igtfRate: 3 });
         expect(rateInput().value).toBe('16');
     });
 

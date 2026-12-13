@@ -22,9 +22,9 @@ export function formatIvaRateLabel(rate) {
  * @returns {Array<{ label: string, usd: number, bs: number }>}
  */
 export function buildIvaTicketRows(sale, rate) {
+    const rows = [];
     const breakdown = sale?.ivaBreakdown;
     if (breakdown && Array.isArray(breakdown.groups)) {
-        const rows = [];
         if (breakdown.exemptUsd > 0 || breakdown.exemptBs > 0) {
             rows.push({ label: 'EXENTO (E)', usd: breakdown.exemptUsd, bs: breakdown.exemptBs });
         }
@@ -32,20 +32,25 @@ export function buildIvaTicketRows(sale, rate) {
             rows.push({ label: `BASE IMPONIBLE ${formatIvaRateLabel(g.rate)}`, usd: g.baseUsd, bs: g.baseBs });
             rows.push({ label: `IVA ${formatIvaRateLabel(g.rate)}`, usd: g.ivaUsd, bs: g.ivaBs });
         });
-        return rows;
+    } else if (sale?.ivaUsd > 0) {
+        const baseUsd = sale.baseUsd ?? round2(sale.totalUsd - sale.ivaUsd);
+        // Venta anterior al desglose: si el IVA es exactamente la alícuota general sobre toda
+        // la base (venta 100% gravada), se rotula con el %; si no (había exentos), BASE / IVA.
+        const generalRate = Number(loadTaxConfig().ivaRate) || 0;
+        const exact = generalRate > 0 && baseUsd > 0 && mulR(baseUsd, generalRate / 100) === round2(sale.ivaUsd);
+        const inferred = generalRate;
+        const pct = exact ? ` ${formatIvaRateLabel(inferred)}` : '';
+        rows.push(
+            { label: exact ? `BASE IMPONIBLE${pct}` : 'BASE', usd: baseUsd, bs: mulR(baseUsd, rate) },
+            { label: `IVA${pct}`, usd: sale.ivaUsd, bs: mulR(sale.ivaUsd, rate) },
+        );
     }
-    if (!(sale?.ivaUsd > 0)) return [];
-    const baseUsd = sale.baseUsd ?? round2(sale.totalUsd - sale.ivaUsd);
-    // Venta anterior al desglose: si el IVA es exactamente la alícuota general sobre toda
-    // la base (venta 100% gravada), se rotula con el %; si no (había exentos), BASE / IVA.
-    const generalRate = Number(loadTaxConfig().ivaRate) || 0;
-    const exact = generalRate > 0 && baseUsd > 0 && mulR(baseUsd, generalRate / 100) === round2(sale.ivaUsd);
-    const inferred = generalRate;
-    const pct = exact ? ` ${formatIvaRateLabel(inferred)}` : '';
-    return [
-        { label: exact ? `BASE IMPONIBLE${pct}` : 'BASE', usd: baseUsd, bs: mulR(baseUsd, rate) },
-        { label: `IVA${pct}`, usd: sale.ivaUsd, bs: mulR(sale.ivaUsd, rate) },
-    ];
+    if (Number(sale?.igtfUsd) > 0) {
+        const igtfUsd = round2(Number(sale.igtfUsd));
+        const igtfBs = sale.igtfBs != null ? round2(Number(sale.igtfBs)) : mulR(igtfUsd, rate);
+        rows.push({ label: `IGTF ${formatIvaRateLabel(sale.igtfRate || 3)}`, usd: igtfUsd, bs: igtfBs });
+    }
+    return rows;
 }
 
 function escapeHtml(str) {
@@ -77,7 +82,11 @@ export function buildTicketHtml(sale, bcvRate, paperConfig, settings) {
     const saleCode = formatSaleCode(sale) || `#${String(sale.saleNumber || 0).padStart(7, '0')}`;
     const d = new Date(sale.timestamp);
     const fecha = d.toLocaleDateString('es-VE');
-    const hora = d.toLocaleTimeString('es-VE', { hour: '2-digit', minute: '2-digit' });
+    const taxCfg = loadTaxConfig();
+    const showFiscalMeta = Boolean(taxCfg.ivaEnabled || taxCfg.igtfEnabled || sale.ivaUsd > 0 || sale.igtfUsd > 0 || sale.ivaBreakdown);
+    const hora = d.toLocaleTimeString('es-VE', showFiscalMeta
+        ? { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true }
+        : { hour: '2-digit', minute: '2-digit' });
     const hasFiado = sale.fiadoUsd > 0;
 
     const isBsSale = (sale.payments || []).some(p => {
@@ -337,7 +346,8 @@ export function buildTicketHtml(sale, bcvRate, paperConfig, settings) {
 
     <!-- Info -->
     <div style="font-size:${fSmall};font-weight:bold;margin-bottom:2px;text-align:left;">N: ${escapeHtml(saleCode)}</div>
-    <div style="font-size:${fTiny};color:#000;margin-bottom:4px;text-align:left;">Fecha: ${fecha} ${hora}</div>
+    <div style="font-size:${fTiny};color:#000;margin-bottom:${showFiscalMeta && (Number(sale.igtfUsd) > 0 || sale.fiscalControlNumber) && rate > 0 ? '2px' : '4px'};text-align:left;">Fecha: ${fecha} ${hora}</div>
+    ${showFiscalMeta && (Number(sale.igtfUsd) > 0 || sale.fiscalControlNumber) && rate > 0 ? `<div style="font-size:${fTiny};color:#000;margin-bottom:4px;text-align:left;">Tasa BCV: Bs ${formatBs(rate)}</div>` : ''}
     <div style="font-size:${fSmall};margin:3px 0 2px;">
         <span style="font-weight:bold;">Cliente:</span> ${escapeHtml(sale.customerName || 'Consumidor Final')}
     </div>

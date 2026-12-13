@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo, useRef } from 'react';
 // v1.2.0: useReveal hook para animaciones reveal-on-scroll (design system "Precios al Día")
 import { useReveal } from '../hooks/useReveal';
 import { matchesSearch as matchesSearchFields } from '../utils/searchMatch';
+import { FISCAL_DOC_PREFIXES, splitFiscalDoc, joinFiscalDoc, normalizeOptionalEmail } from '../utils/fiscalDocument';
 import { Users, Plus, Search, User, X, Trash2, Pencil, Phone, RefreshCw, Save, ArrowUpRight, Clock, CheckCircle2, CreditCard, ShoppingBag, Truck, Smartphone, Download, ChevronRight, Printer } from 'lucide-react';
 import { printCustomerStatementThermal } from '../utils/customerStatementTicket';
 import { sumR, mulR } from '../utils/dinero';
@@ -261,7 +262,7 @@ export default function CustomersView({ triggerHaptic, isActive }) {
     }, [customers]);
 
     const filteredCustomers = customers.filter(c => {
-        const matchesSearch = matchesSearchFields([c.name, c.phone, c.documentId], searchTerm);
+        const matchesSearch = matchesSearchFields([c.name, c.phone, c.documentId, c.email], searchTerm);
         if (!matchesSearch) return false;
         if (filterType === 'deuda') return c.deuda > 0.01;
         if (filterType === 'favor') return c.favor > 0.01;
@@ -1448,14 +1449,23 @@ function CustomerDetailSheet({ customer, isOpen, isAdmin, onClose, onAjustar, on
 
 // ─── Sub-componente: Editar Cliente ───────────────────────
 function EditCustomerModal({ customer, onClose, onSave }) {
+    const initialDoc = splitFiscalDoc(customer.documentId || '', 'V');
     const [name, setName] = useState(customer.name);
-    const [documentId, setDocumentId] = useState(customer.documentId || '');
+    const [docPrefix, setDocPrefix] = useState(initialDoc.prefix);
+    const [documentNumber, setDocumentNumber] = useState(initialDoc.number);
     const [phone, setPhone] = useState(customer.phone || '');
+    const [email, setEmail] = useState(customer.email || '');
 
     const handleSubmit = (e) => {
         e.preventDefault();
         if (!name.trim()) return;
-        onSave({ ...customer, name: name.trim(), documentId: documentId.trim(), phone: phone.trim() });
+        onSave({
+            ...customer,
+            name: name.trim(),
+            documentId: joinFiscalDoc(docPrefix, documentNumber),
+            phone: phone.trim(),
+            email: normalizeOptionalEmail(email),
+        });
     };
 
     return (
@@ -1485,12 +1495,36 @@ function EditCustomerModal({ customer, onClose, onSave }) {
                     </div>
                     <div>
                         <label className="block text-xs font-bold text-surface-400 uppercase mb-2">Cédula / RIF (Opcional)</label>
+                        <div className="flex items-center bg-surface-100 dark:bg-surface-950 border border-surface-200 dark:border-surface-800 rounded-xl focus-within:ring-2 focus-within:ring-brand/50 transition-all overflow-hidden">
+                            <div className="flex items-center gap-0.5 pl-1.5 pr-1.5 py-1.5 border-r border-surface-200 dark:border-surface-800 bg-surface-200/70 dark:bg-surface-800 shrink-0">
+                                {FISCAL_DOC_PREFIXES.map(p => (
+                                    <button
+                                        key={p}
+                                        type="button"
+                                        onClick={() => setDocPrefix(p)}
+                                        className={`w-7 h-8 rounded-lg text-xs font-black transition-all ${docPrefix === p ? 'bg-brand text-white shadow-xs' : 'text-surface-500 hover:bg-surface-300/60 dark:hover:bg-surface-700'}`}
+                                    >
+                                        {p}
+                                    </button>
+                                ))}
+                            </div>
+                            <input
+                                type="text"
+                                value={documentNumber}
+                                onChange={(e) => setDocumentNumber(e.target.value.toUpperCase().replace(/^[VJEGP]\s*-?\s*/, ''))}
+                                placeholder="12345678"
+                                className="flex-1 min-w-0 bg-transparent px-3 py-3 text-surface-700 dark:text-white placeholder:text-surface-400 outline-none font-medium uppercase"
+                            />
+                        </div>
+                    </div>
+                    <div>
+                        <label className="block text-xs font-bold text-surface-400 uppercase mb-2">Correo (Opcional)</label>
                         <input
-                            type="text"
-                            value={documentId}
-                            onChange={(e) => setDocumentId(e.target.value.toUpperCase())}
-                            placeholder="V-12345678"
-                            className="input w-full bg-surface-100 dark:bg-surface-950 border border-surface-200 dark:border-surface-800 rounded-xl px-4 py-3 text-surface-700 dark:text-white placeholder:text-surface-400 focus:ring-2 focus:ring-brand/50 transition-all font-medium uppercase"
+                            type="email"
+                            value={email}
+                            onChange={(e) => setEmail(e.target.value)}
+                            placeholder="cliente@correo.com"
+                            className="input w-full bg-surface-100 dark:bg-surface-950 border border-surface-200 dark:border-surface-800 rounded-xl px-4 py-3 text-surface-700 dark:text-white placeholder:text-surface-400 focus:ring-2 focus:ring-brand/50 transition-all font-medium"
                         />
                     </div>
                     <div>
@@ -1526,8 +1560,10 @@ function EditCustomerModal({ customer, onClose, onSave }) {
 
 function AddCustomerModal({ onClose, onSave }) {
     const [name, setName] = useState('');
-    const [documentId, setDocumentId] = useState('');
+    const [docPrefix, setDocPrefix] = useState('V');
+    const [documentNumber, setDocumentNumber] = useState('');
     const [phone, setPhone] = useState('');
+    const [email, setEmail] = useState('');
 
     const handleSubmit = (e) => {
         e.preventDefault();
@@ -1536,8 +1572,9 @@ function AddCustomerModal({ onClose, onSave }) {
         onSave({
             id: crypto.randomUUID(),
             name: name.trim(),
-            documentId: documentId.trim(),
+            documentId: joinFiscalDoc(docPrefix, documentNumber),
             phone: phone.trim(),
+            email: normalizeOptionalEmail(email),
             deuda: 0,
             favor: 0,
             createdAt: new Date().toISOString()
@@ -1573,12 +1610,36 @@ function AddCustomerModal({ onClose, onSave }) {
                     </div>
                     <div>
                         <label className="block text-xs font-bold text-surface-400 uppercase mb-2">Cédula / RIF (Opcional)</label>
+                        <div className="flex items-center bg-surface-100 dark:bg-surface-950 border border-surface-200 dark:border-surface-800 rounded-xl focus-within:ring-2 focus-within:ring-brand/50 transition-all overflow-hidden">
+                            <div className="flex items-center gap-0.5 pl-1.5 pr-1.5 py-1.5 border-r border-surface-200 dark:border-surface-800 bg-surface-200/70 dark:bg-surface-800 shrink-0">
+                                {FISCAL_DOC_PREFIXES.map(p => (
+                                    <button
+                                        key={p}
+                                        type="button"
+                                        onClick={() => setDocPrefix(p)}
+                                        className={`w-7 h-8 rounded-lg text-xs font-black transition-all ${docPrefix === p ? 'bg-brand text-white shadow-xs' : 'text-surface-500 hover:bg-surface-300/60 dark:hover:bg-surface-700'}`}
+                                    >
+                                        {p}
+                                    </button>
+                                ))}
+                            </div>
+                            <input
+                                type="text"
+                                value={documentNumber}
+                                onChange={(e) => setDocumentNumber(e.target.value.toUpperCase().replace(/^[VJEGP]\s*-?\s*/, ''))}
+                                placeholder="12345678"
+                                className="flex-1 min-w-0 bg-transparent px-3 py-3 text-surface-700 dark:text-white placeholder:text-surface-400 outline-none font-medium uppercase"
+                            />
+                        </div>
+                    </div>
+                    <div>
+                        <label className="block text-xs font-bold text-surface-400 uppercase mb-2">Correo (opcional · facturas digitales)</label>
                         <input
-                            type="text"
-                            value={documentId}
-                            onChange={(e) => setDocumentId(e.target.value.toUpperCase())}
-                            placeholder="V-12345678"
-                            className="input w-full bg-surface-100 dark:bg-surface-950 border border-surface-200 dark:border-surface-800 rounded-xl px-4 py-3 text-surface-700 dark:text-white placeholder:text-surface-400 focus:ring-2 focus:ring-brand/50 transition-all font-medium uppercase"
+                            type="email"
+                            value={email}
+                            onChange={(e) => setEmail(e.target.value)}
+                            placeholder="cliente@correo.com"
+                            className="input w-full bg-surface-100 dark:bg-surface-950 border border-surface-200 dark:border-surface-800 rounded-xl px-4 py-3 text-surface-700 dark:text-white placeholder:text-surface-400 focus:ring-2 focus:ring-brand/50 transition-all font-medium"
                         />
                     </div>
                     <div>

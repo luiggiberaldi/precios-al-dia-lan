@@ -10,7 +10,7 @@ import { deepFreeze } from './deepFreeze.js';      // FIN-008: deep freeze (no s
 import { FINANCIAL_EPSILON } from './securityConstants.js';
 import { FinancialEngine } from '../core/FinancialEngine.js';
 import { CurrencyService } from '../services/CurrencyService.js';
-import { loadTaxConfig, resolveLineIvaRate, getCartIvaOpts } from '../config/taxConfig.js';
+import { loadTaxConfig, resolveLineIvaRate, getCartIvaOpts, computeIgtfSummary } from '../config/taxConfig.js';
 import { nubeCommitSale } from '../nube/checkoutBridge.js';
 import { adjustNubeStockBaseline } from '../nube/localWriteHook.js';
 import { appendCasheaMovementWithinLock } from './casheaLedger.js';
@@ -124,6 +124,18 @@ export async function processSaleTransaction({
     const bsDrift = Math.abs(subR(activeCartTotalBs, expectedBs));
     if (bsDrift > bsTolerance) {
         return { success: false, error: `Inconsistencia USD/Bs: drift de ${round2(bsDrift)} Bs (tasa ${effectiveRate}).` };
+    }
+
+    // IGTF (3% opcional): solo si está activo en taxConfig y hubo pagos en divisas.
+    const igtfSummary = computeIgtfSummary({
+        payments,
+        saleSubtotalUsd: activeCartTotalUsd,
+        rate: effectiveRate,
+        taxConfig,
+    });
+    if (igtfSummary.igtfUsd > 0) {
+        activeCartTotalUsd = round2(sumR([activeCartTotalUsd, igtfSummary.igtfUsd]));
+        activeCartTotalBs = round2(sumR([activeCartTotalBs, igtfSummary.igtfBs]));
     }
 
     // ── Aritmética precisa con dinero.js (elimina IEEE 754 drift) ──
@@ -297,6 +309,12 @@ export async function processSaleTransaction({
         baseUsd: activeBaseUsd ?? null,
         ivaUsd:  activeIvaUsd ?? 0,
         ...(ivaBreakdown ? { ivaBs: ivaBreakdown.ivaBs, ivaBreakdown } : {}),
+        ...(igtfSummary.igtfUsd > 0 ? {
+            igtfUsd: igtfSummary.igtfUsd,
+            igtfBs: igtfSummary.igtfBs,
+            igtfRate: igtfSummary.rate,
+            igtfBaseUsd: igtfSummary.baseUsd,
+        } : {}),
         // Precios con IVA incluido: la ganancia de esta venta resta su IVA. Se guarda
         // en la venta para que cambiar el ajuste después no altere ventas pasadas.
         ...(ivaOpts.included && (activeIvaUsd ?? 0) > 0 ? { ivaIncluido: true } : {}),
@@ -341,6 +359,7 @@ export async function processSaleTransaction({
         customerName:     selectedCustomer ? selectedCustomer.name : 'Consumidor Final',
         customerDocument: selectedCustomer?.documentId || null,
         customerPhone:    selectedCustomer?.phone      || null,
+        ...(selectedCustomer?.email ? { customerEmail: selectedCustomer.email } : {}),
         fiadoUsd: fiadoAmountUsd,
         casheaUsd: casheaUsd,
         // TIP-001: propina donada, ya normalizada a una sola moneda canónica.

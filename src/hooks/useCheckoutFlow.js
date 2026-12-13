@@ -114,10 +114,10 @@ export function useCheckoutFlow({
         }
     };
 
-    const handleCreateCustomer = async (name, documentId, phone) => {
+    const handleCreateCustomer = async (name, documentId, phone, email = '') => {
         try {
             const { customer: newCustomer, customers: updated } = await appendCustomerLocked(
-                { name, documentId: documentId || '', phone: phone || '' },
+                { name, documentId: documentId || '', phone: phone || '', email: (email || '').trim().toLowerCase() },
                 { baseCustomers: customers, storage: storageService },
             );
             setCustomers(updated);

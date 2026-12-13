@@ -124,7 +124,12 @@ function AccountLicenseTab({ deviceId, triggerHaptic }) {
         const productLabel = 'Precios al Día';
         const parts = [`Hola! Quiero activar o ampliar mi licencia de ${productLabel} (${maxCajas} caja(s)).`];
         if (bizName) parts.push(`Negocio: ${bizName}`);
-        if (accountId) parts.push(`Código del negocio: ${accountId}`);
+        const formattedCode = accountId
+            ? (String(accountId).toUpperCase().startsWith('PDL-')
+                ? String(accountId).toUpperCase()
+                : `PDL-${String(accountId).toUpperCase()}`)
+            : null;
+        if (formattedCode) parts.push(`Código del negocio: ${formattedCode}`);
         if (bizPhone) parts.push(`Mi teléfono: ${bizPhone}`);
         window.open(`https://wa.me/584124051793?text=${encodeURIComponent(parts.join('\n'))}`, '_blank');
     };

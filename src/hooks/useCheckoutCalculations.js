@@ -3,7 +3,7 @@ import { round2, divR, mulR, subR, sumR } from '../utils/dinero';
 import { FINANCIAL_EPSILON } from '../utils/securityConstants';
 import { CurrencyService } from '../services/CurrencyService';
 import { FinancialEngine } from '../core/FinancialEngine';
-import { getCartIvaOpts } from '../config/taxConfig';
+import { getCartIvaOpts, computeIgtfSummary, loadTaxConfig } from '../config/taxConfig';
 import { isTicketRepriced, repriceDeltaUsd } from '../utils/reprice.js';
 
 /**
@@ -144,10 +144,28 @@ export function useCheckoutCalculations({
 
     const totalPaidWithCasheaUsd = round2(totalPaidUsd + casheaAmountUsd);
 
-    const remainingUsd = Math.max(0, subR(cartTotalUsd, totalPaidWithCasheaUsd));
-    const remainingBs = Math.max(0, subR(cartTotalBs, totalPaidBs + mulR(casheaAmountUsd, safeRate)));
-    const changeUsd = Math.max(0, subR(totalPaidWithCasheaUsd, cartTotalUsd));
-    const changeBs = Math.max(0, subR(totalPaidBs + mulR(casheaAmountUsd, safeRate), cartTotalBs));
+    const igtfSummary = useMemo(() => {
+        const taxConfig = loadTaxConfig();
+        if (!taxConfig.igtfEnabled) return { enabled: false, rate: taxConfig.igtfRate, baseUsd: 0, igtfUsd: 0, igtfBs: 0 };
+        const divisaPayments = paymentMethods
+            .map(m => {
+                const v = CurrencyService.safeParse(barValues[m.id]);
+                if (v <= 0) return null;
+                if (m.currency === 'USD') return { currency: 'USD', amountUsd: round2(v) };
+                if (m.currency === 'COP' && safeTasaCop > 0) return { currency: 'COP', amountUsd: divR(v, safeTasaCop) };
+                return null;
+            })
+            .filter(Boolean);
+        return computeIgtfSummary({ payments: divisaPayments, saleSubtotalUsd: cartTotalUsd, rate: safeRate, taxConfig });
+    }, [barValues, paymentMethods, cartTotalUsd, safeRate, safeTasaCop, configTick]);
+
+    const effectiveCartTotalUsd = round2(sumR([cartTotalUsd, igtfSummary.igtfUsd]));
+    const effectiveCartTotalBs = round2(sumR([cartTotalBs, igtfSummary.igtfBs]));
+
+    const remainingUsd = Math.max(0, subR(effectiveCartTotalUsd, totalPaidWithCasheaUsd));
+    const remainingBs = Math.max(0, subR(effectiveCartTotalBs, totalPaidBs + mulR(casheaAmountUsd, safeRate)));
+    const changeUsd = Math.max(0, subR(totalPaidWithCasheaUsd, effectiveCartTotalUsd));
+    const changeBs = Math.max(0, subR(totalPaidBs + mulR(casheaAmountUsd, safeRate), effectiveCartTotalBs));
     // FIN-023: umbral centralizado en securityConstants
     const isPaid = remainingUsd < FINANCIAL_EPSILON.PAYMENT_ZERO;
 

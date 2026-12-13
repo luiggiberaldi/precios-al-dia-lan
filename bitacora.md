@@ -1645,3 +1645,51 @@
 
 - Presencia en vivo y versión para la Estación de Licencias: creada y aplicada migración `supabase/lan/007_lan_live_presence.sql` (`last_seen_at` en `lan_cloud_accounts` actualizado máx. 1 vez cada 45 s desde `lan_bridge_claim_commands` sin consumo extra) y añadido `appVersion` en `desktop/server/lanDb.mjs` (`buildSupervisorSnapshot`). En `estacion-precios-al-dia`: nueva **Ficha Completa del Cliente y Licencia** (`business-detail-drawer.tsx`, `getBusinessLiveDetailAction`, `updateLanLicenseAction`) con estado **En línea ahora**, lista de cajas conectadas, versión instalada, edición profunda (datos administrativos al instante o re-firma RSA automática) e historial.
 - Release `v2.3.42`: versión actualizada en `desktop/package.json`, `AGENT.md` y `docs/ESTADO-ACTUAL.md` (*Ajustes › Sistema* limpia y balanceada en 3 columnas con botón destacado para subir respaldo a la nube, Zona de peligro solo con PIN en LAN, presencia en tiempo real y envío de versión instalada `appVersion` para la Estación).
+- Fix botón **Actualizar** en *Actualizar y Ajustar Tasa*: `src/App.jsx` ahora pasa `updateData` y `ratesLoading` desde `useRates()` a `<RateProvider>` (en modo Supervisor y app principal), evitando el aviso *"No se pudieron actualizar las tasas ahora"* al refrescar manualmente.
+
+
+## 2026-12-13 — Integración Fase 1 de WhatsApp Automático (`wuapi.dev`) en la Estación Precios al Día
+
+**Contexto:** el dueño pidió auditar la Estación de Licencias y aplicar la Fase 1 (puntos 1 al 4) para enviar recordatorios de vencimiento de mensualidad y licencias directo por WhatsApp vía `wuapi.dev` sin salir de la Estación y con historial antiduplicados.
+**Cambios:**
+- `supabase/lan/008_lan_whatsapp_logs.sql`: nueva tabla `public.lan_whatsapp_logs` (solo `service_role`, RLS activada) para registrar cada envío (recordatorios, licencias, respaldos, pruebas y promociones).
+- `../estacion-precios-al-dia/src/lib/lan-model.ts`: normalizador de teléfonos venezolanos (`normalizeVeWhatsappPhone`, convierte `0412...` → `+58412...`), detección de avisos del mismo día en hora Caracas (`isSameCaracasDay`) y tipos de log/estado `wuapi.dev`.
+- `../estacion-precios-al-dia/src/lib/wuapi.ts`: cliente solo-servidor (`server-only`) conectado a `https://api.wuapi.dev` (`/v1/accounts` y `/v1/messages`) usando la variable secreta `WUAPI_API_KEY`.
+- `../estacion-precios-al-dia/src/lib/actions.ts`: nuevas acciones de servidor `getWuapiStatusAction` y `sendStationWhatsappAction`, más lectura tolerante a tabla pendiente en `getStationOverview`.
+- `../estacion-precios-al-dia/src/components/station-dashboard.tsx`: envío directo en 1 toque desde *Resumen* (con etiqueta **«Avisado hoy»**, botón **«Falta teléfono»** y respaldo `wa.me`), botón etiquetado **«Licencia»** en *Clientes*, y tarjeta **WhatsApp Automático (wuapi.dev)** en *Ajustes* con estado en vivo y mensaje de prueba.
+- `../estacion-precios-al-dia/src/components/business-detail-drawer.tsx`: envío directo de licencia y recordatorio desde la ficha, historial de mensajes WhatsApp enviados, y reemplazo del `<select>` nativo de *Estado* por botones en pastilla redondeados.
+- `../estacion-precios-al-dia/tests/lan-license.test.ts` y `.env.example`: prueba unitaria de normalización de teléfonos y documentación de `WUAPI_API_KEY`.
+**Casos y errores:** ninguno nuevo.
+**Verificación:** en `estacion-precios-al-dia` pasaron `bun run check` (`tsc --noEmit` + 4/4 pruebas en Vitest) y `bun run build` (Next.js 16.5.1). Pendiente de aplicar `008_lan_whatsapp_logs.sql` en Supabase y cargar el secreto `WUAPI_API_KEY` en Cloudflare antes de publicar (envío real a cliente no probado en vivo todavía).
+- Mejoras al flujo de licencia mensual en PC: nuevo aviso previo de 5 días arriba (`src/components/security/LicenseExpiryBanner.jsx`, montado en `src/App.jsx`, ámbar 5–2 días y rojo último día con botón directo **Activar / Renovar**), pantalla de licencia vencida (`src/components/security/PremiumGuard.jsx`) sin jerga y con botón directo **Activar licencia (QR o archivo)**, y prefijo `PDL-` unificado en mensajes de WhatsApp (`PremiumGuard.jsx` y `SettingsTabLicencia.jsx`). En `estacion-precios-al-dia`: corregido bug de fecha UTC al editar (`caracasEndOfDayIso`), conteo exacto de días (*vence hoy / mañana*), atajos `+1/+3/+6/+12 meses`, auto-envío de licencia por Wuapi al emitir/renovar y botón **Recordar a todos** anti-duplicados (24 h).
+
+## 2026-12-13 — Release v2.3.43: Preparación fiscal SENIAT (Fase 1) y aviso de vencimiento de licencia
+
+**Contexto:** tras auditar la nueva normativa de facturación digital del SENIAT (SNAT/2026/00084 y SNAT/2026/00093, vigencia plena abril 2027), el dueño aprobó aplicar las 4 victorias rápidas de la Fase 1 (100% opcionales y apagadas de fábrica) y empaquetar el release `v2.3.43` junto con el aviso previo de vencimiento de licencia y las migraciones SQL de WhatsApp pendientes.
+**Cambios:**
+- `src/components/security/LicenseExpiryBanner.jsx`, `src/App.jsx`, `src/components/security/PremiumGuard.jsx`, `src/components/Settings/tabs/SettingsTabLicencia.jsx`: aviso previo de vencimiento de licencia mensual (últimos 5 días) con botón directo «Activar / Renovar».
+- `supabase/lan/008_lan_whatsapp_logs.sql` y `supabase/lan/009_lan_whatsapp_automation.sql`: tablas de historial, configuración y lista «No molestar» para recordatorios WhatsApp de la Estación.
+- `src/utils/fiscalDocument.js` (nuevo): normalización pura de prefijos C.I./RIF (`V`, `J`, `E`, `G`, `P`) y correo opcional.
+- `src/views/SettingsView.jsx` y `src/components/Settings/tabs/SettingsTabNegocio.jsx`: campo **Domicilio Fiscal / Dirección del Local** (`business_address`, ya sincronizado entre cajas LAN).
+- `src/views/CustomersView.jsx`, `src/components/Sales/CheckoutCustomerPicker.jsx` y `src/hooks/useCheckoutFlow.js`: botones de prefijo `V / J / E / G / P` para C.I./RIF y campo **Correo (opcional)** en Clientes y en el creador rápido de Caja.
+- `src/config/taxConfig.js`, `src/components/Settings/tabs/SettingsTabVentas.jsx`, `src/components/Sales/CheckoutModalPOS/hooks/usePaymentCalculations.js`, `src/hooks/useCheckoutCalculations.js`, `src/utils/checkoutProcessor.js` y `src/utils/closeTaxSummary.js`: interruptor **IGTF (3%) en divisas** (apagado de fábrica), cálculo exclusivo sobre pagos en divisas con techo en la venta (el vuelto no paga IGTF), guardado en la venta y suma en el resumen de impuestos del cierre.
+- `src/utils/ticketHtmlTemplate.js` y `src/utils/ticketGenerator.js`: fila `IGTF 3%` en el desglose fiscal (Recibo, Ticket térmico, PDF y WhatsApp), más hora con segundos (`HH:MM:SS`) y línea `Tasa BCV` cuando hay impuestos activos.
+- `src/utils/reportsFilters.js`, `src/hooks/useReportExport.js` y `src/views/ReportsView.jsx`: botón **Libro de Ventas** que exporta CSV compatible con Excel (Fecha, Hora, N° Comprobante, N° Control, RIF/C.I., Cliente, Exento, Base, % IVA, IVA, IGTF, Total Bs, Total USD, Tasa BCV y Estatus, conservando ventas anuladas con montos en 0).
+- `tests/fiscalPhase1.test.js` (nuevo): 5 pruebas unitarias de la Fase 1 fiscal.
+- `docs/ESTADO-ACTUAL.md`: actualizado con el resumen de Fase 1 fiscal.
+**Verificación:** `vitest run tests/fiscalPhase1.test.js` (5/5 OK), `eslint` en todos los archivos tocados (0 errores tras corregir `Math.round` → `round0` en `reportsFilters.js`), `bun run build` y `bun run docs:check`. No verificado: pruebas E2E en navegador ni impresión física en ticketera térmica.
+
+
+## 2026-12-13 — Fase 2 de WhatsApp Automático: Piloto Automático Diario y Mensajes/Promociones en la Estación
+
+**Contexto:** el dueño aprobó la Fase 2 (puntos 5 y 6 de la auditoría) para activar recordatorios automáticos diarios en Cloudflare y sumar un módulo seguro de promociones por goteo con lista «No molestar».
+**Cambios:**
+- `supabase/lan/009_lan_whatsapp_automation.sql`: tablas `public.lan_whatsapp_settings` (configuración única de piloto automático, cadencia y tope diario de promos) y `public.lan_whatsapp_optouts` (lista «No molestar» por negocio), aplicadas en Supabase (`xzxwegllxzvikltwbzrf`).
+- `../estacion-precios-al-dia/src/lib/lan-model.ts`: funciones `calendarDaysUntilCaracas`, `evaluateAutoReminderTarget` (regla 5d / 1d / 1 día vencida) y `renderPromoTemplate` (`{{negocio}}`, `{{cajas}}`, `{{vencimiento}}`).
+- `../estacion-precios-al-dia/src/lib/auto-reminders.ts`: motor de revisión y envío automático diario con exclusión de «No molestar», antiduplicados del mismo día y tope de lote seguro.
+- `../estacion-precios-al-dia/src/app/api/cron/reminders/route.ts`, `custom-worker.mjs` y `wrangler.jsonc`: reloj automático diario en Cloudflare (`0 13 * * *` = 9:00 a.m. hora de Caracas).
+- `../estacion-precios-al-dia/src/components/whatsapp-campaigns-panel.tsx`: nueva pestaña **Mensajes** con filtros de audiencia, selección inteligente, plantillas personalizables, vista previa real, confirmación obligatoria, tope diario (en cliente y servidor) y envío por goteo de 20–35 s con botón Detener.
+- `../estacion-precios-al-dia/src/components/station-dashboard.tsx` y `business-detail-drawer.tsx`: controles del piloto automático y botón «Ejecutar revisión ahora» en *Ajustes*, más interruptor «No molestar» por negocio en *Editar licencia*.
+- `../estacion-precios-al-dia/tests/lan-license.test.ts`: pruebas de cadencia automática y renderizado de plantillas (5/5 pasando).
+**Casos y errores:** ninguno nuevo.
+**Verificación:** `bun run check` (`tsc --noEmit` + 5/5 pruebas Vitest), `bun run deploy` en Cloudflare (versión `fdbf575d-ae05-444d-98fb-2aca7505fd1b`, trigger `0 13 * * *` activo) y `009_lan_whatsapp_automation.sql` aplicada en Supabase (`HTTP 201`). El disparo real del cron de las 9:00 a.m. queda pendiente de observarse al encender el interruptor en *Ajustes*.
