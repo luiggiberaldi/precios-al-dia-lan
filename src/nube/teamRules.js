@@ -93,20 +93,24 @@ export function onlyPinDigits(value) {
 }
 
 /**
- * Dónde está este equipo, sin repetir: «Caja A» y el nombre del equipo solo si dice
- * algo más (si se llama «Caja A» no se repite). `{ business, sede, device }`.
+ * Dónde está este equipo, sin ruido ni nombres duplicados:
+ * - Oculta la sede cuando el negocio solo tiene 1 sede (sin multisede).
+ * - Si el equipo tiene nombre propio (ej. «Caja 1»), muestra solo ese nombre
+ *   y usa «Caja A/B» o «Consulta» únicamente como respaldo si no tiene nombre.
  */
 export function describeDeviceLocation(status) {
     const device = status?.device;
-    const sede = (status?.sedes || []).find((s) => s.id === device?.sede_id)?.name || null;
+    const sedes = Array.isArray(status?.sedes) ? status.sedes : [];
+    const sede = sedes.length > 1
+        ? (sedes.find((s) => s.id === device?.sede_id)?.name || null)
+        : null;
     const box = device?.caja_letter ? `Caja ${device.caja_letter}` : device ? 'Consulta' : null;
-    const label = String(device?.label || '').trim();
-    const norm = (s) => s.toLowerCase().replace(/\s+/g, ' ').trim();
-    const sameAsBox = !label || (box && (norm(label) === norm(box) || norm(label) === norm(device?.caja_letter || '')));
+    const label = String(device?.label || '').trim().replace(/\s+/g, ' ');
+    const sameAsBox = !label || (box && (label.toLowerCase() === box.toLowerCase() || label.toLowerCase() === String(device?.caja_letter || '').toLowerCase()));
     return {
         business: status?.account?.name || null,
         sede,
-        device: box ? (sameAsBox ? box : `${box} · ${label}`) : label || null,
+        device: sameAsBox ? box : label,
     };
 }
 

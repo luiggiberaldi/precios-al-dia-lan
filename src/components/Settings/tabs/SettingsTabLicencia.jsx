@@ -207,7 +207,7 @@ function AccountLicenseTab({ deviceId, triggerHaptic }) {
                                     {maxCajas} {maxCajas === 1 ? 'caja' : 'cajas'}
                                 </span>
                                 <span className="block text-[10px] text-slate-400 mt-0.5">
-                                    {maxSedes} {maxSedes === 1 ? 'sede' : 'sedes'} · Consulta ilimitada
+                                    {maxSedes > 1 ? `${maxSedes} sedes · ` : ''}Consulta ilimitada
                                 </span>
                             </div>
                             <div className="bg-slate-50 dark:bg-slate-800/30 border border-slate-100 dark:border-slate-800 p-3.5 rounded-2xl">

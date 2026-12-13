@@ -60,15 +60,22 @@ describe('teamRules', () => {
         expect(roleLabel('inventario')).toBe('Inventario');
     });
 
-    it('describe la caja sin repetir el nombre (antes: «Caja A · Caja A»)', () => {
-        const base = { account: { name: 'Bodega de Prueba Nube' }, sedes: [{ id: 's1', name: 'Principal' }] };
-        expect(describeDeviceLocation({ ...base, device: { sede_id: 's1', caja_letter: 'A', label: 'Caja A', role: 'caja' } }))
-            .toEqual({ business: 'Bodega de Prueba Nube', sede: 'Principal', device: 'Caja A' });
-        expect(describeDeviceLocation({ ...base, device: { sede_id: 's1', caja_letter: 'A', label: ' caja  a ', role: 'caja' } }).device).toBe('Caja A');
-        expect(describeDeviceLocation({ ...base, device: { sede_id: 's1', caja_letter: 'B', label: 'Caja del frente', role: 'caja' } }).device)
-            .toBe('Caja B · Caja del frente');
-        expect(describeDeviceLocation({ ...base, device: { sede_id: 's1', caja_letter: null, label: 'Teléfono', role: 'consulta' } }).device)
-            .toBe('Consulta · Teléfono');
+    it('describe la caja sin repetir nombre y oculta la sede cuando solo existe 1 sede', () => {
+        const singleSede = { account: { name: 'Bodega de Prueba Nube' }, sedes: [{ id: 's1', name: 'Principal' }] };
+        const multiSede = { account: { name: 'Bodega de Prueba Nube' }, sedes: [{ id: 's1', name: 'Principal' }, { id: 's2', name: 'Centro' }] };
+        expect(describeDeviceLocation({ ...singleSede, device: { sede_id: 's1', caja_letter: 'A', label: 'Caja A', role: 'caja' } }))
+            .toEqual({ business: 'Bodega de Prueba Nube', sede: null, device: 'Caja A' });
+        expect(describeDeviceLocation({ ...multiSede, device: { sede_id: 's2', caja_letter: 'A', label: 'Caja A', role: 'caja' } }))
+            .toEqual({ business: 'Bodega de Prueba Nube', sede: 'Centro', device: 'Caja A' });
+        expect(describeDeviceLocation({ ...singleSede, device: { sede_id: 's1', caja_letter: 'A', label: ' caja  a ', role: 'caja' } }).device).toBe('Caja A');
+        expect(describeDeviceLocation({ ...singleSede, device: { sede_id: 's1', caja_letter: 'B', label: 'Caja 1', role: 'caja' } }).device)
+            .toBe('Caja 1');
+        expect(describeDeviceLocation({ ...singleSede, device: { sede_id: 's1', caja_letter: 'B', label: 'Caja del frente', role: 'caja' } }).device)
+            .toBe('Caja del frente');
+        expect(describeDeviceLocation({ ...singleSede, device: { sede_id: 's1', caja_letter: null, label: 'Teléfono', role: 'consulta' } }).device)
+            .toBe('Teléfono');
+        expect(describeDeviceLocation({ ...singleSede, device: { sede_id: 's1', caja_letter: null, label: '', role: 'consulta' } }).device)
+            .toBe('Consulta');
         expect(describeDeviceLocation(null)).toEqual({ business: null, sede: null, device: null });
     });
 

@@ -107,11 +107,11 @@ describe('F1b · pantallas del equipo', () => {
         expect(document.body.textContent).toContain('Equipo no encontrado');
     });
 
-    it('«¿Quién está operando?» muestra negocio, sede y caja sin repetir, reloj y el acceso del dueño', async () => {
+    it('«¿Quién está operando?» muestra negocio y caja sin repetir (oculta sede si solo hay 1), reloj y acceso del dueño', async () => {
         const onManage = vi.fn();
         await render(<MemberPickerScreen status={STATUS} members={TEAM.filter((m) => m.active)} onPick={() => {}} onManage={onManage} />);
         expect($('[data-testid="nube-loc-business"]').textContent).toBe('Bodega de Prueba Nube');
-        expect($('[data-testid="nube-loc-sede"]').textContent).toBe('Principal');
+        expect($('[data-testid="nube-loc-sede"]')).toBeNull();
         expect($('[data-testid="nube-loc-device"]').textContent).toBe('Caja A');
         expect(container.textContent.match(/Caja A/g)).toHaveLength(1);
         expect($('[data-testid="nube-clock"]')).not.toBeNull();

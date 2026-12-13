@@ -999,13 +999,17 @@ export function DaySummary({ rows, devices = [] }) {
                 )}
             </div>
             {/* Móvil (< sm): tarjetas apiladas sin scroll horizontal */}
+            {(() => {
+                const showSedeCol = new Set(rows.map((r) => r.sede_name).filter(Boolean)).size > 1;
+                return (
+                <>
             <div className="sm:hidden space-y-2">
                 {rows.map((r, idx) => (
                     <div key={r.device_id || r.caja_letter || idx} className="rounded-xl border border-slate-200/75 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 space-y-2">
                         <div className="flex items-center justify-between gap-2 min-w-0">
                             <span className="inline-flex items-center gap-2 font-black text-xs text-slate-800 dark:text-white min-w-0">
                                 <span className={`w-2 h-2 rounded-full shrink-0 ${r.caja_abierta ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-600'}`} aria-hidden="true" />
-                                <span className="truncate">{resolveCajaName(r)}{r.sede_name ? ` · ${r.sede_name}` : ''}</span>
+                                <span className="truncate">{resolveCajaName(r)}{showSedeCol && r.sede_name ? ` · ${r.sede_name}` : ''}</span>
                             </span>
                             <span className={`text-[10px] font-black px-2 py-0.5 rounded-full shrink-0 ${r.caja_abierta ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300' : 'bg-slate-100 dark:bg-slate-800 text-slate-500'}`}>
                                 {r.caja_abierta ? 'Abierta' : 'Cerrada'}
@@ -1058,7 +1062,7 @@ export function DaySummary({ rows, devices = [] }) {
                                     <span className="inline-flex items-center gap-2">
                                         <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${r.caja_abierta ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-600'}`} aria-hidden="true" />
                                         <span>{resolveCajaName(r)}</span>
-                                        {r.sede_name && <span className="text-slate-400 font-medium">· {r.sede_name}</span>}
+                                        {showSedeCol && r.sede_name && <span className="text-slate-400 font-medium">· {r.sede_name}</span>}
                                     </span>
                                 </td>
                                 <td className="px-3 py-2.5 text-center font-semibold">{r.ventas ?? 0}</td>
@@ -1077,6 +1081,9 @@ export function DaySummary({ rows, devices = [] }) {
                     </tbody>
                 </table>
             </div>
+                </>
+                );
+            })()}
         </section>
     );
 }
