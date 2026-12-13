@@ -208,33 +208,50 @@ export function useCheckoutCalculations({
         }
 
         let val;
+        const taxCfg = loadTaxConfig();
         if (currency === 'USD' || currency === 'INTERNAL_CREDIT') {
             const currentPaidUsd = totalPaidWithCasheaUsd;
-            const remUsd = Math.max(0, subR(targetUsd, currentPaidUsd));
+            const targetWithIgtfUsd = round2(sumR([targetUsd, igtfSummary.igtfUsd]));
+            const remUsd = Math.max(0, subR(targetWithIgtfUsd, currentPaidUsd));
+            let extraIgtf = 0;
+            if (currency === 'USD' && taxCfg.igtfEnabled && taxCfg.igtfRate > 0 && remUsd > 0) {
+                const currentDivisaUsd = sumR(paymentMethods.map(m => {
+                    const v = CurrencyService.safeParse(barValues[m.id]);
+                    if (v <= 0) return 0;
+                    if (m.currency === 'USD') return round2(v);
+                    if (m.currency === 'COP' && safeTasaCop > 0) return divR(v, safeTasaCop);
+                    return 0;
+                }));
+                const nextDivisaBase = Math.min(round2(currentDivisaUsd + remUsd), targetUsd);
+                const nextIgtf = round2(mulR(nextDivisaBase, taxCfg.igtfRate / 100));
+                extraIgtf = Math.max(0, subR(nextIgtf, igtfSummary.igtfUsd));
+            }
             const currentCredit = CurrencyService.safeParse(barValues[methodId]);
             const maxCredit = currency === 'INTERNAL_CREDIT'
                 ? Math.min(
                     Math.max(0, (Number(saldoFavorDisponible) || 0) - currentCredit),
                     remUsd,
                 )
-                : remUsd;
+                : round2(remUsd + extraIgtf);
             val = maxCredit > 0 ? String(round2(currentCredit + maxCredit)) : null;
         } else if (currency === 'COP') {
             const currentPaidUsd = totalPaidWithCasheaUsd;
-            const remUsd = Math.max(0, subR(targetUsd, currentPaidUsd));
+            const targetWithIgtfUsd = round2(sumR([targetUsd, igtfSummary.igtfUsd]));
+            const remUsd = Math.max(0, subR(targetWithIgtfUsd, currentPaidUsd));
             const copVal = safeTasaCop > 0 ? mulR(remUsd, safeTasaCop) : 0;
             val = remUsd > 0 ? String(round2(copVal)) : null;
         } else {
             // FIN-038: la rama Bs debe descontar Cashea igual que la rama USD,
             // o el botón "Todo" pedirá de más cuando haya remesa Cashea activa.
             const currentPaidBs = sumR([totalPaidBs, mulR(casheaAmountUsd, safeRate)]);
-            const remBs = Math.max(0, subR(targetBs, currentPaidBs));
+            const targetWithIgtfBs = round2(sumR([targetBs, igtfSummary.igtfBs]));
+            const remBs = Math.max(0, subR(targetWithIgtfBs, currentPaidBs));
             val = remBs > 0 ? String(round2(remBs)) : null;
         }
         if (val) {
             setBarValues(prev => ({ ...prev, [methodId]: val }));
         }
-    }, [baseCartTotalUsd, baseCartTotalBs, cart, discountData, safeRate, safeTasaCop, totalPaidWithCasheaUsd, totalPaidBs, casheaAmountUsd, triggerHaptic, saldoFavorDisponible, barValues]);
+    }, [baseCartTotalUsd, baseCartTotalBs, cart, discountData, safeRate, safeTasaCop, totalPaidWithCasheaUsd, totalPaidBs, casheaAmountUsd, triggerHaptic, saldoFavorDisponible, barValues, igtfSummary, paymentMethods]);
 
     // ── TIP-004 (D7): moneda de la propina según la composición real del efectivo.
     // Mismo criterio que CheckoutModalPOS: se comparan magnitudes en Bs, no el
@@ -525,10 +542,14 @@ export function useCheckoutCalculations({
         tipConfirmPending,
         tipCurrency,
         safeRate,
-        // A-4: totales recalculados (doble precio + pago en Bs). La UI debe mostrar
+        // A-4: totales recalculados (doble precio + pago en Bs + IGTF si aplica). La UI debe mostrar
         // ESTOS, no los props crudos, o el operador ve un total distinto al que se cobra.
-        cartTotalUsd,
-        cartTotalBs,
+        cartTotalUsd: effectiveCartTotalUsd,
+        cartTotalBs: effectiveCartTotalBs,
+        subtotalBeforeIgtfUsd: cartTotalUsd,
+        igtfUsd: igtfSummary.igtfUsd,
+        igtfBs: igtfSummary.igtfBs,
+        igtfRate: igtfSummary.rate,
         // AVISO-REPRECIO: el total vigente difiere del base por aplicar el precio dual en Bs.
         repricedActive,
         repricedDeltaUsd,

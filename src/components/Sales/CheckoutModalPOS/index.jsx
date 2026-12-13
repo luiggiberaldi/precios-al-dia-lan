@@ -92,7 +92,7 @@ export default function CheckoutModalPOS({
         casheaMeetsMinimum, casheaMinAmount, setCasheaActive, setCasheaPercent,
         casheaCustomInitialUsd, setCasheaCustomInitialUsd, repricedActive, totalPagadoUSD,
         changeAllocationComplete, changeConfirmation, plannedPhysicalUsd, plannedWalletUsd,
-        unallocatedChangeUsd,
+        unallocatedChangeUsd, montoIGTF, totalConIGTF, totalConIGTFBS,
     } = useCheckoutPosAmounts({
         cart, metodosBsNorm, activeInputId, val, cartTotalUsd, cartTotalBs, cartBaseUsd,
         cartIvaUsd, discountData, effectiveRate, tasaCop, pagos, metodosNormalizados,
@@ -144,6 +144,7 @@ export default function CheckoutModalPOS({
         tipCurrency, setChangeConfirmation, onConfirmSale, triggerHaptic,
         changeAllocationComplete, isProcessing, changeConfirmation,
         currentFloatUsd, currentFloatBs, sugerido,
+        montoIGTF, totalConIGTF,
     });
 
     // COBRO fase 7: en pantallas táctiles, teclado numérico propio (sin teclado de Windows).
@@ -246,8 +247,10 @@ export default function CheckoutModalPOS({
                         className="order-2 lg:order-1"
                         currentFloatUsd={currentFloatUsd}
                         currentFloatBs={currentFloatBs}
-                        totalUSD={dynamicCartTotals.totalUsd}
-                        totalBS={dynamicCartTotals.totalBs}
+                        totalUSD={totalConIGTF}
+                        totalBS={totalConIGTFBS}
+                        subtotalUSD={dynamicCartTotals.totalUsd}
+                        montoIGTF={montoIGTF}
                         baseUsd={dynamicCartTotals.baseUsd}
                         ivaUsd={dynamicCartTotals.ivaUsd}
                         discountData={discountData}
@@ -308,7 +311,7 @@ export default function CheckoutModalPOS({
                         onFocusChangeField={(id) => { setActiveInputId(id); setActiveInputType('amount'); }}
                         activeChangeField={activeInputId}
                         footer={
-                            <PaymentFooter placement="side" modo={modo} faltaPorPagar={faltaPorPagar} clienteSeleccionado={clienteSeleccionado} totalPagadoGlobalUSD={totalPagadoGlobalUSD} cambioUSD={cambioUSD} onProcesar={procesarPago} isProcessing={isProcessing} rateError={rateError} changeAllocationComplete={changeAllocationComplete} totalUsd={dynamicCartTotals.totalUsd} />
+                            <PaymentFooter placement="side" modo={modo} faltaPorPagar={faltaPorPagar} clienteSeleccionado={clienteSeleccionado} totalPagadoGlobalUSD={totalPagadoGlobalUSD} cambioUSD={cambioUSD} onProcesar={procesarPago} isProcessing={isProcessing} rateError={rateError} changeAllocationComplete={changeAllocationComplete} totalUsd={totalConIGTF} />
                         }
                     />
                     <div className="order-1 lg:order-2 flex-1 min-h-0 flex flex-col bg-white dark:bg-slate-950 overflow-hidden">
@@ -317,13 +320,16 @@ export default function CheckoutModalPOS({
                             <div className="lg:hidden mb-2.5 p-2.5 rounded-xl bg-slate-900 dark:bg-slate-800 text-white flex items-center justify-between shadow-sm">
                                 <div className="flex flex-col">
                                     <span className="text-[9px] font-bold uppercase tracking-widest text-slate-400">Total a Pagar</span>
-                                    <span className="text-xl font-black leading-tight text-white">${dynamicCartTotals.totalUsd.toFixed(2)}</span>
+                                    <span className="text-xl font-black leading-tight text-white">${totalConIGTF.toFixed(2)}</span>
                                     {dynamicCartTotals.ivaUsd > 0 && (
                                         <span className="text-[9px] font-bold text-slate-300">Base ${dynamicCartTotals.baseUsd.toFixed(2)} + IVA ${dynamicCartTotals.ivaUsd.toFixed(2)}</span>
                                     )}
+                                    {montoIGTF > 0 && (
+                                        <span className="text-[9px] font-bold text-amber-300">Subtotal ${dynamicCartTotals.totalUsd.toFixed(2)} + IGTF (3%) ${montoIGTF.toFixed(2)}</span>
+                                    )}
                                 </div>
                                 <div className="text-right">
-                                    <span className="text-sm font-bold text-emerald-400">Bs {round2(dynamicCartTotals.totalBs).toLocaleString('es-VE', { minimumFractionDigits: 2 })}</span>
+                                    <span className="text-sm font-bold text-emerald-400">Bs {round2(totalConIGTFBS).toLocaleString('es-VE', { minimumFractionDigits: 2 })}</span>
                                     {discountData?.active && (
                                         <span className="block text-[9px] text-emerald-300 font-bold">
                                             Desc: -{discountData.type === 'percentage' ? `${discountData.value}%` : `$${discountData.amountUsd?.toFixed(2)}`}
@@ -340,7 +346,7 @@ export default function CheckoutModalPOS({
                             <div className="lg:hidden mb-2.5">
                                 <CheckoutCustomerPicker customers={customers} selectedCustomerId={clienteSeleccionado} setSelectedCustomerId={handleSetCliente} effectiveRate={effectiveRate} onCreateCustomer={onCreateCustomer} embedded />
                             </div>
-                            <WalletSection cliente={selectedCustomer} totalPagadoUSD={totalPagadoUSD} tasaSegura={tasaSegura} totalConIGTF={dynamicCartTotals.totalUsd} casheaAmountUsd={casheaAmountUsd} pagoSaldoFavor={pagoSaldoFavor} setPagoSaldoFavor={setPagoSaldoFavor} />
+                            <WalletSection cliente={selectedCustomer} totalPagadoUSD={totalPagadoUSD} tasaSegura={tasaSegura} totalConIGTF={totalConIGTF} casheaAmountUsd={casheaAmountUsd} pagoSaldoFavor={pagoSaldoFavor} setPagoSaldoFavor={setPagoSaldoFavor} />
                             <div className="lg:hidden mb-3 flex gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label="Moneda del pago">
                                 {[
                                     metodosDivisaNorm.length > 0 && { id: 'USD', label: 'Dólares' },
@@ -371,7 +377,7 @@ export default function CheckoutModalPOS({
                         </div>
                     </div>
                     <div className="order-3 lg:hidden sticky bottom-0 z-20 shrink-0">
-                        <PaymentFooter modo={modo} faltaPorPagar={faltaPorPagar} clienteSeleccionado={clienteSeleccionado} totalPagadoGlobalUSD={totalPagadoGlobalUSD} cambioUSD={cambioUSD} onProcesar={procesarPago} isProcessing={isProcessing} rateError={rateError} changeAllocationComplete={changeAllocationComplete} totalUsd={dynamicCartTotals.totalUsd} />
+                        <PaymentFooter modo={modo} faltaPorPagar={faltaPorPagar} clienteSeleccionado={clienteSeleccionado} totalPagadoGlobalUSD={totalPagadoGlobalUSD} cambioUSD={cambioUSD} onProcesar={procesarPago} isProcessing={isProcessing} rateError={rateError} changeAllocationComplete={changeAllocationComplete} totalUsd={totalConIGTF} />
                     </div>
                 </div>
             </div>

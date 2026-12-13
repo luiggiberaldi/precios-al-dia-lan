@@ -109,6 +109,10 @@ export default function CheckoutModal({
         safeTasaCop,
         cartTotalUsd,
         cartTotalBs,
+        subtotalBeforeIgtfUsd,
+        igtfUsd,
+        igtfBs,
+        igtfRate,
         repricedActive,
     } = useCheckoutCalculations({
         paymentMethods,
@@ -362,6 +366,13 @@ export default function CheckoutModal({
                 <div className="px-4 py-1.5 text-[11px] font-bold text-slate-500 dark:text-slate-400 border-b border-slate-100 dark:border-slate-800 flex justify-between">
                     <span>Base ${cartBaseUsd.toFixed(2)}</span>
                     <span>IVA ${cartIvaUsd.toFixed(2)}</span>
+                </div>
+            )}
+            {/* IGTF: desglose Subtotal + IGTF cuando aplica pago en divisas */}
+            {igtfUsd > 0 && (
+                <div data-testid="checkout-igtf-breakdown" className="px-4 py-1.5 text-[11px] font-bold bg-amber-50/70 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 border-b border-amber-200/70 dark:border-amber-900/40 flex justify-between gap-2">
+                    <span>Subtotal ${(subtotalBeforeIgtfUsd ?? cartTotalUsd).toFixed(2)}</span>
+                    <span>IGTF ({igtfRate || 3}%) +${igtfUsd.toFixed(2)} (Bs {formatBs(igtfBs)})</span>
                 </div>
             )}
 

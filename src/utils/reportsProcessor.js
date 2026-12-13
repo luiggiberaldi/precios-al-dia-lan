@@ -70,6 +70,8 @@ export function calculateReportsData(allSales, from, to, bcvRate, products, cust
     const totalUsd = sumR(salesForStats.map(sale => sale.totalUsd || 0));
     const totalBs = sumR(salesForStats.map(sale => sale.totalBs || 0));
     const totalCop = sumR(salesForStats.map(sale => sale.totalCop || 0));
+    const totalIgtfUsd = sumR(salesForStats.map(sale => Number(sale.igtfUsd) || 0));
+    const totalIgtfBs = sumR(salesForStats.map(sale => (Number(sale.igtfBs) > 0 ? Number(sale.igtfBs) : mulR(Number(sale.igtfUsd) || 0, Number(sale.rate) || bcvRate || 0))));
     const totalItems = salesForStats.reduce((s, sale) => s + (sale.items ? sale.items.reduce((is, i) => is + i.qty, 0) : 0), 0);
     
     // Sumar ganancias de ventas + comisiones por avances de efectivo
@@ -147,6 +149,8 @@ export function calculateReportsData(allSales, from, to, bcvRate, products, cust
         totalUsd,
         totalBs,
         totalCop,
+        totalIgtfUsd,
+        totalIgtfBs,
         totalItems,
         profit,
         profitUsd,

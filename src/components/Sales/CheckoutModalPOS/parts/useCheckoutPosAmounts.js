@@ -154,6 +154,6 @@ export function useCheckoutPosAmounts({
         casheaMeetsMinimum, casheaMinAmount, setCasheaActive, setCasheaPercent,
         casheaCustomInitialUsd, setCasheaCustomInitialUsd, repricedActive, totalPagadoUSD,
         changeAllocationComplete, changeConfirmation, plannedPhysicalUsd, plannedWalletUsd,
-        unallocatedChangeUsd, hasPhysicalDistribution,
+        unallocatedChangeUsd, hasPhysicalDistribution, montoIGTF, totalConIGTF, totalConIGTFBS,
     };
 }

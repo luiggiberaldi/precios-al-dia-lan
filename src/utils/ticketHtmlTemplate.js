@@ -1,6 +1,6 @@
 import { formatBs, formatCop, formatUsd } from './calculatorUtils.js';
 import { refSuffix } from './paymentReference.js';
-import { mulR, divR, round0, round2 } from './dinero.js';
+import { mulR, divR, round0, round2, subR } from './dinero.js';
 import { getGranelUnitMode, formatSaleItemQuantity } from './granel.js';
 import { loadTaxConfig } from '../config/taxConfig.js';
 import { getLogoSrc } from './brandLogo.js';
@@ -48,6 +48,12 @@ export function buildIvaTicketRows(sale, rate) {
     if (Number(sale?.igtfUsd) > 0) {
         const igtfUsd = round2(Number(sale.igtfUsd));
         const igtfBs = sale.igtfBs != null ? round2(Number(sale.igtfBs)) : mulR(igtfUsd, rate);
+        if (rows.length === 0) {
+            const subUsd = round2(Math.max(0, subR(Number(sale.totalUsd) || 0, igtfUsd)));
+            const totalBs = sale.totalBs != null ? Number(sale.totalBs) : mulR(Number(sale.totalUsd) || 0, rate);
+            const subBs = round2(Math.max(0, subR(totalBs, igtfBs)));
+            rows.push({ label: 'SUBTOTAL', usd: subUsd, bs: subBs });
+        }
         rows.push({ label: `IGTF ${formatIvaRateLabel(sale.igtfRate || 3)}`, usd: igtfUsd, bs: igtfBs });
     }
     return rows;

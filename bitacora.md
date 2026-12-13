@@ -1693,3 +1693,27 @@
 - `../estacion-precios-al-dia/tests/lan-license.test.ts`: pruebas de cadencia automática y renderizado de plantillas (5/5 pasando).
 **Casos y errores:** ninguno nuevo.
 **Verificación:** `bun run check` (`tsc --noEmit` + 5/5 pruebas Vitest), `bun run deploy` en Cloudflare (versión `fdbf575d-ae05-444d-98fb-2aca7505fd1b`, trigger `0 13 * * *` activo) y `009_lan_whatsapp_automation.sql` aplicada en Supabase (`HTTP 201`). El disparo real del cron de las 9:00 a.m. queda pendiente de observarse al encender el interruptor en *Ajustes*.
+
+## 2026-12-13 — Corrección integral de UX y visibilidad de IGTF (Cobro, Tickets, Reportes y Supervisor)
+
+**Contexto:** tras probar el IGTF (3%) en vivo, el dueño detectó que en *Procesar Pago* el total seguía mostrando el subtotal sin IGTF (ocultando de dónde salía el faltante de `$0.45`) y el botón rayo `⚡` no incluía el IGTF.
+**Cambios:**
+- `src/components/Sales/CheckoutModalPOS/parts/useCheckoutPosAmounts.js`, `useCheckoutPosPay.js`, `index.jsx`, `PaymentLeftColumn.jsx` y `TransactionSummary.jsx`: expone y muestra `Total con IGTF` en el resumen negro y barra móvil con la línea `Subtotal $X + IGTF (3%) $Y (Bs Z)`, pasa `totalConIGTF` a `WalletSection` y `PaymentFooter`, y corrige el botón rayo `⚡` para llenar en 1 toque tanto en dólares (proyectando el 3%) como en bolívares (sumando `igtfBs`).
+- `src/hooks/useCheckoutCalculations.js` y `src/components/Sales/CheckoutModal.jsx`: paridad en modo Clásico (total con IGTF, barra de desglose y `fillBar` de 1 toque).
+- `src/utils/ticketHtmlTemplate.js`: agrega fila `SUBTOTAL` antes de `IGTF 3%` cuando la venta tiene IGTF sin IVA (Recibo, Ticket térmico, PDF y WhatsApp).
+- `src/utils/dailyCloseHtmlTemplate.js`: cambia título `IVA del Período` → `Impuestos del Período`.
+- `src/utils/reportsProcessor.js`, `src/components/Reports/ReportsMetricsTab.jsx` y `src/nube/supervisor/SupervisorSaleDetailModal.jsx`: muestra IGTF recaudado (SENIAT) en *Reportes › Métricas*, badge `IGTF +$X` en filas de historial y detalle de IGTF en Supervisor móvil.
+- `tests/fiscalPhase1.test.js`: agrega prueba de `SUBTOTAL` + `IGTF 3%` sin IVA.
+**Verificación:** `vitest run` en pruebas fiscales/IVA/tickets/cierre, `eslint` en archivos modificados, `bun run build` y `bun run docs:check`. No verificado: clic manual en navegador ni ticketera térmica física.
+
+## 2026-12-13 — Corrección integral de UX y visibilidad de IGTF (Cobro, Tickets, Reportes y Supervisor)
+
+**Contexto:** tras probar el IGTF (3%) en vivo, el dueño detectó que en *Procesar Pago* el total seguía mostrando el subtotal sin IGTF (ocultando de dónde salía el faltante de `$0.45`) y el botón rayo `⚡` no incluía el IGTF.
+**Cambios:**
+- `src/components/Sales/CheckoutModalPOS/parts/useCheckoutPosAmounts.js`, `useCheckoutPosPay.js`, `index.jsx`, `PaymentLeftColumn.jsx` y `TransactionSummary.jsx`: expone y muestra `Total con IGTF` en el resumen negro y barra móvil con la línea `Subtotal $X + IGTF (3%) $Y (Bs Z)`, pasa `totalConIGTF` a `WalletSection` y `PaymentFooter`, y corrige el botón rayo `⚡` para llenar en 1 toque tanto en dólares (proyectando el 3%) como en bolívares (sumando `igtfBs`).
+- `src/hooks/useCheckoutCalculations.js` y `src/components/Sales/CheckoutModal.jsx`: paridad en modo Clásico (total con IGTF, barra de desglose y `fillBar` de 1 toque).
+- `src/utils/ticketHtmlTemplate.js`: agrega fila `SUBTOTAL` antes de `IGTF 3%` cuando la venta tiene IGTF sin IVA (Recibo, Ticket térmico, PDF y WhatsApp).
+- `src/utils/dailyCloseHtmlTemplate.js`: cambia título `IVA del Período` → `Impuestos del Período`.
+- `src/utils/reportsProcessor.js`, `src/components/Reports/ReportsMetricsTab.jsx` y `src/nube/supervisor/SupervisorSaleDetailModal.jsx`: muestra IGTF recaudado (SENIAT) en *Reportes › Métricas*, badge `IGTF +$X` en filas de historial y detalle de IGTF en Supervisor móvil.
+- `tests/fiscalPhase1.test.js`: agrega prueba de `SUBTOTAL` + `IGTF 3%` sin IVA.
+**Verificación:** `vitest run` en pruebas fiscales/IVA/tickets, `eslint` en archivos modificados, `bun run build` y `bun run docs:check`. No verificado: clic manual en navegador ni ticketera térmica física.

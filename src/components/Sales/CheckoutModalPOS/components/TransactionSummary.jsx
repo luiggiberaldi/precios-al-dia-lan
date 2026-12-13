@@ -11,7 +11,7 @@ const fmtBs = (n) => round2(n).toLocaleString('es-VE', { minimumFractionDigits: 
  * pagado» + «Falta por pagar», que repetían el mismo número.
  */
 const TransactionSummary = ({
-    totalUSD, totalBS, discountData, tasaSegura, baseUsd = 0, ivaUsd = 0,
+    totalUSD, totalBS, subtotalUSD = null, montoIGTF = 0, discountData, tasaSegura, baseUsd = 0, ivaUsd = 0,
     modo = 'contado', totalPagadoUSD = 0, faltaPorPagar = 0, faltaPorPagarBS = 0,
     cambioUSD = 0, deudaCliente = 0, casheaActive = false, casheaAmountUsd = 0,
 }) => {
@@ -52,9 +52,14 @@ const TransactionSummary = ({
                         <span className="text-sm font-bold text-emerald-400 truncate">Bs {fmtBs(totalBS)}</span>
                     </div>
                 </div>
-                {(ivaUsd > 0 || discountData?.active) && (
-                    <div className="flex justify-end gap-3 text-[11px] font-semibold text-slate-300 mt-0.5">
+                {(ivaUsd > 0 || montoIGTF > 0 || discountData?.active) && (
+                    <div className="flex flex-wrap justify-end gap-x-3 gap-y-0.5 text-[11px] font-semibold text-slate-300 mt-0.5">
                         {ivaUsd > 0 && <span>Base ${baseUsd.toFixed(2)} + IVA ${ivaUsd.toFixed(2)}</span>}
+                        {montoIGTF > 0 && (
+                            <span className="text-amber-300" data-testid="pos-summary-igtf">
+                                Subtotal ${(subtotalUSD ?? round2(subR(totalUSD, montoIGTF))).toFixed(2)} + IGTF (3%) ${montoIGTF.toFixed(2)} (Bs {fmtBs(montoIGTF * tasaSegura)})
+                            </span>
+                        )}
                         {discountData?.active && (
                             <span className="text-emerald-300">
                                 Desc. -{discountData.type === 'percentage' ? `${discountData.value}%` : `$${discountData.amountUsd?.toFixed(2)}`}

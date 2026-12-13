@@ -153,4 +153,24 @@ describe('Fase 1 Fiscal SENIAT (Providencia SNAT/2026/00093)', () => {
         expect(summary.igtfBs).toBe(30);
         expect(summary.rows.some((r) => r.key === 'total_igtf' && r.usd === 0.3)).toBe(true);
     });
+
+    it('muestra SUBTOTAL antes de IGTF 3% en el ticket cuando no hay IVA activo', () => {
+        const sale = {
+            saleNumber: 77,
+            timestamp: '2026-12-13T16:30:00.000Z',
+            totalUsd: 15.4,
+            totalBs: 14476,
+            rate: 940,
+            ivaUsd: 0,
+            igtfUsd: 0.45,
+            igtfBs: 423,
+            igtfRate: 3,
+            items: [{ name: 'Producto', qty: 1, priceUsd: 14.95 }],
+            payments: [{ currency: 'USD', methodLabel: 'Efectivo $', amountUsd: 15.4 }],
+        };
+        const rows = buildIvaTicketRows(sale, 940);
+        expect(rows.map((r) => r.label)).toEqual(['SUBTOTAL', 'IGTF 3%']);
+        expect(rows[0]).toMatchObject({ usd: 14.95, bs: 14053 });
+        expect(rows[1]).toMatchObject({ usd: 0.45, bs: 423 });
+    });
 });

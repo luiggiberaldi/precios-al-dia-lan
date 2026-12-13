@@ -1,6 +1,6 @@
 // Extraído de CheckoutModalPOS/index.jsx (COBRO fase 2): mismo código y mismo orden de cálculo.
 import { FinancialEngine } from '../../../../core/FinancialEngine';
-import { getCartIvaOpts } from '../../../../config/taxConfig';
+import { getCartIvaOpts, loadTaxConfig } from '../../../../config/taxConfig';
 import { subR, round2, sumR, mulR, divR } from '../../../../utils/dinero';
 import { showToast } from '../../../Toast';
 import { FINANCIAL_EPSILON } from '../../../../utils/securityConstants';
@@ -21,6 +21,7 @@ export function useCheckoutPosPay({
     changeAllocationComplete = true,
     isProcessing = false, changeConfirmation = null,
     currentFloatUsd = null, currentFloatBs = null, sugerido = null,
+    montoIGTF = 0, totalConIGTF = null,
 }) {
     const selectedCustomer = customers.find(c => c.id === clienteSeleccionado);
 
@@ -39,8 +40,24 @@ export function useCheckoutPosPay({
         let valorFinal = 0;
         if (moneda === 'USD') {
             const usdTotals = FinancialEngine.buildCartTotals(cart, discountData, effectiveRate, tasaCop, false, getCartIvaOpts());
-            const remUsd = Math.max(0, subR(usdTotals.totalUsd, totalPagadoGlobalUSD));
-            valorFinal = round2(actual + remUsd);
+            const taxCfg = loadTaxConfig();
+            const targetUsd = totalConIGTF != null ? totalConIGTF : usdTotals.totalUsd;
+            const remUsd = Math.max(0, subR(targetUsd, totalPagadoGlobalUSD));
+            // Si el IGTF está activo, proyectamos el IGTF adicional que genera pagar ese remanente en divisas (1 toque).
+            let extraIgtf = 0;
+            if (taxCfg.igtfEnabled && taxCfg.igtfRate > 0 && remUsd > 0) {
+                const currentDivisaUsd = sumR(metodosNormalizados.map(m => {
+                    const v = val(m.id);
+                    if (v <= 0) return 0;
+                    if (m.tipo === 'DIVISA') return round2(v);
+                    if (m.tipo === 'COP' && tasaCop > 0) return divR(v, tasaCop);
+                    return 0;
+                }));
+                const nextDivisaBase = Math.min(round2(currentDivisaUsd + remUsd), usdTotals.totalUsd);
+                const nextIgtf = round2(mulR(nextDivisaBase, taxCfg.igtfRate / 100));
+                extraIgtf = Math.max(0, subR(nextIgtf, montoIGTF));
+            }
+            valorFinal = round2(actual + remUsd + extraIgtf);
         } else if (moneda === 'BS') {
             const bsTotals = FinancialEngine.buildCartTotals(cart, discountData, effectiveRate, tasaCop, true, getCartIvaOpts());
             // FIN-038: descontar también Cashea y el saldo a favor aplicado,
@@ -50,7 +67,8 @@ export function useCheckoutPosPay({
                 mulR(casheaAmountUsd, tasaSegura),
                 mulR(parseFloat(pagoSaldoFavor) || 0, tasaSegura),
             ]);
-            const remBs = Math.max(0, subR(bsTotals.totalBs, cubiertoBs));
+            const igtfBs = montoIGTF > 0 ? round2(mulR(montoIGTF, tasaSegura)) : 0;
+            const remBs = Math.max(0, subR(round2(sumR([bsTotals.totalBs, igtfBs])), cubiertoBs));
             valorFinal = round2(actual + remBs);
         } else if (moneda === 'COP' && tasaCop > 0) {
             valorFinal = round2(actual + (faltaPorPagar * tasaCop));

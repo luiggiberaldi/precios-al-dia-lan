@@ -62,6 +62,9 @@ export default function SupervisorSaleDetailModal({
 
         const payments = Array.isArray(p.payments) ? p.payments : [];
         const fiadoUsd = Number(p.fiadoUsd ?? 0) || 0;
+        const igtfUsd = Number(p.igtfUsd ?? 0) || 0;
+        const igtfBs = Number(p.igtfBs ?? 0) || (rate > 0 && igtfUsd > 0 ? igtfUsd * rate : 0);
+        const igtfRate = Number(p.igtfRate ?? 3) || 3;
         const changeUsd = Number(p.changeUsd ?? 0) || 0;
         const changeBs = Number(p.changeBs ?? 0) || 0;
         const customerName = p.customerName || p.cliente || 'Cliente general';
@@ -78,6 +81,9 @@ export default function SupervisorSaleDetailModal({
             profitUsd,
             payments,
             fiadoUsd,
+            igtfUsd,
+            igtfBs,
+            igtfRate,
             changeUsd,
             changeBs,
             customerName,
@@ -140,6 +146,11 @@ export default function SupervisorSaleDetailModal({
                         <p className={`text-lg font-black mt-0.5 ${isVoided ? 'line-through text-slate-400' : 'text-brand'}`}>
                             {usd(details.totalUsd)}
                         </p>
+                        {details.igtfUsd > 0 && (
+                            <p className="text-[10px] font-bold text-amber-600 dark:text-amber-400">
+                                Incluye IGTF ({details.igtfRate}%): {usd(details.igtfUsd)}
+                            </p>
+                        )}
                     </div>
                     <div className="rounded-2xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-3">
                         <p className="text-[10px] font-black uppercase text-slate-400">Total Bs</p>

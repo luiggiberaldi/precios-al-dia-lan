@@ -128,6 +128,7 @@ function TransactionRow({ sale: s, bcvRate, isExpanded, onToggle, onVoidSale, on
                     <p className={`text-sm font-bold flex items-center gap-1.5 truncate ${isCanceled ? 'line-through text-slate-400' : 'text-slate-800 dark:text-slate-200'}`}>
                         {s.customerName || 'Consumidor Final'}
                         {s.tipo === 'VENTA_FIADA' && <span className="text-[9px] bg-amber-100 text-amber-600 px-1 rounded uppercase">Fiado</span>}
+                        {Number(s.igtfUsd) > 0 && <span className="text-[9px] bg-amber-100 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 px-1.5 py-0.5 rounded uppercase font-black">IGTF +${round2(Number(s.igtfUsd)).toFixed(2)}</span>}
                         {isCanceled && <span className="text-[9px] bg-red-100 text-red-500 px-1 rounded uppercase">Anulada</span>}
                         {s._cajaName && <span className="text-[9px] bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 px-1.5 py-0.5 rounded uppercase font-black truncate max-w-[35%]">{s._cajaName}</span>}
                     </p>
@@ -396,6 +397,15 @@ export default function ReportsMetricsTab({
                 const totalDiscountsUsd = round2(sumR(
                     salesForStats.map(s => Math.abs(Number(s?.discountUsd ?? s?.descuentoUsd) || 0))
                 ));
+                const totalIgtfUsd = round2(sumR(
+                    salesForStats.map(s => Math.max(0, Number(s?.igtfUsd) || 0))
+                ));
+                const totalIgtfBs = round2(sumR(
+                    salesForStats.map(s => (Number(s?.igtfBs) > 0 ? Number(s.igtfBs) : mulR(Math.max(0, Number(s?.igtfUsd) || 0), Number(s?.rate) || bcvRate || 0)))
+                ));
+                const igtfExtra = totalIgtfUsd > 0
+                    ? `IGTF recaudado (SENIAT): $${formatUsd(totalIgtfUsd)} · Bs ${formatBs(totalIgtfBs)}`
+                    : undefined;
 
                 const useCopPrimary = copEnabled && copPrimary && tasaCop > 0;
                 const ticketSub = salesCount > 0
@@ -411,7 +421,7 @@ export default function ReportsMetricsTab({
                     <>
                         <div className={`grid grid-cols-2 ${canViewProfit ? 'lg:grid-cols-5' : 'lg:grid-cols-4'} gap-3`}>
                             <StatCard icon={ShoppingBag} label="Ventas" value={salesCount} sub={ticketSub} color="emerald" />
-                            <StatCard icon={DollarSign} label="Ingresos" value={useCopPrimary ? `${formatCop(totalCop || mulR(totalUsd, tasaCop))} COP` : `$${formatUsd(totalUsd)}`} sub={copEnabled && tasaCop > 0 ? (copPrimary ? `$${formatUsd(totalUsd)} · ${formatBs(totalBs)} Bs` : `${formatCop(totalCop || mulR(totalUsd, tasaCop))} COP · ${formatBs(totalBs)} Bs`) : `${formatBs(totalBs)} Bs`} color="blue" />
+                            <StatCard icon={DollarSign} label="Ingresos" value={useCopPrimary ? `${formatCop(totalCop || mulR(totalUsd, tasaCop))} COP` : `$${formatUsd(totalUsd)}`} sub={copEnabled && tasaCop > 0 ? (copPrimary ? `$${formatUsd(totalUsd)} · ${formatBs(totalBs)} Bs` : `${formatCop(totalCop || mulR(totalUsd, tasaCop))} COP · ${formatBs(totalBs)} Bs`) : `${formatBs(totalBs)} Bs`} extra={igtfExtra} color="blue" />
                             <StatCard icon={TrendingDown} label="Egresos" value={useCopPrimary ? `${formatCop(mulR(expensesUsd, tasaCop))} COP` : `$${formatUsd(expensesUsd)}`} sub={copEnabled && tasaCop > 0 ? (copPrimary ? `$${formatUsd(expensesUsd)} · ${formatBs(expensesBs)} Bs` : `${formatCop(mulR(expensesUsd, tasaCop))} COP · ${formatBs(expensesBs)} Bs`) : `${formatBs(expensesBs)} Bs`} color="rose" />
                             {canViewProfit && (
                                 <StatCard icon={TrendingUp} label="Ganancia Neta" value={useCopPrimary ? `${formatCop(mulR(netProfitUsd, tasaCop))} COP` : `${netProfitUsd < 0 ? '-' : ''}$${formatUsd(Math.abs(netProfitUsd))}`} sub={copEnabled && tasaCop > 0 ? (copPrimary ? `$${formatUsd(netProfitUsd)} · ${formatBs(netProfitBs)} Bs` : `${formatCop(mulR(netProfitUsd, tasaCop))} COP · ${formatBs(netProfitBs)} Bs`) : `${formatBs(netProfitBs)} Bs`} extra={profitExtra} color="indigo" />

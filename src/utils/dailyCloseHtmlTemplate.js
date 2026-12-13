@@ -120,7 +120,7 @@ export function buildDailyCloseHtml(cierreData, paperConfig, settings) {
     const taxSummary = buildCloseTaxSummary(cierreData.allSales || sales);
     const taxHtml = taxSummary.hasTax ? `
         <div style="margin-bottom:6px;">
-            <div style="font-size:${fTiny};font-weight:bold;color:#000;margin-bottom:2px;text-transform:uppercase;letter-spacing:0.5px;">IVA del Período</div>
+            <div style="font-size:${fTiny};font-weight:bold;color:#000;margin-bottom:2px;text-transform:uppercase;letter-spacing:0.5px;">Impuestos del Período</div>
             <table style="width:100%;">
                 ${taxSummary.rows.map((row) => `
                     <tr style="${row.bold ? 'border-top:1px dashed #000;' : ''}">

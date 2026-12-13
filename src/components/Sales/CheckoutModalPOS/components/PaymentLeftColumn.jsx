@@ -14,6 +14,8 @@ const PaymentLeftColumn = ({
     currentFloatBs = null,
     totalUSD,
     totalBS,
+    subtotalUSD = null,
+    montoIGTF = 0,
     baseUsd = 0,
     ivaUsd = 0,
     discountData,
@@ -77,6 +79,8 @@ const PaymentLeftColumn = ({
                 <TransactionSummary
                     totalUSD={totalUSD}
                     totalBS={totalBS}
+                    subtotalUSD={subtotalUSD}
+                    montoIGTF={montoIGTF}
                     baseUsd={baseUsd}
                     ivaUsd={ivaUsd}
                     discountData={discountData}
