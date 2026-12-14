@@ -1740,3 +1740,14 @@
 - `tests/licenseHeartbeat.test.js` y `tests/nube/nubeLicense.test.js`: pruebas de re-aplicación, propagación de `reason` y clasificación en `normalizeSuspensionReason`.
 - `docs/ESTADO-ACTUAL.md`: actualizada la sección 7 con motivos de suspensión y pausa del Puente Supervisor.
 **Verificación:** Vitest (`licenseHeartbeat`, `nubeLicense`, `lanCloudBridgeRelay`, `lanRestoreAndLicense`), ESLint en archivos modificados, `bun run docs:check`, `bun run build` en LAN y `typecheck + vitest` en la Estación. No verificado: clic manual en vivo en PC Windows ni despliegue en Cloudflare de la Estación.
+
+## 2026-12-14 — Latido de licencia más rápido (5 min + chequeo silencioso al volver a la ventana o abrir Licencia)
+
+**Contexto:** al probar una suspensión en vivo desde la Estación, la Caja Principal tardaba hasta 30 minutos en enterarse si la app ya estaba abierta.
+**Cambios:**
+- `desktop/server/licenseHeartbeat.mjs`: baja el intervalo automático de 30 min a **5 min** y el arranque inicial de 15 s a **8 s** (siempre sin bloquear sin internet).
+- `src/nube/NubeGate.jsx`: al volver a la ventana (`visibilitychange`), la Caja Principal dispara un chequeo silencioso en segundo plano (máximo 1 vez cada 60 s).
+- `src/components/Settings/tabs/SettingsTabLicencia.jsx`: comprueba en silencio el estado de licencia al entrar a *Ajustes › Licencia*.
+- `estacion-precios-al-dia/src/components/business-detail-drawer.tsx`: actualiza el aviso de confirmación a *(máx. 5 min)*.
+- `docs/ESTADO-ACTUAL.md`: actualizada la frecuencia del latido a 5 min.
+**Verificación:** `vitest run tests/licenseHeartbeat.test.js`, `eslint` en archivos modificados y `bun run docs:check`. No verificado: prueba en vivo tras instalar nuevo release.

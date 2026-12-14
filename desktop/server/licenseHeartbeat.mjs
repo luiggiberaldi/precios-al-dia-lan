@@ -7,8 +7,8 @@
 //   (suspensiones, reactivaciones y renovaciones sin mandar archivo .pdalic).
 
 const DEFAULT_STATION_URL = 'https://estacion-precios-al-dia.preciosaldiaoficial.workers.dev';
-const DEFAULT_INITIAL_DELAY_MS = 15_000;
-const DEFAULT_INTERVAL_MS = 30 * 60_000; // 30 minutos
+const DEFAULT_INITIAL_DELAY_MS = 8_000;
+const DEFAULT_INTERVAL_MS = 5 * 60_000; // 5 minutos
 const DEFAULT_TIMEOUT_MS = 12_000;
 
 export function createLicenseHeartbeatManager({

@@ -389,8 +389,21 @@ function NubeGateFlow({ children }) {
                 device.lan?.fetchOfflinePassport?.().then((p) => { if (p) saveOfflinePassport(p); }).catch(() => {});
             }
         };
+        let lastRemoteLicenseCheck = 0;
+        const triggerSilentLicenseCheck = () => {
+            if (!lanMode || !isMasterDevice || offlineMode || !device?.lan?.checkLicenseNow) return;
+            const now = Date.now();
+            if (now - lastRemoteLicenseCheck < 60_000) return;
+            lastRemoteLicenseCheck = now;
+            device.lan.checkLicenseNow()
+                .then((res) => {
+                    if (res?.license) setNubeLicense(res.license);
+                })
+                .catch(() => { /* sin internet: nunca bloquea */ });
+        };
         const check = async ({ reloadMembers = false, forceVisible = false } = {}) => {
             if (!forceVisible && document.visibilityState !== 'visible') return;
+            triggerSilentLicenseCheck();
             try {
                 if (await guardReset()) return;
                 const st = await svc.getDeviceStatus(device, deviceUserId);
@@ -491,7 +504,7 @@ function NubeGateFlow({ children }) {
             }
             channelCtrl?.dispose?.();
         };
-    }, [phase, deviceUserId, device, guardReset, lanMode, offlineMode, status?.account?.id, status?.device?.id]);
+    }, [phase, deviceUserId, device, guardReset, lanMode, isMasterDevice, offlineMode, status?.account?.id, status?.device?.id]);
 
     const closeOwner = async () => {
         if (ownerRef.current) await svc.ownerSignOut(ownerRef.current);

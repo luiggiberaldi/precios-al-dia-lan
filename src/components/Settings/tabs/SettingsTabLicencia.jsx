@@ -77,11 +77,18 @@ function AccountLicenseTab({ deviceId, triggerHaptic }) {
     useEffect(() => {
         if (!lanMode) return;
         const client = getDeviceClient();
-        if (!client?.lan?.getPromoStatus) return;
+        if (!client?.lan) return;
         let cancelled = false;
-        client.lan.getPromoStatus()
-            .then((res) => { if (!cancelled) setPromoRedeemed(res?.redeemed || null); })
-            .catch(() => {});
+        if (client.lan.getPromoStatus) {
+            client.lan.getPromoStatus()
+                .then((res) => { if (!cancelled) setPromoRedeemed(res?.redeemed || null); })
+                .catch(() => {});
+        }
+        if (client.lan.checkLicenseNow) {
+            client.lan.checkLicenseNow()
+                .then((res) => { if (!cancelled && res?.license) setNubeLicense(res.license); })
+                .catch(() => {});
+        }
         return () => { cancelled = true; };
     }, [lanMode]);
 
