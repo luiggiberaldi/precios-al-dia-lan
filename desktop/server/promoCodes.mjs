@@ -9,6 +9,30 @@
  * Cada negocio solo puede canjear UN código promocional (registrado en `lan_auth.meta`).
  */
 
+const PROMO_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const PROMO_SALT = 'PAD-RLT-2026-VE#9X';
+
+/** Calcula los 2 caracteres verificadores (10 bits) a partir de los días y los 2 chars aleatorios. */
+export function computePromoChecksum(days, nonce2) {
+    const input = `${PROMO_SALT}:${Number(days)}:${String(nonce2 || '').toUpperCase()}`;
+    let h = 2166136261;
+    for (let i = 0; i < input.length; i += 1) {
+        h ^= input.charCodeAt(i);
+        h = Math.imul(h, 16777619) >>> 0;
+    }
+    const c1 = PROMO_ALPHABET[h & 31];
+    const c2 = PROMO_ALPHABET[(h >>> 5) & 31];
+    return `${c1}${c2}`;
+}
+
+/** Genera un código promocional válido de la Ruleta con sello verificador (`PAD-{days}D-{nonce}{check}`). */
+export function generatePromoCode(days, nonce2 = null) {
+    const cleanNonce = (nonce2 && /^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{2}$/.test(String(nonce2).toUpperCase()))
+        ? String(nonce2).toUpperCase()
+        : `${PROMO_ALPHABET[Math.floor(Math.random() * 32)]}${PROMO_ALPHABET[Math.floor(Math.random() * 32)]}`;
+    return `PAD-${Number(days)}D-${cleanNonce}${computePromoChecksum(days, cleanNonce)}`;
+}
+
 /** Códigos promocionales fijos por campaña (fácil de ampliar en futuras versiones). */
 export const STATIC_PROMO_CODES = Object.freeze({
     // Ejemplo futuro:
@@ -19,9 +43,14 @@ export const STATIC_PROMO_CODES = Object.freeze({
 export const PROMO_PATTERNS = Object.freeze([
     Object.freeze({
         id: 'ruleta_web',
-        regex: /^PAD-(5|7|10|14)D-([ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4})$/,
+        regex: /^PAD-(5|7|10|14)D-([ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{2})([ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{2})$/,
         resolve(match) {
             const days = Number(match[1]);
+            const nonce2 = match[2];
+            const check2 = match[3];
+            if (computePromoChecksum(days, nonce2) !== check2) {
+                return null;
+            }
             return {
                 days,
                 campaign: 'ruleta_web',

@@ -1782,3 +1782,14 @@
 - `desktop/server/lanServer.mjs`: restringe `Origin: null` exclusivamente a peticiones de `localhost` (ventanas Electron). (Se verificó además que `bootstrapLocalOwner` ya rechaza con `403` si existe negocio).
 - `desktop/server/lanDb.mjs`: persiste el sello auxiliar `.pda-license-seal.json` (`clockHighWaterMs`, `minIssuedAtMs`, `hashes`) fuera de la carpeta PGlite para sobrevivir al auto-rescate (`lanRecovery.mjs`).
 **Verificación:** `bun run docs:check`, ESLint en `lanDb.mjs` y `lanServer.mjs`, Vitest (`lanRestoreAndLicense`, `lanSecurityAndReset`) y `typecheck + vitest` en `estacion-precios-al-dia`. No verificado: aplicación de migración `010_station_pin_ratelimit.sql` en Supabase remoto (pendiente de confirmación del dueño).
+
+## 2026-12-14 — Sello verificador en códigos promo de la Ruleta (#2) y alerta de clonación por `lanId` (#3)
+
+**Contexto:** cierre de los 2 puntos pendientes de seguridad de licencias: impedir códigos promo inventados al azar (`PAD-14D-AAAA`) y detectar en la Estación si un mismo `PDL-...` corre en 2 Cajas Principales distintas a la vez.
+**Cambios:**
+- `desktop/server/promoCodes.mjs`, `pagina precios al dia/preciosaldia-intro.html` y `public/preciosaldia-intro.html`: los 4 caracteres finales de `PAD-{days}D-{nonce2}{check2}` ahora incluyen 2 caracteres de sello verificador (FNV-1a con sal compartida). Códigos inventados al azar son rechazados sin requerir internet.
+- `tests/lan/lanPromoCodes.test.js`: actualizado con `generatePromoCode` y prueba explícita de rechazo de `PAD-14D-AAAA`.
+- `supabase/lan/011_lan_clone_detection.sql` (nuevo, aplicado en Supabase `xzxwegllxzvikltwbzrf`): tabla `public.lan_license_heartbeats` (`account_id`, `lan_id`, `last_seen_at`, RLS estricta).
+- `desktop/server/licenseHeartbeat.mjs`: envía `&lanId=...` en el latido de 5 min.
+- `estacion-precios-al-dia/src/app/api/license/latest/route.ts`, `lib/actions.ts`, `lib/lan-model.ts`, `components/station-dashboard.tsx` y `components/business-detail-drawer.tsx`: registra latidos por `lan_id`, detecta cuentas con ≥ 2 PCs principales distintas en las últimas 72 h, muestra badge `⚠ N PCs` en el listado y tarjeta de alerta con detalle de cada `lanId` en la ficha del negocio.
+**Verificación:** Vitest (`lanPromoCodes`, `licenseHeartbeat`), ESLint, `bun run docs:check`, y `typecheck + vitest` en `estacion-precios-al-dia`. Migraciones `010` y `011` aplicadas en Supabase `xzxwegllxzvikltwbzrf`. No verificado: prueba visual en vivo en Cloudflare de `pagina precios al dia` y `estacion-precios-al-dia`.

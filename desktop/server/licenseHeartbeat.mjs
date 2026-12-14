@@ -46,7 +46,9 @@ export function createLicenseHeartbeatManager({
                 const timer = setTimeout(() => controller.abort(), timeoutMs);
                 let res;
                 try {
-                    const url = `${cleanBaseUrl}/api/license/latest?accountId=${encodeURIComponent(accountId)}`;
+                    const lanId = String(summary?.lanId || lanDb.lanId || '').trim();
+                    const lanParam = lanId ? `&lanId=${encodeURIComponent(lanId)}` : '';
+                    const url = `${cleanBaseUrl}/api/license/latest?accountId=${encodeURIComponent(accountId)}${lanParam}`;
                     res = await fetchImpl(url, {
                         method: 'GET',
                         headers: { Accept: 'application/json' },

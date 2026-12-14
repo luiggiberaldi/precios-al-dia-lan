@@ -1,20 +1,25 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { createLanDb } from '../../desktop/server/lanDb.mjs';
-import { parsePromoCode } from '../../desktop/server/promoCodes.mjs';
+import { parsePromoCode, generatePromoCode } from '../../desktop/server/promoCodes.mjs';
 
 describe('parsePromoCode (catálogo extensible de códigos promocionales)', () => {
-    it('valida códigos de Ruleta (5/7/10/14 días) y rechaza códigos inválidos', () => {
-        expect(parsePromoCode('pad-7d-ab23')).toMatchObject({
+    it('valida códigos de Ruleta con sello verificador (5/7/10/14 días) y rechaza códigos inventados', () => {
+        const valid7 = generatePromoCode(7, 'AB');
+        const valid14 = generatePromoCode(14, 'K9');
+        expect(parsePromoCode(valid7.toLowerCase())).toMatchObject({
             valid: true,
-            code: 'PAD-7D-AB23',
+            code: valid7,
             days: 7,
             campaign: 'ruleta_web',
         });
-        expect(parsePromoCode('  PAD-14D-K9M2  ')).toMatchObject({
+        expect(parsePromoCode(`  ${valid14}  `)).toMatchObject({
             valid: true,
-            code: 'PAD-14D-K9M2',
+            code: valid14,
             days: 14,
         });
+        // Códigos inventados al azar (sin sello verificador válido) deben ser rechazados
+        expect(parsePromoCode('PAD-14D-AAAA').valid).toBe(false);
+        expect(parsePromoCode('PAD-7D-AB23').valid).toBe(false);
         expect(parsePromoCode('PAD-30D-AB23').valid).toBe(false);
         expect(parsePromoCode('PAD-7D-0000').valid).toBe(false);
         expect(parsePromoCode('INVALIDO').valid).toBe(false);
@@ -55,8 +60,11 @@ describe('Prueba base de 5 días y canje único en servidor LAN', () => {
         expect(daysBefore).toBeLessThan(5.5);
 
         // Primer canje: +10 días (total ~15 días)
-        const redeemed = await lanDb.redeemPromoCode(owner.user, 'PAD-10D-A2B3');
-        expect(redeemed.promo.code).toBe('PAD-10D-A2B3');
+        const code10 = generatePromoCode(10, 'A2');
+        const code14 = generatePromoCode(14, 'K9');
+        const code5 = generatePromoCode(5, 'K9');
+        const redeemed = await lanDb.redeemPromoCode(owner.user, code10);
+        expect(redeemed.promo.code).toBe(code10);
         expect(redeemed.promo.days).toBe(10);
         expect(redeemed.license.status).toBe('trial');
 
@@ -66,19 +74,19 @@ describe('Prueba base de 5 días y canje único en servidor LAN', () => {
 
         // Estado consultable
         const status = await lanDb.getRedeemedPromoCode();
-        expect(status?.code).toBe('PAD-10D-A2B3');
+        expect(status?.code).toBe(code10);
 
         // Segundo canje debe ser rechazado (1 solo canje por negocio)
         await expect(
-            lanDb.redeemPromoCode(owner.user, 'PAD-14D-K9M2'),
+            lanDb.redeemPromoCode(owner.user, code14),
         ).rejects.toThrow(/ya canjeó un código promocional/i);
 
         // Respaldar y restaurar conserva el bloqueo de canje único
         const snap = await lanDb.exportJsonSnapshot();
-        expect(snap.promoCodeRedeemed?.code).toBe('PAD-10D-A2B3');
+        expect(snap.promoCodeRedeemed?.code).toBe(code10);
         await lanDb.restoreJsonSnapshot(snap);
         await expect(
-            lanDb.redeemPromoCode(owner.user, 'PAD-5D-K9M2'),
+            lanDb.redeemPromoCode(owner.user, code5),
         ).rejects.toThrow(/ya canjeó un código promocional/i);
     }, 30000);
 
@@ -94,7 +102,7 @@ describe('Prueba base de 5 días y canje único en servidor LAN', () => {
         await lanDb.setAccountLicense(accountId, { status: 'active', maxCajas: 3, maxSedes: 1, expiresAt: null });
 
         await expect(
-            lanDb.redeemPromoCode(owner.user, 'PAD-7D-A2B3'),
+            lanDb.redeemPromoCode(owner.user, generatePromoCode(7, 'A2')),
         ).rejects.toThrow(/ya cuenta con una licencia activa/i);
     }, 30000);
 });
