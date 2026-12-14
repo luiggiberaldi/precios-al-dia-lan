@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { KeyRound, ShieldAlert, ShieldCheck, Clock, Calendar, Hash, Copy, Check, Monitor, Tag, Loader2 } from 'lucide-react';
+import { KeyRound, ShieldAlert, ShieldCheck, Clock, Calendar, Hash, Copy, Check, Monitor, Tag, Loader2, RefreshCw } from 'lucide-react';
 import { SectionCard } from '../../SettingsShared';
 import { productPrice } from '../../../config/licensePolicy';
 import { isNubeAccountsEnabled, getDeviceClient } from '../../../nube/nubeSupabase';
@@ -42,6 +42,35 @@ function AccountLicenseTab({ deviceId, triggerHaptic }) {
     const [promoMsg, setPromoMsg] = useState(null);
     const [promoErr, setPromoErr] = useState(null);
     const [promoRedeemed, setPromoRedeemed] = useState(null);
+    const [checkingLicense, setCheckingLicense] = useState(false);
+    const [checkLicenseMsg, setCheckLicenseMsg] = useState(null);
+
+    const handleCheckLicenseOnline = async () => {
+        const client = getDeviceClient();
+        if (!client?.lan?.checkLicenseNow || checkingLicense) return;
+        setCheckingLicense(true);
+        setCheckLicenseMsg(null);
+        try {
+            const res = await client.lan.checkLicenseNow();
+            if (res?.license) setNubeLicense(res.license);
+            if (res?.updated) {
+                setCheckLicenseMsg(
+                    res.license?.status === 'suspended'
+                        ? 'Estado actualizado: esta licencia figura como suspendida.'
+                        : '¡Licencia actualizada automáticamente desde la Estación!'
+                );
+            } else if (res?.offline) {
+                setCheckLicenseMsg('Sin conexión a internet en este momento. Tu licencia local sigue vigente.');
+            } else {
+                setCheckLicenseMsg('Tu licencia ya está al día con la Estación.');
+            }
+            triggerHaptic?.();
+        } catch (err) {
+            setCheckLicenseMsg(err?.message || 'No se pudo comprobar la licencia.');
+        } finally {
+            setCheckingLicense(false);
+        }
+    };
 
     useEffect(() => subscribeNubeLicense(setLicense), []);
 
@@ -286,6 +315,21 @@ function AccountLicenseTab({ deviceId, triggerHaptic }) {
                                     <KeyRound size={15} aria-hidden="true" />
                                     {isPermanent ? 'Gestionar o cambiar licencia (.pdalic)' : 'Activar licencia ahora (.pdalic)'}
                                 </button>
+                                <button
+                                    type="button"
+                                    data-testid="settings-check-lan-license"
+                                    disabled={checkingLicense}
+                                    onClick={handleCheckLicenseOnline}
+                                    className="w-full py-2.5 min-h-[44px] bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-extrabold rounded-xl transition-all active:scale-[0.98] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                                >
+                                    {checkingLicense ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
+                                    {checkingLicense ? 'Comprobando…' : 'Comprobar licencia en línea'}
+                                </button>
+                                {checkLicenseMsg && (
+                                    <p className="text-[11px] font-bold text-center text-brand dark:text-brand bg-brand/5 border border-brand/20 rounded-xl px-3 py-2">
+                                        {checkLicenseMsg}
+                                    </p>
+                                )}
                                 <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed text-center">
                                     Al activarla en la Caja Principal, todas las cajas conectadas se actualizan solas sin internet.
                                 </p>

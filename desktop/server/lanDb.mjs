@@ -1280,7 +1280,19 @@ export async function createLanDb({
         });
     }
 
-    async function applyOfflineLicenseToken(user, token, publicKeyJwk = DEFAULT_PUBLIC_KEY_JWK, { allowLocalAdmin = false } = {}) {
+    async function syncServerClock(serverNowMs) {
+        const ms = Number(serverNowMs);
+        if (!Number.isFinite(ms) || ms < 1_700_000_000_000) return getClockStatus();
+        return enqueue(async () => {
+            if (ms > clockHighWaterMs) {
+                clockHighWaterMs = ms;
+                await persistClockHighWaterUnsafe(clockHighWaterMs);
+            }
+            return getClockStatus();
+        });
+    }
+
+    async function applyOfflineLicenseToken(user, token, publicKeyJwk = DEFAULT_PUBLIC_KEY_JWK, { allowLocalAdmin = false, allowExpired = false } = {}) {
         const isOwnerUser = Boolean(user?.id && !user.anonymous);
         if (!isOwnerUser && !allowLocalAdmin) {
             throw Object.assign(new Error('Solo el dueño puede activar la licencia.'), { status: 401 });
@@ -1290,11 +1302,12 @@ export async function createLanDb({
         const verified = verifySignedLicenseTokenPayload(token, publicKeyJwk, {
             expectedLanId: lanId,
             effectiveNowMs: clock.effectiveNowMs,
+            allowExpired,
         });
 
         return enqueue(async () => {
             const liveClock = await advanceClockHighWaterUnsafe({ forcePersist: true });
-            if (verified.expiresAt && Date.parse(verified.expiresAt) <= liveClock.effectiveNowMs) {
+            if (!allowExpired && verified.status !== 'suspended' && verified.expiresAt && Date.parse(verified.expiresAt) <= liveClock.effectiveNowMs) {
                 throw Object.assign(new Error('Esta licencia ya está vencida.'), { status: 400 });
             }
             const accRows = isOwnerUser
@@ -2597,6 +2610,7 @@ export async function createLanDb({
         redeemPromoCode,
         setAccountLicense,
         getClockStatus,
+        syncServerClock,
         dumpArchive,
         exportJsonSnapshot,
         restoreJsonSnapshot,

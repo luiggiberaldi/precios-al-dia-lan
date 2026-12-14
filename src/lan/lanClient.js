@@ -756,6 +756,11 @@ export function createLanClient({
                 if (!res.ok) throw new Error(res.error?.message || 'No se pudo activar la licencia');
                 return res.data;
             },
+            async checkLicenseNow() {
+                const res = await requestJson('/lan/license/check', { method: 'POST' });
+                if (!res.ok) throw new Error(res.error?.message || 'No se pudo comprobar la licencia');
+                return res.data;
+            },
             async getPromoStatus() {
                 const res = await requestJson('/lan/promo/status', { method: 'GET' });
                 if (!res.ok) throw new Error(res.error?.message || 'No se pudo consultar el estado promocional');

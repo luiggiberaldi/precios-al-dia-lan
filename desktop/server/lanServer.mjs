@@ -16,6 +16,7 @@ import zlib from 'node:zlib';
 import { createLanDb } from './lanDb.mjs';
 import { createCloudBridge } from './cloudBridge.mjs';
 import { createDailyCloudBackupManager } from './dailyCloudBackup.mjs';
+import { createLicenseHeartbeatManager } from './licenseHeartbeat.mjs';
 import { searchProductImagesMultiTier, fetchExternalImageSafe } from './imageSearchEngine.mjs';
 
 const gzipAsync = promisify(zlib.gzip);
@@ -431,8 +432,10 @@ export async function createLanServer({
     await cloudBridge.initFromDb();
 
     const dailyCloudBackup = createDailyCloudBackupManager({ lanDb });
+    const licenseHeartbeat = createLicenseHeartbeatManager({ lanDb, broadcastEvents });
     if (!process.env.VITEST) {
         dailyCloudBackup.start();
+        licenseHeartbeat.start();
     }
 
     const server = http.createServer(async (req, res) => {
@@ -829,6 +832,12 @@ export async function createLanServer({
                 return;
             }
 
+            if (req.method === 'POST' && pathname === '/lan/license/check') {
+                const result = await licenseHeartbeat.checkNow();
+                sendJson(res, 200, result);
+                return;
+            }
+
             if (req.method === 'GET' && pathname === '/lan/daily-backup/status') {
                 const token = bearerToken(req, urlObj);
                 const session = await lanDb.getSessionByToken(token);
@@ -1205,6 +1214,7 @@ export async function createLanServer({
     }
 
     async function close() {
+        licenseHeartbeat?.stop?.();
         dailyCloudBackup?.stop?.();
         cloudBridge?.stop?.();
         clearInterval(keepaliveTimer);
@@ -1238,6 +1248,7 @@ export async function createLanServer({
         lanDb,
         cloudBridge,
         dailyCloudBackup,
+        licenseHeartbeat,
         saveDiskBackupNow,
         restoreLanImagesSnapshot,
         close,

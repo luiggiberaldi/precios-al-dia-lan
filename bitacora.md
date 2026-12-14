@@ -1717,3 +1717,14 @@
 - `src/utils/reportsProcessor.js`, `src/components/Reports/ReportsMetricsTab.jsx` y `src/nube/supervisor/SupervisorSaleDetailModal.jsx`: muestra IGTF recaudado (SENIAT) en *Reportes › Métricas*, badge `IGTF +$X` en filas de historial y detalle de IGTF en Supervisor móvil.
 - `tests/fiscalPhase1.test.js`: agrega prueba de `SUBTOTAL` + `IGTF 3%` sin IVA.
 **Verificación:** `vitest run` en pruebas fiscales/IVA/tickets, `eslint` en archivos modificados, `bun run build` y `bun run docs:check`. No verificado: clic manual en navegador ni ticketera térmica física.
+
+## 2026-12-13 — Latido silencioso de licencias (suspensión/renovación remota + hora oficial del servidor)
+
+**Contexto:** al suspender una licencia en la Estación, la PC del cliente seguía activa porque no consultaba el estado remoto. El dueño aprobó implementar la sincronización silenciosa offline-first en ambos proyectos.
+**Cambios:**
+- `estacion-precios-al-dia/src/app/api/license/latest/route.ts` (nuevo): endpoint público `GET /api/license/latest?accountId=...` que devuelve el último token RSA-SHA256 firmado y `serverNowMs`.
+- `estacion-precios-al-dia/src/components/business-detail-drawer.tsx` y `station-dashboard.tsx`: botón 1 clic «Suspender / Reactivar» con confirmación clara y aviso honesto al eliminar registros del historial.
+- `desktop/server/licenseHeartbeat.mjs` (nuevo), `desktop/server/lanDb.mjs` y `desktop/server/lanServer.mjs`: latido silencioso cada 30 min (y al arrancar tras 15 s) que avanza `clockHighWaterMs` con `serverNowMs`, aplica tokens RSA firmados (`suspended` o `active`), difunde SSE `account_licenses` a todas las cajas y expone `POST /lan/license/check`. Sin internet nunca bloquea.
+- `src/lan/lanClient.js`, `src/components/Settings/tabs/SettingsTabLicencia.jsx` y `src/components/security/PremiumGuard.jsx`: método `checkLicenseNow()` y botón **«Comprobar licencia en línea»** en *Ajustes › Licencia* y pantalla de bloqueo.
+- `tests/licenseHeartbeat.test.js` (nuevo): 3 pruebas unitarias (suspensión + reloj + SSE, sin cambios y modo offline seguro).
+**Verificación:** `vitest run tests/licenseHeartbeat.test.js` (3/3 OK), `eslint` en archivos tocados, `bun run docs:check`, y `bun run check && bun run deploy` en la Estación. No verificado: prueba en vivo de suspensión entre PC Windows real y la Estación.

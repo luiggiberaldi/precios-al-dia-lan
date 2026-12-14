@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import QRCode from 'qrcode';
-import { Lock, Copy, Check, Star, Sparkles, Send, Store, CreditCard, Gift, BarChart3, Bell, Volume2, Search, Cloud, Package, FileText, Share2, Users, KeyRound } from 'lucide-react';
+import { Lock, Copy, Check, Star, Sparkles, Send, Store, CreditCard, Gift, BarChart3, Bell, Volume2, Search, Cloud, Package, FileText, Share2, Users, KeyRound, RefreshCw, Loader2 } from 'lucide-react';
 import { useSecurity } from '../../hooks/useSecurity';
 import { Modal } from '../Modal';
-import { isNubeAccountsEnabled } from '../../nube/nubeSupabase';
+import { isNubeAccountsEnabled, getDeviceClient } from '../../nube/nubeSupabase';
+import { setNubeLicense } from '../../nube/nubeLicense';
 import { isLanModeEnabled } from '../../lan/lanConfig';
 import LanPairingModal from '../../lan/LanPairingModal';
 
@@ -11,7 +12,32 @@ import LanPairingModal from '../../lan/LanPairingModal';
 function NubeLicenseBlocked({ license }) {
     const lanMode = isLanModeEnabled();
     const [showActivateModal, setShowActivateModal] = useState(false);
+    const [checking, setChecking] = useState(false);
+    const [checkMsg, setCheckMsg] = useState(null);
     const suspended = license?.status === 'suspended';
+
+    const handleCheckNow = async () => {
+        const client = getDeviceClient();
+        if (!client?.lan?.checkLicenseNow || checking) return;
+        setChecking(true);
+        setCheckMsg(null);
+        try {
+            const res = await client.lan.checkLicenseNow();
+            if (res?.license) setNubeLicense(res.license);
+            if (res?.updated && res?.license?.status !== 'suspended') {
+                setCheckMsg('¡Licencia reactivada! Cargando tu negocio…');
+                setTimeout(() => window.location.reload(), 600);
+            } else if (res?.offline) {
+                setCheckMsg('Sin internet en este momento. Conéctate o usa tu archivo .pdalic.');
+            } else {
+                setCheckMsg('Aún figura inactiva en la Estación. Verifica con soporte.');
+            }
+        } catch (err) {
+            setCheckMsg(err?.message || 'No se pudo comprobar la licencia.');
+        } finally {
+            setChecking(false);
+        }
+    };
     const text = !license
         ? (lanMode
             ? 'No se pudo leer la licencia de tu negocio en la Caja Principal.'
@@ -50,14 +76,31 @@ function NubeLicenseBlocked({ license }) {
                 <p className="text-sm text-slate-500 dark:text-slate-400 leading-relaxed">{text}</p>
                 <div className="space-y-2 pt-1">
                     {lanMode && (
-                        <button
-                            type="button"
-                            onClick={() => setShowActivateModal(true)}
-                            data-testid="license-blocked-activate-btn"
-                            className="w-full min-h-[46px] bg-brand hover:bg-brand-dark text-white font-black py-3 px-4 rounded-xl flex items-center justify-center gap-2 text-sm cursor-pointer transition-colors"
-                        >
-                            <KeyRound size={16} /> <span>Activar licencia (QR o archivo)</span>
-                        </button>
+                        <>
+                            <button
+                                type="button"
+                                onClick={() => setShowActivateModal(true)}
+                                data-testid="license-blocked-activate-btn"
+                                className="w-full min-h-[46px] bg-brand hover:bg-brand-dark text-white font-black py-3 px-4 rounded-xl flex items-center justify-center gap-2 text-sm cursor-pointer transition-colors"
+                            >
+                                <KeyRound size={16} /> <span>Activar licencia (QR o archivo)</span>
+                            </button>
+                            <button
+                                type="button"
+                                disabled={checking}
+                                onClick={handleCheckNow}
+                                data-testid="license-blocked-check-btn"
+                                className="w-full min-h-[44px] bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 font-extrabold py-2.5 px-4 rounded-xl flex items-center justify-center gap-2 text-xs cursor-pointer transition-colors disabled:opacity-50"
+                            >
+                                {checking ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
+                                <span>{checking ? 'Comprobando…' : 'Comprobar licencia en línea'}</span>
+                            </button>
+                            {checkMsg && (
+                                <p className="text-[11px] font-bold text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2">
+                                    {checkMsg}
+                                </p>
+                            )}
+                        </>
                     )}
                     <button
                         type="button"
