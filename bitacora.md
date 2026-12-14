@@ -1793,3 +1793,13 @@
 - `desktop/server/licenseHeartbeat.mjs`: envía `&lanId=...` en el latido de 5 min.
 - `estacion-precios-al-dia/src/app/api/license/latest/route.ts`, `lib/actions.ts`, `lib/lan-model.ts`, `components/station-dashboard.tsx` y `components/business-detail-drawer.tsx`: registra latidos por `lan_id`, detecta cuentas con ≥ 2 PCs principales distintas en las últimas 72 h, muestra badge `⚠ N PCs` en el listado y tarjeta de alerta con detalle de cada `lanId` en la ficha del negocio.
 **Verificación:** Vitest (`lanPromoCodes`, `licenseHeartbeat`), ESLint, `bun run docs:check`, y `typecheck + vitest` en `estacion-precios-al-dia`. Migraciones `010` y `011` aplicadas en Supabase `xzxwegllxzvikltwbzrf`. No verificado: prueba visual en vivo en Cloudflare de `pagina precios al dia` y `estacion-precios-al-dia`.
+
+## 2026-12-14 — Aviso honesto de sincronización pausada al suspender y límites en «Equipos y empleados»
+
+**Contexto:** al tener la licencia suspendida en la Caja Principal, el servidor local rechazaba escrituras (`LICENSE_SUSPENDED`) y la pastilla inferior mostraba el mensaje engañoso *"Sin conexión con la Caja Principal"*. Además, el dueño aprobó mostrar *"Licencia suspendida"* en la entrada y desactivar *"Conectar caja"* y *"Agregar empleado"* mientras esté suspendida.
+**Cambios:**
+- `src/nube/NubeGate.jsx` (`NubeSyncBadge`): cuando el error de envío es por licencia suspendida, muestra la pastilla en rojo *"Licencia suspendida · sincronización en pausa"* en vez de *"Sin conexión con la Caja Principal"*.
+- `src/nube/NubeScreens.jsx`: muestra la pastilla roja *"Licencia suspendida"* en la tarjeta *Equipos y empleados* de la pantalla de entrada, y deshabilita *Conectar caja* y *Agregar (empleado)* mientras esté suspendida (manteniendo activos *Licencia*, *Respaldos*, *Mi PIN* y *Cambiar Caja Principal*).
+- `src/utils/ticketHtmlTemplate.js`, `src/utils/ticketGenerator.js` y `src/components/Sales/ReceiptShareHelper.js`: agrega el encabezado explícito **`COMPROBANTE NO FISCAL`** en recibos térmicos, PDF y WhatsApp, mejora el contraste del pie legal y muestra **`Tasa BCV`** siempre que haya tasa vigente (alineado con SENIAT / SUNDDE).
+- `TERMINOS_Y_CONDICIONES.md`: actualizado a diciembre 2026 con referencia a Providencias **SNAT/2024/000102** y **SNAT/2024/000121**, cláusula de comprobante no fiscal y reglas reales de suspensión/revocación por falta de pago o T&C.
+**Verificación:** ESLint en archivos tocados, `vitest run tests/fiscalPhase1.test.js` y `bun run docs:check`. No verificado: impresión térmica física en papel.

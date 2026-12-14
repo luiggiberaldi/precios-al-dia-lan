@@ -127,14 +127,15 @@ export function buildReceiptWhatsAppUrl(receipt, currentRate) {
     const bName = localStorage.getItem('business_name');
     const bRif = localStorage.getItem('business_rif');
 
+    const effectiveRate = Number(r.rate || currentRate || 0);
     let headerBlocks = [];
     if (bName) {
         headerBlocks.push(`*${bName.toUpperCase()}*`);
         if (bRif) headerBlocks.push(`RIF: ${bRif}`);
         headerBlocks.push(sep2);
-        headerBlocks.push(`COMPROBANTE DE VENTA`);
+        headerBlocks.push(`*COMPROBANTE NO FISCAL*`);
     } else {
-        headerBlocks.push(`COMPROBANTE DE VENTA | PRECIOS AL DIA`);
+        headerBlocks.push(`*COMPROBANTE NO FISCAL* | PRECIOS AL DIA`);
     }
 
     const text = [
@@ -142,6 +143,7 @@ export function buildReceiptWhatsAppUrl(receipt, currentRate) {
         sep2,
         `Orden: #${saleNum}`,
         `${clienteLine}Fecha: ${fecha}`,
+        effectiveRate > 0 ? `Tasa BCV: Bs ${formatBs(effectiveRate)}` : '',
         sep,
         ``,
         `DETALLE DE PRODUCTOS:`,

@@ -1,6 +1,6 @@
 # Términos y Condiciones de Uso — Precios al Día 🇻🇪
 
-**Última actualización:** 6 de Diciembre de 2026  
+**Última actualización:** 14 de Diciembre de 2026  
 **Jurisdicción:** República Bolivariana de Venezuela
 
 ---
@@ -32,8 +32,9 @@ Al acceder, instalar o utilizar la aplicación **Precios al Día** (en adelante,
 
 ### 3.2 Desvinculación de Máquina Fiscal y SENIAT
 - **Precios al Día** es un software de **control operativo interno y gestión de inventario/caja**.
-- **NO constituye una máquina fiscal ni sustituye a un sistema de facturación fiscal homologado por el SENIAT** (Servicio Nacional Integrado de Administración Aduanera y Tributaria) bajo la Providencia Administrativa SNAT/2011/0071 o normativas concordantes.
-- Es responsabilidad exclusiva del Comercio emitir la factura fiscal legal exigida por el SENIAT utilizando sus medios impresos o máquinas fiscales autorizadas.
+- **NO constituye una máquina fiscal ni sustituye a un sistema de facturación fiscal homologado por el SENIAT** (Servicio Nacional Integrado de Administración Aduanera y Tributaria) bajo las Providencias Administrativas **SNAT/2011/0071**, **SNAT/2024/000102** (Facturación Digital e Imprentas Digitales), **SNAT/2024/000121** (Sistemas Informáticos) o sus reformas y normativas concordantes.
+- Todos los tickets, recibos PDF o comprobantes por WhatsApp emitidos por la Aplicación llevan el rótulo expreso de **Comprobante No Fiscal** y no otorgan derecho a crédito fiscal.
+- Es responsabilidad exclusiva del Comercio emitir la factura fiscal legal exigida por el SENIAT utilizando su máquina fiscal homologada, talonario autorizado o imprenta digital autorizada, así como percibir y enterar el IVA e IGTF cuando corresponda según su condición de contribuyente.
 
 ### 3.3 Operaciones Financieras y Avances de Efectivo (SUDEBAN)
 - Las funciones de registro de comisiones por avance de efectivo, transferencias bancarias o Pago Móvil son **herramientas de cómputo matemático** para la administración interna del punto de venta.
@@ -58,13 +59,14 @@ Al acceder, instalar o utilizar la aplicación **Precios al Día** (en adelante,
 - El acceso a las funciones Premium de Precios al Día requiere una suscripción o licencia activa vinculada a su negocio o equipo.
 - La licencia es personal, intransferible y no reembolsable una vez activado el servicio, salvo fallas técnicas irreparables imputables al desarrollador.
 
-### 5.2 Período de Gracia por Mensualidad
-- Si la suscripción mensual del Comercio vence, el sistema otorgará un **Período de Gracia de cinco (5) días continuos** para regularizar el pago sin interrupción del servicio.
-- Trascurridos los 5 días de gracia sin registrar el pago, el acceso a las funciones operativas del POS se suspenderá temporalmente hasta el registro del pago correspondiente.
+### 5.2 Renovación, Suspensión y Revocación de Licencia
+- Si una licencia temporal o mensual vence sin renovación, el acceso a las funciones operativas del punto de venta se pausará automáticamente hasta activar una nueva licencia.
+- **Suspensión por falta de pago:** en caso de pago pendiente, las operaciones de venta y sincronización se pausan temporalmente hasta regularizar el pago y reactivar la licencia.
+- **Suspensión o revocación por incumplimiento de Términos y Condiciones:** Precios al Día se reserva el derecho de suspender o revocar la licencia ante clonación no autorizada en múltiples comercios, manipulación del software o uso ilícito. En todo momento los datos locales pertenecen al Comercio, quien podrá descargar su respaldo desde la Caja Principal y solicitar revisión por los canales oficiales de soporte.
 
 ### 5.3 Licencia de Prueba (Demo)
-- Se ofrece una licencia de prueba (Demo) automática de **tres (3) días** por terminal al instalar la Aplicación.
-- Transcurrido dicho período, el Comercio podrá adquirir la suscripción mensual o licencia definitiva para mantener el acceso a las funciones avanzadas del sistema.
+- Se ofrece un período de prueba inicial al crear el negocio en la Aplicación (ampliable una sola vez mediante código promocional oficial verificado).
+- Transcurrido dicho período, el Comercio podrá adquirir una licencia mensual o permanente para mantener el acceso a las funciones operativas del sistema.
 
 ---
 

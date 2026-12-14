@@ -351,9 +351,10 @@ export function buildTicketHtml(sale, bcvRate, paperConfig, settings) {
     <hr class="dash">
 
     <!-- Info -->
+    <div class="center bold" style="font-size:${fTiny};letter-spacing:0.06em;color:#000;margin-bottom:4px;">COMPROBANTE NO FISCAL</div>
     <div style="font-size:${fSmall};font-weight:bold;margin-bottom:2px;text-align:left;">N: ${escapeHtml(saleCode)}</div>
-    <div style="font-size:${fTiny};color:#000;margin-bottom:${showFiscalMeta && (Number(sale.igtfUsd) > 0 || sale.fiscalControlNumber) && rate > 0 ? '2px' : '4px'};text-align:left;">Fecha: ${fecha} ${hora}</div>
-    ${showFiscalMeta && (Number(sale.igtfUsd) > 0 || sale.fiscalControlNumber) && rate > 0 ? `<div style="font-size:${fTiny};color:#000;margin-bottom:4px;text-align:left;">Tasa BCV: Bs ${formatBs(rate)}</div>` : ''}
+    <div style="font-size:${fTiny};color:#000;margin-bottom:${rate > 0 ? '2px' : '4px'};text-align:left;">Fecha: ${fecha} ${hora}</div>
+    ${rate > 0 ? `<div style="font-size:${fTiny};color:#000;margin-bottom:4px;text-align:left;">Tasa BCV: Bs ${formatBs(rate)}</div>` : ''}
     <div style="font-size:${fSmall};margin:3px 0 2px;">
         <span style="font-weight:bold;">Cliente:</span> ${escapeHtml(sale.customerName || 'Consumidor Final')}
     </div>
@@ -398,7 +399,7 @@ export function buildTicketHtml(sale, bcvRate, paperConfig, settings) {
 
     <!-- Pie -->
     <div class="center bold" style="font-size:${fBase};margin:8px 0 4px;">Gracias por tu compra!</div>
-    <div class="center" style="font-size:${fDisclaimer};color:#888;margin-top:4px;line-height:1.4;">Este documento no constituye factura fiscal.<br>Comprobante de control interno sin validez tributaria.</div>
+    <div class="center" style="font-size:${fDisclaimer};color:#444;margin-top:4px;line-height:1.4;">Este documento no constituye factura fiscal.<br>Comprobante de control interno sin validez tributaria.</div>
 </body>
 </html>`;
 }

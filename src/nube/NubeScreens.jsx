@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { NUBE_BRAND } from './brand';
 import { isLanModeEnabled, getElectronUpdaterApi, triggerManualUpdateCheck } from '../lan/lanConfig';
+import { getNubeLicense } from './nubeLicense';
 import LoginAvatar, { getRoleVisual } from '../components/security/LoginAvatar';
 import { CardBody, CardContainer, CardItem } from '../components/ui/3d-card';
 import { SeasonalBackground, SeasonalGreetingPill, SeasonalThemeSelector, AvatarSeasonalAccessory } from '../components/security/SeasonalBackdrop';
@@ -519,9 +520,19 @@ export function MemberPickerScreen({ status, members, onPick, onManage, onSignOu
                             </div>
                         </div>
                         <div className="flex items-center gap-1.5 shrink-0">
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-brand-light text-brand border border-brand/20">
-                                <span className="w-1.5 h-1.5 rounded-full bg-brand" />{lanActive ? 'En red local' : 'En la nube'}
-                            </span>
+                            {(() => {
+                                const licSuspended = getNubeLicense()?.status === 'suspended';
+                                return (
+                                    <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border ${
+                                        licSuspended
+                                            ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800/60'
+                                            : 'bg-brand-light text-brand border-brand/20'
+                                    }`}>
+                                        <span className={`w-1.5 h-1.5 rounded-full ${licSuspended ? 'bg-rose-500' : 'bg-brand'}`} />
+                                        {licSuspended ? 'Licencia suspendida' : (lanActive ? 'En red local' : 'En la nube')}
+                                    </span>
+                                );
+                            })()}
                             <ChevronRight size={15} className="text-slate-400 group-hover:translate-x-0.5 transition-transform" />
                         </div>
                     </button>
@@ -736,8 +747,9 @@ export function ManagePanel({
                         </span>
                     </div>
                     {onOpenLanPairing && (
-                        <button type="button" disabled={busy} onClick={onOpenLanPairing} data-testid="lan-open-pairing"
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded-xl bg-brand/10 hover:bg-brand/15 text-brand text-xs font-black cursor-pointer transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40">
+                        <button type="button" disabled={busy || license?.status === 'suspended'} onClick={onOpenLanPairing} data-testid="lan-open-pairing"
+                            title={license?.status === 'suspended' ? 'Licencia suspendida · Reactívala para conectar nuevas cajas' : undefined}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded-xl bg-brand/10 hover:bg-brand/15 text-brand text-xs font-black cursor-pointer transition-colors disabled:opacity-45 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40">
                             <QrCode size={14} />Conectar caja
                         </button>
                     )}
@@ -835,8 +847,9 @@ export function ManagePanel({
                             {activeMembers.length}
                         </span>
                     </div>
-                    <button type="button" disabled={busy} onClick={() => setModal({ kind: 'create' })} data-testid="nube-manage-add"
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded-xl bg-brand hover:bg-brand-dark text-white text-xs font-black shadow-sm shadow-brand/20 cursor-pointer transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40">
+                    <button type="button" disabled={busy || license?.status === 'suspended'} onClick={() => setModal({ kind: 'create' })} data-testid="nube-manage-add"
+                        title={license?.status === 'suspended' ? 'Licencia suspendida · Reactívala para agregar empleados' : undefined}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded-xl bg-brand hover:bg-brand-dark text-white text-xs font-black shadow-sm shadow-brand/20 cursor-pointer transition-colors disabled:opacity-45 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40">
                         <UserPlus size={14} />Agregar
                     </button>
                 </div>

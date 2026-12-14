@@ -22,7 +22,7 @@ import { flushNubeBeforeLogout } from './localWriteHook';
 import { checkAccountReset, takeResetNotice, wipeLocalData } from './accountReset';
 import { inspectLocalDataConflict, markPendingLocalDataCheck, resolveLocalDataConflict } from './localDataGuard';
 import LocalDataConflictScreen from './LocalDataConflictScreen';
-import { setNubeLicense } from './nubeLicense';
+import { getNubeLicense, setNubeLicense } from './nubeLicense';
 import { memberPinLength } from './teamRules';
 import NubeOwnerDashboard from './NubeOwnerDashboard';
 import { previewImport, importBackupToCloud, importInitialStock, importInitialBalances } from './importBackup';
@@ -1358,18 +1358,24 @@ export function NubeSyncBadge({ sync, lanMode = false, offlineMode = false, isMa
         sync.salesPending ? `${sync.salesPending} venta(s)` : '',
         voids ? `${voids} anulación(es)` : '',
     ].filter(Boolean).join(' y ');
-    const text = (sync.salesPending || voids)
-        ? (lanMode
-            ? `Sin conexión con la Caja Principal · ${queuedSummary} guardadas aquí`
-            : `Sin internet · ${queuedSummary} por subir`)
-        : lastError
+    const isLicenseSuspendedErr = /licencia suspendida/i.test(String(lastError || ''))
+        || getNubeLicense()?.status === 'suspended';
+    const text = isLicenseSuspendedErr
+        ? `Licencia suspendida · sincronización en pausa${pending ? ` (${pending} pendiente${pending === 1 ? '' : 's'})` : ''}`
+        : (sync.salesPending || voids)
             ? (lanMode
-                ? `Sin conexión con la Caja Principal${pending ? ` · ${pending} cambio(s) guardados aquí` : ''}`
-                : `Sin actualizar${pending ? ` · ${pending} por subir` : ''}`)
-            : `${pending} cambio(s) por enviar`;
+                ? `Sin conexión con la Caja Principal · ${queuedSummary} guardadas aquí`
+                : `Sin internet · ${queuedSummary} por subir`)
+            : lastError
+                ? (lanMode
+                    ? `Sin conexión con la Caja Principal${pending ? ` · ${pending} cambio(s) guardados aquí` : ''}`
+                    : `Sin actualizar${pending ? ` · ${pending} por subir` : ''}`)
+                : `${pending} cambio(s) por enviar`;
     return (
         <div role="status" title={lastError || ''} data-testid="nube-sync-badge"
-            className="fixed bottom-3 left-1/2 -translate-x-1/2 z-[250] rounded-full bg-slate-900/90 text-white text-xs font-bold px-3.5 py-1.5 shadow-lg">
+            className={`fixed bottom-3 left-1/2 -translate-x-1/2 z-[250] rounded-full text-white text-xs font-bold px-3.5 py-1.5 shadow-lg ${
+                isLicenseSuspendedErr ? 'bg-rose-700/95' : 'bg-slate-900/90'
+            }`}>
             {text}
         </div>
     );

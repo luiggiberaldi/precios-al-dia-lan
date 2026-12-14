@@ -95,6 +95,12 @@ export async function generateTicketPDF(sale, bcvRate) {
         : { hour: '2-digit', minute: '2-digit' });
 
     doc.setFont('helvetica', 'bold');
+    doc.setFontSize(7.5);
+    doc.setTextColor(...INK);
+    doc.text('COMPROBANTE NO FISCAL', CX, y, { align: 'center' });
+    y += 4.5;
+
+    doc.setFont('helvetica', 'bold');
     doc.setFontSize(8);
     doc.setTextColor(...INK);
     doc.text('N°:', M, y);
@@ -105,7 +111,7 @@ export async function generateTicketPDF(sale, bcvRate) {
     doc.text(`${fecha}  ${hora}`, RIGHT, y, { align: 'right' });
     y += 5;
 
-    if (showFiscalMeta && (Number(sale.igtfUsd) > 0 || sale.fiscalControlNumber) && rate > 0) {
+    if (rate > 0) {
         doc.setFont('helvetica', 'normal');
         doc.setFontSize(7);
         doc.setTextColor(...MUTED);
