@@ -510,7 +510,7 @@ export default function WalletView({ rates }) {
                             <button
                                 onClick={() => {
                                     const msg = `Hola! Me interesa la licencia Premium de PreciosAlDía para agregar más cuentas de pago.`;
-                                    window.open(`https://wa.me/584124051793?text=${encodeURIComponent(msg)}`, '_blank');
+                                    window.open(`https://wa.me/584124340546?text=${encodeURIComponent(msg)}`, '_blank');
                                 }}
                                 className="flex-1 py-2.5 rounded-xl text-xs font-bold text-white bg-[#10B981] shadow-lg shadow-emerald-500/20 active:scale-95 transition-transform"
                             >

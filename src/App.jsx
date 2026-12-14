@@ -484,7 +484,7 @@ export default function App() {
             <button
               onClick={() => {
                 const msg = `Hola! Necesito registrar el pago de mi mensualidad de Precios al Día. ID: ${deviceId}`;
-                window.open(`https://wa.me/584124051793?text=${encodeURIComponent(msg)}`, '_blank');
+                window.open(`https://wa.me/584124340546?text=${encodeURIComponent(msg)}`, '_blank');
               }}
               className="px-2.5 py-1 bg-white text-amber-600 font-bold rounded-lg text-[9px] active:scale-95 transition-transform whitespace-nowrap shadow-sm hover:bg-slate-50"
             >
@@ -517,7 +517,7 @@ export default function App() {
                 ];
                 if (bizName) parts.push(`Negocio: ${bizName}`);
                 if (isLan && nubeLicense?.account_id) parts.push(`Código del negocio: ${nubeLicense.account_id}`);
-                window.open(`https://wa.me/584124051793?text=${encodeURIComponent(parts.join('\n'))}`, '_blank');
+                window.open(`https://wa.me/584124340546?text=${encodeURIComponent(parts.join('\n'))}`, '_blank');
               }}
               className="w-full py-3 bg-brand text-white font-bold rounded-xl shadow-lg shadow-brand/20 active:scale-95 transition-transform text-sm mb-2"
             >

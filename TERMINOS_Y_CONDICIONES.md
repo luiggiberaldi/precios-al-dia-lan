@@ -88,5 +88,6 @@ Este contrato se rige e interpreta de conformidad con las leyes de la **Repúbli
 ## 8. Canales Oficiales de Soporte
 
 Para activar licencias, solicitar soporte técnico o consultar sobre su plan:
-- **WhatsApp Oficial de Soporte:** +58 412-4051793  
+- **WhatsApp Oficial de Soporte (Principal):** +58 412-4340546  
+- **WhatsApp de Soporte (Secundario):** +58 412-4051793  
 - **Sitio Web Oficial:** `https://www.preciosaldia.com`

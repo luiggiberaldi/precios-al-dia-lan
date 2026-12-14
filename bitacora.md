@@ -1803,3 +1803,11 @@
 - `src/utils/ticketHtmlTemplate.js`, `src/utils/ticketGenerator.js` y `src/components/Sales/ReceiptShareHelper.js`: agrega el encabezado explícito **`COMPROBANTE NO FISCAL`** en recibos térmicos, PDF y WhatsApp, mejora el contraste del pie legal y muestra **`Tasa BCV`** siempre que haya tasa vigente (alineado con SENIAT / SUNDDE).
 - `TERMINOS_Y_CONDICIONES.md`: actualizado a diciembre 2026 con referencia a Providencias **SNAT/2024/000102** y **SNAT/2024/000121**, cláusula de comprobante no fiscal y reglas reales de suspensión/revocación por falta de pago o T&C.
 **Verificación:** ESLint en archivos tocados, `vitest run tests/fiscalPhase1.test.js` y `bun run docs:check`. No verificado: impresión térmica física en papel.
+
+## 2026-12-14 — Actualización de WhatsApp de soporte (+58 412-4340546 principal / +58 412-4051793 secundario)
+
+**Contexto:** el dueño cambió el número oficial de soporte de WhatsApp a `+58 412-4340546` y dejó `+58 412-4051793` como número secundario.
+**Cambios:**
+- `src/App.jsx`, `src/components/Dashboard/DashboardStats.jsx`, `src/components/Settings/tabs/SettingsTabLicencia.jsx`, `src/components/calculator/ManualMode.jsx`, `src/components/security/PremiumGuard.jsx`, `src/lan/LanPairingModal.jsx`, `src/views/WalletView.jsx` y `TERMINOS_Y_CONDICIONES.md`: actualiza el enlace principal a `584124340546` y deja `+58 412-4051793` como soporte alterno/secundario en la pantalla bloqueada y T&C.
+- `pagina precios al dia` (`preciosaldia-intro.html` y `public/preciosaldia-intro.html`): actualiza todos los botones de WhatsApp y la Ruleta a `584124340546` (y secundario `+58 412-4051793`), ya subido a GitHub (`e88be4a`).
+**Verificación:** búsqueda global en ambos repositorios (`git grep`), ESLint en archivos tocados y `bun run docs:check`. Publicado en `v2.3.51`.

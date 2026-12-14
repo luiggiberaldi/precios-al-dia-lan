@@ -278,7 +278,7 @@ function NubeLicenseBlocked({ license }) {
                                 : 'La licencia de tu negocio venció. Pide al administrador que la renueve desde la Caja Principal; esta caja se desbloqueará sola.')
                             : 'La licencia de tu negocio venció.');
 
-    const openWhatsApp = () => {
+    const openWhatsApp = (phone = '584124340546') => {
         const bizName = typeof localStorage !== 'undefined' ? (localStorage.getItem('business_name') || '') : '';
         const firstLine = isTosRevoked
             ? 'Hola, mi licencia de Precios al Día aparece suspendida por Términos y Condiciones y deseo solicitar una revisión.'
@@ -293,7 +293,7 @@ function NubeLicenseBlocked({ license }) {
         if (bizName) parts.push(`Negocio: ${bizName}`);
         if (businessCode) parts.push(`Código del negocio: ${businessCode}`);
         if (license?.max_cajas) parts.push(`Cajas actuales: ${license.max_cajas}`);
-        window.open(`https://wa.me/584124051793?text=${encodeURIComponent(parts.join('\n'))}`, '_blank');
+        window.open(`https://wa.me/${phone}?text=${encodeURIComponent(parts.join('\n'))}`, '_blank');
     };
 
     const whatsappLabel = isTosRevoked
@@ -436,7 +436,7 @@ function NubeLicenseBlocked({ license }) {
 
                     <button
                         type="button"
-                        onClick={openWhatsApp}
+                        onClick={() => openWhatsApp('584124340546')}
                         className={`w-full min-h-[44px] font-bold py-3 px-4 rounded-xl flex items-center justify-center gap-2 text-sm cursor-pointer transition-colors ${
                             isTosRevoked
                                 ? 'bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-900'
@@ -447,6 +447,16 @@ function NubeLicenseBlocked({ license }) {
                     >
                         <Send size={16} /> <span>{whatsappLabel}</span>
                     </button>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                        Soporte alterno:{' '}
+                        <button
+                            type="button"
+                            onClick={() => openWhatsApp('584124051793')}
+                            className="font-bold text-brand hover:underline cursor-pointer"
+                        >
+                            +58 412-4051793
+                        </button>
+                    </p>
 
                     {lanMode && isMasterDevice && (
                         <div className="pt-1">
@@ -616,7 +626,7 @@ export default function PremiumGuard({ children, featureName = "Esta función", 
 
     const openWhatsApp = () => {
         const message = `Hola! Quiero adquirir una licencia Premium para PreciosAlDía Bodega. Mi ID de instalación es: ${deviceId}`;
-        const url = `https://wa.me/584124051793?text=${encodeURIComponent(message)}`;
+        const url = `https://wa.me/584124340546?text=${encodeURIComponent(message)}`;
         window.open(url, '_blank');
     };
 

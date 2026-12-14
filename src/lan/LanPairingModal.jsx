@@ -1005,7 +1005,7 @@ export default function LanPairingModal({ client, accountId, initialTab = 'conec
                     const parts = ['Hola! Quiero activar o renovar mi licencia de Precios al Día LAN.'];
                     if (bizName) parts.push(`Negocio: ${bizName}`);
                     if (lanBusinessCode) parts.push(`Código del negocio LAN: ${lanBusinessCode}`);
-                    window.open(`https://wa.me/584124051793?text=${encodeURIComponent(parts.join('\n'))}`, '_blank');
+                    window.open(`https://wa.me/584124340546?text=${encodeURIComponent(parts.join('\n'))}`, '_blank');
                 };
                 return (
                 <div className="space-y-4">
