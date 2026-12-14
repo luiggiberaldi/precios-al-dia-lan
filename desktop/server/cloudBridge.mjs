@@ -261,7 +261,9 @@ export function createCloudBridge({
             p_master_secret: config.masterSecret,
             p_snapshot: snapshot,
         });
-        const pushEvents = detectOwnerPushEvents(lastPushedSnapshot, snapshot);
+        const pushEvents = snapshot?.license?.status === 'suspended'
+            ? []
+            : detectOwnerPushEvents(lastPushedSnapshot, snapshot);
         lastPushedSnapshot = snapshot;
         if (pushEvents.length > 0 && pushWorkerUrl && typeof fetchImpl === 'function') {
             const workerBase = String(pushWorkerUrl).replace(/\/+$/, '');
@@ -318,6 +320,18 @@ export function createCloudBridge({
         runningCycle = (async () => {
             try {
                 await flushPendingAcks();
+
+                const currentLic = await lanDb.getCurrentLicense?.().catch(() => null);
+                if (currentLic?.status === 'suspended') {
+                    // Licencia suspendida: pausar ejecución de comandos remotos del Supervisor
+                    // y subir snapshot una sola vez (deduplicado por hash) para reflejar el estado.
+                    config.lastError = 'Puente pausado: licencia suspendida.';
+                    if (forceSnapshot || snapshotDirty || !lastSnapshotHash) {
+                        await pushSnapshotNow({ force: forceSnapshot });
+                        config.lastError = 'Puente pausado: licencia suspendida.';
+                    }
+                    return { processed: 0, suspended: true };
+                }
 
                 const commands = await invokeRpc('lan_bridge_claim_commands', {
                     p_account_id: config.accountId,

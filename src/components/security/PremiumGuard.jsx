@@ -1,122 +1,249 @@
 import React, { useState, useEffect, useRef } from 'react';
 import QRCode from 'qrcode';
-import { Lock, Copy, Check, Star, Sparkles, Send, Store, CreditCard, Gift, BarChart3, Bell, Volume2, Search, Cloud, Package, FileText, Share2, Users, KeyRound, RefreshCw, Loader2 } from 'lucide-react';
+import { Lock, ShieldAlert, Download, Copy, Check, Star, Sparkles, Send, Store, CreditCard, Gift, BarChart3, Bell, Volume2, Search, Cloud, Package, FileText, Share2, Users, KeyRound, RefreshCw, Loader2 } from 'lucide-react';
 import { useSecurity } from '../../hooks/useSecurity';
 import { Modal } from '../Modal';
 import { isNubeAccountsEnabled, getDeviceClient } from '../../nube/nubeSupabase';
-import { setNubeLicense } from '../../nube/nubeLicense';
-import { isLanModeEnabled } from '../../lan/lanConfig';
+import { setNubeLicense, isAccountLicenseValid, normalizeSuspensionReason } from '../../nube/nubeLicense';
+import { isLanModeEnabled, getLanServerUrl, isLocalMasterUrl, getSavedLanRole } from '../../lan/lanConfig';
+import { readOfflinePassport } from '../../lan/offlinePassport';
 import LanPairingModal from '../../lan/LanPairingModal';
 
 // Nube / LAN: la licencia es del negocio y la administra la Estación Maestra.
 function NubeLicenseBlocked({ license }) {
     const lanMode = isLanModeEnabled();
+    const isMasterDevice = lanMode && isLocalMasterUrl(getLanServerUrl()) && getSavedLanRole() !== 'client';
     const [showActivateModal, setShowActivateModal] = useState(false);
+    const [modalInitialTab, setModalInitialTab] = useState('licencia');
     const [checking, setChecking] = useState(false);
     const [checkMsg, setCheckMsg] = useState(null);
+    const checkingRef = useRef(false);
     const suspended = license?.status === 'suspended';
+    const suspensionReason = normalizeSuspensionReason(license);
+    const isTosRevoked = suspensionReason === 'tos';
+    const isClockRollback = suspensionReason === 'clock_rollback';
+    const isPaymentSuspended = suspensionReason === 'payment';
+    const accountId = license?.account_id || (lanMode ? readOfflinePassport()?.account?.id : null) || null;
 
-    const handleCheckNow = async () => {
+    const openModalTab = (tabName) => {
+        setModalInitialTab(tabName);
+        setShowActivateModal(true);
+    };
+
+    const handleCheckNow = async ({ silent = false } = {}) => {
         const client = getDeviceClient();
-        if (!client?.lan?.checkLicenseNow || checking) return;
-        setChecking(true);
-        setCheckMsg(null);
+        if (!client?.lan?.checkLicenseNow || checkingRef.current) return;
+        checkingRef.current = true;
+        if (!silent) {
+            setChecking(true);
+            setCheckMsg(null);
+        }
         try {
             const res = await client.lan.checkLicenseNow();
             if (res?.license) setNubeLicense(res.license);
-            if (res?.updated && res?.license?.status !== 'suspended') {
+            if (isAccountLicenseValid(res?.license)) {
                 setCheckMsg('¡Licencia reactivada! Cargando tu negocio…');
-                setTimeout(() => window.location.reload(), 600);
-            } else if (res?.offline) {
-                setCheckMsg('Sin internet en este momento. Conéctate o usa tu archivo .pdalic.');
-            } else {
-                setCheckMsg('Aún figura inactiva en la Estación. Verifica con soporte.');
+                setTimeout(() => window.location.reload(), 400);
+            } else if (!silent) {
+                if (res?.offline) {
+                    setCheckMsg('Sin internet en este momento. Conéctate o usa tu archivo de licencia (.pdalic) en la Caja Principal.');
+                } else {
+                    setCheckMsg(
+                        isTosRevoked
+                            ? 'La cuenta sigue suspendida en nuestro sistema. Comunícate con soporte.'
+                            : 'Aún figura inactiva en nuestro sistema. Verifica con soporte.'
+                    );
+                }
             }
         } catch (err) {
-            setCheckMsg(err?.message || 'No se pudo comprobar la licencia.');
+            if (!silent) {
+                setCheckMsg(err?.message || 'No se pudo comprobar la licencia.');
+            }
         } finally {
-            setChecking(false);
+            checkingRef.current = false;
+            if (!silent) setChecking(false);
         }
     };
+
+    useEffect(() => {
+        if (!lanMode) return undefined;
+        handleCheckNow({ silent: true });
+        const onWake = () => {
+            if (document.visibilityState === 'visible') {
+                handleCheckNow({ silent: true });
+            }
+        };
+        window.addEventListener('focus', onWake);
+        document.addEventListener('visibilitychange', onWake);
+        return () => {
+            window.removeEventListener('focus', onWake);
+            document.removeEventListener('visibilitychange', onWake);
+        };
+    }, [lanMode]);
+
+    const title = !license
+        ? 'Sin conexión con la licencia'
+        : isTosRevoked
+            ? 'Cuenta suspendida por Términos y Condiciones'
+            : isClockRollback
+                ? 'Fecha y hora desajustadas'
+                : isPaymentSuspended
+                    ? 'Licencia suspendida por falta de pago'
+                    : suspended
+                        ? 'Licencia suspendida'
+                        : 'Tu licencia venció';
+
     const text = !license
         ? (lanMode
             ? 'No se pudo leer la licencia de tu negocio en la Caja Principal.'
             : 'No se pudo leer la licencia de tu negocio. Conéctate a internet y vuelve a abrir la app.')
-        : suspended
-            ? 'La licencia de tu negocio está suspendida.'
-            : (lanMode
-                ? 'La licencia de tu negocio venció. Actívala en segundos escaneando el QR, cargando tu archivo .pdalic o pegando tu código.'
-                : 'La licencia de tu negocio venció.');
-    const businessCode = license?.account_id
-        ? (String(license.account_id).toUpperCase().startsWith('PDL-')
-            ? String(license.account_id).toUpperCase()
-            : `PDL-${String(license.account_id).toUpperCase()}`)
+        : isTosRevoked
+            ? 'Esta licencia fue suspendida o revocada por incumplimiento de los Términos y Condiciones del servicio. Tus datos locales siguen resguardados; si crees que se trata de un error, comunícate con soporte para revisión.'
+            : isClockRollback
+                ? 'Se detectó un retroceso en el reloj de la Caja Principal con la licencia vencida. Corrige la fecha y hora del equipo o activa una licencia vigente.'
+                : isPaymentSuspended
+                    ? (lanMode && !isMasterDevice
+                        ? 'Las operaciones están pausadas por pago pendiente. Pide al administrador que regularice y reactive la licencia desde la Caja Principal.'
+                        : 'Las operaciones de tu negocio están pausadas temporalmente por pago pendiente. Tus datos están seguros; regulariza el pago para reactivar el servicio al instante.')
+                    : suspended
+                        ? (lanMode && !isMasterDevice
+                            ? 'La licencia de este negocio está suspendida. Pide al administrador que la revise o reactive desde la Caja Principal.'
+                            : 'La licencia de tu negocio está suspendida temporalmente. Tus datos están a salvo; comunícate con soporte para reactivarla.')
+                        : (lanMode
+                            ? (isMasterDevice
+                                ? 'La licencia de tu negocio venció. Actívala en segundos escaneando el QR, cargando tu archivo .pdalic o pegando tu código.'
+                                : 'La licencia de tu negocio venció. Pide al administrador que la renueve desde la Caja Principal; esta caja se desbloqueará sola.')
+                            : 'La licencia de tu negocio venció.');
+
+    const businessCode = accountId
+        ? (String(accountId).toUpperCase().startsWith('PDL-')
+            ? String(accountId).toUpperCase()
+            : `PDL-${String(accountId).toUpperCase()}`)
         : null;
+
     const openWhatsApp = () => {
         const bizName = typeof localStorage !== 'undefined' ? (localStorage.getItem('business_name') || '') : '';
-        const parts = [
-            lanMode
-                ? `Hola! Quiero renovar la licencia de Precios al Día.`
-                : `Hola! Quiero renovar la licencia de Precios al Día. ${text}`,
-        ];
+        const firstLine = isTosRevoked
+            ? 'Hola, mi licencia de Precios al Día aparece suspendida por Términos y Condiciones y deseo solicitar una revisión.'
+            : isPaymentSuspended
+                ? 'Hola! Quiero regularizar el pago para reactivar mi licencia de Precios al Día.'
+                : suspended
+                    ? 'Hola! Mi licencia de Precios al Día aparece suspendida y necesito ayuda para reactivarla.'
+                    : (lanMode
+                        ? 'Hola! Quiero renovar la licencia de Precios al Día.'
+                        : `Hola! Quiero renovar la licencia de Precios al Día. ${text}`);
+        const parts = [firstLine];
         if (bizName) parts.push(`Negocio: ${bizName}`);
         if (businessCode) parts.push(`Código del negocio: ${businessCode}`);
         if (license?.max_cajas) parts.push(`Cajas actuales: ${license.max_cajas}`);
         window.open(`https://wa.me/584124051793?text=${encodeURIComponent(parts.join('\n'))}`, '_blank');
     };
+
+    const whatsappLabel = isTosRevoked
+        ? 'Contactar a soporte (WhatsApp)'
+        : isPaymentSuspended
+            ? 'Regularizar pago por WhatsApp'
+            : suspended
+                ? 'Contactar a soporte por WhatsApp'
+                : 'Renovar por WhatsApp';
+
     return (
         <div className="flex flex-col items-center justify-center h-full p-4 text-center">
             <div className="w-full max-w-sm rounded-[2rem] p-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-tone-lg space-y-3">
-                <div className="w-12 h-12 rounded-2xl flex items-center justify-center mx-auto bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
-                    <Lock className="text-brand" size={24} />
+                <div className={`w-12 h-12 rounded-2xl flex items-center justify-center mx-auto border ${
+                    isTosRevoked || suspended
+                        ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-900/60'
+                        : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700'
+                }`}>
+                    {isTosRevoked || suspended
+                        ? <ShieldAlert className="text-rose-600 dark:text-rose-400" size={24} />
+                        : <Lock className="text-brand" size={24} />}
                 </div>
-                <h2 className="text-xl font-black text-slate-900 dark:text-white">
-                    {suspended ? 'Licencia suspendida' : 'Tu licencia venció'}
+                <h2 className="text-xl font-black text-slate-900 dark:text-white leading-tight">
+                    {title}
                 </h2>
                 <p className="text-sm text-slate-500 dark:text-slate-400 leading-relaxed">{text}</p>
+                {businessCode && (
+                    <p className="text-[11px] font-mono font-bold text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/70 rounded-xl px-3 py-1.5 select-all break-all">
+                        Código: {businessCode}
+                    </p>
+                )}
                 <div className="space-y-2 pt-1">
+                    {lanMode && isMasterDevice && !isTosRevoked && (
+                        <button
+                            type="button"
+                            onClick={() => openModalTab('licencia')}
+                            data-testid="license-blocked-activate-btn"
+                            className="w-full min-h-[46px] bg-brand hover:bg-brand-dark text-white font-black py-3 px-4 rounded-xl flex items-center justify-center gap-2 text-sm cursor-pointer transition-colors"
+                        >
+                            <KeyRound size={16} /> <span>Activar licencia (QR o archivo)</span>
+                        </button>
+                    )}
                     {lanMode && (
-                        <>
-                            <button
-                                type="button"
-                                onClick={() => setShowActivateModal(true)}
-                                data-testid="license-blocked-activate-btn"
-                                className="w-full min-h-[46px] bg-brand hover:bg-brand-dark text-white font-black py-3 px-4 rounded-xl flex items-center justify-center gap-2 text-sm cursor-pointer transition-colors"
-                            >
-                                <KeyRound size={16} /> <span>Activar licencia (QR o archivo)</span>
-                            </button>
-                            <button
-                                type="button"
-                                disabled={checking}
-                                onClick={handleCheckNow}
-                                data-testid="license-blocked-check-btn"
-                                className="w-full min-h-[44px] bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 font-extrabold py-2.5 px-4 rounded-xl flex items-center justify-center gap-2 text-xs cursor-pointer transition-colors disabled:opacity-50"
-                            >
-                                {checking ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
-                                <span>{checking ? 'Comprobando…' : 'Comprobar licencia en línea'}</span>
-                            </button>
-                            {checkMsg && (
-                                <p className="text-[11px] font-bold text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2">
-                                    {checkMsg}
-                                </p>
-                            )}
-                        </>
+                        <button
+                            type="button"
+                            disabled={checking}
+                            onClick={() => handleCheckNow()}
+                            data-testid="license-blocked-check-btn"
+                            className="w-full min-h-[44px] bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 font-extrabold py-2.5 px-4 rounded-xl flex items-center justify-center gap-2 text-xs cursor-pointer transition-colors disabled:opacity-50"
+                        >
+                            {checking ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
+                            <span>{checking ? 'Comprobando…' : 'Comprobar licencia en línea'}</span>
+                        </button>
+                    )}
+                    {lanMode && isMasterDevice && isTosRevoked && (
+                        <button
+                            type="button"
+                            onClick={() => openModalTab('respaldo')}
+                            data-testid="license-blocked-backup-btn"
+                            className="w-full min-h-[44px] bg-slate-50 hover:bg-slate-100 dark:bg-slate-800/70 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 font-bold py-2.5 px-4 rounded-xl flex items-center justify-center gap-2 text-xs cursor-pointer transition-colors"
+                        >
+                            <Download size={14} /> <span>Descargar respaldo de mis datos</span>
+                        </button>
+                    )}
+                    {checkMsg && (
+                        <p className="text-[11px] font-bold text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2">
+                            {checkMsg}
+                        </p>
                     )}
                     <button
                         type="button"
                         onClick={openWhatsApp}
                         className={`w-full min-h-[44px] font-bold py-3 px-4 rounded-xl flex items-center justify-center gap-2 text-sm cursor-pointer transition-colors ${
-                            lanMode
-                                ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-300 dark:border-emerald-800/50'
-                                : 'bg-brand hover:bg-brand-dark text-white'
+                            isTosRevoked
+                                ? 'bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-900'
+                                : lanMode
+                                    ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-300 dark:border-emerald-800/50'
+                                    : 'bg-brand hover:bg-brand-dark text-white'
                         }`}
                     >
-                        <Send size={16} /> <span>Renovar por WhatsApp</span>
+                        <Send size={16} /> <span>{whatsappLabel}</span>
                     </button>
+                    {lanMode && isMasterDevice && isTosRevoked && (
+                        <button
+                            type="button"
+                            onClick={() => openModalTab('licencia')}
+                            data-testid="license-blocked-activate-btn"
+                            className="w-full min-h-[44px] py-2.5 px-3 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:text-brand hover:bg-slate-50 dark:hover:bg-slate-800/60 cursor-pointer transition-colors"
+                        >
+                            ¿Ya recibiste un código de reactivación? Ingresarlo aquí
+                        </button>
+                    )}
                 </div>
             </div>
-            {lanMode && (
-                <LanPairingModal open={showActivateModal} onClose={() => setShowActivateModal(false)} />
+            {lanMode && isMasterDevice && showActivateModal && (
+                <LanPairingModal
+                    client={getDeviceClient()}
+                    accountId={accountId}
+                    initialTab={modalInitialTab}
+                    isLicenseSuspended={suspended}
+                    onLicenseApplied={(nextLic) => {
+                        if (nextLic) setNubeLicense(nextLic);
+                        setShowActivateModal(false);
+                        window.location.reload();
+                    }}
+                    onClose={() => setShowActivateModal(false)}
+                />
             )}
         </div>
     );

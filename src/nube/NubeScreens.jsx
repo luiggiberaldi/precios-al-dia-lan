@@ -692,7 +692,13 @@ export function ManagePanel({
                         )}
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
-                        <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-black uppercase tracking-wider ${isTrial ? 'bg-sky-500/10 text-sky-700 dark:text-sky-300' : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'}`}>
+                        <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-black uppercase tracking-wider ${
+                            license.status === 'suspended'
+                                ? 'bg-rose-500/10 text-rose-700 dark:text-rose-300'
+                                : isTrial
+                                    ? 'bg-sky-500/10 text-sky-700 dark:text-sky-300'
+                                    : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                        }`}>
                             {isTrial
                                 ? 'Prueba'
                                 : license.status === 'active'

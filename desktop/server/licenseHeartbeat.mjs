@@ -80,17 +80,26 @@ export function createLicenseHeartbeatManager({
                 }
 
                 const incomingToken = String(data.token).trim();
+                const incomingReason = typeof (data.reason ?? data.suspensionReason ?? data.suspension_reason) === 'string'
+                    ? String(data.reason ?? data.suspensionReason ?? data.suspension_reason).trim().slice(0, 120) || null
+                    : null;
                 const prevMeta = await lanDb.getMeta?.('license_signed_token').catch(() => null);
                 const prevToken = String(prevMeta?.token || '').trim();
+                const prevReason = typeof prevMeta?.reason === 'string' ? prevMeta.reason.trim() || null : null;
 
-                if (prevToken && prevToken === incomingToken) {
-                    return {
-                        ok: true,
-                        found: true,
-                        updated: false,
-                        status: data.status || null,
-                        serverNowMs: data.serverNowMs ?? null,
-                    };
+                if (prevToken && prevToken === incomingToken && prevReason === incomingReason) {
+                    const currentLicense = await lanDb.getCurrentLicense?.().catch(() => null);
+                    const statusMatches = !currentLicense || !data.status || currentLicense.status === data.status;
+                    if (statusMatches) {
+                        return {
+                            ok: true,
+                            found: true,
+                            updated: false,
+                            status: data.status || currentLicense?.status || null,
+                            license: currentLicense || null,
+                            serverNowMs: data.serverNowMs ?? null,
+                        };
+                    }
                 }
 
                 const allowExpired = data.status === 'suspended';
@@ -98,7 +107,7 @@ export function createLicenseHeartbeatManager({
                     null,
                     incomingToken,
                     publicKeyJwk,
-                    { allowLocalAdmin: true, allowExpired },
+                    { allowLocalAdmin: true, allowExpired, reasonOverride: incomingReason },
                 );
 
                 if (license?.account_id && typeof broadcastEvents === 'function') {

@@ -50,7 +50,7 @@ describe('licenseHeartbeat (latido silencioso de licencias LAN)', () => {
         expect(deps.applied).toHaveLength(1);
         expect(deps.applied[0]).toEqual({
             token: 'PDL1.new-suspended-token',
-            opts: { allowLocalAdmin: true, allowExpired: true },
+            opts: { allowLocalAdmin: true, allowExpired: true, reasonOverride: null },
         });
         expect(deps.broadcasted).toHaveLength(1);
         expect(deps.broadcasted[0].table).toBe('account_licenses');
@@ -94,5 +94,63 @@ describe('licenseHeartbeat (latido silencioso de licencias LAN)', () => {
         expect(res.offline).toBe(true);
         expect(deps.applied).toHaveLength(0);
         expect(deps.broadcasted).toHaveLength(0);
+    });
+
+    it('re-aplica el token si coincide con el guardado pero el estado local sigue suspendido', async () => {
+        const deps = makeDeps({
+            metaToken: 'PDL1.active-token',
+            fetchResult: {
+                ok: true,
+                serverNowMs: 1797205000000,
+                found: true,
+                status: 'active',
+                token: 'PDL1.active-token',
+            },
+        });
+        deps.lanDb.getCurrentLicense = vi.fn(async () => ({
+            account_id: '87ca5a22-2a32-436e-9adc-cc63449c3c4f',
+            status: 'suspended',
+            max_cajas: 5,
+            max_sedes: 1,
+            expires_at: null,
+        }));
+        const mgr = createLicenseHeartbeatManager({
+            lanDb: deps.lanDb,
+            broadcastEvents: deps.broadcastEvents,
+            fetchImpl: deps.fetchImpl,
+        });
+
+        const res = await mgr.checkNow();
+        expect(res.ok).toBe(true);
+        expect(res.updated).toBe(true);
+        expect(res.license?.status).toBe('active');
+        expect(deps.applied).toHaveLength(1);
+        expect(deps.broadcasted).toHaveLength(1);
+    });
+
+    it('propaga reason (tos / payment) y re-aplica cuando cambia el motivo de suspensión', async () => {
+        const deps = makeDeps({
+            metaToken: 'PDL1.suspended-token',
+            fetchResult: {
+                ok: true,
+                serverNowMs: 1797206000000,
+                found: true,
+                status: 'suspended',
+                reason: 'tos',
+                token: 'PDL1.suspended-token',
+            },
+        });
+        deps.lanDb.getMeta = vi.fn(async () => ({ token: 'PDL1.suspended-token', reason: 'payment' }));
+        const mgr = createLicenseHeartbeatManager({
+            lanDb: deps.lanDb,
+            broadcastEvents: deps.broadcastEvents,
+            fetchImpl: deps.fetchImpl,
+        });
+
+        const res = await mgr.checkNow();
+        expect(res.ok).toBe(true);
+        expect(res.updated).toBe(true);
+        expect(deps.applied).toHaveLength(1);
+        expect(deps.applied[0].opts.reasonOverride).toBe('tos');
     });
 });

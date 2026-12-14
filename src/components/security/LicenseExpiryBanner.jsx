@@ -1,10 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { AlertTriangle, KeyRound, X } from 'lucide-react';
-import { isLanModeEnabled } from '../../lan/lanConfig';
+import { isLanModeEnabled, getLanServerUrl, isLocalMasterUrl, getSavedLanRole } from '../../lan/lanConfig';
+import { getDeviceClient } from '../../nube/nubeSupabase';
+import { readOfflinePassport } from '../../lan/offlinePassport';
 import {
     getNubeLicense,
     isAccountLicenseValid,
     licenseExpiresAtMs,
+    setNubeLicense,
     subscribeNubeLicense,
 } from '../../nube/nubeLicense';
 import LanPairingModal from '../../lan/LanPairingModal';
@@ -45,6 +48,7 @@ function getCalendarDaysLeftVe(expMs, nowMs = Date.now()) {
  */
 export default function LicenseExpiryBanner() {
     const lanMode = isLanModeEnabled();
+    const isMasterDevice = lanMode && isLocalMasterUrl(getLanServerUrl()) && getSavedLanRole() !== 'client';
     const [license, setLicense] = useState(getNubeLicense);
     const [dismissed, setDismissed] = useState(false);
     const [showModal, setShowModal] = useState(false);
@@ -95,18 +99,24 @@ export default function LicenseExpiryBanner() {
                     </p>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
-                    <button
-                        type="button"
-                        onClick={() => setShowModal(true)}
-                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[34px] rounded-xl text-xs font-black text-white cursor-pointer transition-colors ${
-                            isCritical
-                                ? 'bg-rose-600 hover:bg-rose-700'
-                                : 'bg-brand hover:bg-brand-dark'
-                        }`}
-                    >
-                        <KeyRound size={13} />
-                        Activar / Renovar
-                    </button>
+                    {isMasterDevice ? (
+                        <button
+                            type="button"
+                            onClick={() => setShowModal(true)}
+                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[40px] rounded-xl text-xs font-black text-white cursor-pointer transition-colors ${
+                                isCritical
+                                    ? 'bg-rose-600 hover:bg-rose-700'
+                                    : 'bg-brand hover:bg-brand-dark'
+                            }`}
+                        >
+                            <KeyRound size={13} />
+                            Activar / Renovar
+                        </button>
+                    ) : (
+                        <span className="text-[11px] font-bold opacity-80 px-2">
+                            Renovar en Caja Principal
+                        </span>
+                    )}
                     {!isCritical && (
                         <button
                             type="button"
@@ -119,7 +129,18 @@ export default function LicenseExpiryBanner() {
                     )}
                 </div>
             </div>
-            <LanPairingModal open={showModal} onClose={() => setShowModal(false)} />
+            {isMasterDevice && showModal && (
+                <LanPairingModal
+                    client={getDeviceClient()}
+                    accountId={license?.account_id || readOfflinePassport()?.account?.id || null}
+                    initialTab="licencia"
+                    onLicenseApplied={(nextLic) => {
+                        if (nextLic) setNubeLicense(nextLic);
+                        setShowModal(false);
+                    }}
+                    onClose={() => setShowModal(false)}
+                />
+            )}
         </>
     );
 }

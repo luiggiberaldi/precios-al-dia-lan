@@ -207,11 +207,16 @@ function verifySignedLicenseTokenPayload(
     const maxCajas = Math.max(1, Math.min(100, Number(payload?.maxCajas ?? payload?.max_cajas ?? 5) || 5));
     const maxSedes = Math.max(1, Math.min(50, Number(payload?.maxSedes ?? payload?.max_sedes ?? 2) || 2));
     const status = ['trial', 'active', 'suspended'].includes(payload?.status) ? payload.status : 'active';
+    const rawReason = payload?.reason ?? payload?.suspensionReason ?? payload?.suspension_reason ?? null;
+    const reason = (status === 'suspended' && typeof rawReason === 'string' && rawReason.trim())
+        ? rawReason.trim().slice(0, 120)
+        : null;
 
     return {
         boundAccount,
         boundLan,
         status,
+        reason,
         maxCajas,
         maxSedes,
         expiresAt: expRaw,
@@ -794,6 +799,10 @@ export async function createLanDb({
                 const rows = await asUser(user, async (tx) => (await tx.query(sql, params, { parsers: TIMESTAMP_AS_TEXT })).rows);
                 if (table === 'account_licenses' && Array.isArray(rows) && rows.length) {
                     const clock = await advanceClockHighWaterUnsafe();
+                    const storedLicMeta = (await db.query("select value from lan_auth.meta where key = 'license_signed_token' limit 1")).rows[0]?.value || null;
+                    const storedReason = typeof storedLicMeta?.reason === 'string' && storedLicMeta.reason.trim()
+                        ? storedLicMeta.reason.trim()
+                        : null;
                     const adjusted = rows.map((row) => {
                         if (
                             clock.rollbackDetected
@@ -805,9 +814,16 @@ export async function createLanDb({
                                 return {
                                     ...row,
                                     status: 'suspended',
+                                    reason: 'clock_rollback',
                                     clock_rollback_detected: true,
                                 };
                             }
+                        }
+                        if (row?.status === 'suspended') {
+                            return {
+                                ...row,
+                                reason: row.reason ?? storedReason ?? null,
+                            };
                         }
                         return row;
                     });
@@ -1070,8 +1086,15 @@ export async function createLanDb({
                 { parsers: TIMESTAMP_AS_TEXT },
             )
         ).rows;
-        for (const r of licRows) {
-            events.push({ table: 'account_licenses', account_id: r.account_id, new: r });
+        if (licRows.length) {
+            const storedLicMeta = (await db.query("select value from lan_auth.meta where key = 'license_signed_token' limit 1")).rows[0]?.value || null;
+            const storedReason = typeof storedLicMeta?.reason === 'string' && storedLicMeta.reason.trim()
+                ? storedLicMeta.reason.trim()
+                : null;
+            for (const r of licRows) {
+                const enriched = r?.status === 'suspended' ? { ...r, reason: storedReason } : r;
+                events.push({ table: 'account_licenses', account_id: r.account_id, new: enriched });
+            }
         }
 
         const sedeSeen = new Set();
@@ -1262,12 +1285,22 @@ export async function createLanDb({
                     : { salt: v.salt, hash: v.hash, iterations: Number(v.iterations) || 1000 };
             }
 
+            const storedLicMeta = (await db.query("select value from lan_auth.meta where key = 'license_signed_token' limit 1")).rows[0]?.value || null;
+            const rawPassportLic = licRes.rows[0] || null;
+            const passportLic = rawPassportLic
+                ? {
+                    ...rawPassportLic,
+                    reason: rawPassportLic.status === 'suspended' && typeof storedLicMeta?.reason === 'string' && storedLicMeta.reason.trim()
+                        ? storedLicMeta.reason.trim()
+                        : null,
+                }
+                : null;
             const issuedAt = new Date().toISOString();
             const expiresAt = new Date(Date.now() + leaseHours * 3_600_000).toISOString();
             return {
                 device,
                 account: accRes.rows[0] || null,
-                license: licRes.rows[0] || null,
+                license: passportLic,
                 sedes: sedesRes.rows || [],
                 members: memRes.rows || [],
                 verifiers,
@@ -1292,7 +1325,7 @@ export async function createLanDb({
         });
     }
 
-    async function applyOfflineLicenseToken(user, token, publicKeyJwk = DEFAULT_PUBLIC_KEY_JWK, { allowLocalAdmin = false, allowExpired = false } = {}) {
+    async function applyOfflineLicenseToken(user, token, publicKeyJwk = DEFAULT_PUBLIC_KEY_JWK, { allowLocalAdmin = false, allowExpired = false, reasonOverride = null } = {}) {
         const isOwnerUser = Boolean(user?.id && !user.anonymous);
         if (!isOwnerUser && !allowLocalAdmin) {
             throw Object.assign(new Error('Solo el dueño puede activar la licencia.'), { status: 401 });
@@ -1304,6 +1337,12 @@ export async function createLanDb({
             effectiveNowMs: clock.effectiveNowMs,
             allowExpired,
         });
+        const cleanOverride = typeof reasonOverride === 'string' && reasonOverride.trim()
+            ? reasonOverride.trim().slice(0, 120)
+            : null;
+        const effectiveReason = verified.status === 'suspended'
+            ? (verified.reason || cleanOverride || null)
+            : null;
 
         return enqueue(async () => {
             const liveClock = await advanceClockHighWaterUnsafe({ forcePersist: true });
@@ -1338,10 +1377,45 @@ export async function createLanDb({
                 [JSON.stringify({
                     accountId,
                     token: token.trim(),
+                    reason: effectiveReason,
                     appliedAt: new Date(liveClock.effectiveNowMs).toISOString(),
                 })],
             );
-            return rows[0] || null;
+            return rows[0] ? { ...rows[0], reason: effectiveReason } : null;
+        });
+    }
+
+    async function getCurrentLicense() {
+        return enqueue(async () => {
+            const clock = await advanceClockHighWaterUnsafe();
+            const licRow = (await db.query(
+                'select account_id, product, status, max_cajas, max_sedes, expires_at from public.account_licenses order by updated_at desc limit 1',
+                [],
+                { parsers: TIMESTAMP_AS_TEXT },
+            )).rows[0] || null;
+            if (!licRow) return null;
+            const storedLicMeta = (await db.query("select value from lan_auth.meta where key = 'license_signed_token' limit 1")).rows[0]?.value || null;
+            const storedReason = typeof storedLicMeta?.reason === 'string' && storedLicMeta.reason.trim()
+                ? storedLicMeta.reason.trim()
+                : null;
+            if (
+                clock.rollbackDetected
+                && licRow.expires_at
+                && ['active', 'trial'].includes(licRow.status)
+            ) {
+                const expMs = Date.parse(licRow.expires_at);
+                if (Number.isFinite(expMs) && expMs <= clock.effectiveNowMs) {
+                    return {
+                        ...licRow,
+                        status: 'suspended',
+                        reason: 'clock_rollback',
+                        clock_rollback_detected: true,
+                    };
+                }
+            }
+            return licRow.status === 'suspended'
+                ? { ...licRow, reason: storedReason }
+                : { ...licRow, reason: null };
         });
     }
 
@@ -1789,9 +1863,10 @@ export async function createLanDb({
             const acc = accRows[0];
             if (!acc) return null;
             const ownerUser = { id: acc.owner_user_id, anonymous: false };
+            const snapLicMeta = (await db.query("select value from lan_auth.meta where key = 'license_signed_token' limit 1")).rows[0]?.value || null;
 
             const data = await asUser(ownerUser, async (tx) => {
-                const [daySummary, sales, sedes, products, customers, stockLevels, balances, discrepancies, settings, categoriesRec, closures, suppliers, supplierBalances, purchases, devices, productRotation, inventoryCounts] = await Promise.all([
+                const [daySummary, sales, sedes, products, customers, stockLevels, balances, discrepancies, settings, categoriesRec, closures, suppliers, supplierBalances, purchases, devices, productRotation, inventoryCounts, licSnapRes] = await Promise.all([
                     tx.query('select * from public.cash_day_summary()', [], { parsers: TIMESTAMP_AS_TEXT }),
                     tx.query(
                         'select id, number, total_usd, total_bs, rate, payload, status, offline, server_at, device_id, sede_id, voided_offline, void_auth_method, void_reason from public.sales order by server_at desc limit 50',
@@ -1856,13 +1931,27 @@ export async function createLanDb({
                         [],
                         { parsers: TIMESTAMP_AS_TEXT },
                     ).catch(() => ({ rows: [] })),
+                    tx.query(
+                        'select status, expires_at from public.account_licenses where account_id = $1 limit 1',
+                        [acc.id],
+                        { parsers: TIMESTAMP_AS_TEXT },
+                    ).catch(() => ({ rows: [] })),
                 ]);
+                const snapLic = licSnapRes?.rows?.[0] || null;
+                const snapLicReason = snapLic?.status === 'suspended' && typeof snapLicMeta?.reason === 'string' && snapLicMeta.reason.trim()
+                    ? snapLicMeta.reason.trim()
+                    : null;
 
                 return {
                     accountId: acc.id,
                     accountName: acc.name,
                     appVersion: LAN_APP_VERSION,
                     generatedAt: new Date().toISOString(),
+                    license: snapLic ? {
+                        status: snapLic.status,
+                        reason: snapLicReason,
+                        expires_at: snapLic.expires_at ?? null,
+                    } : null,
                     daySummary: daySummary.rows,
                     sales: sales.rows,
                     sedes: sedes.rows,
@@ -1908,6 +1997,11 @@ export async function createLanDb({
 
         if (action === 'refresh_snapshot') {
             return { data: { refreshed: true }, events: [] };
+        }
+
+        const activeLicense = await getCurrentLicense();
+        if (activeLicense?.status === 'suspended') {
+            throw new Error('La licencia de este negocio está suspendida. No se pueden aplicar cambios remotos.');
         }
 
         if (action === 'save_product') {
@@ -2606,6 +2700,7 @@ export async function createLanDb({
         runRpc,
         buildOfflinePassport,
         applyOfflineLicenseToken,
+        getCurrentLicense,
         getRedeemedPromoCode,
         redeemPromoCode,
         setAccountLicense,

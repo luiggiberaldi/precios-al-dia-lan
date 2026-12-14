@@ -9,7 +9,7 @@ import QRCode from 'qrcode';
 import { QrCode, RefreshCw, Download, Upload, Wifi, Loader2, CheckCircle2, KeyRound, Smartphone, Globe, Copy, ShieldCheck, AlertTriangle, ClipboardPaste, MessageCircle, Tag } from 'lucide-react';
 import { NubeModal, ConfirmModal, PinInput } from '../nube/NubeTeamUI';
 import { NubeError } from '../nube/NubeScreens';
-import { setNubeLicense } from '../nube/nubeLicense';
+import { getNubeLicense, setNubeLicense } from '../nube/nubeLicense';
 import { buildCloudSupervisorUrl, getLanCloudBridgeConfig } from './cloudSupervisorClient';
 import { getElectronLanApi } from './lanConfig';
 
@@ -61,7 +61,8 @@ function previewLicenseToken(rawInput) {
     }
 }
 
-export default function LanPairingModal({ client, accountId, initialTab = 'conectar', onRestored, onLicenseApplied, onClose }) {
+export default function LanPairingModal({ client, accountId, initialTab = 'conectar', isLicenseSuspended = false, onRestored, onLicenseApplied, onClose }) {
+    const suspendedNow = Boolean(isLicenseSuspended || getNubeLicense()?.status === 'suspended');
     const [tab, setTab] = useState(initialTab || 'conectar'); // conectar | internet | respaldo | licencia
     const [info, setInfo] = useState(null);
     const [selectedUrl, setSelectedUrl] = useState('');
@@ -1093,6 +1094,7 @@ export default function LanPairingModal({ client, accountId, initialTab = 'conec
                     </div>
                 )}
 
+                {!suspendedNow && (
                 <div className="rounded-xl border border-brand/25 bg-brand-light/20 dark:bg-brand/10 p-3 space-y-2" data-testid="lan-promo-card">
                     <div className="flex items-center gap-1.5">
                         <Tag size={14} className="text-brand shrink-0" />
@@ -1140,6 +1142,7 @@ export default function LanPairingModal({ client, accountId, initialTab = 'conec
                         </>
                     )}
                 </div>
+                )}
 
                 <form
                     onSubmit={handleActivateLicense}

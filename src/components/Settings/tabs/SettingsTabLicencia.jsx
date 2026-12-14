@@ -4,7 +4,7 @@ import { SectionCard } from '../../SettingsShared';
 import { productPrice } from '../../../config/licensePolicy';
 import { isNubeAccountsEnabled, getDeviceClient } from '../../../nube/nubeSupabase';
 import { isLanModeEnabled } from '../../../lan/lanConfig';
-import { getNubeLicense, setNubeLicense, subscribeNubeLicense, isAccountLicenseValid, licenseExpiresAtMs } from '../../../nube/nubeLicense';
+import { getNubeLicense, setNubeLicense, subscribeNubeLicense, isAccountLicenseValid, licenseExpiresAtMs, normalizeSuspensionReason } from '../../../nube/nubeLicense';
 import { readOfflinePassport } from '../../../lan/offlinePassport';
 import LanPairingModal from '../../../lan/LanPairingModal';
 
@@ -57,12 +57,12 @@ function AccountLicenseTab({ deviceId, triggerHaptic }) {
                 setCheckLicenseMsg(
                     res.license?.status === 'suspended'
                         ? 'Estado actualizado: esta licencia figura como suspendida.'
-                        : '¡Licencia actualizada automáticamente desde la Estación!'
+                        : '¡Licencia actualizada automáticamente!'
                 );
             } else if (res?.offline) {
                 setCheckLicenseMsg('Sin conexión a internet en este momento. Tu licencia local sigue vigente.');
             } else {
-                setCheckLicenseMsg('Tu licencia ya está al día con la Estación.');
+                setCheckLicenseMsg('Tu licencia ya está al día.');
             }
             triggerHaptic?.();
         } catch (err) {
@@ -115,6 +115,10 @@ function AccountLicenseTab({ deviceId, triggerHaptic }) {
     const isTrial = isValid && license?.status === 'trial';
     const isMonthly = isValid && license?.status === 'active' && expMs !== null;
     const isSuspended = license?.status === 'suspended';
+    const suspensionReason = normalizeSuspensionReason(license);
+    const isTosRevoked = suspensionReason === 'tos';
+    const isPaymentSuspended = suspensionReason === 'payment';
+    const isClockRollback = suspensionReason === 'clock_rollback';
     const daysLeft = expMs ? getDaysRemainingMs(expMs) : 0;
     const maxCajas = license?.max_cajas ?? 2;
     const maxSedes = license?.max_sedes ?? 1;
@@ -151,7 +155,13 @@ function AccountLicenseTab({ deviceId, triggerHaptic }) {
         const bizName = typeof localStorage !== 'undefined' ? (localStorage.getItem('business_name') || '') : '';
         const bizPhone = typeof localStorage !== 'undefined' ? (localStorage.getItem('business_phone') || '') : '';
         const productLabel = 'Precios al Día';
-        const parts = [`Hola! Quiero activar o ampliar mi licencia de ${productLabel} (${maxCajas} caja(s)).`];
+        const parts = [
+            isTosRevoked
+                ? `Hola, mi licencia de ${productLabel} aparece suspendida por Términos y Condiciones y deseo solicitar una revisión.`
+                : isPaymentSuspended
+                    ? `Hola! Quiero regularizar el pago para reactivar mi licencia de ${productLabel} (${maxCajas} caja(s)).`
+                    : `Hola! Quiero activar o ampliar mi licencia de ${productLabel} (${maxCajas} caja(s)).`,
+        ];
         if (bizName) parts.push(`Negocio: ${bizName}`);
         const formattedCode = accountId
             ? (String(accountId).toUpperCase().startsWith('PDL-')
@@ -221,12 +231,26 @@ function AccountLicenseTab({ deviceId, triggerHaptic }) {
                                 <ShieldAlert className="text-rose-500 shrink-0 mt-0.5" size={20} />
                                 <div>
                                     <h4 className="text-sm font-black text-rose-800 dark:text-rose-400">
-                                        {isSuspended ? 'Licencia Suspendida' : 'Licencia Vencida o Inactiva'}
+                                        {isTosRevoked
+                                            ? 'Cuenta Suspendida por Términos y Condiciones'
+                                            : isClockRollback
+                                                ? 'Fecha y Hora Desajustadas'
+                                                : isPaymentSuspended
+                                                    ? 'Licencia Suspendida por Falta de Pago'
+                                                    : isSuspended
+                                                        ? 'Licencia Suspendida'
+                                                        : 'Licencia Vencida o Inactiva'}
                                     </h4>
                                     <p className="text-xs text-rose-700 dark:text-rose-500 leading-normal mt-1">
-                                        {lanMode
-                                            ? 'Solicita una renovación y actívala en la Caja Principal (pestaña Licencia) con tu archivo .pdalic o código firmado.'
-                                            : 'Contacta a soporte para reactivar o renovar la licencia de tu negocio.'}
+                                        {isTosRevoked
+                                            ? 'Esta cuenta fue suspendida o revocada por incumplimiento de los Términos y Condiciones. Comunícate con soporte si deseas solicitar una revisión.'
+                                            : isClockRollback
+                                                ? 'Se detectó un cambio en el reloj del sistema con la licencia vencida. Ajusta la fecha y hora de Windows o activa tu licencia.'
+                                                : isPaymentSuspended
+                                                    ? 'Las ventas están pausadas temporalmente por pago pendiente. Regulariza el pago y comprueba tu licencia en línea o aplica tu archivo .pdalic en la Caja Principal.'
+                                                    : lanMode
+                                                        ? 'Solicita una renovación y actívala en la Caja Principal (pestaña Licencia) con tu archivo de licencia (.pdalic) o código.'
+                                                        : 'Contacta a soporte para reactivar o renovar la licencia de tu negocio.'}
                                     </p>
                                 </div>
                             </div>
@@ -341,7 +365,13 @@ function AccountLicenseTab({ deviceId, triggerHaptic }) {
                             onClick={openWhatsApp}
                             className="w-full py-2.5 min-h-[44px] bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-black rounded-xl transition-all shadow-sm shadow-emerald-500/20 active:scale-[0.97] text-center"
                         >
-                            {isPermanent ? 'Ampliar cajas por WhatsApp' : 'Solicitar o renovar licencia por WhatsApp'}
+                            {isTosRevoked
+                                ? 'Contactar a soporte por WhatsApp'
+                                : isPaymentSuspended
+                                    ? 'Regularizar pago por WhatsApp'
+                                    : isPermanent
+                                        ? 'Ampliar cajas por WhatsApp'
+                                        : 'Solicitar o renovar licencia por WhatsApp'}
                         </button>
                     </div>
                 </SectionCard>
@@ -392,6 +422,7 @@ function AccountLicenseTab({ deviceId, triggerHaptic }) {
                     client={getDeviceClient()}
                     accountId={accountId}
                     initialTab="licencia"
+                    isLicenseSuspended={isSuspended}
                     onLicenseApplied={() => {
                         setShowLanLicenseModal(false);
                         window.location.reload();
