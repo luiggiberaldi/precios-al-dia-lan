@@ -75,7 +75,6 @@ export default function LanPairingModal({ client, accountId, initialTab = 'conec
     const [copiedKey, setCopiedKey] = useState(null);
     const copyTimerRef = useRef(null);
     const [licenseToken, setLicenseToken] = useState('');
-    const [isDraggingLicense, setIsDraggingLicense] = useState(false);
     const [promoCode, setPromoCode] = useState('');
     const [promoBusy, setPromoBusy] = useState(false);
     const [promoRedeemed, setPromoRedeemed] = useState(null);
@@ -430,7 +429,7 @@ export default function LanPairingModal({ client, accountId, initialTab = 'conec
             });
             setQrSecondsLeft(Math.max(1, Math.ceil((expiresAtMs - Date.now()) / 1000)));
         } catch (err) {
-            setError(err?.message || 'Sin conexión a internet para generar el QR. Usa el archivo .pdalic offline abajo.');
+            setError(err?.message || 'Sin conexión a internet para generar el QR. Usa tu código de un solo uso abajo.');
         } finally {
             setQrActivationBusy(false);
         }
@@ -439,16 +438,6 @@ export default function LanPairingModal({ client, accountId, initialTab = 'conec
     const handleActivateLicense = async (e) => {
         e.preventDefault();
         await applyLicenseValue(licenseToken);
-    };
-
-    const handleLicenseFile = async (file) => {
-        if (!file) return;
-        try {
-            const text = await file.text();
-            await applyLicenseValue(text);
-        } catch (err) {
-            setError(err?.message || 'No se pudo leer el archivo de licencia.');
-        }
     };
 
     return (
@@ -1146,15 +1135,7 @@ export default function LanPairingModal({ client, accountId, initialTab = 'conec
 
                 <form
                     onSubmit={handleActivateLicense}
-                    onDragOver={(e) => { e.preventDefault(); if (!isDraggingLicense) setIsDraggingLicense(true); }}
-                    onDragLeave={(e) => { if (e.currentTarget === e.target) setIsDraggingLicense(false); }}
-                    onDrop={(e) => {
-                        e.preventDefault();
-                        setIsDraggingLicense(false);
-                        const file = e.dataTransfer?.files?.[0];
-                        if (file) handleLicenseFile(file);
-                    }}
-                    className={`space-y-3 rounded-2xl transition-all ${isDraggingLicense ? 'ring-2 ring-brand bg-brand-light/20 p-2 -m-2' : ''}`}
+                    className="space-y-3 rounded-2xl"
                 >
                     <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                         Activa tu licencia una sola vez aquí en la Caja Principal; todas las cajas conectadas quedan cubiertas automáticamente usando solo tu router aunque se caiga el internet.
@@ -1163,7 +1144,7 @@ export default function LanPairingModal({ client, accountId, initialTab = 'conec
                         <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/60 p-3 space-y-2" data-testid="lan-license-account-id">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                                 <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
-                                    Código de tu negocio LAN:
+                                    Código de tu negocio:
                                 </span>
                                 <div className="flex items-center gap-1.5">
                                     <button
@@ -1195,35 +1176,10 @@ export default function LanPairingModal({ client, accountId, initialTab = 'conec
                             </button>
                         </div>
                     )}
-                    <label className={`w-full rounded-xl border-2 border-dashed py-3 px-3 text-xs font-black flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors ${
-                        isDraggingLicense
-                            ? 'border-brand bg-brand/15 text-brand'
-                            : 'border-brand/40 bg-brand-light/20 hover:bg-brand-light/40 text-brand'
-                    }`}>
-                        <span className="flex items-center gap-2">
-                            <Upload size={15} />
-                            {isDraggingLicense ? 'Suelta aquí tu archivo .pdalic' : 'Cargar o arrastrar archivo de licencia (.pdalic)'}
-                        </span>
-                        <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                            Se activa automáticamente al elegir o soltar el archivo
-                        </span>
-                        <input
-                            type="file"
-                            accept=".pdalic,.json,.txt,application/json,text/plain"
-                            className="hidden"
-                            disabled={busy}
-                            data-testid="lan-license-file-input"
-                            onChange={(e) => {
-                                const f = e.target.files?.[0];
-                                e.target.value = '';
-                                handleLicenseFile(f);
-                            }}
-                        />
-                    </label>
                     <div className="space-y-1.5">
                         <div className="flex items-center justify-between gap-2">
                             <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
-                                O pega el código enviado por WhatsApp:
+                                ¿Sin internet? Pega tu código de un solo uso:
                             </span>
                             <button
                                 type="button"
@@ -1242,7 +1198,7 @@ export default function LanPairingModal({ client, accountId, initialTab = 'conec
                             autoCapitalize="off"
                             value={licenseToken}
                             onChange={(e) => setLicenseToken(e.target.value)}
-                            placeholder="Pega aquí el código de licencia (se limpian espacios automáticamente)"
+                            placeholder="Pega aquí el código de activación enviado por WhatsApp"
                             data-testid="lan-license-input"
                             className="w-full rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-3 text-xs font-mono outline-none focus:border-brand"
                         />

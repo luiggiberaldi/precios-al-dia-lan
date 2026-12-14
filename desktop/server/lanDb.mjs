@@ -211,12 +211,18 @@ function verifySignedLicenseTokenPayload(
     const reason = (status === 'suspended' && typeof rawReason === 'string' && rawReason.trim())
         ? rawReason.trim().slice(0, 120)
         : null;
+    const issuedAtRaw = payload?.issuedAt ?? payload?.issued_at ?? null;
+    const issuedAtMs = (issuedAtRaw && Number.isFinite(Date.parse(issuedAtRaw)))
+        ? Date.parse(issuedAtRaw)
+        : null;
 
     return {
         boundAccount,
         boundLan,
         status,
         reason,
+        issuedAt: issuedAtMs !== null ? new Date(issuedAtMs).toISOString() : null,
+        issuedAtMs,
         maxCajas,
         maxSedes,
         expiresAt: expRaw,
@@ -392,9 +398,49 @@ export async function createLanDb({
         );
     }
 
+    // Sello persistente fuera de la carpeta PGlite (sobrevive a `lanRecovery.mjs` si se daña la base).
+    const externalSealPath = dataDir ? path.join(path.dirname(path.resolve(dataDir)), '.pda-license-seal.json') : null;
+    function readExternalSeal() {
+        if (!externalSealPath) return null;
+        try {
+            if (!fs.existsSync(externalSealPath)) return null;
+            const parsed = JSON.parse(fs.readFileSync(externalSealPath, 'utf8'));
+            return parsed && typeof parsed === 'object' ? parsed : null;
+        } catch {
+            return null;
+        }
+    }
+    function writeExternalSeal(patch = {}) {
+        if (!externalSealPath) return;
+        try {
+            const current = readExternalSeal() || {};
+            const nextClock = Math.max(Number(current.clockHighWaterMs) || 0, Number(patch.clockHighWaterMs) || 0);
+            const nextMinIssued = Math.max(Number(current.minIssuedAtMs) || 0, Number(patch.minIssuedAtMs) || 0);
+            const mergedHashes = [
+                ...new Set([
+                    ...(Array.isArray(current.hashes) ? current.hashes : []),
+                    ...(Array.isArray(patch.hashes) ? patch.hashes : []),
+                ]),
+            ].slice(-50);
+            const payload = {
+                clockHighWaterMs: nextClock,
+                minIssuedAtMs: nextMinIssued,
+                hashes: mergedHashes,
+                updatedAt: new Date().toISOString(),
+            };
+            fs.writeFileSync(externalSealPath, JSON.stringify(payload), 'utf8');
+        } catch {
+            /* nunca interrumpir la operación si el disco rechaza escribir el sello auxiliar */
+        }
+    }
+
     // Marca de agua temporal (High-Water Mark) anti-retroceso del reloj del sistema.
+    const externalSeal = readExternalSeal();
     const clockMetaRow = (await db.query("select value from lan_auth.meta where key = 'clock_high_water_mark' limit 1")).rows[0];
-    let clockHighWaterMs = Number(clockMetaRow?.value?.maxSeenMs || 0);
+    let clockHighWaterMs = Math.max(
+        Number(clockMetaRow?.value?.maxSeenMs || 0),
+        Number(externalSeal?.clockHighWaterMs || 0),
+    );
     let lastClockPersistAt = 0;
     const bootNowMs = Date.now();
     if (!Number.isFinite(clockHighWaterMs) || clockHighWaterMs < 0) clockHighWaterMs = 0;
@@ -408,6 +454,23 @@ export async function createLanDb({
             [JSON.stringify({ maxSeenMs: clockHighWaterMs, updatedAt: new Date(clockHighWaterMs).toISOString() })],
         );
     }
+    if (externalSeal && (Number(externalSeal.minIssuedAtMs) > 0 || (Array.isArray(externalSeal.hashes) && externalSeal.hashes.length))) {
+        const curUsedRow = (await db.query("select value from lan_auth.meta where key = 'license_used_tokens' limit 1")).rows[0]?.value || {};
+        const mergedMinIssued = Math.max(Number(curUsedRow.minIssuedAtMs) || 0, Number(externalSeal.minIssuedAtMs) || 0);
+        const mergedHashes = [
+            ...new Set([
+                ...(Array.isArray(curUsedRow.hashes) ? curUsedRow.hashes : []),
+                ...(Array.isArray(externalSeal.hashes) ? externalSeal.hashes : []),
+            ]),
+        ].slice(-50);
+        await db.query(
+            `insert into lan_auth.meta (key, value, updated_at)
+             values ('license_used_tokens', $1::jsonb, now())
+             on conflict (key) do update set value = excluded.value, updated_at = now()`,
+            [JSON.stringify({ minIssuedAtMs: mergedMinIssued, hashes: mergedHashes })],
+        );
+    }
+    writeExternalSeal({ clockHighWaterMs });
 
     async function persistClockHighWaterUnsafe(targetMs) {
         await db.query(
@@ -416,6 +479,7 @@ export async function createLanDb({
              on conflict (key) do update set value = excluded.value, updated_at = now()`,
             [JSON.stringify({ maxSeenMs: targetMs, updatedAt: new Date(targetMs).toISOString() })],
         );
+        writeExternalSeal({ clockHighWaterMs: targetMs });
         lastClockPersistAt = targetMs;
     }
 
@@ -1184,6 +1248,18 @@ export async function createLanDb({
         }
     }
 
+const LICENSE_GUARDED_RPCS = new Set([
+    'process_checkout',
+    'void_sale',
+    'process_stock_movements',
+    'push_records',
+    'push_records_v2',
+    'record_customer_movement',
+    'record_supplier_movement',
+    'open_cash_shift',
+    'close_cash_shift',
+]);
+
     async function runRpc(user, fn, args = {}) {
         let safeFn;
         let entries;
@@ -1201,6 +1277,23 @@ export async function createLanDb({
         const values = entries.map(([, v]) => v);
 
         return enqueue(async () => {
+            if (LICENSE_GUARDED_RPCS.has(safeFn)) {
+                const licCheck = (await db.query(
+                    'select status, expires_at from public.account_licenses order by updated_at desc limit 1',
+                    [],
+                    { parsers: TIMESTAMP_AS_TEXT },
+                )).rows[0] || null;
+                if (licCheck?.status === 'suspended') {
+                    return {
+                        data: null,
+                        error: {
+                            message: 'Licencia suspendida. Regulariza tu licencia para registrar operaciones.',
+                            code: 'LICENSE_SUSPENDED',
+                        },
+                        events: [],
+                    };
+                }
+            }
             let sinceTs = null;
             if (MUTATING_RPCS.has(safeFn)) {
                 const { rows } = await db.query('select clock_timestamp() as ts', [], { parsers: TIMESTAMP_AS_TEXT });
@@ -1325,7 +1418,7 @@ export async function createLanDb({
         });
     }
 
-    async function applyOfflineLicenseToken(user, token, publicKeyJwk = DEFAULT_PUBLIC_KEY_JWK, { allowLocalAdmin = false, allowExpired = false, reasonOverride = null } = {}) {
+    async function applyOfflineLicenseToken(user, token, publicKeyJwk = DEFAULT_PUBLIC_KEY_JWK, { allowLocalAdmin = false, allowExpired = false, reasonOverride = null, fromHeartbeat = false } = {}) {
         const isOwnerUser = Boolean(user?.id && !user.anonymous);
         if (!isOwnerUser && !allowLocalAdmin) {
             throw Object.assign(new Error('Solo el dueño puede activar la licencia.'), { status: 401 });
@@ -1343,6 +1436,8 @@ export async function createLanDb({
         const effectiveReason = verified.status === 'suspended'
             ? (verified.reason || cleanOverride || null)
             : null;
+        const cleanToken = token.trim();
+        const tokenHash = sha256HexNode(cleanToken);
 
         return enqueue(async () => {
             const liveClock = await advanceClockHighWaterUnsafe({ forcePersist: true });
@@ -1360,6 +1455,46 @@ export async function createLanDb({
             if (normalizedBoundAccount && normalizedBoundAccount !== String(accountId).trim().toLowerCase()) {
                 throw Object.assign(new Error('Esta licencia es de otro negocio.'), { status: 400 });
             }
+
+            // Anti-replay / código de un solo uso: rechazar códigos ya consumidos
+            // o emitidos antes de una actualización/suspensión más reciente.
+            const [usedMetaRow, prevLicMetaRow] = await Promise.all([
+                db.query("select value from lan_auth.meta where key = 'license_used_tokens' limit 1"),
+                db.query("select value from lan_auth.meta where key = 'license_signed_token' limit 1"),
+            ]);
+            const usedMeta = usedMetaRow.rows[0]?.value || {};
+            const prevLicMeta = prevLicMetaRow.rows[0]?.value || {};
+            const usedHashes = Array.isArray(usedMeta.hashes) ? usedMeta.hashes : [];
+            if (prevLicMeta?.token) {
+                const prevHash = sha256HexNode(String(prevLicMeta.token).trim());
+                if (!usedHashes.includes(prevHash)) usedHashes.push(prevHash);
+            }
+            const prevIssuedMs = Number.isFinite(Number(usedMeta.minIssuedAtMs))
+                ? Number(usedMeta.minIssuedAtMs)
+                : (prevLicMeta?.issuedAt && Number.isFinite(Date.parse(prevLicMeta.issuedAt))
+                    ? Date.parse(prevLicMeta.issuedAt)
+                    : 0);
+
+            if (!fromHeartbeat) {
+                if (usedHashes.includes(tokenHash)) {
+                    throw Object.assign(
+                        new Error('Este código de licencia ya fue utilizado. Solicita uno nuevo a soporte.'),
+                        { status: 400 },
+                    );
+                }
+                if (prevIssuedMs > 0 && (verified.issuedAtMs === null || verified.issuedAtMs <= prevIssuedMs)) {
+                    throw Object.assign(
+                        new Error('Este código es anterior a una actualización o suspensión más reciente. Solicita uno nuevo a soporte.'),
+                        { status: 400 },
+                    );
+                }
+            } else if (prevIssuedMs > 0 && verified.issuedAtMs !== null && verified.issuedAtMs < prevIssuedMs) {
+                throw Object.assign(
+                    new Error('Token remoto más antiguo que el último estado aplicado.'),
+                    { status: 409 },
+                );
+            }
+
             const { rows } = await db.query(
                 `update public.account_licenses
                     set status = $2, max_cajas = $3, max_sedes = $4, expires_at = $5, updated_at = now()
@@ -1376,11 +1511,28 @@ export async function createLanDb({
                  on conflict (key) do update set value = excluded.value, updated_at = now()`,
                 [JSON.stringify({
                     accountId,
-                    token: token.trim(),
+                    token: cleanToken,
                     reason: effectiveReason,
+                    issuedAt: verified.issuedAt,
                     appliedAt: new Date(liveClock.effectiveNowMs).toISOString(),
                 })],
             );
+            const nextMinIssuedAtMs = Math.max(prevIssuedMs, verified.issuedAtMs || 0);
+            const nextHashes = [...new Set([...usedHashes, tokenHash])].slice(-50);
+            await db.query(
+                `insert into lan_auth.meta (key, value, updated_at)
+                 values ('license_used_tokens', $1::jsonb, now())
+                 on conflict (key) do update set value = excluded.value, updated_at = now()`,
+                [JSON.stringify({
+                    minIssuedAtMs: nextMinIssuedAtMs,
+                    hashes: nextHashes,
+                })],
+            );
+            writeExternalSeal({
+                clockHighWaterMs: liveClock.effectiveNowMs,
+                minIssuedAtMs: nextMinIssuedAtMs,
+                hashes: nextHashes,
+            });
             return rows[0] ? { ...rows[0], reason: effectiveReason } : null;
         });
     }
@@ -1590,6 +1742,24 @@ export async function createLanDb({
                 clockHighWaterMs = snapshotClockMs;
             }
             const clock = await advanceClockHighWaterUnsafe({ forcePersist: true });
+            const [prevUsedMetaRow, prevLicMetaRow, prevLicDbRow] = await Promise.all([
+                db.query("select value from lan_auth.meta where key = 'license_used_tokens' limit 1"),
+                db.query("select value from lan_auth.meta where key = 'license_signed_token' limit 1"),
+                db.query('select account_id, status, expires_at from public.account_licenses order by updated_at desc limit 1', [], { parsers: TIMESTAMP_AS_TEXT }),
+            ]);
+            const prevUsedMeta = prevUsedMetaRow.rows[0]?.value || {};
+            const prevLicMeta = prevLicMetaRow.rows[0]?.value || {};
+            const prevLicDb = prevLicDbRow.rows[0] || null;
+            const prevMinIssuedAtMs = Number.isFinite(Number(prevUsedMeta.minIssuedAtMs))
+                ? Number(prevUsedMeta.minIssuedAtMs)
+                : (prevLicMeta?.issuedAt && Number.isFinite(Date.parse(prevLicMeta.issuedAt))
+                    ? Date.parse(prevLicMeta.issuedAt)
+                    : 0);
+            const prevWasSuspended = prevLicDb?.status === 'suspended';
+            const prevTrialExpMs = (prevLicDb?.status === 'trial' && prevLicDb?.expires_at && Number.isFinite(Date.parse(prevLicDb.expires_at)))
+                ? Date.parse(prevLicDb.expires_at)
+                : null;
+
             let licenseRequiresReactivation = false;
             let verifiedLicenseMetaToPersist = null;
 
@@ -1659,10 +1829,15 @@ export async function createLanDb({
 
                     // Blindaje anti-piratería: nunca confiar en campos sueltos de `account_licenses`
                     // dentro de un archivo JSON restaurado. Solo se restauran licencias pagas/ampliadas
-                    // si el respaldo trae un token `.pdalic` con firma RSA válida para esa cuenta.
+                    // si el respaldo trae un token con firma RSA válida para esa cuenta y que no sea
+                    // anterior a una actualización/suspensión más reciente ya registrada en esta PC.
                     if (table === 'account_licenses') {
                         const signedTokenStr = snapshot?.licenseSignedToken?.token || null;
                         rows = rows.map((row) => {
+                            const sameAccountAsCurrent = Boolean(
+                                prevLicDb?.account_id
+                                && String(prevLicDb.account_id).toLowerCase() === String(row.account_id).toLowerCase(),
+                            );
                             if (signedTokenStr) {
                                 try {
                                     const verified = verifySignedLicenseTokenPayload(signedTokenStr, publicKeyJwk, {
@@ -1670,14 +1845,31 @@ export async function createLanDb({
                                         effectiveNowMs: clock.effectiveNowMs,
                                         allowExpired: true,
                                     });
-                                    verifiedLicenseMetaToPersist = {
-                                        accountId: row.account_id,
-                                        token: String(signedTokenStr).trim(),
-                                        appliedAt: snapshot.licenseSignedToken.appliedAt || new Date(clock.effectiveNowMs).toISOString(),
-                                    };
+                                    const isOlderThanCurrentState = sameAccountAsCurrent
+                                        && prevMinIssuedAtMs > 0
+                                        && (verified.issuedAtMs === null || verified.issuedAtMs < prevMinIssuedAtMs);
+                                    if (!isOlderThanCurrentState) {
+                                        verifiedLicenseMetaToPersist = {
+                                            accountId: row.account_id,
+                                            token: String(signedTokenStr).trim(),
+                                            reason: verified.reason || null,
+                                            issuedAt: verified.issuedAt,
+                                            appliedAt: snapshot.licenseSignedToken.appliedAt || new Date(clock.effectiveNowMs).toISOString(),
+                                        };
+                                        return {
+                                            ...row,
+                                            status: verified.status,
+                                            max_cajas: verified.maxCajas,
+                                            max_sedes: verified.maxSedes,
+                                            expires_at: verified.expiresAt,
+                                        };
+                                    }
+                                    // Token del respaldo es más viejo que la suspensión/actualización actual:
+                                    // restaurar datos pero mantener suspendida hasta reactivar con código nuevo.
+                                    licenseRequiresReactivation = true;
                                     return {
                                         ...row,
-                                        status: verified.status,
+                                        status: 'suspended',
                                         max_cajas: verified.maxCajas,
                                         max_sedes: verified.maxSedes,
                                         expires_at: verified.expiresAt,
@@ -1687,16 +1879,25 @@ export async function createLanDb({
                                 }
                             }
 
+                            // Anti-trial infinito: si la PC ya estaba suspendida o tuvo una licencia firmada,
+                            // nunca permitir volver a `trial` restaurando un JSON editado sin firma.
                             const expMs = row?.expires_at ? Date.parse(row.expires_at) : NaN;
-                            const isBoundedTrial = row?.status === 'trial'
+                            const allowUnverifiedTrial = !prevWasSuspended && prevMinIssuedAtMs === 0;
+                            const isBoundedTrial = allowUnverifiedTrial
+                                && row?.status === 'trial'
                                 && Number.isFinite(expMs)
-                                && expMs <= clock.effectiveNowMs + MAX_UNVERIFIED_TRIAL_DAYS * 86_400_000;
+                                && expMs <= clock.effectiveNowMs + 15 * 86_400_000;
                             if (isBoundedTrial) {
+                                // Nunca extender un trial existente editando `expires_at` en el JSON
+                                const cappedExpMs = (sameAccountAsCurrent && prevTrialExpMs !== null)
+                                    ? Math.min(expMs, prevTrialExpMs)
+                                    : expMs;
                                 return {
                                     ...row,
                                     status: 'trial',
                                     max_cajas: Math.max(1, Math.min(2, Number(row.max_cajas) || 2)),
                                     max_sedes: 1,
+                                    expires_at: new Date(cappedExpMs).toISOString(),
                                 };
                             }
 
@@ -1726,7 +1927,7 @@ export async function createLanDb({
                          on conflict (key) do update set value = excluded.value, updated_at = now()`,
                         [JSON.stringify(verifiedLicenseMetaToPersist)],
                     );
-                } else {
+                } else if (!prevWasSuspended) {
                     await tx.query("delete from lan_auth.meta where key = 'license_signed_token'");
                 }
 

@@ -107,7 +107,7 @@ export function createLicenseHeartbeatManager({
                     null,
                     incomingToken,
                     publicKeyJwk,
-                    { allowLocalAdmin: true, allowExpired, reasonOverride: incomingReason },
+                    { allowLocalAdmin: true, allowExpired, reasonOverride: incomingReason, fromHeartbeat: true },
                 );
 
                 if (license?.account_id && typeof broadcastEvents === 'function') {

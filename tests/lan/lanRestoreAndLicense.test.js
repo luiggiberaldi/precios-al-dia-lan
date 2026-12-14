@@ -139,6 +139,70 @@ describe('F-21 Restauración de respaldo y F-22 Licencia RSA Offline', () => {
         }
         const devices = await svc.listOwnerDevices(owner);
         expect(devices).toHaveLength(3);
+
+        // SEC-LIC-02 (anti-replay): un código ya usado o anterior a una suspensión NO puede reactivar la licencia
+        await expect(
+            srv.lanDb.applyOfflineLicenseToken(signup.user, goodToken, pubJwk),
+        ).rejects.toThrow(/ya fue utilizado/i);
+
+        const t1 = new Date(Date.now() - 60_000).toISOString();
+        const t2 = new Date(Date.now()).toISOString();
+        const t3 = new Date(Date.now() + 60_000).toISOString();
+        const oldActiveToken = signTestLicenseToken(
+            {
+                product: 'lan',
+                accountId: licAccountId,
+                status: 'active',
+                perpetual: true,
+                maxCajas: 5,
+                maxSedes: 2,
+                issuedAt: t1,
+            },
+            privPem,
+        );
+        const suspendedToken = signTestLicenseToken(
+            {
+                product: 'lan',
+                accountId: licAccountId,
+                status: 'suspended',
+                reason: 'payment',
+                perpetual: true,
+                maxCajas: 5,
+                maxSedes: 2,
+                issuedAt: t2,
+            },
+            privPem,
+        );
+        const freshReactivationToken = signTestLicenseToken(
+            {
+                product: 'lan',
+                accountId: licAccountId,
+                status: 'active',
+                perpetual: true,
+                maxCajas: 5,
+                maxSedes: 2,
+                issuedAt: t3,
+            },
+            privPem,
+        );
+
+        const susp = await srv.lanDb.applyOfflineLicenseToken(
+            null,
+            suspendedToken,
+            pubJwk,
+            { allowLocalAdmin: true, allowExpired: true, fromHeartbeat: true },
+        );
+        expect(susp.status).toBe('suspended');
+        expect(susp.reason).toBe('payment');
+
+        // Reintentar con un código emitido ANTES de la suspensión debe fallar
+        await expect(
+            srv.lanDb.applyOfflineLicenseToken(signup.user, oldActiveToken, pubJwk),
+        ).rejects.toThrow(/anterior a una actualización o suspensión/i);
+
+        // Un código nuevo emitido DESPUÉS de la suspensión sí reactiva la licencia
+        const reactivated = await srv.lanDb.applyOfflineLicenseToken(signup.user, freshReactivationToken, pubJwk);
+        expect(reactivated.status).toBe('active');
     }, 60_000);
 
     it('T14 · C19: restoreJsonSnapshot funciona con discrepancias abiertas, incrementa reset_epoch, notifica SSE reset y preserva imágenes', async () => {
@@ -296,6 +360,52 @@ describe('F-21 Restauración de respaldo y F-22 Licencia RSA Offline', () => {
         expect(licSigned[0].status).toBe('active');
         expect(licSigned[0].max_cajas).toBe(5);
         expect(licSigned[0].max_sedes).toBe(2);
+
+        // SEC-LIC-03: suspender la cuenta -> restaurar respaldo antiguo o JSON editado a trial NO reactiva,
+        // y el servidor local rechaza escrituras operativas (push_records_v2) con LICENSE_SUSPENDED.
+        const suspAfter = signTestLicenseToken(
+            {
+                product: 'lan',
+                accountId: signedSnapshot.tables.accounts[0].id,
+                status: 'suspended',
+                reason: 'payment',
+                perpetual: true,
+                maxCajas: 5,
+                maxSedes: 2,
+                issuedAt: new Date(Date.now() + 60_000).toISOString(),
+            },
+            privPem,
+        );
+        await srv3.lanDb.applyOfflineLicenseToken(
+            null,
+            suspAfter,
+            pubJwk,
+            { allowLocalAdmin: true, allowExpired: true, fromHeartbeat: true },
+        );
+
+        // 1) Bloqueo real en servidor local: push_records_v2 rechazado estando suspendido
+        const blockedWrite = await srv3.lanDb.runRpc(signup1.user, 'push_records_v2', {
+            p_session: null,
+            p_collection: 'products',
+            p_records: [{ id: 'p-blocked', data: { name: 'Intento suspendido' } }],
+        });
+        expect(blockedWrite.error?.code).toBe('LICENSE_SUSPENDED');
+
+        // 2) Restaurar el respaldo antiguo (con token firmado anterior) NO borra la suspensión
+        const replayRestore = await srv3.lanDb.restoreJsonSnapshot(signedSnapshot, { publicKeyJwk: pubJwk });
+        expect(replayRestore.licenseRequiresReactivation).toBe(true);
+        const licAfterReplay = await srv3.lanDb.db.query('select status from public.account_licenses limit 1');
+        expect(licAfterReplay.rows[0].status).toBe('suspended');
+
+        // 3) Editar respaldo quitando el token y poniendo trial +30 días NO otorga trial gratis
+        const fakeTrialSnap = structuredClone(signedSnapshot);
+        fakeTrialSnap.licenseSignedToken = null;
+        fakeTrialSnap.tables.account_licenses[0].status = 'trial';
+        fakeTrialSnap.tables.account_licenses[0].expires_at = new Date(Date.now() + 30 * 86_400_000).toISOString();
+        const trialAttempt = await srv3.lanDb.restoreJsonSnapshot(fakeTrialSnap, { publicKeyJwk: pubJwk });
+        expect(trialAttempt.licenseRequiresReactivation).toBe(true);
+        const licAfterFakeTrial = await srv3.lanDb.db.query('select status from public.account_licenses limit 1');
+        expect(licAfterFakeTrial.rows[0].status).toBe('suspended');
     }, 60_000);
 
     it('SEC-LIC-02: marca de agua temporal (High-Water Mark) bloquea revivir licencias atrasando el reloj', async () => {

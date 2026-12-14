@@ -1751,3 +1751,34 @@
 - `estacion-precios-al-dia/src/components/business-detail-drawer.tsx`: actualiza el aviso de confirmación a *(máx. 5 min)*.
 - `docs/ESTADO-ACTUAL.md`: actualizada la frecuencia del latido a 5 min.
 **Verificación:** `vitest run tests/licenseHeartbeat.test.js`, `eslint` en archivos modificados y `bun run docs:check`. No verificado: prueba en vivo tras instalar nuevo release.
+
+## 2026-12-14 — Código de un solo uso (anti-reuso), QR directo en pantalla bloqueada y limpieza de `.pdalic`
+
+**Contexto:** el dueño detectó que un cliente suspendido podía reutilizar un `.pdalic` viejo para reactivarse solo, y aprobó simplificar la activación a 2 caminos limpios (QR con internet + código de un solo uso sin internet) con código `PDL-...` copiable en 1 clic.
+**Cambios:**
+- `desktop/server/lanDb.mjs` y `desktop/server/licenseHeartbeat.mjs`: blindaje anti-replay (`license_used_tokens` en `lan_auth.meta` con `minIssuedAtMs` monotónico y hashes de tokens consumidos). Rechaza códigos ya utilizados o emitidos antes de una suspensión/actualización más reciente.
+- `src/components/security/PremiumGuard.jsx`: convierte el código `PDL-...` en botón copiable con 1 clic, integra el QR de activación en vivo directamente dentro de la tarjeta bloqueada (en falta de pago / vencida, nunca en T&C) y agrega cuadro desplegable inline para ingresar código de un solo uso sin abrir el modal de 4 pestañas.
+- `src/lan/LanPairingModal.jsx`, `src/components/Settings/tabs/SettingsTabLicencia.jsx` y `estacion-precios-al-dia/src/lib/lan-model.ts`: elimina la caja de carga de archivo `.pdalic` de la UI, quita la sigla `LAN` de textos visibles al cliente y unifica el mensaje de WhatsApp en *"código de un solo uso"*.
+- `tests/lan/lanRestoreAndLicense.test.js` y `tests/licenseHeartbeat.test.js`: agrega pruebas `SEC-LIC-02` que validan rechazo de código reutilizado, rechazo de código anterior a suspensión y aceptación de código nuevo emitido después.
+**Verificación:** Vitest (`licenseHeartbeat`, `lanRestoreAndLicense`), ESLint en archivos tocados, `bun run docs:check`, `bun run build` y `typecheck + test` en la Estación. No verificado: prueba manual en PC Windows real.
+
+## 2026-12-14 — Blindaje de respaldos contra trial infinito, rollback de suspensión y bloqueo en servidor local (`SEC-LIC-03`)
+
+**Contexto:** tras auditar seguridad de licencias, se detectaron 3 huecos: editar un respaldo JSON para darse 30 días de `trial` infinito, restaurar un respaldo antiguo para borrar una suspensión, y escrituras operativas directas al servidor LAN estando suspendido.
+**Cambios:**
+- `desktop/server/lanDb.mjs`:
+  - `runRpc`: bloquea con `LICENSE_SUSPENDED` las escrituras operativas (`process_checkout`, `void_sale`, `process_stock_movements`, `push_records*`, movimientos de clientes/proveedores y turnos de caja) cuando la licencia está `suspended`, manteniendo libres lectura, licencia y respaldos.
+  - `restoreJsonSnapshot`: impide que restaurar un respaldo con token anterior a `minIssuedAtMs` revierta una suspensión, prohíbe pasar a `trial` sin firma RSA en PCs ya suspendidas o con licencia firmada, impide extender `expires_at` de un trial existente editando JSON y acota trials sin firma en PC nueva a 15 días.
+- `tests/lan/lanRestoreAndLicense.test.js`: agrega suite `SEC-LIC-03` verificando los 3 blindajes.
+- `docs/ESTADO-ACTUAL.md`: agrega el bloqueo de escrituras operativas en servidor y blindaje de respaldos.
+**Verificación:** Vitest (`lanRestoreAndLicense`, `licenseHeartbeat`), ESLint en `lanDb.mjs`, `bun run docs:check` y `bun run build`. No verificado: prueba manual en PC Windows real.
+
+## 2026-12-14 — Endurecimiento E2E: PIN Estación en BD, rate-limit QR, CORS local y sello fuera de PGlite
+
+**Contexto:** cierre de los 4 huecos E2E aprobados (#1, #3, #4 y #5), dejando la Ruleta de códigos promo para revisión aparte.
+**Cambios:**
+- `supabase/lan/010_station_pin_ratelimit.sql` (nuevo) y `estacion-precios-al-dia/src/lib/auth.ts`: bloqueo persistente en Supabase (`failed_attempts`, `locked_until` en `lan_station_settings`) contra fuerza bruta del PIN en Cloudflare Workers, con fallback seguro a memoria mientras se aplica la migración.
+- `estacion-precios-al-dia/src/app/api/activation/request/route.ts` y `api/cron/reminders/route.ts`: limpieza de solicitudes QR vencidas + límite de 5 QR activos por cuenta (`429`) y comparación `timingSafeEqual` en el cron.
+- `desktop/server/lanServer.mjs`: restringe `Origin: null` exclusivamente a peticiones de `localhost` (ventanas Electron). (Se verificó además que `bootstrapLocalOwner` ya rechaza con `403` si existe negocio).
+- `desktop/server/lanDb.mjs`: persiste el sello auxiliar `.pda-license-seal.json` (`clockHighWaterMs`, `minIssuedAtMs`, `hashes`) fuera de la carpeta PGlite para sobrevivir al auto-rescate (`lanRecovery.mjs`).
+**Verificación:** `bun run docs:check`, ESLint en `lanDb.mjs` y `lanServer.mjs`, Vitest (`lanRestoreAndLicense`, `lanSecurityAndReset`) y `typecheck + vitest` en `estacion-precios-al-dia`. No verificado: aplicación de migración `010_station_pin_ratelimit.sql` en Supabase remoto (pendiente de confirmación del dueño).

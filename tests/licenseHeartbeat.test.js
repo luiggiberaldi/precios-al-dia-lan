@@ -50,7 +50,7 @@ describe('licenseHeartbeat (latido silencioso de licencias LAN)', () => {
         expect(deps.applied).toHaveLength(1);
         expect(deps.applied[0]).toEqual({
             token: 'PDL1.new-suspended-token',
-            opts: { allowLocalAdmin: true, allowExpired: true, reasonOverride: null },
+            opts: { allowLocalAdmin: true, allowExpired: true, reasonOverride: null, fromHeartbeat: true },
         });
         expect(deps.broadcasted).toHaveLength(1);
         expect(deps.broadcasted[0].table).toBe('account_licenses');

@@ -254,9 +254,9 @@ function AccountLicenseTab({ deviceId, triggerHaptic }) {
                                             : isClockRollback
                                                 ? 'Se detectó un cambio en el reloj del sistema con la licencia vencida. Ajusta la fecha y hora de Windows o activa tu licencia.'
                                                 : isPaymentSuspended
-                                                    ? 'Las ventas están pausadas temporalmente por pago pendiente. Regulariza el pago y comprueba tu licencia en línea o aplica tu archivo .pdalic en la Caja Principal.'
+                                                    ? 'Las ventas están pausadas temporalmente por pago pendiente. Regulariza el pago y comprueba tu licencia en línea o ingresa tu código de un solo uso en la Caja Principal.'
                                                     : lanMode
-                                                        ? 'Solicita una renovación y actívala en la Caja Principal (pestaña Licencia) con tu archivo de licencia (.pdalic) o código.'
+                                                        ? 'Solicita una renovación y actívala en la Caja Principal (pestaña Licencia) con QR o con tu código de un solo uso.'
                                                         : 'Contacta a soporte para reactivar o renovar la licencia de tu negocio.'}
                                     </p>
                                 </div>
@@ -344,7 +344,7 @@ function AccountLicenseTab({ deviceId, triggerHaptic }) {
                                     className="w-full py-2.5 min-h-[44px] bg-brand hover:bg-brand-dark text-white text-xs font-black rounded-xl transition-all shadow-sm shadow-brand/20 active:scale-[0.98] flex items-center justify-center gap-2 cursor-pointer"
                                 >
                                     <KeyRound size={15} aria-hidden="true" />
-                                    {isPermanent ? 'Gestionar o cambiar licencia (.pdalic)' : 'Activar licencia ahora (.pdalic)'}
+                                    {isPermanent ? 'Gestionar o cambiar licencia' : 'Activar licencia (QR o código)'}
                                 </button>
                                 <button
                                     type="button"

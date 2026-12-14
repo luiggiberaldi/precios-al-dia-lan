@@ -248,9 +248,13 @@ function isLocalhostRequest(req) {
     return addr === '127.0.0.1' || addr === '::1' || addr === '::ffff:127.0.0.1';
 }
 
-function isAllowedLanOrigin(origin) {
+function isAllowedLanOrigin(origin, req = null) {
     if (!origin || typeof origin !== 'string') return false;
-    if (origin === 'null' || origin.startsWith('file://') || origin.startsWith('app://') || origin.startsWith('capacitor://')) {
+    if (origin === 'null') {
+        // Solo aceptar `Origin: null` (ventanas Electron `file://`) cuando el request proviene de esta misma PC.
+        return Boolean(req && isLocalhostRequest(req));
+    }
+    if (origin.startsWith('file://') || origin.startsWith('app://') || origin.startsWith('capacitor://')) {
         return true;
     }
     try {
@@ -440,7 +444,7 @@ export async function createLanServer({
 
     const server = http.createServer(async (req, res) => {
         const reqOrigin = req.headers.origin;
-        if (reqOrigin && isAllowedLanOrigin(reqOrigin)) {
+        if (reqOrigin && isAllowedLanOrigin(reqOrigin, req)) {
             res.setHeader('Access-Control-Allow-Origin', reqOrigin);
             res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
             res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-PDN-Local-Secret');
@@ -448,7 +452,7 @@ export async function createLanServer({
         res.setHeader('Vary', 'Origin');
 
         if (req.method === 'OPTIONS') {
-            res.writeHead(reqOrigin && !isAllowedLanOrigin(reqOrigin) ? 403 : 204);
+            res.writeHead(reqOrigin && !isAllowedLanOrigin(reqOrigin, req) ? 403 : 204);
             res.end();
             return;
         }
