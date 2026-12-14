@@ -1811,3 +1811,12 @@
 - `src/App.jsx`, `src/components/Dashboard/DashboardStats.jsx`, `src/components/Settings/tabs/SettingsTabLicencia.jsx`, `src/components/calculator/ManualMode.jsx`, `src/components/security/PremiumGuard.jsx`, `src/lan/LanPairingModal.jsx`, `src/views/WalletView.jsx` y `TERMINOS_Y_CONDICIONES.md`: actualiza el enlace principal a `584124340546` y deja `+58 412-4051793` como soporte alterno/secundario en la pantalla bloqueada y T&C.
 - `pagina precios al dia` (`preciosaldia-intro.html` y `public/preciosaldia-intro.html`): actualiza todos los botones de WhatsApp y la Ruleta a `584124340546` (y secundario `+58 412-4051793`), ya subido a GitHub (`e88be4a`).
 **Verificación:** búsqueda global en ambos repositorios (`git grep`), ESLint en archivos tocados y `bun run docs:check`. Publicado en `v2.3.51`.
+
+## 2026-12-14 — Dominio personalizado `app.preciosaldia.com` para la PWA LAN
+
+**Contexto:** el dueño pidió activar `app.preciosaldia.com` para la PWA de Precios al Día LAN sin afectar `www.preciosaldia.com` (Precios al Día Bodega en Vercel).
+**Cambios:**
+- Migración de DNS de `preciosaldia.com` de Nominalia a Cloudflare (Plan Gratis), copiando los 12 registros exactos (con `preciosaldia.com` y `www` en modo *Solo DNS* / nube gris para no afectar Vercel ni los correos de Nominalia) y actualizando nameservers a `kanye.ns.cloudflare.com` / `kayleigh.ns.cloudflare.com`.
+- `wrangler.lan-web.jsonc`: agrega `custom_domain: true` para `app.preciosaldia.com` manteniendo `workers_dev: true` para no romper instalaciones anteriores de la PWA ni notificaciones push.
+- `src/lan/cloudSupervisorClient.js` y `desktop/server/cloudBridge.mjs`: actualiza `DEFAULT_CLOUD_SUPERVISOR_WEB_URL` y `DEFAULT_PUSH_WORKER_URL` a `https://app.preciosaldia.com` para que el `.exe` genere los QR y notificaciones Push con el dominio propio.
+**Verificación:** `Resolve-DnsName` confirmó eliminación del DS viejo y resolución de `www.preciosaldia.com` (`216.198.79.1`, HTTP 200); `https://app.preciosaldia.com` y `/api/push/public-key` verificados con HTTP 200 y HTTPS activo; Vitest (`lanCloudSupervisorWeb` y `lanCloudBridgeRelay`), ESLint y `bun run docs:check`. Publicado en `v2.3.52`.

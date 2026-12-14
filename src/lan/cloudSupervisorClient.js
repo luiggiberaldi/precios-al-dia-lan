@@ -17,7 +17,7 @@ import {
 
 export const CLOUD_SUPERVISOR_SESSION_KEY = 'pdn_lan_cloud_supervisor_v1';
 export const CLOUD_SUPERVISOR_LAST_CODE_KEY = 'pdn_lan_cloud_last_code_v1';
-export const DEFAULT_CLOUD_SUPERVISOR_WEB_URL = 'https://preciosaldia-lan-supervisor.preciosaldiaoficial.workers.dev';
+export const DEFAULT_CLOUD_SUPERVISOR_WEB_URL = 'https://app.preciosaldia.com';
 
 const OPTIMISTIC_TTL_MS = 120_000;
 const CONFIRMATION_TTL_MS = 8_000;

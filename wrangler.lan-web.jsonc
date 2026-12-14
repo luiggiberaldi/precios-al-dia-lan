@@ -3,6 +3,10 @@
   "main": "./worker.lan-web.js",
   "compatibility_date": "2024-12-01",
   "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "routes": [
+    { "pattern": "app.preciosaldia.com", "custom_domain": true }
+  ],
   "assets": {
     "directory": "./dist/",
     "binding": "ASSETS",

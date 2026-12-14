@@ -10,7 +10,7 @@
 import crypto from 'node:crypto';
 import { detectOwnerPushEvents } from './webPushCore.mjs';
 
-const DEFAULT_PUSH_WORKER_URL = 'https://preciosaldia-lan-supervisor.preciosaldiaoficial.workers.dev';
+const DEFAULT_PUSH_WORKER_URL = 'https://app.preciosaldia.com';
 
 export function generateBridgeCredentials() {
     const codeSuffix = String(crypto.randomInt(100000, 1000000));
