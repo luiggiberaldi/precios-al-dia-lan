@@ -1,3 +1,5 @@
+import { mulR } from './dinero.js';
+
 /**
  * Registro `PAGO_PROVEEDOR` que se guarda en `bodega_sales_v1` (puro, sin I/O).
  * Lo comparten el pago normal y la factura cargada como «ya pagada», para que
@@ -22,7 +24,7 @@ export function buildSupplierPaymentRecord({
 }) {
     const totalEnUsd = amountUsd;
     const totalEnBs = amountBs;
-    const totalEnCop = currencyMode === 'COP' ? amountCop : (amountUsd * tasaCop);
+    const totalEnCop = currencyMode === 'COP' ? amountCop : mulR(amountUsd, tasaCop);
 
     return {
         id,

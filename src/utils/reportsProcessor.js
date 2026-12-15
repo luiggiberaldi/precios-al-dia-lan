@@ -56,7 +56,7 @@ export function calculateReportsData(allSales, from, to, bcvRate, products, cust
     const salesForCashFlow = reportSales.filter(s => {
         if (s.status === 'ANULADA') return false;
         if (s.tipo !== 'VENTA' && s.tipo !== 'VENTA_FIADA' && s.tipo !== 'VENTA_CASHEA' && s.tipo !== 'COBRO_DEUDA' && s.tipo !== 'COBRO_CASHEA' && s.tipo !== 'PAGO_PROVEEDOR' && s.tipo !== 'GASTO_INTERNO' && s.tipo !== 'AVANCE_EFECTIVO' && s.tipo !== 'APORTE_CAJA') return false;
-        if (s.tipo === 'PAGO_PROVEEDOR' && s.afectaCaja === false) return false;
+        if ((s.tipo === 'PAGO_PROVEEDOR' || s.tipo === 'GASTO_INTERNO') && s.afectaCaja === false) return false;
         const dateStr = getLocalISODate(new Date(s.timestamp));
         return dateStr >= from && dateStr <= to;
     });

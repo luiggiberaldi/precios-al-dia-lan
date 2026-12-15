@@ -3,6 +3,7 @@ import {
     TrendingUp, DollarSign, Receipt, Wallet, AlertTriangle, PackageX,
     Clock, ShoppingBag, ChevronRight, ChevronDown, Users,
 } from 'lucide-react';
+import { round2, sumR, subR } from '../../utils/dinero';
 import { DaySummary } from '../NubeScreens';
 import { calculateSalesProfit } from '../../services/supervisorMetrics';
 import { calculateSupervisorPaymentBreakdown } from '../../services/supervisorFinancials';
@@ -39,7 +40,7 @@ export default function SupervisorTodayPanel({
 
         const activeSales = (Array.isArray(sales) ? sales : []).filter((s) => {
             const st = String(s?.status || '').toLowerCase();
-            return st !== 'anulada' && isTodayIso(s?.server_at);
+            return st !== 'anulada' && isTodayIso(s?.device_at || s?.server_at);
         });
         const saleInputs = activeSales.map((s) => {
             const p = s?.payload && typeof s.payload === 'object' ? s.payload : {};
@@ -71,11 +72,23 @@ export default function SupervisorTodayPanel({
         const totalSalesUsd = daySalesUsd > 0 ? daySalesUsd : profitStats.revenueUsd;
         const computedSalesBs = saleInputs.reduce((sum, s) => sum + (Number(s.totalBs) || 0), 0);
         const totalSalesBs = computedSalesBs > 0 ? computedSalesBs : (effectiveRate > 0 ? totalSalesUsd * effectiveRate : 0);
-        const marginPct = totalSalesUsd > 0 && hasDetailedItems
-            ? Math.round((profitStats.profitUsd / totalSalesUsd) * 1000) / 10
+        // Margen calculado sobre el ingreso de las MISMAS ventas detalladas (evita caída artificial si hay más ventas que el límite).
+        const marginBaseUsd = profitStats.revenueUsd > 0 ? profitStats.revenueUsd : totalSalesUsd;
+        const marginPct = marginBaseUsd > 0 && hasDetailedItems
+            ? Math.round((profitStats.profitUsd / marginBaseUsd) * 1000) / 10
             : 0;
+        const isPartialProfitSample = hasDetailedItems && txCount > activeSales.length && activeSales.length > 0;
         const avgTicketUsd = txCount > 0 ? totalSalesUsd / txCount : 0;
-        const netFlowUsd = totalSalesUsd + cobrosUsd - egresosUsd;
+
+        // Dinero neto que realmente entró hoy: descuenta ventas fiadas / Cashea (no cobradas hoy)
+        // para no duplicar cuando el cliente abona su deuda el mismo día.
+        const creditSalesUsd = round2(sumR(saleInputs.map((s) => {
+            if (s.tipo === 'VENTA_FIADA') return Number(s.fiadoUsd ?? s.totalUsd ?? 0) || 0;
+            if (s.tipo === 'VENTA_CASHEA') return Number(s.casheaUsd ?? 0) || 0;
+            return 0;
+        })));
+        const collectedSalesUsd = Math.max(0, subR(totalSalesUsd, Math.min(totalSalesUsd, creditSalesUsd)));
+        const netFlowUsd = round2(subR(sumR([collectedSalesUsd, cobrosUsd]), egresosUsd));
 
         const hasPaymentDetails = saleInputs.some((s) => (s.payments && s.payments.length > 0) || s.paymentMethod || s.metodoPago);
         const paymentBreakdown = hasPaymentDetails
@@ -131,9 +144,12 @@ export default function SupervisorTodayPanel({
             effectiveRate,
             cobrosUsd,
             egresosUsd,
+            creditSalesUsd,
             netFlowUsd,
             openRegisters,
             hasDetailedItems,
+            isPartialProfitSample,
+            activeSalesCount: activeSales.length,
             profitUsd: profitStats.profitUsd,
             marginPct,
             avgTicketUsd,
@@ -211,7 +227,11 @@ export default function SupervisorTodayPanel({
                             {metrics.hasDetailedItems ? usd(metrics.profitUsd) : '—'}
                         </p>
                         <p className="text-xs font-bold text-slate-500 dark:text-slate-400 mt-0.5 truncate">
-                            {metrics.hasDetailedItems ? `Margen: ${metrics.marginPct}%` : 'Según ventas con detalle'}
+                            {metrics.hasDetailedItems
+                                ? (metrics.isPartialProfitSample
+                                    ? `Margen: ${metrics.marginPct}% (últ. ${metrics.activeSalesCount})`
+                                    : `Margen: ${metrics.marginPct}%`)
+                                : 'Según ventas con detalle'}
                         </p>
                     </div>
                 </div>
@@ -227,13 +247,17 @@ export default function SupervisorTodayPanel({
                     </div>
                     <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 px-3.5 py-2.5 min-w-0">
                         <div className="flex items-center justify-between text-slate-400 text-[10px] font-black uppercase">
-                            <span className="truncate">Saldo del día</span>
+                            <span className="truncate">Dinero neto hoy</span>
                             <Wallet size={13} className="text-amber-600 shrink-0" />
                         </div>
                         <p className="text-sm font-black text-slate-800 dark:text-white tabular-nums truncate">{usd(metrics.netFlowUsd)}</p>
-                        {(metrics.cobrosUsd > 0 || metrics.egresosUsd > 0) && (
+                        {(metrics.cobrosUsd > 0 || metrics.egresosUsd > 0 || metrics.creditSalesUsd > 0) && (
                             <p className="text-[10px] font-bold text-slate-400 tabular-nums truncate">
-                                +{usd(metrics.cobrosUsd)} cobros · -{usd(metrics.egresosUsd)} egresos
+                                {[
+                                    metrics.cobrosUsd > 0 ? `+${usd(metrics.cobrosUsd)} cobros` : null,
+                                    metrics.egresosUsd > 0 ? `-${usd(metrics.egresosUsd)} egresos` : null,
+                                    metrics.creditSalesUsd > 0 ? `sin ${usd(metrics.creditSalesUsd)} fiado` : null,
+                                ].filter(Boolean).join(' · ')}
                             </p>
                         )}
                     </div>

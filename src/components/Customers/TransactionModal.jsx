@@ -218,15 +218,15 @@ export default function TransactionModal({
                     {/* Input de monto */}
                     {!isMixto && <div>
                         <div className="relative">
-                            <span className={`absolute left-4 top-1/2 -translate-y-1/2 font-black text-lg ${currencyMode === 'BS' ? 'text-brand' : 'text-emerald-500'}`}>
-                                {currencyMode === 'BS' ? 'Bs' : '$'}
+                            <span className={`absolute left-4 top-1/2 -translate-y-1/2 font-black ${currencyMode === 'COP' ? 'text-xs text-amber-500' : `text-lg ${currencyMode === 'BS' ? 'text-brand' : 'text-emerald-500'}`}`}>
+                                {currencyMode === 'BS' ? 'Bs' : currencyMode === 'COP' ? 'COP' : '$'}
                             </span>
                             <input
                                 type="number"
                                 value={transactionAmount}
                                 onChange={(e) => setTransactionAmount(e.target.value)}
                                 placeholder="0.00"
-                                className={`w-full form-input bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-4 ${currencyMode === 'BS' ? 'pl-12' : 'pl-10'} text-2xl font-mono font-black text-slate-800 dark:text-white focus:ring-2 focus:ring-brand/50 transition-all [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none`}
+                                className={`w-full form-input bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-4 ${currencyMode === 'COP' ? 'pl-14' : currencyMode === 'BS' ? 'pl-12' : 'pl-10'} text-2xl font-mono font-black text-slate-800 dark:text-white focus:ring-2 focus:ring-brand/50 transition-all [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none`}
                                 autoFocus
                             />
                         </div>
@@ -251,7 +251,7 @@ export default function TransactionModal({
                                 Pagar Total: {currencyMode === 'BS' && bcvRate > 0
                                     ? `Bs ${formatBs(currentCustomer.deuda * bcvRate)} ($${formatUsd(currentCustomer.deuda)})`
                                     : currencyMode === 'COP' && tasaCop > 0
-                                    ? `${formatBs(currentCustomer.deuda * tasaCop)} COP ($${formatUsd(currentCustomer.deuda)})`
+                                    ? `${formatCop(currentCustomer.deuda * tasaCop)} COP ($${formatUsd(currentCustomer.deuda)})`
                                     : `USD ${formatUsd(currentCustomer.deuda)}`
                                 }
                                 </span>

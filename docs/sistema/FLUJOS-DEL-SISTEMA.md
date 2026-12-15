@@ -1,6 +1,6 @@
 # Diagramas de flujo del sistema — Precios al Día LAN
 
-> Revisado 2026-11-30 leyendo el código (no con clics en pantalla). Cada diagrama dice de qué archivos sale. Si un diagrama no coincide con el código, es un error de documentación: anótalo en [ERRORES.md](../ERRORES.md) y corrígelo aquí.
+> Revisado 2026-12-15 leyendo el código (no con clics en pantalla). Cada diagrama dice de qué archivos sale. Si un diagrama no coincide con el código, es un error de documentación: anótalo en [ERRORES.md](../ERRORES.md) y corrígelo aquí.
 >
 > Los diagramas están en **Mermaid** (dibujos escritos como texto). GitHub y VS Code (con la extensión «Markdown Preview Mermaid Support») los muestran como dibujos.
 
@@ -541,7 +541,8 @@ flowchart TD
     V7 -->|"No"| X6["Tasa inválida: configúrala"]
     V7 -->|"Sí"| V8{"¿Total Bs = total $ × tasa<br/>dentro de la tolerancia?"}
     V8 -->|"No"| X7["Inconsistencia USD/Bs"]
-    V8 -->|"Sí"| V9{"¿Modo crédito con sobrepago?"}
+    V8 -->|"Sí"| IGTF["IGTF 3% opcional<br/>solo sobre pagos en divisas<br/>con tope en el total"]
+    IGTF --> V9{"¿Modo crédito con sobrepago?"}
     V9 -->|"Sí"| X8["Cambia a Contado"]
     V9 -->|"No"| V10{"¿Falta dinero o hay Cashea<br/>sin cliente?"}
     V10 -->|"Sí"| X9["Se requiere cliente"]
@@ -589,7 +590,7 @@ flowchart TD
     J1 --> K["nubeCommitSale:<br/>manda la venta al servidor<br/>secciones 11 y 12"]
     K --> K1{"Respuesta"}
     K1 -->|"rechazada, ej. sin stock"| R2(["Rechaza la venta<br/>no se guarda nada"])
-    K1 -->|"registrada: número #A-00001"| L
+    K1 -->|"registrada: código C1-00035"| L
     K1 -->|"sin conexión: en cola"| L["Guarda la venta en bodega_sales_v1<br/>con su dato nube"]
     L --> M["Auditoría: VENTA_COMPLETADA,<br/>VENTA_FIADA o VENTA_CASHEA"]
     M --> N["Guarda productos con skipSyncPush<br/>el stock ya viajó con la venta"]
@@ -640,7 +641,7 @@ sequenceDiagram
     alt falta stock y no es offline ni se permite negativo
         DB-->>CJ: P0001 Sin stock suficiente (hay X, pides Y)
     else hay stock, o venta offline, o negativo permitido
-        DB->>DB: device_counters + 1 da el número #A-00001
+        DB->>DB: caja_letter_counters + 1 (O(1)) da código legible C1-00035
         DB->>DB: inserta en sales
         DB->>DB: inserta movimientos VENTA en stock_movements
         DB->>DB: el disparador actualiza stock_levels
@@ -785,12 +786,14 @@ flowchart TD
     S1 --> S1a["calcularEfectivoEsperado:<br/>la MISMA fórmula que la tarjeta del Inicio"]
     S1a --> S2["Paso 2 Conteo:<br/>el cajero cuenta $, Bs y COP a mano"]
     S2 --> S3{"¿Cierre a ciegas?"}
-    S3 -->|"Sí"| S3a["Paso 3 sin mostrar diferencias"]
+    S3 -->|"Sí"| S3a["Oculta montos, ganancia y métodos<br/>en Paso 1 y diferencias en Paso 3"]
     S3 -->|"No"| S3b["Paso 3 Resultado:<br/>semáforo por moneda con tolerancia<br/>FINANCIAL_EPSILON"]
     S3a & S3b --> C["Confirmar: bloquea doble clic"]
-    C --> D["Arma REGISTRO_CIERRE:<br/>número de cierre, resumen, avances,<br/>cartera al cierre"]
+    C --> D["Arma REGISTRO_CIERRE:<br/>número de cierre, resumen con todayProfitUsd,<br/>avances, cartera al cierre"]
     D --> E{"¿Modo compartido?"}
-    E -->|"Sí"| F["rpc close_shared_cash_shift"]
+    E -->|"Sí"| F0{"¿Faltan ventas por subir<br/>o sin conexión LAN?"}
+    F0 -->|"Sí"| F0X["Frena cierre para evitar descuadre"]
+    F0 -->|"No"| F["rpc close_shared_cash_shift"]
     F --> F1{"¿Ya lo cerró otra caja?"}
     F1 -->|"Sí"| F2["Marca cerrados los registros de ese turno<br/>aviso: ya fue cerrada desde otro equipo"]
     F1 -->|"No"| G
@@ -801,7 +804,7 @@ flowchart TD
     J --> K(["Caja cerrada: la próxima venta<br/>pide abrir caja"])
 ```
 
-**Por qué la gaveta no coincide con lo vendido:** lo fiado y lo de Cashea suman a las ventas pero **no entran a la gaveta**. El resumen garantiza `cobrado + créditos = ventas netas`. El dueño ve todas las cajas juntas con `cash_day_summary` (en Inicio: «Por caja»).
+**Por qué la gaveta no coincide con lo vendido:** lo fiado y lo de Cashea suman a las ventas pero **no entran a la gaveta**. El resumen garantiza `cobrado + créditos = ventas netas`. En *Reportes* se puede exportar el **Libro de Ventas (CSV)** para contadores con `Exento + Base + IVA + IGTF = Total` y ventas anuladas en cero. El dueño ve todas las cajas juntas con `cash_day_summary` (en Inicio: «Por caja»).
 
 ---
 
@@ -992,7 +995,7 @@ flowchart TD
     P --> P2["Pagar proveedor"]
     P1 & P2 --> P3["Movimiento con id estable<br/>push_supplier_movements"]
     P3 --> P4["supplier_balances suma en el servidor<br/>dos cajas no se pisan la deuda"]
-    P2 --> P5["Registro de egreso en caja<br/>si afecta la gaveta"]
+    P2 --> P5["Registro de egreso en caja<br/>si saca efectivo exige caja abierta"]
 
     N --> N1["Empleados: alta, baja, activar"]
     N --> N2["Adelanto, pago, bono, descuento"]

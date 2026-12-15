@@ -17,7 +17,7 @@ export default function DashboardStats({
     isDemo, demoTimeLeft, deviceId,
     todayTotalUsd, todayTotalBs, todayTotalCop, todaySales, todayItemsSold,
     todayExpenses, todayExpensesUsd, todayGastosUsd = 0,
-    todayProfit, bcvRate,
+    todayProfit, todayProfitUsd = null, bcvRate,
     triggerHaptic, copEnabled, copPrimary, tasaCop,
     canViewProfit = true,
     canManageCash = false,
@@ -25,6 +25,9 @@ export default function DashboardStats({
     fondoBreakdown,
 }) {
     const hasExpenses = todayExpensesUsd > 0.001;
+    const resolvedProfitUsd = (todayProfitUsd != null && Number.isFinite(Number(todayProfitUsd)))
+        ? Number(todayProfitUsd)
+        : (bcvRate > 0 ? todayProfit / bcvRate : 0);
 
     return (
         <div className="space-y-3 mb-4" data-testid="dashboard-kpi-strip">
@@ -131,21 +134,21 @@ export default function DashboardStats({
                         <div>
                             {copEnabled && copPrimary && tasaCop > 0 ? (
                                 <>
-                                    <p className={`text-3xl font-outfit font-bold tracking-tight tabular-nums leading-tight ${todayProfit >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500'}`}>
-                                        {todayProfit >= 0 ? '+' : ''}{formatCop((bcvRate > 0 ? todayProfit / bcvRate : 0) * tasaCop)} <span className="text-sm font-bold">COP</span>
+                                    <p className={`text-3xl font-outfit font-bold tracking-tight tabular-nums leading-tight ${resolvedProfitUsd >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500'}`}>
+                                        {resolvedProfitUsd >= 0 ? '+' : ''}{formatCop(resolvedProfitUsd * tasaCop)} <span className="text-sm font-bold">COP</span>
                                     </p>
                                     <p className="text-xs font-semibold text-slate-400 mt-1 tabular-nums">
-                                        {todayProfit >= 0 ? '+' : ''}${bcvRate > 0 ? (todayProfit / bcvRate).toFixed(2) : '0.00'} · {formatBs(todayProfit)} Bs
+                                        {resolvedProfitUsd >= 0 ? '+' : ''}${resolvedProfitUsd.toFixed(2)} · {formatBs(todayProfit)} Bs
                                     </p>
                                 </>
                             ) : (
                                 <>
-                                    <p className={`text-3xl font-outfit font-bold tracking-tight tabular-nums leading-tight ${todayProfit >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500'}`}>
-                                        {todayProfit >= 0 ? '+' : ''}${bcvRate > 0 ? (todayProfit / bcvRate).toFixed(2) : '0.00'}
+                                    <p className={`text-3xl font-outfit font-bold tracking-tight tabular-nums leading-tight ${resolvedProfitUsd >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500'}`}>
+                                        {resolvedProfitUsd >= 0 ? '+' : ''}${resolvedProfitUsd.toFixed(2)}
                                     </p>
                                     <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 mt-1 tabular-nums">
                                         {copEnabled && tasaCop > 0
-                                            ? `${formatCop((bcvRate > 0 ? todayProfit / bcvRate : 0) * tasaCop)} COP · ${formatBs(todayProfit)} Bs`
+                                            ? `${formatCop(resolvedProfitUsd * tasaCop)} COP · ${formatBs(todayProfit)} Bs`
                                             : `${formatBs(todayProfit)} Bs`}
                                     </p>
                                 </>

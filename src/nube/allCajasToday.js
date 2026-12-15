@@ -60,7 +60,11 @@ export function summarizeCajaRecords(records = [], { today = getLocalISODate(), 
     const expenses = dated.filter((s) => s.status !== 'ANULADA'
         && (s.tipo === 'PAGO_PROVEEDOR' || s.tipo === 'GASTO_INTERNO')
         && s.afectaCaja !== false && inShift(s));
-    const gastos = dated.filter((s) => s.status !== 'ANULADA' && s.tipo === 'GASTO_INTERNO' && inShift(s));
+    const gastos = dated.filter((s) => s.status !== 'ANULADA'
+        && s.tipo === 'GASTO_INTERNO'
+        && s.afectaCaja !== false
+        && s.isAutoconsumo !== true
+        && inShift(s));
     const paymentBreakdown = FinancialEngine.calculatePaymentBreakdown(cashFlow);
     const { expectedUsd, expectedBs, expectedCop } = calcularEfectivoEsperado(paymentBreakdown);
 
@@ -77,6 +81,7 @@ export function summarizeCajaRecords(records = [], { today = getLocalISODate(), 
         expensesUsd: sumR(expenses.map((s) => Math.abs(s.totalUsd || 0))),
         gastosUsd: sumR(gastos.map((s) => Math.abs(s.totalUsd || 0))),
         profit: FinancialEngine.calculateAggregateProfit(todaySales, bcvRate, products),
+        profitUsd: FinancialEngine.calculateAggregateProfitUsd(todaySales, bcvRate, products),
         paymentBreakdown,
         expectedUsd,
         expectedBs,
@@ -125,6 +130,7 @@ function consolidateRevokedCajasByName(cajas, { sharedDrawer = false } = {}) {
         existing.expensesUsd = sumR([existing.expensesUsd || 0, c.expensesUsd || 0]);
         existing.gastosUsd = sumR([existing.gastosUsd || 0, c.gastosUsd || 0]);
         existing.profit = sumR([existing.profit || 0, c.profit || 0]);
+        existing.profitUsd = sumR([existing.profitUsd || 0, c.profitUsd || 0]);
         if (!sharedDrawer) {
             existing.expectedUsd = sumR([existing.expectedUsd || 0, c.expectedUsd || 0]);
             existing.expectedBs = sumR([existing.expectedBs || 0, c.expectedBs || 0]);
@@ -189,6 +195,8 @@ export function buildAllCajasSummary({
             const devSales = m.todaySales.filter((s) => (s._deviceId || localId || NO_DEVICE_KEY) === devKey);
             const devCash = m.cashFlow.filter((s) => (s._deviceId || localId || NO_DEVICE_KEY) === devKey);
             const isLocal = Boolean(localId && devKey === localId);
+            const devExpenses = m.expenses.filter((s) => (s._deviceId || localId || NO_DEVICE_KEY) === devKey);
+            const devGastos = devExpenses.filter((s) => s.tipo === 'GASTO_INTERNO' && s.isAutoconsumo !== true);
             return {
                 key: isLocal ? LOCAL_CAJA_KEY : devKey,
                 deviceId: devKey === NO_DEVICE_KEY ? null : devKey,
@@ -198,15 +206,16 @@ export function buildAllCajasSummary({
                 opening: m.opening,
                 todaySales: devSales,
                 cashFlow: devCash,
-                expenses: m.expenses.filter((s) => (s._deviceId || localId || NO_DEVICE_KEY) === devKey),
+                expenses: devExpenses,
                 salesCount: devSales.length,
                 totalUsd: sumR(devSales.map((s) => s.totalUsd || 0)),
                 totalBs: sumR(devSales.map((s) => s.totalBs || 0)),
                 totalCop: sumR(devSales.map((s) => s.totalCop || 0)),
                 itemsSold: devSales.reduce((n, s) => n + (Array.isArray(s.items) ? s.items.reduce((acc, i) => acc + (Number(i?.qty) || 0), 0) : 0), 0),
-                expensesUsd: 0,
-                gastosUsd: 0,
+                expensesUsd: sumR(devExpenses.map((s) => Math.abs(s.totalUsd || 0))),
+                gastosUsd: sumR(devGastos.map((s) => Math.abs(s.totalUsd || 0))),
                 profit: FinancialEngine.calculateAggregateProfit(devSales, bcvRate, products),
+                profitUsd: FinancialEngine.calculateAggregateProfitUsd(devSales, bcvRate, products),
                 paymentBreakdown: FinancialEngine.calculatePaymentBreakdown(devCash),
                 expectedUsd: m.expectedUsd,
                 expectedBs: m.expectedBs,
@@ -237,6 +246,7 @@ export function buildAllCajasSummary({
                 todayExpensesUsd: m.expensesUsd,
                 todayGastosUsd: m.gastosUsd,
                 todayProfit: m.profit,
+                todayProfitUsd: m.profitUsd,
                 paymentBreakdown: m.paymentBreakdown,
                 fondoBreakdown,
                 todayReceivables: computeReceivablesMovements(m.cashFlow),
@@ -308,6 +318,7 @@ export function buildAllCajasSummary({
             todayExpensesUsd: sumR(consolidatedCajas.map((c) => c.expensesUsd)),
             todayGastosUsd: sumR(consolidatedCajas.map((c) => c.gastosUsd)),
             todayProfit: sumR(consolidatedCajas.map((c) => c.profit)),
+            todayProfitUsd: sumR(consolidatedCajas.map((c) => c.profitUsd || 0)),
             paymentBreakdown,
             fondoBreakdown,
             todayReceivables: computeReceivablesMovements(cashFlow),

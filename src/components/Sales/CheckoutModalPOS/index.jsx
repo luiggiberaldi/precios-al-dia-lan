@@ -215,7 +215,8 @@ export default function CheckoutModalPOS({
     // Precarga el % de inicial según el nivel Cashea del cliente (sin autoactivar Cashea).
     // Si se quita el cliente, apaga Cashea para evitar cobrar financiado a Consumidor Final.
     useEffect(() => {
-        const CASHEA_LEVEL_MAP = { 1: 60, 2: 50, 3: 40, 4: 30, 5: 20, 6: 10 };
+        // Porcentajes oficiales Club Cashea Más: N1 = 60%, N2 = 50%, N3–N6 estándar = 40% (alineado con CasheaPanel y CheckoutModal).
+        const CASHEA_LEVEL_MAP = { 1: 60, 2: 50, 3: 40, 4: 40, 5: 40, 6: 40 };
         if (!clienteSeleccionado) {
             setCasheaActive(false);
             return;

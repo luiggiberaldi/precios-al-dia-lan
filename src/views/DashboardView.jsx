@@ -252,7 +252,7 @@ export default function DashboardView({ rates, triggerHaptic, onNavigate, theme,
     const {
         today, todaySales, todayCashFlow, todayApertura,
         todayTotalBs, todayTotalUsd, todayTotalCop, todayItemsSold,
-        todayExpenses, todayExpensesUsd, todayGastos, todayGastosUsd, todayProfit,
+        todayExpenses, todayExpensesUsd, todayGastos, todayGastosUsd, todayProfit, todayProfitUsd,
         getRecentSales, weekData, outOfStockProducts, lowStockProducts,
         totalDeudas, topProducts, paymentBreakdown, fondoBreakdown, todayTopProducts, inventoryMetrics,
         todayReceivables,
@@ -270,7 +270,7 @@ export default function DashboardView({ rates, triggerHaptic, onNavigate, theme,
     const effectiveTodayTopProducts = (isNubeManager && allCajas.todayTopProducts) ? allCajas.todayTopProducts : todayTopProducts;
     const view = cajasTotals || {
         todaySales, todayTotalUsd, todayTotalBs, todayTotalCop, todayItemsSold,
-        todayExpenses, todayExpensesUsd, todayGastosUsd, todayProfit,
+        todayExpenses, todayExpensesUsd, todayGastosUsd, todayProfit, todayProfitUsd,
         paymentBreakdown, fondoBreakdown, todayReceivables,
     };
 
@@ -299,7 +299,7 @@ export default function DashboardView({ rates, triggerHaptic, onNavigate, theme,
 
         let record;
         try {
-            record = buildAporteCajaRecord({ ...data, usuario: usuarioActivo });
+            record = buildAporteCajaRecord({ ...data, bcvRate, tasaCop, usuario: usuarioActivo });
         } catch (err) {
             showToast(err.message, 'error');
             return false;
@@ -549,6 +549,7 @@ export default function DashboardView({ rates, triggerHaptic, onNavigate, theme,
                 todayTotalUsd,
                 todayTotalBs,
                 todayProfit,
+                todayProfitUsd,
                 todayItemsSold,
                 reconData,
                 apertura: todayApertura,
@@ -591,6 +592,7 @@ export default function DashboardView({ rates, triggerHaptic, onNavigate, theme,
                     todayTotalUsd,
                     todayTotalBs,
                     todayProfit,
+                    todayProfitUsd,
                     todayItemsSold,
                     reconData,
                     copEnabled,
@@ -936,6 +938,7 @@ export default function DashboardView({ rates, triggerHaptic, onNavigate, theme,
                             todayExpensesUsd={view.todayExpensesUsd}
                             todayGastosUsd={view.todayGastosUsd}
                             todayProfit={view.todayProfit}
+                            todayProfitUsd={view.todayProfitUsd}
                             bcvRate={bcvRate}
                             triggerHaptic={triggerHaptic}
                             copEnabled={copEnabled}
@@ -1155,6 +1158,7 @@ export default function DashboardView({ rates, triggerHaptic, onNavigate, theme,
                 todayTotalBs={todayTotalBs}
                 todayTotalCop={todayTotalCop}
                 todayProfit={todayProfit}
+                todayProfitUsd={todayProfitUsd}
                 todayItemsSold={todayItemsSold}
                 todayExpensesUsd={todayExpensesUsd}
                 paymentBreakdown={paymentBreakdown}

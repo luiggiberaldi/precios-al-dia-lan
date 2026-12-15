@@ -50,7 +50,7 @@ export function extractCategoriesList(categoriesRecord, products = []) {
         byId.set(id.toLowerCase(), {
             id,
             label: String(c.label || id).trim(),
-            icon: c.icon || '🏷️',
+            icon: c.icon || '',
             color: c.color || 'slate',
         });
     }
@@ -60,7 +60,7 @@ export function extractCategoriesList(categoriesRecord, products = []) {
         byId.set(cat.toLowerCase(), {
             id: cat,
             label: cat.charAt(0).toUpperCase() + cat.slice(1),
-            icon: '📦',
+            icon: '',
             color: 'slate',
         });
     }
@@ -84,10 +84,10 @@ export async function loadDaySummary(client, day = null) {
     return rows(client.rpc('cash_day_summary', resolvedDay ? { p_day: resolvedDay } : {}), 'el resumen del día');
 }
 
-export async function loadRecentSales(client, limit = 50) {
-    const resolvedLimit = typeof limit === 'number' && limit > 0 ? limit : 50;
+export async function loadRecentSales(client, limit = 200) {
+    const resolvedLimit = typeof limit === 'number' && limit > 0 ? limit : 200;
     return rows(client.from('sales')
-        .select('id, number, total_usd, total_bs, rate, payload, status, offline, server_at, device_id, sede_id, voided_offline, void_auth_method, void_reason')
+        .select('id, number, total_usd, total_bs, rate, payload, status, offline, device_at, server_at, device_id, sede_id, voided_offline, void_auth_method, void_reason')
         .order('server_at', { ascending: false })
         .limit(resolvedLimit), 'las ventas');
 }

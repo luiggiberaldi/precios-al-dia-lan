@@ -10,6 +10,8 @@ import { useEffect, useRef, useState } from 'react';
 import localforage from 'localforage';
 import { storageService } from '../utils/storageService';
 import { withLock } from '../utils/withLock';
+import { round2 } from '../utils/dinero';
+import { appendCasheaMovementWithinLock } from '../utils/casheaLedger';
 import { createRecordSync, SYNCED_KEYS } from './recordSync';
 import {
     setNubeLocalWriteHandler,
@@ -323,18 +325,56 @@ export function useNubeSync({ client, accountId, sedeId, deviceId, enabled, onAc
                     const localSales = await storageService.getItem('bodega_sales_v1', []);
                     if (!Array.isArray(localSales) || !localSales.length) return;
                     let changed = false;
+                    const newlyVoidedCashea = [];
                     const updated = localSales.map((s) => {
                         if (!s || s.status === 'ANULADA') return s;
                         const match = (s.nube?.saleId && voidBySaleId.get(String(s.nube.saleId)))
                             || (s.id && voidByLocalId.get(String(s.id)));
                         if (!match) return s;
                         changed = true;
+                        const casheaVentaUsd = s.tipo === 'VENTA_CASHEA' ? round2(s.casheaUsd || 0) : 0;
+                        const casheaRemesaUsd = s.tipo === 'COBRO_CASHEA' ? round2(s.totalUsd || 0) : 0;
+                        if (s.customerId && (casheaVentaUsd > 0 || casheaRemesaUsd > 0)) {
+                            newlyVoidedCashea.push({
+                                id: s.id,
+                                customerId: s.customerId,
+                                tipo: s.tipo,
+                                casheaVentaUsd,
+                                casheaRemesaUsd,
+                            });
+                        }
                         return { ...s, status: 'ANULADA', voidedAt: match.voidedAt, voidReason: match.voidReason };
                     });
                     if (changed) {
                         // Subir también a account_records(cash) sin skipSyncPush para que
                         // reportes y cash_day_summary vean status='ANULADA' en el servidor.
                         await storageService.setItem('bodega_sales_v1', updated);
+                    }
+                    // Revertir deuda de Cashea si la venta anulada desde Supervisor era Cashea.
+                    if (newlyVoidedCashea.length > 0) {
+                        const savedCustomers = await storageService.getItem('bodega_customers_v1', []);
+                        let updatedCustomers = Array.isArray(savedCustomers) ? savedCustomers : [];
+                        for (const item of newlyVoidedCashea) {
+                            updatedCustomers = updatedCustomers.map((customer) => {
+                                if (customer.id !== item.customerId) return customer;
+                                return {
+                                    ...customer,
+                                    casheaDeuda: Math.max(0, round2(
+                                        (customer.casheaDeuda || 0) - item.casheaVentaUsd + item.casheaRemesaUsd,
+                                    )),
+                                };
+                            });
+                            await appendCasheaMovementWithinLock({
+                                storage: storageService,
+                                id: `cashea-void:${item.id}`,
+                                customerId: item.customerId,
+                                type: 'ANULACION_CASHEA',
+                                deltaUsd: round2(item.casheaRemesaUsd - item.casheaVentaUsd),
+                                sourceSaleId: item.id,
+                                reason: `Anulación remota ${item.tipo || 'Cashea'}`,
+                            });
+                        }
+                        await storageService.setItem('bodega_customers_v1', updatedCustomers);
                     }
                 });
             } catch (e) {

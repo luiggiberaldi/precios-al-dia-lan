@@ -10,7 +10,7 @@
  * @module utils/cajaAporte
  */
 
-import { round2 } from './dinero';
+import { round2, sumR, divR } from './dinero';
 
 export const APORTE_CAJA_TIPO = 'APORTE_CAJA';
 const MOTIVO_MAX = 200;
@@ -23,7 +23,7 @@ const MOTIVO_MAX = 200;
  *           motivo?: string, usuario?: { id?: string, nombre?: string } | null, now?: Date }} args
  * @returns {object} Registro APORTE_CAJA listo para guardar.
  */
-export function buildAporteCajaRecord({ aporteUsd, aporteBs, aporteCop, motivo, usuario = null, now = new Date() }) {
+export function buildAporteCajaRecord({ aporteUsd, aporteBs, aporteCop, motivo, bcvRate = 0, tasaCop = 0, usuario = null, now = new Date() }) {
     const usd = round2(Number(aporteUsd) || 0);
     const bs = round2(Number(aporteBs) || 0);
     const cop = round2(Number(aporteCop) || 0);
@@ -39,12 +39,22 @@ export function buildAporteCajaRecord({ aporteUsd, aporteBs, aporteCop, motivo, 
         throw new Error('Indica el motivo del aporte.');
     }
 
+    const safeRate = Number(bcvRate) > 0 ? Number(bcvRate) : 0;
+    const safeTasaCop = Number(tasaCop) > 0 ? Number(tasaCop) : 0;
+    const totalUsd = sumR([
+        usd,
+        safeRate > 0 ? divR(bs, safeRate) : 0,
+        safeTasaCop > 0 ? divR(cop, safeTasaCop) : 0,
+    ]);
+
     return {
         id: `aporte_${now.getTime()}`,
         tipo: APORTE_CAJA_TIPO,
         aporteUsd: usd,
         aporteBs: bs,
         aporteCop: cop,
+        totalUsd,
+        ...(safeRate > 0 ? { rate: safeRate } : {}),
         motivo: motivoTrim.slice(0, MOTIVO_MAX),
         registradoPor: usuario?.nombre ?? 'Sin sesión',
         registradoPorId: usuario?.id ?? null,

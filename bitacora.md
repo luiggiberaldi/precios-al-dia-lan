@@ -1820,3 +1820,32 @@
 - `wrangler.lan-web.jsonc`: agrega `custom_domain: true` para `app.preciosaldia.com` manteniendo `workers_dev: true` para no romper instalaciones anteriores de la PWA ni notificaciones push.
 - `src/lan/cloudSupervisorClient.js` y `desktop/server/cloudBridge.mjs`: actualiza `DEFAULT_CLOUD_SUPERVISOR_WEB_URL` y `DEFAULT_PUSH_WORKER_URL` a `https://app.preciosaldia.com` para que el `.exe` genere los QR y notificaciones Push con el dominio propio.
 **Verificación:** `Resolve-DnsName` confirmó eliminación del DS viejo y resolución de `www.preciosaldia.com` (`216.198.79.1`, HTTP 200); `https://app.preciosaldia.com` y `/api/push/public-key` verificados con HTTP 200 y HTTPS activo; Vitest (`lanCloudSupervisorWeb` y `lanCloudBridgeRelay`), ESLint y `bun run docs:check`. Publicado en `v2.3.52`.
+
+## 2026-12-14 — Notificaciones (`Toast`) compactas y sin apilar en móvil
+
+**Contexto:** en pantallas verticales/móviles se apilaban hasta 5 notificaciones grandes arriba y tapaban el título y el buscador de productos.
+**Cambios:**
+- `src/components/Toast.jsx`: en móvil (`< 768 px`) muestra solo 1 notificación compacta a la vez (la nueva reemplaza a la anterior), deduplica mensajes iguales consecutivos, limita a 2 en escritorio y reduce altura/padding (`top-2.5`, `py-1.5`, `text-xs sm:text-sm`) para no tapar el buscador.
+**Verificación:** ESLint en `src/components/Toast.jsx` y `bun run docs:check`.
+
+## 2026-12-15 — Auditoría financiera: 5 victorias rápidas de cuadre y cierre a ciegas
+
+**Contexto:** tras auditar de punta a punta todos los flujos financieros del sistema, el dueño aprobó aplicar las 5 victorias rápidas para eliminar fugas de cuadre entre pantallas y blindar el cierre a ciegas.
+**Cambios:**
+- `src/components/Dashboard/CierreCajaWizard.jsx`: en cierre a ciegas (`blindClose`) oculta también Ganancia, Egresos, Desglose por método y Avances en Paso 1; excluye buckets internos (`_vuelto_*`, `_propina_*`, `_comision_*`, `_saldo_favor_generado`) del listado de métodos; usa `todayProfitUsd` histórico y corrige tildes/jerga de mostrador (*artículos*, *saldo a favor*).
+- `src/views/DashboardView.jsx`, `src/components/Dashboard/DashboardStats.jsx` y `src/nube/allCajasToday.js`: conectan `todayProfitUsd` (ganancia USD a tasa histórica de cada venta) en Inicio, Cierre, PDF y registro de cierre; excluyen `Autoconsumo` (`afectaCaja: false`) de `gastosUsd` multi-caja y calculan egresos reales por equipo en Gaveta Compartida.
+- `src/utils/cajaAporte.js`, `src/hooks/useCheckoutFlow.js` y `src/hooks/useSupplierManagement.js`: `APORTE_CAJA` guarda `totalUsd` (y `rate`) para que `cash_day_summary` sume los aportes en «Por Caja» y Supervisor; pagos a proveedores que retiran efectivo de caja exigen caja abierta (`CAJA_CERRADA_MSG`).
+- `src/components/Sales/CheckoutModalPOS/index.jsx`: unifica `CASHEA_LEVEL_MAP` a porcentajes oficiales (`60% / 50% / 40%` en N1–N6, igual que `CasheaPanel` y `CheckoutModal`).
+- `src/utils/customerTransactionProcessor.js`, `src/components/Customers/TransactionModal.jsx`, `src/utils/supplierPayment.js` y `src/utils/reportsProcessor.js`: los abonos en COP guardan `amountCop` físico exacto (sin drift en `FinancialEngine`), el modal muestra prefijo `COP` y formato `formatCop`, `supplierPayment.js` usa `mulR`, y `reportsProcessor.js` excluye `GASTO_INTERNO` con `afectaCaja: false` del flujo de pagos.
+- `tests/financialAuditQuickWins.test.jsx` (nuevo): 6 pruebas cubriendo cierre ciego, ganancia histórica, `totalUsd` en aportes, filtro de autoconsumo en reportes, `mulR` en proveedores y `amountCop` exacto en abonos COP.
+**Verificación:** Vitest (`cajaAporte`, `debuggingTandaFixes`, `financialAuditQuickWins`), ESLint, `bun run build` y `bun run docs:check`. No verificado: prueba visual con clics en pantalla ni en PCs reales en red local.
+
+## 2026-12-15 — Auditoría financiera: 3 mejoras de fondo en Modo Supervisor, Cashea remoto y diagramas
+
+**Contexto:** el dueño aprobó aplicar las 3 mejoras de fondo (#6, #7 y #8) de la auditoría financiera para cerrar el 100% de los hallazgos.
+**Cambios:**
+- `src/nube/supervisor/SupervisorTodayPanel.jsx`, `src/nube/ownerDashboard.js` y `desktop/server/lanDb.mjs`: reemplaza «Saldo del día» por **«Dinero neto hoy»** descontando ventas fiadas/Cashea para no duplicar cuando el cliente abona el mismo día; filtra por `device_at || server_at`, amplía el detalle reciente (`150` en snapshot LAN / `200` en lectura directa) y calcula `Margen %` sobre el ingreso real de las ventas detalladas (con aviso honesto si hay más ventas que la muestra).
+- `src/nube/useNubeSync.js` (`syncRemoteCashVoids`) y `src/nube/NubeOwnerDashboard.jsx`: las anulaciones remotas desde Supervisor ahora también revierten `casheaDeuda` y registran el movimiento idempotente `ANULACION_CASHEA`; el modal de abono en Supervisor aclara explícitamente que es cobro directo del dueño y no suma billetes a las gavetas del local.
+- `docs/sistema/FLUJOS-DEL-SISTEMA.md` y `src/nube/ownerDashboard.js`: actualiza diagramas al `2026-12-15` (IGTF 3%, código legible `C1-00035`, `caja_letter_counters`, cierre ciego blindado, freno de Gaveta Compartida, Libro de Ventas SENIAT y caja abierta para pagos a proveedor en efectivo) y elimina emojis de respaldo en categorías del Supervisor.
+- `tests/financialAuditQuickWins.test.jsx`: agrega prueba para «Dinero neto hoy» y `Margen %` en `SupervisorTodayPanel`.
+**Verificación:** Vitest (`financialAuditQuickWins`, `ownerDashboard`), ESLint en archivos tocados, `bun run docs:check` y `bun run build`. No verificado: prueba visual en celular real conectado al Supervisor por WiFi/Internet. Publicado en `v2.3.53`.

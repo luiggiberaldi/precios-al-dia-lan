@@ -53,7 +53,13 @@ export function ToastProvider({ children }) {
 
     const addToast = useCallback((message, type = 'info', duration = 3000) => {
         const id = Date.now() + Math.random();
-        setToasts(prev => [...prev.slice(-4), { id, message, type, duration }]);
+        const isCompactViewport = typeof window !== 'undefined' && window.innerWidth < 768;
+        setToasts((prev) => {
+            const deduped = prev.filter((t) => t.message !== message);
+            // En móvil solo 1 notificación a la vez (evita apilar y tapar el buscador/encabezado); en escritorio máximo 2.
+            const maxPrevious = isCompactViewport ? 0 : 1;
+            return [...(maxPrevious > 0 ? deduped.slice(-maxPrevious) : []), { id, message, type, duration }];
+        });
 
         if (duration > 0) {
             const tid = setTimeout(() => {
@@ -92,7 +98,7 @@ export function ToastProvider({ children }) {
                 role="status" 
                 aria-live="polite" 
                 aria-atomic="true"
-                className="fixed top-4 left-1/2 -translate-x-1/2 z-[9999] flex flex-col gap-2 w-[90vw] max-w-sm pointer-events-none"
+                className="fixed top-2.5 sm:top-4 left-1/2 -translate-x-1/2 z-[9999] flex flex-col items-center gap-1.5 w-[92vw] max-w-[340px] sm:max-w-sm pointer-events-none"
             >
                 {toasts.map((toast) => {
                     const colors = COLORS[toast.type] || COLORS.info;
@@ -100,16 +106,16 @@ export function ToastProvider({ children }) {
                     return (
                         <div
                             key={toast.id}
-                            className={`pointer-events-auto flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl border backdrop-blur-xl shadow-2xl shadow-black/40 animate-in slide-in-from-top-3 fade-in duration-300 ${colors.bg}`}
+                            className={`pointer-events-auto flex items-center gap-2 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl border backdrop-blur-xl shadow-xl shadow-black/30 animate-in slide-in-from-top-2 fade-in duration-200 max-w-full ${colors.bg}`}
                         >
-                            <IconComp size={18} className={`${colors.icon} shrink-0`} />
-                            <p className="text-sm text-white/90 font-medium flex-1 leading-snug">{toast.message}</p>
+                            <IconComp size={16} className={`${colors.icon} shrink-0`} />
+                            <p className="text-xs sm:text-sm text-white/95 font-medium flex-1 leading-snug line-clamp-2">{toast.message}</p>
                             <button
                                 onClick={() => removeToast(toast.id)}
                                 aria-label="Cerrar notificación"
-                                className="text-white/40 hover:text-white transition-colors shrink-0 p-2 min-w-[44px] min-h-[44px] flex items-center justify-center -mr-1.5"
+                                className="text-white/50 hover:text-white transition-colors shrink-0 p-1.5 min-w-[32px] min-h-[32px] flex items-center justify-center -mr-1"
                             >
-                                <X size={18} />
+                                <X size={15} />
                             </button>
                         </div>
                     );

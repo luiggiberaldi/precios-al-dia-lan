@@ -2,7 +2,7 @@ import React, { useState, useMemo, useRef } from 'react';
 import { X, ChevronRight, DollarSign, Wallet, CheckCircle2, AlertTriangle, TrendingUp, ShoppingBag, Package, ArrowRight, Coins, Loader2 } from 'lucide-react';
 import { formatBs, formatCop } from '../../utils/calculatorUtils';
 import { getPaymentLabel, getPaymentIcon, toTitleCase } from '../../config/paymentMethods';
-import { round2, subR, mulR } from '../../utils/dinero';
+import { round2, subR, mulR, divR } from '../../utils/dinero';
 // FIN-028: semáforo de cierre ahora considera las tres monedas con tolerancias explícitas.
 import { FINANCIAL_EPSILON } from '../../utils/securityConstants';
 import { calcularEfectivoEsperado } from '../../utils/cajaEsperada';
@@ -50,6 +50,7 @@ export default function CierreCajaWizard({
     todayTotalBs = 0,
     todayTotalCop: todayTotalCopProp = 0,
     todayProfit = 0,
+    todayProfitUsd = null,
     todayItemsSold = 0,
     todayExpensesUsd = 0,
     paymentBreakdown = {},
@@ -174,9 +175,16 @@ export default function CierreCajaWizard({
         onClose();
     };
 
-    // Excluir entradas negativas del desglose visual: el -fiado aparece cuando un COBRO_DEUDA
-    // cancela una VENTA_FIADA de otro turno. El dinero ya aparece en el método de pago real.
-    const paymentEntries = Object.entries(paymentBreakdown).filter(([, data]) => data.total > 0);
+    // Excluir entradas negativas y buckets internos (_vuelto_*, _propina_*, _comision_*, _saldo_favor_generado)
+    // para mostrar únicamente medios de pago reales en el desglose visual.
+    const paymentEntries = Object.entries(paymentBreakdown).filter(
+        ([key, data]) => data && data.total > 0 && !key.startsWith('_') && !data.isChange && !data.isTip && !data.isCommission && !data.isWalletCredit
+    );
+
+    // Ganancia en USD calculada a la tasa histórica de cada venta (evita distorsión si la tasa cambió en el día).
+    const resolvedProfitUsd = (todayProfitUsd != null && Number.isFinite(Number(todayProfitUsd)))
+        ? round2(Number(todayProfitUsd))
+        : (bcvRate > 0 ? divR(todayProfit, bcvRate) : 0);
 
     // Helper: format COP display
     const fmtCop = (v) => v.toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -194,7 +202,7 @@ export default function CierreCajaWizard({
 
     // Helper: determine currency label for payment breakdown display
     const getCurrencyDisplay = (methodId, data) => {
-        if (data.currency === 'INTERNAL_CREDIT' || data.isInternalCredit) return `$${data.total.toFixed(2)} crédito interno`;
+        if (data.currency === 'INTERNAL_CREDIT' || data.isInternalCredit) return `$${data.total.toFixed(2)} (saldo a favor)`;
         if (data.currency === 'COP') return `${fmtCop(data.total)} COP`;
         if (data.currency === 'BS' || methodId.includes('_bs') || methodId === 'pago_movil') return `${formatBs(data.total)} Bs`;
         return fmtUsdAmt(data.total);
@@ -236,7 +244,7 @@ export default function CierreCajaWizard({
                             <div className="bg-gradient-to-br from-brand to-brand-dark rounded-2xl p-5 text-white relative overflow-hidden">
                                 <div className="absolute -right-6 -top-6 w-24 h-24 bg-white/10 rounded-full blur-2xl" />
                                 {!blindClose && (<>
-                                <p className="text-xs font-bold text-brand-light uppercase tracking-widest mb-1">Ingresos brutos del dia</p>
+                                <p className="text-xs font-bold text-brand-light uppercase tracking-widest mb-1">Ingresos brutos del día</p>
                                 <p className="text-3xl font-black">
                                     {copEnabled && copPrimary && tasaCop > 0
                                         ? `${formatCop(todayTotalCop)} COP`
@@ -249,37 +257,38 @@ export default function CierreCajaWizard({
                                 )}
                                 <p className="text-sm font-bold text-brand-light mt-0.5">{formatBs(todayTotalBs)} Bs</p>
                                 </>)}
-                                <div className="flex items-center gap-4 mt-3 pt-3 border-t border-white/20">
+                                <div className={`flex items-center gap-4 ${!blindClose ? 'mt-3 pt-3 border-t border-white/20' : ''}`}>
                                     <div className="flex items-center gap-1.5">
                                         <ShoppingBag size={14} className="text-brand-light" />
                                         <span className="text-sm font-bold">{todaySales.length} {todaySales.length === 1 ? 'venta' : 'ventas'}</span>
                                     </div>
                                     <div className="flex items-center gap-1.5">
                                         <Package size={14} className="text-brand-light" />
-                                        <span className="text-sm font-bold">{todayItemsSold} items</span>
+                                        <span className="text-sm font-bold">{todayItemsSold} {todayItemsSold === 1 ? 'artículo' : 'artículos'}</span>
                                     </div>
                                 </div>
                             </div>
 
-                            {/* Ganancia + Egresos */}
+                            {/* Ganancia + Egresos (ocultos en cierre a ciegas para no dar pistas del efectivo) */}
+                            {!blindClose && (
                             <div className="grid grid-cols-2 gap-3">
                                 <div className="bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800/30 rounded-xl p-3">
                                     <div className="flex items-center gap-1.5 mb-1">
                                         <TrendingUp size={14} className="text-emerald-500" />
                                         <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 uppercase">Ganancia</span>
                                     </div>
-                                    <p className={`text-lg font-black ${todayProfit >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500'}`}>
+                                    <p className={`text-lg font-black ${resolvedProfitUsd >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500'}`}>
                                         {copEnabled && copPrimary && tasaCop > 0
-                                            ? `${todayProfit >= 0 ? '+' : ''}${formatCop((bcvRate > 0 ? todayProfit / bcvRate : 0) * tasaCop)} COP`
-                                            : `${todayProfit >= 0 ? '+' : ''}${fmtUsdAmt(bcvRate > 0 ? todayProfit / bcvRate : 0)}`}
+                                            ? `${resolvedProfitUsd >= 0 ? '+' : ''}${formatCop(mulR(resolvedProfitUsd, tasaCop))} COP`
+                                            : `${resolvedProfitUsd >= 0 ? '+' : ''}${fmtUsdAmt(resolvedProfitUsd)}`}
                                     </p>
                                     {copActive && (
                                         copPrimary
                                             ? <p className="text-[11px] font-bold text-emerald-500/70">
-                                                {todayProfit >= 0 ? '+' : ''}{fmtUsdAmt(bcvRate > 0 ? todayProfit / bcvRate : 0)}
+                                                {resolvedProfitUsd >= 0 ? '+' : ''}{fmtUsdAmt(resolvedProfitUsd)}
                                               </p>
                                             : <p className="text-[11px] font-bold text-emerald-500/70">
-                                                {todayProfit >= 0 ? '+' : ''}{formatCop((bcvRate > 0 ? todayProfit / bcvRate : 0) * tasaCop)} COP
+                                                {resolvedProfitUsd >= 0 ? '+' : ''}{formatCop(mulR(resolvedProfitUsd, tasaCop))} COP
                                               </p>
                                     )}
                                     <p className="text-[11px] font-bold text-emerald-500/70">{formatBs(todayProfit)} Bs</p>
@@ -291,22 +300,23 @@ export default function CierreCajaWizard({
                                     </div>
                                     <p className="text-lg font-black text-orange-600 dark:text-orange-400">
                                         {copEnabled && copPrimary && tasaCop > 0
-                                            ? `-${formatCop(todayExpensesUsd * tasaCop)} COP`
+                                            ? `-${formatCop(mulR(todayExpensesUsd, tasaCop))} COP`
                                             : `-${fmtUsdAmt(todayExpensesUsd)}`}
                                     </p>
                                     {copActive && (
                                         copPrimary
                                             ? <p className="text-[11px] font-bold text-orange-500/70">-{fmtUsdAmt(todayExpensesUsd)}</p>
-                                            : <p className="text-[11px] font-bold text-orange-500/70">-{formatCop(todayExpensesUsd * tasaCop)} COP</p>
+                                            : <p className="text-[11px] font-bold text-orange-500/70">-{formatCop(mulR(todayExpensesUsd, tasaCop))} COP</p>
                                     )}
-                                    <p className="text-[11px] font-bold text-orange-500/70">-{formatBs(todayExpensesUsd * bcvRate)} Bs</p>
+                                    <p className="text-[11px] font-bold text-orange-500/70">-{formatBs(mulR(todayExpensesUsd, bcvRate))} Bs</p>
                                 </div>
                             </div>
+                            )}
 
-                            {/* Desglose por metodo de pago */}
-                            {paymentEntries.length > 0 && (
+                            {/* Desglose por método de pago (oculto en cierre a ciegas) */}
+                            {!blindClose && paymentEntries.length > 0 && (
                                 <div>
-                                    <h4 className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest mb-2 pl-1">Desglose por metodo</h4>
+                                    <h4 className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest mb-2 pl-1">Desglose por método</h4>
                                     <div className="bg-slate-50 dark:bg-slate-800/50 rounded-xl border border-slate-100 dark:border-slate-700/50 divide-y divide-slate-100 dark:divide-slate-700/50">
                                         {paymentEntries.map(([methodId, data]) => {
                                             const IconComp = getPaymentIcon(methodId);
@@ -331,7 +341,7 @@ export default function CierreCajaWizard({
                             {/* Top productos */}
                             {todayTopProducts.length > 0 && (
                                 <div>
-                                    <h4 className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest mb-2 pl-1">Mas vendidos hoy</h4>
+                                    <h4 className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest mb-2 pl-1">Más vendidos hoy</h4>
                                     <div className="space-y-1.5">
                                         {todayTopProducts.slice(0, 5).map((p, i) => (
                                             <div key={i} className="flex items-center justify-between bg-slate-50 dark:bg-slate-800/50 rounded-xl px-3 py-2 border border-slate-100 dark:border-slate-700/50">
@@ -346,8 +356,8 @@ export default function CierreCajaWizard({
                                 </div>
                             )}
 
-                            {/* Avances de Efectivo */}
-                            {todayAdvances.length > 0 && (
+                            {/* Avances de Efectivo (ocultos en cierre a ciegas) */}
+                            {!blindClose && todayAdvances.length > 0 && (
                                 <div className="animate-in fade-in slide-in-from-bottom-1">
                                     <h4 className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest mb-2 pl-1">Avances de Efectivo</h4>
                                     <div className="bg-amber-500/5 dark:bg-amber-500/10 border border-amber-500/10 rounded-xl p-4 space-y-2 text-xs">
@@ -397,15 +407,15 @@ export default function CierreCajaWizard({
                                 <div className="w-16 h-16 bg-brand-light dark:bg-surface-800/20 rounded-2xl flex items-center justify-center mx-auto mb-3">
                                     <Wallet size={32} className="text-brand" />
                                 </div>
-                                <h3 className="text-lg font-black text-slate-800 dark:text-white">Conteo Fisico</h3>
+                                <h3 className="text-lg font-black text-slate-800 dark:text-white">Conteo Físico</h3>
                                 <p className="text-sm text-slate-500 dark:text-slate-400 mt-1 leading-relaxed max-w-[280px] mx-auto">
-                                    Cuenta el efectivo fisico que tienes en la gaveta en este momento
+                                    Cuenta el efectivo físico que tienes en la gaveta en este momento
                                 </p>
                             </div>
 
                             {/* USD Input */}
                             <div>
-                                <label className="text-xs font-bold text-slate-500 uppercase tracking-widest pl-1 mb-1.5 block">Efectivo en dolares (USD)</label>
+                                <label className="text-xs font-bold text-slate-500 uppercase tracking-widest pl-1 mb-1.5 block">Efectivo en dólares (USD)</label>
                                 <div className="relative flex items-center">
                                     <DollarSign size={18} className="absolute left-4 text-slate-400" />
                                     <input
@@ -428,7 +438,7 @@ export default function CierreCajaWizard({
 
                             {/* Bs Input */}
                             <div>
-                                <label className="text-xs font-bold text-slate-500 uppercase tracking-widest pl-1 mb-1.5 block">Efectivo en bolivares (Bs)</label>
+                                <label className="text-xs font-bold text-slate-500 uppercase tracking-widest pl-1 mb-1.5 block">Efectivo en bolívares (Bs)</label>
                                 <div className="relative flex items-center">
                                     <span className="absolute left-4 font-bold text-slate-400 text-sm">Bs</span>
                                     <input
@@ -479,7 +489,7 @@ export default function CierreCajaWizard({
                             {/* Actions */}
                             <div className="flex gap-3 pt-2">
                                 <button onClick={() => setStep(1)} className="flex-1 py-3.5 text-sm font-bold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-colors">
-                                    Atras
+                                    Atrás
                                 </button>
                                 <button
                                     onClick={() => setStep(3)}

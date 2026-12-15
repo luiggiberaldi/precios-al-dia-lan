@@ -11,6 +11,7 @@ import { round2 } from '../utils/dinero';
 import { buildSupplierPaymentRecord } from '../utils/supplierPayment';
 import { mergeSupplierPayments } from '../utils/supplierLedger';
 import { findOpenCashShift } from '../utils/cashShift';
+import { isCashMethodId, CAJA_CERRADA_MSG } from '../utils/gastoInterno';
 
 export function useSupplierManagement({ bcvRate, tasaCop, copEnabled, triggerHaptic, auditLog }) {
     const [suppliers, setSuppliers] = useState([]);
@@ -153,6 +154,13 @@ export function useSupplierManagement({ bcvRate, tasaCop, copEnabled, triggerHap
      */
     const handleAddInvoice = async (rawInvoiceData, paid = null) => {
         triggerHaptic && triggerHaptic();
+        if (paid?.retiraCaja && isCashMethodId(paid.paymentMethod)) {
+            const currentSales = await storageService.getItem('bodega_sales_v1', []);
+            if (!findOpenCashShift(Array.isArray(currentSales) ? currentSales : [])) {
+                showToast(CAJA_CERRADA_MSG, 'warning');
+                return;
+            }
+        }
         // La foto va a IndexedDB (solo local) y nunca al registro de la factura.
         const { _photoBlob, ...invoiceData } = rawInvoiceData;
         if (_photoBlob) {
@@ -231,6 +239,10 @@ export function useSupplierManagement({ bcvRate, tasaCop, copEnabled, triggerHap
             storageService.getItem('bodega_sales_v1', []),
             storageService.getItem(SUPPLIER_LEDGER_KEY, []),
         ]);
+        if (retiraCaja && isCashMethodId(paymentMethod) && !findOpenCashShift(Array.isArray(allSales) ? allSales : [])) {
+            showToast(CAJA_CERRADA_MSG, 'warning');
+            return;
+        }
         const supplierInvoices = invoices.filter(invoice => invoice.supplierId === supplier.id);
         const supplierPayments = mergeSupplierPayments(allSales, supplierLedger, supplier.id);
         const { byInvoice } = allocatePaymentsToInvoices(supplierInvoices, supplierPayments);

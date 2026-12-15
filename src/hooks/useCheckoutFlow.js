@@ -230,7 +230,7 @@ export function useCheckoutFlow({
 
         let record;
         try {
-            record = buildAporteCajaRecord({ ...data, usuario: usuarioActivo });
+            record = buildAporteCajaRecord({ ...data, bcvRate: effectiveRate, tasaCop, usuario: usuarioActivo });
         } catch (err) {
             showToast(err.message, 'error');
             if (playError) playError();

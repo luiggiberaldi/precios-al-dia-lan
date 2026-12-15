@@ -99,12 +99,14 @@ export async function processCustomerTransaction({
                 ...(copEnabled && { totalCop: totalEnCop }),
                 paymentMethod: mainMethod,
                 // Un pago por cada parte (una sola en el abono de siempre).
+                // En COP preservamos `amountCop` físico exacto para que el cierre no pierda pesos por ida y vuelta a USD.
                 payments: parts.map(p => ({
                     methodId: p.methodId,
                     amount: p.currency === 'USD' ? p.amountUsd : p.raw,
                     currency: p.currency,
                     amountUsd: p.amountUsd,
                     amountBs: parts.length > 1 ? round2(partBs(p)) : totalEnBs,
+                    ...(p.currency === 'COP' ? { amountCop: round2(p.raw) } : {}),
                     methodLabel: String(p.methodId).replace(/_/g, ' '),
                 })),
                 // El abono puede dejar saldo a favor, pero este campo histórico

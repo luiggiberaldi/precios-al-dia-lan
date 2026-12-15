@@ -1494,6 +1494,9 @@ export default function NubeOwnerDashboard({
                             onChange={(e) => setModal((m) => ({ ...m, note: e.target.value }))}
                             className={INPUT}
                         />
+                        <p className="rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-900/50 px-3 py-2 text-[11px] font-semibold text-amber-800 dark:text-amber-300 leading-snug">
+                            Este abono rebaja la deuda del cliente como cobro directo del dueño (no suma billetes a las cajas del local).
+                        </p>
                         <button type="submit" disabled={saving} data-testid="supervisor-abono-save" className={BTN_PRIMARY}>
                             {saving && <Loader2 size={16} className="animate-spin" />}
                             Registrar abono
