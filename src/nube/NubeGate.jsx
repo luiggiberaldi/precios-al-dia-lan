@@ -68,7 +68,7 @@ function takeRecoveryFromUrl() {
     return pendingEmailLink;
 }
 
-function NubeGateFlow({ children }) {
+function NubeGateFlow({ children, onLoadingChange }) {
     const lanMode = isLanModeEnabled();
     const electronLan = getElectronLanApi();
     const [lanReady, setLanReady] = useState(() => !lanMode || Boolean(getLanServerUrl()));
@@ -869,6 +869,10 @@ function NubeGateFlow({ children }) {
             }
         },
     });
+
+    // La configuración LAN y la recuperación ya son pantallas utilizables.
+    const waitingForAccount = phase === 'cargando' && lanReady && !recovery?.accessToken && !recovery?.done;
+    useEffect(() => { onLoadingChange?.(waitingForAccount); }, [onLoadingChange, waitingForAccount]);
 
     if (recovery?.accessToken || recovery?.done) {
         return <NewPasswordScreen onSubmit={handleNewPassword} busy={busy} error={error} done={Boolean(recovery.done)}

@@ -1916,3 +1916,35 @@
 - `src/components/SmartImage.jsx` y `src/components/Products/ProductCard.jsx`: agrega `onLoadStateChange` para colapsar el espacio de foto en celular también cuando la imagen falla al cargar.
 - `docs/auditorias/AUDITORIA-LOGIN-PIN-INVENTARIO-APK-2026-12-16.md`: archivo de la auditoría aplicada.
 **Verificación:** ESLint en los 6 archivos modificados, `bun run android:apk` (`Precios-al-Dia-v2.3.54.apk`) y `bun run docs:check`. No verificado: prueba física del sensor de huella en el teléfono del dueño.
+
+## 2026-12-16 · Auditoría local de caja, PWA y Android
+
+- [Informe y límites de la verificación](docs/auditorias/AUDITORIA-E2E-LAN-PWA-ANDROID-2026-12-16.md). Se actualizaron las pruebas de clientes, inventario, gasto y cierre. Se verificó la persistencia de una venta sin red al abrir otra pestaña y se añadió una reproducción del bloqueo del aviso Android.
+- ERR-056 y ERR-057 siguen abiertos. ERR-058 corregido en la configuración de prueba. No se alteraron ventas, lógica comercial ni paquetes distribuidos.
+
+## 2026-12-16 · Correcciones de actualización y pruebas
+
+- [CASO-022](docs/casos/CASO-022-correcciones-android-pwa-pruebas.md). Se reactivan los botones de Android cuando el instalador toma el control y se muestra cómo recuperar el permiso o descargar otra copia. Pendiente validación en teléfono.
+- La aplicación web usa el icono de Apple guardado sin internet. La auditoría registra cada recorrido por separado y las pruebas del asistente usan respuestas simuladas.
+
+## 2026-12-16 · Verificación automatizada de cierre (v2.3.55)
+
+- Completada la batería secuencial del [Plan de correcciones generales](docs/plans/2026-12-16-fixeo-general-lan-pwa-android.md) con evidencia guardada en `test-results/`:
+  - LAN + Android + PWA unitarios: **20/20** (`unit-lan-targeted.log`).
+  - E2E negocio (`test:e2e:auditoria --workers=1`): **15/15**, 0 omitidas.
+  - E2E cobro móvil (`test:e2e:checkout --workers=1`): **13/13**; asistente (`chatbot-widget`): **3/3**.
+  - E2E offline (`test:e2e:offline --workers=1`): **7/7** + build LAN offline (`node_modules/.cache/auditoria-lan`) verificado con servidor apagado (`/apple-touch-icon.png` 180×180 y manifiesto OK).
+  - Batería unitaria completa (`bun run test --maxWorkers=1`): **3.305 pasadas**, 20 omitidas, **8 fallos previos** (todos anteriores a este plan: `v2.3.50`, `v2.3.53` y `v2.3.55`, 0 regresiones nuevas).
+  - `bun run lint`: **0 errores** (2.994 avisos previos); `bun run docs:check`: **0 errores** (2 avisos previos).
+- Pendiente (no verificado): pruebas físicas en Android (`ERR-056`/`P-024`), Safari en iPhone (`ERR-057`/`P-025`), dos cajas LAN físicas, Supervisor PWA con corte de red e impresión física.
+
+## 2026-12-17 — Nombre del Supervisor junto al QR de Caja Principal
+
+El título del recuadro ahora dice «Instalar Supervisor en tu celular» y la descripción accesible del QR también identifica al Supervisor. Así se reconoce el mismo nombre que aparece en la web comercial.
+
+Verificación local con las 7 pruebas del Supervisor web, incluida la comprobación del nuevo título en pantalla.
+
+## 2026-12-17 · Apertura unificada (splash) y etiqueta de instalación Supervisor
+
+- **Apertura / Splash (`SplashScreenPlayer`, `NubeSplash`, `NubeGate`, `main.jsx`, `styles.xml`, `vite.config.js`):** se unificó la apertura completa y rápida con fondo `#F8F8F4`, se integró `postSplashScreenTheme` en Android y se evitó que el Service Worker recargue la primera instalación al arrancar. Verificado con `tests/opening.test.jsx` (**3/3**).
+- **Instalación Supervisor (`LanPairingModal.jsx`):** se actualizó la etiqueta del QR a *«Instalar Supervisor en tu celular»* siguiendo el [Plan de descargas](docs/plans/2026-12-17-plan-descargas-supervisor-y-caja-android.md). Verificado con `tests/lan/lanCloudSupervisorWeb.test.jsx` (**7/7**).

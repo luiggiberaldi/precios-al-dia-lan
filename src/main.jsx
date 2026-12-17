@@ -88,7 +88,13 @@ window.__pdaUpdateSW = updateSW;
 
 if (import.meta.env.VITE_LAN_MODE === 'true' && typeof navigator !== 'undefined' && navigator.serviceWorker) {
   let reloading = false;
+  let hadController = Boolean(navigator.serviceWorker.controller);
   navigator.serviceWorker.addEventListener('controllerchange', () => {
+    // La primera instalación ya muestra la versión actual. Recargar cortaría la apertura.
+    if (!hadController) {
+      hadController = Boolean(navigator.serviceWorker.controller);
+      return;
+    }
     if (reloading) return;
     const last = parseInt(sessionStorage.getItem('__pda_sw_controller_reload') || '0', 10);
     if (Date.now() - last > 8000) {
@@ -152,6 +158,7 @@ function detectRecovery() {
 }
 
 function AppRouter() {
+  const [gateLoading, setGateLoading] = useState(true);
   const [isRecovery, setIsRecovery] = useState(detectRecovery);
 
   // HOOK-033: wheel listener con cleanup correcto.
@@ -187,7 +194,7 @@ function AppRouter() {
   }
 
   // Precios al Día Nube (F1): cuentas, equipos y PIN en la nube antes de abrir la app.
-  if (isNubeAccountsEnabled()) return <NubeSplash><NubeGate><App /></NubeGate></NubeSplash>;
+  if (isNubeAccountsEnabled()) return <NubeSplash loading={gateLoading}><NubeGate onLoadingChange={setGateLoading}><App /></NubeGate></NubeSplash>;
   return <App />;
 }
 

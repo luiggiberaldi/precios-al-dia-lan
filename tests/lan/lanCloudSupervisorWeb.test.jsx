@@ -150,6 +150,7 @@ describe('Web Supervisor público (Cloudflare Workers Static Assets)', () => {
 
         const pwaCard = await waitForSelector(container, '[data-testid="lan-connect-pwa-card"]');
         const pwaQr = await waitForSelector(container, '[data-testid="lan-connect-pwa-qr"]');
+        expect(pwaCard?.textContent).toContain('Instalar Supervisor en tu celular');
         expect(pwaCard?.textContent).toContain('SUP-482910');
         expect(pwaQr?.getAttribute('src')).toMatch(/^data:image\/png;base64,/);
 

@@ -621,7 +621,7 @@ export default function LanPairingModal({ client, accountId, initialTab = 'conec
                                         <div className="rounded-xl border border-slate-200 bg-white p-2 shrink-0">
                                             <img
                                                 src={pwaInstallQrUrl}
-                                                alt="QR Instalar App móvil"
+                                                alt="QR para instalar Supervisor"
                                                 data-testid="lan-connect-pwa-qr"
                                                 className="w-32 h-32 block"
                                                 style={{ imageRendering: 'pixelated' }}
@@ -631,7 +631,7 @@ export default function LanPairingModal({ client, accountId, initialTab = 'conec
                                     <div className="min-w-0 flex-1 space-y-1.5">
                                         <p className="text-xs font-black text-slate-800 dark:text-white flex items-center gap-1.5">
                                             <Smartphone size={13} className="text-brand shrink-0" />
-                                            Instalar App en tu celular
+                                            Instalar Supervisor en tu celular
                                         </p>
                                         {bridgeStatus?.enabled && bridgeStatus?.supervisorCode ? (
                                             <div className="space-y-1.5">

@@ -1,0 +1,76 @@
+.pda-opening {
+    --opening-glow: #e0f4ef;
+    --opening-text: #4b6667;
+    --opening-top: #008f91;
+    --opening-bottom: #004d53;
+    --opening-line: #d8e4e1;
+    background: #f8f8f4;
+    color: #073e41;
+    overflow: hidden;
+    font: 500 16px/normal Outfit, sans-serif;
+}
+
+.dark .pda-opening {
+    --opening-glow: #12373a;
+    --opening-text: #adbfbe;
+    --opening-top: #58f2e6;
+    --opening-bottom: #08aeb9;
+    --opening-line: #344244;
+    background: #121618;
+    color: #ecfaf8;
+}
+
+.pda-opening,
+.pda-opening > div {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-content: center;
+    text-align: center;
+    justify-items: center;
+}
+
+.pda-opening [data-part="light"] {
+    background: radial-gradient(ellipse closest-side at 50% 44%, var(--opening-glow), transparent);
+}
+
+.pda-opening [data-part="brand"] {
+    font-size: min(89.6px, 17vw, 13vh);
+}
+
+.pda-opening svg {
+    width: 2.28em;
+    filter: drop-shadow(0 .09em .14em #00696f1a);
+}
+
+.pda-opening [data-part="title"] {
+    font-size: .46em;
+    font-weight: 700;
+    margin: .76em 0 .25em;
+    letter-spacing: .105em;
+    padding-left: .105em;
+    line-height: 1.1;
+}
+
+.pda-opening [data-part="subtitle"] {
+    color: var(--opening-text);
+    letter-spacing: .235em;
+    padding-left: .235em;
+    font-size: max(.15em, 9px);
+}
+
+.pda-opening [data-part="track"] {
+    width: 1.18em;
+    height: 2px;
+    background: var(--opening-line);
+    margin-top: .45em;
+    overflow: hidden;
+    position: absolute;
+    top: calc(50% + 1.84em);
+}
+
+.pda-opening [data-part="runner"] {
+    height: 100%;
+    width: 40%;
+    background: var(--opening-top);
+}

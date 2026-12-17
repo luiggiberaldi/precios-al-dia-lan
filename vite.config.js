@@ -68,7 +68,7 @@ export default defineConfig(({ mode }) => {
         short_name: 'PreciosAlDía',
         description: 'Punto de venta y gestión comercial: inventario, clientes y ventas al día con o sin internet',
         theme_color: '#01696f',
-        background_color: '#fbfaf7',
+        background_color: '#f8f8f4',
         display: 'standalone',
         orientation: 'portrait',
         scope: '/',
