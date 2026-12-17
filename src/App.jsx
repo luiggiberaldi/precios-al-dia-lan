@@ -12,7 +12,9 @@ import { lazyWithRetry } from './utils/lazyWithRetry';
 
 // Vistas secundarias bajo demanda
 const TesterView = lazyWithRetry(() => import('./views/TesterView').then(m => ({ default: m.TesterView })), 'TesterView');
-const SHOW_AI_ASSISTANT = false;
+const SHOW_AI_ASSISTANT = import.meta.env.DEV
+  && import.meta.env.VITE_E2E_CHAT_ASSISTANT === 'true'
+  && new URLSearchParams(window.location.search).get('e2e-asistente') === '1';
 const AIAssistantWidget = lazyWithRetry(() => import('./components/AIAssistantWidget'), 'AIAssistantWidget');
 
 import { useRates } from './hooks/useRates';
@@ -55,11 +57,10 @@ const OwnerMonitorView = lazyWithRetry(() => import('./views/OwnerMonitorView'),
 const PairingScanScreen = lazyWithRetry(() => import('./components/PairingScanScreen'), 'PairingScanScreen');
 import QuickSupervisorPairingModal from './components/security/QuickSupervisorPairingModal';
 import SplashScreenPlayer from './remotion/SplashScreenPlayer';
-import { getLocalISODate } from './utils/dateHelpers';
+import NubeSplash from './nube/NubeSplash';
 import { applyUiScale } from './utils/uiScale';
 import { isNubeSession } from './nube/memberSession';
 import { isNubeAccountsEnabled } from './nube/nubeSupabase';
-import { NUBE_SPLASH_BRAND } from './nube/NubeSplash';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState('inicio');
@@ -170,56 +171,6 @@ export default function App() {
   const [showTester, setShowTester] = useState(false);
   const [showRemotionSplash, setShowRemotionSplash] = useState(false);
 
-  // Splash Screen Modo Híbrido Rápido (2.5s en primera apertura del día, 500ms en aperturas posteriores)
-  const [splashState, setSplashState] = useState(() => {
-    // Nube: la animación ya salió al abrir (NubeSplash), antes de la puerta del PIN.
-    if (isNubeAccountsEnabled()) return { show: false, mode: 'express' };
-    try {
-      const today = getLocalISODate();
-      const lastSplash = localStorage.getItem('pda_last_splash_date');
-      if (lastSplash !== today) {
-        return { show: true, mode: 'full' };
-      }
-      return { show: true, mode: 'express' };
-    } catch (e) {
-      console.warn('[Splash] Error accediendo a localStorage:', e);
-    }
-    return { show: true, mode: 'express' };
-  });
-
-  // Mover el registro de fecha a un useEffect para evitar side-effects en render (D2 fix)
-  useEffect(() => {
-    if (splashState.show && splashState.mode === 'full') {
-      try {
-        localStorage.setItem('pda_last_splash_date', getLocalISODate());
-      } catch (e) {}
-    }
-  }, [splashState.show, splashState.mode]);
-
-  useEffect(() => {
-    if (splashState.show) {
-      // Safety net fallback: da tiempo a que la animación complete naturalmente vía onComplete
-      const timeoutMs = splashState.mode === 'express' ? 1400 : 2800;
-      const timer = setTimeout(() => {
-        setSplashState(prev => ({ ...prev, show: false }));
-      }, timeoutMs);
-      return () => clearTimeout(timer);
-    }
-  }, [splashState.show, splashState.mode]);
-
-  // Manejador de la tecla Escape para saltar el splash screen
-  useEffect(() => {
-    if (!splashState.show) return;
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape') {
-        setSplashState(prev => ({ ...prev, show: false }));
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [splashState.show]);
-
-  
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
 
   const lastClickTimeRef = useRef(0);
@@ -629,7 +580,7 @@ export default function App() {
             </ErrorBoundary>
           </div>
         )}
-        {/* Chat bot oculto por ahora: cambiar SHOW_AI_ASSISTANT a true para reactivarlo */}
+        {/* Disponible en las pruebas locales del asistente. */}
         {SHOW_AI_ASSISTANT && activeTab === 'inicio' && (
           <Suspense fallback={null}>
             <AIAssistantWidget />
@@ -699,27 +650,7 @@ export default function App() {
         </div>
       )}
 
-      {/* Splash Screen Modo Híbrido (2.5s primera vez, 500ms apertura posterior) */}
-      {splashState.show && (
-        <div 
-          onClick={() => setSplashState(prev => ({ ...prev, show: false }))}
-          className="fixed inset-0 z-[9999] bg-white dark:bg-[#1a1917] flex flex-col items-center justify-center cursor-pointer transition-opacity duration-300 animate-in fade-in"
-          role="status"
-          aria-label="Cargando Precios Al Día"
-          title="Toca o presiona Esc para saltar"
-        >
-          <div className="w-full h-full max-w-xl max-h-[720px] flex items-center justify-center p-4">
-            <SplashScreenPlayer 
-              loop={false} 
-              mode={splashState.mode}
-              onComplete={() => setSplashState(prev => ({ ...prev, show: false }))} 
-            />
-          </div>
-          <span className="absolute bottom-6 text-[11px] font-semibold tracking-wider text-slate-400 dark:text-slate-500 uppercase select-none pointer-events-none opacity-75">
-            Toca o presiona Esc para saltar
-          </span>
-        </div>
-      )}
+      {!isNubeAccountsEnabled() && <NubeSplash />}
 
       {/* Remotion Intro Animation Fullscreen Overlay */}
       {showRemotionSplash && (
@@ -730,8 +661,8 @@ export default function App() {
           >
             ✕ CERRAR PREVISUALIZACIÓN
           </button>
-          <div className="w-[500px] h-[500px] max-w-[90vw] max-h-[75vh] aspect-square rounded-3xl overflow-hidden shadow-2xl bg-white border border-white/20">
-            <SplashScreenPlayer {...(isNubeAccountsEnabled() ? NUBE_SPLASH_BRAND : {})} onComplete={() => console.log('Remotion Intro Completed!')} loop={true} />
+          <div className="relative w-[500px] h-[500px] max-w-[90vw] max-h-[75vh] aspect-square rounded-3xl overflow-hidden shadow-2xl bg-white border border-white/20">
+            <SplashScreenPlayer loop />
           </div>
         </div>
       )}

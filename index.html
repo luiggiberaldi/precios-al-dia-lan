@@ -33,7 +33,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="Precios al Día" />
-  <link rel="apple-touch-icon" href="/apple-touch-icon-180x180.png" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   <link rel="manifest" href="/manifest.webmanifest" />
 
   <title>Precios al Día</title>
@@ -72,17 +72,14 @@
 
 <body class="bg-slate-50 dark:bg-slate-900">
   <!-- Native HTML Initial Splash Background (First Paint - 0ms Delay) -->
-  <div id="initial-splash-overlay" style="position:fixed;inset:0;z-index:99999;background:#fbfaf7;display:flex;align-items:center;justify-content:center;transition:opacity 0.25s ease;">
-    <div style="width:36px;height:36px;border-radius:9999px;border:3px solid #e2dfd7;border-top-color:#01696f;animation:pdaSpin 0.8s linear infinite;"></div>
-  </div>
-  <style>@keyframes pdaSpin{to{transform:rotate(360deg)}}</style>
+  <div id="initial-splash-overlay" style="position:fixed;inset:0;z-index:99999;background:#f8f8f4;pointer-events:none;transition:opacity 0.1s ease;"></div>
   <script>
     (function() {
       try {
         var t = localStorage.getItem('theme') || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
         if ('%VITE_NUBE_ACCOUNTS%' === 'true') t = 'light';
         var splash = document.getElementById('initial-splash-overlay');
-        if (splash && t === 'dark') { splash.style.background = '#1a1917'; }
+        if (splash && t === 'dark') { splash.style.background = '#121618'; }
       } catch(e) {}
     })();
   </script>

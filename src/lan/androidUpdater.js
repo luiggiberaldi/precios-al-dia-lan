@@ -96,7 +96,7 @@ export function getAndroidUpdaterApi() {
         if (checkInFlight) return checkInFlight;
         checkInFlight = (async () => {
             const currentVersion = await readInstalledVersion();
-            emit({ status: 'checking', error: null, lastCheckedAt: new Date().toISOString() });
+            emit({ status: 'checking', error: null, needsDownload: false, lastCheckedAt: new Date().toISOString() });
 
             try {
                 const resp = await fetch(GITHUB_RELEASES_LATEST_URL, {
@@ -158,8 +158,10 @@ export function getAndroidUpdaterApi() {
 
     const installNow = async () => {
         if (!downloadedFilePath) {
+            emit({ needsDownload: true, error: 'Aún no se ha descargado el archivo.' });
             return { ok: false, error: 'Aún no se ha descargado el archivo.' };
         }
+        emit({ error: null });
         try {
             const res = await NativeAppUpdater.installApk({ filePath: downloadedFilePath });
             if (res?.needsPermission) {
@@ -168,9 +170,12 @@ export function getAndroidUpdaterApi() {
                 });
                 return { ok: false, needsPermission: true };
             }
+            if (!res?.ok) emit({ error: 'No se pudo abrir el instalador de Android.' });
             return { ok: Boolean(res?.ok) };
         } catch (err) {
-            emit({ error: err?.message || 'No se pudo abrir el instalador de Android.' });
+            const needsDownload = err?.code === 'APK_NOT_FOUND';
+            if (needsDownload) downloadedFilePath = null;
+            emit({ needsDownload, error: err?.message || 'No se pudo abrir el instalador de Android.' });
             return { ok: false, error: err?.message };
         }
     };

@@ -7,7 +7,7 @@
  * desbordes horizontales y el estado final persistido en IndexedDB.
  *
  * No es un spec de regresión de un caso: es un barrido. Cada flujo registra su
- * resultado con `record()` y al final se escribe `test-results/auditoria-flujos.json`.
+ * resultado con `record()` y se adjunta a cada prueba.
  *
  * Ejecutar: bunx playwright test tests/e2e/auditoria-flujos.e2e.spec.js
  */
@@ -23,13 +23,13 @@ test.use({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true
 // Reintentos SOLO para este barrido: vite compila los chunks lazy al primer
 // acceso y recarga la página cuando descubre dependencias nuevas, lo que puede
 // abortar un flujo a mitad. El reintento corre con el grafo ya caliente.
-test.describe.configure({ mode: 'serial', retries: 1 });
+test.describe.configure({ mode: 'default', retries: 1 });
 
 // Las vistas son lazy y en dev cada chunk se compila al primer acceso; los
 // primeros montajes de Inventario pueden tardar >60 s bajo carga del runner.
 test.setTimeout(120_000);
 
-test.afterAll(() => writeAuditReport());
+test.afterEach(({ page: _page }, testInfo) => writeAuditReport(testInfo));
 
 // ── Helpers de interacción (mismos patrones que el arnés del checkout) ──────
 const usdAmountInput = (page) =>
@@ -153,7 +153,7 @@ test('F3 cliente nuevo + venta fiada + abono', async ({ page }) => {
 
     // Clientes → alta por UI (así el fiado no depende de un cliente sembrado).
     await goTo(page, 'clientes');
-    await page.locator('button:has-text("Nuevo Contacto")').first().click();
+    await page.locator('button:has-text("Nuevo Cliente"):visible').first().click();
     await page.getByPlaceholder('Ej. María Pérez').fill('Pedro E2E');
     await page.getByRole('button', { name: /Guardar Cliente/ }).click();
 
@@ -192,12 +192,11 @@ test('F3 cliente nuevo + venta fiada + abono', async ({ page }) => {
     record('F3 cliente nuevo + venta fiada + abono', 'ok',
         `fiado $3 persistido: deuda del cliente en $3 y 1 movimiento VENTA_FIADA en el ledger`);
 
-    // Clientes → detalle → Ajustar Cuenta (abono en Bs: 3 × 40 = 120).
+    // Clientes → detalle → Registrar Abono (3 × 40 = 120 Bs).
     await goTo(page, 'clientes');
     await page.getByPlaceholder('Buscar cliente...').fill('Pedro');
     await page.getByText('Pedro E2E').first().click();
-    await expect(page.getByText('Ajustar Cuenta')).toBeVisible({ timeout: 10_000 });
-    await page.getByText('Ajustar Cuenta').click();
+    await page.getByRole('button', { name: 'Registrar Abono' }).click({ timeout: 10_000 });
     await page.locator('input[type="number"]').first().fill('120');
     await page.getByRole('button', { name: /^Abonar / }).click();
 
@@ -249,7 +248,8 @@ test('F3b fiado a cliente con saldo a favor', async ({ page }) => {
     const ledger = await readIdb(page, 'bodega_customer_ledger_v1');
     const mov = ledger.find(m => m.type === 'VENTA_FIADA');
 
-    record('F3b fiado a cliente con saldo a favor', 'finding',
+    expect(juan).toMatchObject({ deuda: 0, favor: 15.5 });
+    record('F3b fiado a cliente con saldo a favor', 'ok',
         `el fiado de $3 NO aparece como deuda: el saldo a favor bajó de $18,50 a $${juan.favor} y la deuda quedó en $${juan.deuda} (la cartera es neta; el ledger sí registra el movimiento y el recibo ya lo explica con «Saldo a favor aplicado»)`, 
         { deuda: juan.deuda, favor: juan.favor, ledgerBalanceAfter: mov?.balanceAfterUsd, ledgerType: mov?.type });
     await auditOverflow(page, 'F3b fiado a cliente con saldo a favor', 'Vender');
@@ -276,11 +276,8 @@ test('F4 cesta viva al cambiar el precio del producto', async ({ page }) => {
     // que se filtra por búsqueda y se pulsa el lápiz de la única tarjeta visible.
     const busquedaInventario = await goToCatalogoYEsperar(page);
     await busquedaInventario.fill('Cafe E2E');
-    // La tarjeta del producto expone [Imprimir | Editar | Eliminar]: el botón de
-    // editar es el hermano inmediato de «Imprimir Etiqueta».
-    await page.locator('button[title="Imprimir Etiqueta"]').first()
-        .locator('xpath=following-sibling::button[1]').click();
-    const priceInput = page.getByRole('spinbutton', { name: /Precio USD/i }).first();
+    await page.getByRole('button', { name: 'Editar Cafe E2E', exact: true }).click();
+    const priceInput = page.getByRole('spinbutton', { name: /Precio USD|Precio de Venta/i }).first();
     await expect(priceInput).toBeVisible({ timeout: 10_000 });
     await priceInput.fill('4');
     await page.getByRole('button', { name: /Actualizar Producto|Guardar Producto/ }).first().click();
@@ -321,7 +318,8 @@ test('F5 inventario: alta de producto y persistencia', async ({ page }) => {
     await goTo(page, 'catalogo');
     await page.getByRole('button', { name: 'Nuevo' }).first().click();
     await page.getByPlaceholder('Ej: Harina PAN 1kg').fill('Producto Auditoria E2E');
-    await page.getByRole('spinbutton', { name: /Precio USD/i }).first().fill('7.25');
+    await page.getByRole('spinbutton', { name: /Precio USD|Precio de Venta/i }).first().fill('7.25');
+    await page.getByRole('spinbutton', { name: /Existencia Inicial/ }).fill('5');
     await page.getByRole('button', { name: /Guardar Producto|Actualizar Producto/ }).first().click();
 
     await expect.poll(async () => {
@@ -408,17 +406,20 @@ test('F7 cierre de caja completo', async ({ page }) => {
     await page.getByRole('button', { name: 'Cerrar Caja' }).click();
     await expect(page.getByRole('heading', { name: 'Cierre de Caja' })).toBeVisible({ timeout: 10_000 });
     await page.getByRole('button', { name: /Continuar al Conteo/ }).click();
-    await expect(page.getByRole('heading', { name: 'Conteo Fisico' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Conteo Físico' })).toBeVisible();
 
     // Coherencia del arqueo: apertura $100 + venta $2 en efectivo = $102.
     const esperadoUsd = page.getByText(/Sistema espera:/).first();
     await expect(esperadoUsd).toBeVisible();
     const textoEsperado = (await esperadoUsd.textContent()) || '';
     const esperaBsText = ((await page.getByText(/Sistema espera:/).nth(1).textContent()) || '');
+    expect(textoEsperado).toContain('$102.00');
+    expect(esperaBsText).toContain('4.000,00 Bs');
 
     const inputs = page.locator('input[type="number"][placeholder="0.00"]');
     await inputs.nth(0).fill('102');
-    await inputs.nth(1).fill('4080');
+    // La venta se cobró en dólares. No sumar su equivalente también en Bs.
+    await inputs.nth(1).fill('4000');
     await page.getByRole('button', { name: /Calcular/ }).click();
     await expect(page.getByRole('button', { name: /Confirmar Cierre/ })).toBeVisible();
     await page.getByRole('button', { name: /Confirmar Cierre/ }).click();
@@ -484,11 +485,11 @@ test('F8 ajustes: secciones y flags', async ({ page }) => {
     }
 
     await page.getByRole('tab', { name: 'Ventas', exact: true }).first().click();
-    await page.waitForTimeout(500);
-    for (const flag of ['Fiados y cobranzas en el reporte', 'Cesta viva', 'Recalcular deudas desde el historial']) {
-        const visible = await page.getByText(flag, { exact: true }).count();
-        record('F8 ajustes: secciones y flags', visible > 0 ? 'ok' : 'finding',
-            `flag «${flag}» ${visible > 0 ? 'presente' : 'AUSENTE'} en Configuración → Ventas`);
+    const salesTabs = page.getByRole('tablist', { name: 'Subsecciones de Ventas' });
+    for (const name of ['Terminal & Cobro', 'Caja & Pagos', 'Políticas & Crédito', 'Ticketera & Hardware']) {
+        const tab = salesTabs.getByRole('tab', { name, exact: true });
+        await tab.click();
+        await expect(tab).toHaveAttribute('aria-selected', 'true');
     }
     record('F8 ajustes: secciones y flags', secciones >= 4 ? 'ok' : 'finding', `${secciones}/5 secciones de Ajustes abiertas`);
     closeFlow(log, 'F8 ajustes: secciones y flags');
@@ -595,7 +596,7 @@ test('F11 gasto interno afecta el arqueo de caja', async ({ page }) => {
     await page.getByRole('button', { name: /Insumos/ }).first().click();
     await page.getByRole('button', { name: 'Bs Bolívares' }).click();
     await page.getByPlaceholder('0.00').last().fill('200');
-    await page.getByRole('button', { name: /Registrar Gasto de Caja Chica/ }).click();
+    await page.getByRole('button', { name: 'Registrar salida de gaveta' }).click();
 
     await expect.poll(async () => {
         const sales = await readIdb(page, 'bodega_sales_v1');
@@ -608,11 +609,11 @@ test('F11 gasto interno afecta el arqueo de caja', async ({ page }) => {
         `gasto «${gasto.description}» registrado: -$${Math.abs(gasto.totalUsd)} (Bs ${Math.abs(gasto.totalBs)})`,
         { methodId: gasto.payments?.[0]?.methodId, afectaCaja: gasto.afectaCaja });
 
-    // El arqueo del cierre debe descontar el gasto: 100 - 5 = 95 USD y 4000 - 200 = 3800 Bs.
+    // La salida en bolívares debe descontarse solo del efectivo en esa moneda.
     await page.getByRole('button', { name: 'Cerrar Caja' }).click();
     await expect(page.getByRole('heading', { name: 'Cierre de Caja' })).toBeVisible({ timeout: 10_000 });
     await page.getByRole('button', { name: /Continuar al Conteo/ }).click();
-    await expect(page.getByRole('heading', { name: 'Conteo Fisico' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Conteo Físico' })).toBeVisible();
 
     // El gasto se pagó en Bs: solo baja el bolsillo de Bs (4.000 → 3.800). El
     // bolsillo de dólares queda intacto (100): el dinero sale del cajón en la
@@ -625,6 +626,7 @@ test('F11 gasto interno afecta el arqueo de caja', async ({ page }) => {
     record('F11 gasto interno afecta el arqueo de caja', correcto ? 'ok' : 'finding',
         `arqueo tras gasto de Bs 200: ${limpiar(esperaUsd)} en USD y Bs ${limpiar(esperaBs)} (esperado: bolsillo USD intacto en $100.00 y el de Bs de 4.000 → 3.800)`,
         { esperadoUsd: esperaUsd.trim(), esperadoBs: esperaBs.trim() });
+    expect(correcto, 'el gasto en Bs conserva los dólares y descuenta Bs 200').toBe(true);
     closeFlow(log, 'F11 gasto interno afecta el arqueo de caja');
 });
 
@@ -767,7 +769,7 @@ test('F13 lente de fiados del mes en Clientes', async ({ page }) => {
     await page.getByRole('button', { name: /Fiados del mes/ }).click();
     await expect(page.locator('div[data-view="clientes"]').getByText('Juan E2E').first()).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText(/Fiado este mes/).first()).toBeVisible();
-    await expect(page.getByText(/Crédito extendido este mes/)).toBeVisible();
+    await expect(page.getByText('Fiado este mes: $3.00', { exact: true }).first()).toBeVisible();
 
     // Consistencia con la cartera neta: «Con Deuda» NO lo muestra.
     await page.getByRole('button', { name: /Con Deuda/ }).click();
@@ -777,6 +779,7 @@ test('F13 lente de fiados del mes en Clientes', async ({ page }) => {
     const cartera = await readIdb(page, 'bodega_customers_v1');
     const juanCartera = cartera?.find(c => c.name === 'Juan E2E');
     const lenteIntacto = Math.abs((juanCartera?.favor || 0) - 15.5) < 0.001 && (juanCartera?.deuda || 0) === 0;
+    expect(lenteIntacto, 'consultar fiados conserva el saldo a favor y la deuda').toBe(true);
 
     record('F13 lente de fiados del mes en Clientes', 'ok',
         `chip «Fiados del mes» muestra a Juan con fiado de $3 (deuda neta $0, favor $15,50); «Con Deuda» no lo muestra; cartera intacta (${lenteIntacto ? 'favor 15,50, deuda 0' : 'INESPERADO: ' + JSON.stringify(juanCartera)})`);

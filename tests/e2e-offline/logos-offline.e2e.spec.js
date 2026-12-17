@@ -30,6 +30,18 @@ const CASES = [
     { name: 'celular', width: 390, height: 844, theme: 'light' },
 ];
 
+test('el icono de Apple declarado en la página abre sin internet', async ({ page, context }) => {
+    await seedAudit(page);
+    await openOnlineThenOffline(page, context);
+    const width = await page.locator('link[rel="apple-touch-icon"]').evaluate(async link => {
+        const image = new Image();
+        image.src = link.href;
+        await image.decode();
+        return image.naturalWidth;
+    });
+    expect(width).toBeGreaterThan(0);
+});
+
 for (const c of CASES) {
     test(`sin internet no hay imágenes rotas en el inicio (${c.name})`, async ({ page, context }) => {
         await page.setViewportSize({ width: c.width, height: c.height });

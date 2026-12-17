@@ -8,15 +8,13 @@
  *   - respuestas locales >= 400,
  *   - desbordes horizontales a 360 px (app mobile-first),
  *   - diálogos nativos aceptados por el test,
- * y un registro acumulado que se escribe en `test-results/auditoria-flujos.json`.
+ * y un registro que se adjunta a cada prueba.
  *
  * El spec de auditoría usa `record()` para dejar el resultado de cada flujo y
  * `writeAuditReport()` al final.
  */
 
 import { expect } from '@playwright/test';
-import fs from 'node:fs';
-import path from 'node:path';
 import {
     SEED_INDEXEDDB_SNIPPET,
     SEED_LOCALSTORAGE_SNIPPET,
@@ -35,26 +33,11 @@ export function record(flow, status, detail, evidence = null) {
     console.log(`${icon} [${flow}] ${detail}${evidence ? `\n      ↳ ${JSON.stringify(evidence)}` : ''}`);
 }
 
-export function writeAuditReport() {
-    const dir = path.resolve('test-results');
-    fs.mkdirSync(dir, { recursive: true });
-    const file = path.join(dir, 'auditoria-flujos.json');
-
-    // Merge con corridas previas (la auditoría se puede ejecutar por flujos con
-    // --grep) sin duplicar filas: clave única = flujo + detalle.
-    let previas = [];
-    try {
-        previas = JSON.parse(fs.readFileSync(file, 'utf8'));
-        if (!Array.isArray(previas)) previas = [];
-    } catch { previas = []; }
-
-    const key = (row) => `${row.flow}::${row.detail}`;
-    const vistos = new Set(previas.map(key));
-    const nuevas = AUDIT_LOG.filter(row => !vistos.has(key(row)));
-    const merged = [...previas, ...nuevas];
-
-    fs.writeFileSync(file, JSON.stringify(merged, null, 2));
-    console.log(`\n[e2e-audit] +${nuevas.length} filas (${merged.length} en total) → ${file}`);
+export async function writeAuditReport(testInfo) {
+    await testInfo.attach('auditoria-flujo', {
+        body: JSON.stringify({ status: testInfo.status, retry: testInfo.retry, events: AUDIT_LOG.splice(0) }, null, 2),
+        contentType: 'application/json',
+    });
 }
 
 // ── Colectores de evidencia ───────────────────────────────────────────────

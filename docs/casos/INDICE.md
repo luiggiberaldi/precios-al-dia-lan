@@ -36,6 +36,7 @@ Un caso es un trabajo grande (varios archivos, visible para el usuario, o que to
 | [CASO-019](CASO-019-rendimiento-anual-victorias-rapidas.md) | Rendimiento sostenido a 1 año (5 victorias rápidas) | 2026-12-06 | Verificado | Numeración `O(1)` (`035`), índices + `cash_day_summary` acotado, `VACUUM ANALYZE` semanal, sin copia sombra/listener duplicado en cobro, respaldos `.json.gz` restaurables hasta 200 MB y Supervisor Web condicional (`003`). |
 | [CASO-020](CASO-020-arranque-buscador-paginacion-reportes.md) | Arranque más liviano, buscador instantáneo y paginación en Reportes | 2026-12-06 | Verificado | Carga diferida de `html5-qrcode`, `jspdf` y `html2canvas`, buscador `WeakMap`, caché LRU de fotos (400), paginación en Cierres/Gastos/Compras, gráfico mensual >45 días y fin de respaldo duplicado IDB en LAN. |
 | [CASO-021](CASO-021-super-buscador-hibrido-fotos.md) | Super-Buscador Híbrido de Fotos (Tiendas VE + Barcode + Cloudflare + Supervisor) | 2026-12-07 | Verificado | Motor único `imageSearchCore.mjs` con Farmatodo/Locatel/InstaMarket/TuttoFarma/OpenFoodFacts/DuckDuckGo/Bing, búsqueda por código de barras, reintento simplificado, `/api/search-image` en `worker.js`, `Auto-foto` activo en Supervisor móvil y Vista Compacta en Turquesa ≥44px. |
+| [CASO-022](CASO-022-correcciones-android-pwa-pruebas.md) | Actualización Android, icono de Apple y pruebas de caja | 2026-12-16 | Aplicado | Reintento y aviso de errores en Android, icono web sin internet y recorridos independientes. |
 
 ## Antes de la ley
 

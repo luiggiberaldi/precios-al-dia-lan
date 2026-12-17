@@ -61,6 +61,9 @@ Cada error encontrado va aquí, con su solución. Reglas en [LEY-DOCUMENTACION.m
 | ERR-053 | `/lan/rpc/:fn` degradaba tokens expirados a `anon` (HTTP 200) en vez de responder HTTP `401` como `/lan/query` | 2026-12-03 | Resuelto | CASO-017 |
 | ERR-054 | Anular offline un fiado offline desde sesión de cajero dejaba deuda fantasma y trababa la cola de cartera en `42501` | 2026-12-03 | Resuelto | CASO-017 |
 | ERR-055 | En PWA Supervisor, pulsar Editar/Nuevo producto dejaba pantalla blanca (`Rendered more hooks`) y mostraba logo azul viejo en pantallas grandes | 2026-12-10 | Resuelto | — |
+| ERR-056 | Al volver del instalador Android se bloquean Instalar y Más tarde | 2026-12-16 | Abierto | CASO-022 |
+| ERR-057 | Falta el icono de Apple solicitado sin red en la PWA | 2026-12-16 | Abierto | — |
+| ERR-058 | La prueba sin internet esperaba una caja abierta en la pantalla de conexión | 2026-12-16 | Resuelto | — |
 
 ERR-004 a ERR-006 se reconstruyeron desde informes ya existentes; el detalle completo está en esos informes. ERR-001 a ERR-003 se arreglaron y guardaron el 2026-11-13 (commit «fix(caja): …», ver CASO-002).
 
@@ -634,3 +637,26 @@ ERR-004 a ERR-006 se reconstruyeron desde informes ya existentes; el detalle com
 - **Causa:** `SupervisorLanProductModal.jsx` declaraba dos `useCallback` (`handleAutoSearchImage` y `handleSelectImage`) **después** de `if (!isOpen) return null;`, violando la regla de hooks de React al abrirse el modal. `NubeOwnerDashboard.jsx` era el último archivo con referencia a `logo-lan-mark.png`.
 - **Solución:** se movieron ambos `useCallback` antes del `if (!isOpen) return null;`, se corrigió `costCop={costCop}`, se reemplazó `logo-lan-mark.png`/`logo-lan-mark-dark.png` por `./logo.png`/`./logodark.png` (turquesa oficial `CASO-018`) y se ajustó el badge `Sin señal` con `connectionLost` para evitar falsos positivos en local.
 - **Cómo comprobarlo:** abrir *Productos → Editar* en la PWA de Supervisor (abre el modal sin pantalla blanca) y verificar el logo turquesa en pantalla ancha.
+
+## ERR-056 — Android bloquea los dos botones al volver del instalador
+
+- **Estado:** Abierto
+- **Fecha:** 2026-12-16
+- **Dónde:** `src/lan/LanUpdateBanner.jsx`, `AppUpdaterPlugin.java`.
+- **Cómo comprobarlo:** con una descarga preparada, tocar Instalar y cancelar en el instalador. Se reprodujo en el componente simulando la vuelta, falta confirmar en un dispositivo. El aviso ocupa toda la pantalla.
+- **Causa:** Android confirma que abrió el instalador. La aplicación interpreta esa respuesta como si fuera a reiniciarse y mantiene los controles desactivados.
+- **Solución temporal:** el arreglo local reactiva los controles cuando Android abre el instalador. El aviso muestra errores y ofrece descargar otra copia si falta el archivo. Pasaron las pruebas simuladas. Falta comprobar la cancelación y el reintento con un teléfono antes de cerrar esta ficha.
+
+## ERR-057 — Icono de Apple sin red
+
+- **Estado:** Abierto
+- **Fecha:** 2026-12-16
+- **Cómo comprobarlo:** cargar la PWA LAN 2.3.55, esperar que guarde los recursos, apagar el servidor y pedir la ruta de Apple de `index.html`. Falla `/apple-touch-icon-180x180.png` y responde 200 la copia idéntica `/apple-touch-icon.png`.
+- **Solución temporal:** `index.html` ya apunta a `/apple-touch-icon.png` y `tests/pwaAssets.test.js` revisa también `index.html`. Pasaron `pwaAssets.test.js` (3/3), `test:e2e:offline` (7/7) y la verificación del build LAN en `vite preview` con el servidor apagado (`180×180` + manifiesto). Falta confirmar visualmente en Safari de un iPhone físico al añadir a Inicio antes de cerrar esta ficha.
+
+## ERR-058 — Las pruebas sin internet no llegaban al inicio
+
+- **Estado:** Resuelto
+- **Fecha:** 2026-12-16
+- **Causa:** la compilación de prueba pedía conectarse a una caja principal. Los datos de prueba pertenecen a una caja independiente.
+- **Solución:** seleccionar caja independiente solo en `playwright.offline.config.js`. La prueba LAN se hizo aparte. Pasaron las seis pruebas de `bun run test:e2e:offline --workers=1`.

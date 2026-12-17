@@ -30,12 +30,12 @@ const IMAGE_REF = /['"`](?:\.?\/)?([\w.-]+\.(?:png|jpe?g|webp|svg|ico|gif))['"`]
 
 function imagesUsedByApp() {
     const used = new Map();
-    for (const file of listFiles(SRC)) {
+    for (const file of [...listFiles(SRC), path.join(ROOT, 'index.html')]) {
         if (file.includes(`${path.sep}remotion${path.sep}`)) continue; // videos de marketing, no la app
         const text = fs.readFileSync(file, 'utf8');
         for (const m of text.matchAll(IMAGE_REF)) {
             const name = m[1];
-            if (!fs.existsSync(path.join(PUBLIC, name))) continue; // no es un archivo de public/
+            if (file !== path.join(ROOT, 'index.html') && !fs.existsSync(path.join(PUBLIC, name))) continue;
             if (!used.has(name)) used.set(name, path.relative(ROOT, file));
         }
     }

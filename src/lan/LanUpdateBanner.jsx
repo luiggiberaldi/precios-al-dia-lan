@@ -71,6 +71,7 @@ export default function LanUpdateBanner() {
     if (!updater || !state) return null;
 
     const currentVersion = state.currentVersion || import.meta.env.VITE_APP_VERSION || '1.0.0';
+    const isAndroid = state.platform === 'android';
 
     // 1. Interfaz modal principal cuando hay una actualización descargada y lista para instalar
     if (state.status === 'downloaded' && !laterMinimized) {
@@ -129,10 +130,13 @@ export default function LanUpdateBanner() {
                         <p className="text-[11px] text-slate-500 dark:text-slate-400 flex items-start gap-1.5 leading-snug">
                             <ShieldCheck size={14} className="text-emerald-600 shrink-0 mt-0.5" />
                             <span>
-                                Al instalar ahora se reiniciará la app un momento. Tus ventas, inventario y clientes no se pierden; si prefieres, puedes seguir cobrando y aplicarla más tarde o al cerrar el programa.
+                                {isAndroid
+                                    ? 'Android abrirá el instalador. También puedes posponer la actualización y seguir cobrando.'
+                                    : 'Al instalar, la app se reiniciará. Puedes seguir cobrando y aplicar la actualización más tarde o al cerrar el programa.'}
                             </span>
                         </p>
 
+                        {state.error && <p role="alert" className="text-xs font-semibold text-red-700 dark:text-red-300">{state.error}</p>}
                         <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
                             <button
                                 type="button"
@@ -141,8 +145,10 @@ export default function LanUpdateBanner() {
                                 onClick={async () => {
                                     setInstalling(true);
                                     try {
-                                        const res = await updater.installNow?.();
-                                        if (!res?.ok) setInstalling(false);
+                                        const res = state.needsDownload
+                                            ? await updater.checkNow?.()
+                                            : await updater.installNow?.();
+                                        if (isAndroid || !res?.ok) setInstalling(false);
                                     } catch {
                                         setInstalling(false);
                                     }
@@ -150,7 +156,7 @@ export default function LanUpdateBanner() {
                                 className="flex-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-black py-3 px-4 flex items-center justify-center gap-2 shadow-lg shadow-emerald-600/20"
                             >
                                 {installing ? <Loader2 size={15} className="animate-spin" /> : <RefreshCw size={15} />}
-                                Instalar ahorita (reiniciar)
+                                {state.needsDownload ? 'Descargar de nuevo' : isAndroid ? 'Abrir instalador' : 'Instalar ahorita (reiniciar)'}
                             </button>
                             <button
                                 type="button"
@@ -179,7 +185,7 @@ export default function LanUpdateBanner() {
                 <Download size={16} className="text-emerald-600 shrink-0" />
                 <div className="text-xs">
                     <p className="font-black text-slate-800 dark:text-white">v{state.availableVersion} lista</p>
-                    <p className="text-[10px] text-slate-400">Se instalará al cerrar o cuando elijas</p>
+                    <p className="text-[10px] text-slate-400">{isAndroid ? 'Instala cuando te convenga' : 'Se instalará al cerrar o cuando elijas'}</p>
                 </div>
                 <button
                     type="button"

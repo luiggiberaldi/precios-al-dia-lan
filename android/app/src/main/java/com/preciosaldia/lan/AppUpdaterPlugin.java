@@ -139,7 +139,7 @@ public class AppUpdaterPlugin extends Plugin {
         }
         File file = new File(filePath);
         if (!file.exists()) {
-            call.reject("El archivo de actualización ya no existe. Intenta descargar de nuevo.");
+            call.reject("El archivo de actualización ya no existe. Descárgalo de nuevo.", "APK_NOT_FOUND");
             return;
         }
 

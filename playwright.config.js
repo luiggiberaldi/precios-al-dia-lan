@@ -36,6 +36,7 @@ export default defineConfig({
             VITE_SUPERVISOR_REMOTE_SALES_ENABLED: 'true',
             VITE_NUBE_ACCOUNTS: 'false',
             VITE_LAN_MODE: 'false',
+            VITE_E2E_CHAT_ASSISTANT: 'true',
         },
     },
 });

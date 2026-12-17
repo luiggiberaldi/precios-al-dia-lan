@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { navTab } from './helpers/auditHarness.js';
 import {
     SEED_INDEXEDDB_SNIPPET,
     SEED_LOCALSTORAGE_SNIPPET,
@@ -23,6 +24,15 @@ function sse(text) {
 test.describe('Asistente (chat bot)', () => {
     test.describe.configure({ timeout: 120_000 });
 
+    test('Inicio mantiene oculto el asistente', async ({ page }) => {
+        await neutralizeExternalNetwork(page);
+        await page.addInitScript(SEED_LOCALSTORAGE_SNIPPET);
+        await page.addInitScript(SEED_INDEXEDDB_SNIPPET);
+        await page.goto('/');
+        await expect(navTab(page, 'inicio')).toBeVisible({ timeout: 30_000 });
+        await expect(page.getByTitle('Asistente Bot 2.0')).toHaveCount(0);
+    });
+
     test('responde con tabla, envía el contexto aparte y guarda el voto', async ({ page }) => {
         await neutralizeExternalNetwork(page);
         await page.addInitScript(SEED_LOCALSTORAGE_SNIPPET);
@@ -33,7 +43,7 @@ test.describe('Asistente (chat bot)', () => {
             await route.fulfill({ status: 200, contentType: 'text/event-stream', body: sse(TABLE_REPLY) });
         });
         await page.setViewportSize({ width: 390, height: 844 });
-        await page.goto('/');
+        await page.goto('/?e2e-asistente=1');
 
         // El botón flotante carga en lazy: dev puede recargar al compilar el chunk.
         const fab = page.getByTitle('Asistente Bot 2.0');
@@ -82,7 +92,7 @@ test.describe('Asistente (chat bot)', () => {
             body: JSON.stringify({ error: 'Demasiadas consultas seguidas. Espera un momento e inténtalo de nuevo.' }),
         }));
         await page.setViewportSize({ width: 390, height: 844 });
-        await page.goto('/');
+        await page.goto('/?e2e-asistente=1');
 
         const fab = page.getByTitle('Asistente Bot 2.0');
         await fab.waitFor({ state: 'visible', timeout: 60_000 });

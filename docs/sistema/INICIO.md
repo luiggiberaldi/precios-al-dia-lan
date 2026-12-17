@@ -16,6 +16,8 @@ Es la **caja registradora y red local (LAN) de una bodega venezolana**. Vende, d
 
 ## Las pantallas
 
+En Android, «Abrir instalador» abre la confirmación del sistema. Si cancelas, puedes reintentar o tocar «Más tarde» para seguir cobrando.
+
 | Pantalla (id interno) | Para qué sirve | Documento |
 |---|---|---|
 | **Inicio** (`inicio`) | Resumen del día, apertura y cierre de caja, efectivo esperado | [Cierre de caja](modulos/CIERRE-DE-CAJA.md) |

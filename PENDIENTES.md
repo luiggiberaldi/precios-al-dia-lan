@@ -31,6 +31,8 @@
 | P-021 | Seguridad LAN: `/lan/pairing/claim` no limita intentos y entrega una sesión de dueño; las sesiones de dueño en `lan_auth.sessions` no vencen. Limitar intentos, anular códigos vivos al acertar y agregar vencimiento | [Auditoría de flujos](docs/auditorias/AUDITORIA-FLUJOS-2026-11-30.md) A-01, A-02 | Hecho (2026-11-30) · CASO-010, bitácora · ver Hechos |
 | P-022 | Seguridad LAN: el pasaporte sin conexión trae las huellas del PIN de dueño y administradores (SHA-256 con 1000 vueltas, se descifran en minutos). Mandar solo las de quien opera la caja | [Auditoría de flujos](docs/auditorias/AUDITORIA-FLUJOS-2026-11-30.md) A-03 | Hecho (2026-11-30) · CASO-010, bitácora · ver Hechos |
 | P-023 | Licencia LAN: `applyOfflineLicenseToken` no compara el token con el negocio ni con el `lan_id`; sin `expiresAt` no vence. Atar el token al servidor (también cambia la Estación Maestra) | [Auditoría de flujos](docs/auditorias/AUDITORIA-FLUJOS-2026-11-30.md) A-04 | Hecho (2026-11-30) · CASO-010, bitácora · ver Hechos |
+| P-024 | Desbloquear el aviso de actualización en Android y verificar en teléfono | ERR-056 | Pendiente |
+| P-025 | Unificar el icono de Apple y verificarlo sin red | ERR-057 | Pendiente |
 
 ---
 
@@ -108,3 +110,11 @@ No eran pruebas rotas: señalaban dos problemas reales. Bitácora del 2026-11-15
 ### P-021, P-022 y P-023 · Seguridad y licencia LAN de la auditoría de flujos — Hecho (2026-11-30)
 
 Corregidos A-01 a A-07, A-09 y A-10 de [AUDITORIA-FLUJOS-2026-11-30.md](docs/auditorias/AUDITORIA-FLUJOS-2026-11-30.md). Detalle en [CASO-010](docs/casos/CASO-010-correcciones-auditoria-flujos.md), ERR-018 a ERR-026 y la bitácora del 2026-11-30. A-08 (anular sin conexión) queda por diseño. Falta: que la Estación Maestra emita las licencias LAN con `accountId` (o `lanId`) y `expiresAt`, y probar en equipos reales.
+
+## P-024 · Actualización de Android
+
+El arreglo local pasó las pruebas simuladas. Comprobar en un teléfono que después de cancelar se pueda instalar de nuevo o continuar vendiendo con Más tarde. Ver ERR-056.
+
+## P-025 · Icono de Apple
+
+Comprobar que la ruta que pide la página abre con el servidor apagado y que la prueba revisa el archivo de inicio. Ver ERR-057.
