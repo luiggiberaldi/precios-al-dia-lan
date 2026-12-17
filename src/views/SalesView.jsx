@@ -52,6 +52,7 @@ import { usePermissions, PERMISSIONS } from '../hooks/usePermissions';
 import { readRbacConfig } from '../security/rbacConfig';
 import PermissionPinPrompt from '../components/security/PermissionPinPrompt';
 import HoldsModal from '../components/Sales/HoldsModal';
+import BarcodeCameraModal from '../components/Products/BarcodeCameraModal';
 
 import ConfirmModal from '../components/ConfirmModal';
 import Confetti from '../components/Confetti';
@@ -77,6 +78,7 @@ export default function SalesView({ triggerHaptic, isActive }) {
     const [showConfetti, setShowConfetti] = useState(false);
     const [showClearCartConfirm, setShowClearCartConfirm] = useState(false);
     const [showCustomAmountModal, setShowCustomAmountModal] = useState(false);
+    const [showCameraScanner, setShowCameraScanner] = useState(false);
     const [stockRescueProduct, setStockRescueProduct] = useState(null);
     const [isRescuingStock, setIsRescuingStock] = useState(false);
     const [quickCreateQuery, setQuickCreateQuery] = useState(null); // string | null
@@ -1240,6 +1242,7 @@ export default function SalesView({ triggerHaptic, isActive }) {
                                         weightPending={weightPending} setWeightPending={setWeightPending}
                                         copEnabled={copEnabled} copPrimary={copPrimary} tasaCop={tasaCop}
                                         onQuickCreateProduct={canEditProducts ? (q) => setQuickCreateQuery(q || '') : null}
+                                        onOpenCameraScan={() => { triggerHaptic?.(); setShowCameraScanner(true); }}
                                     />
                                 </div>
 
@@ -1893,6 +1896,18 @@ export default function SalesView({ triggerHaptic, isActive }) {
                     else downloadPayrollReceiptPdf(data);
                 }}
             />
+
+            {/* Camera Barcode Scanner Modal */}
+            {showCameraScanner && (
+                <BarcodeCameraModal
+                    isOpen={showCameraScanner}
+                    onScan={(code) => {
+                        setShowCameraScanner(false);
+                        if (code) handlePasteBarcode(code);
+                    }}
+                    onClose={() => setShowCameraScanner(false)}
+                />
+            )}
 
             {/* Holds Modal */}
             {showHoldsModal && (

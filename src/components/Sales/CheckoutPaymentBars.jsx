@@ -2,6 +2,9 @@ import React, { useEffect, useState } from 'react';
 import { Zap, Wallet, DollarSign, Banknote, Coins } from 'lucide-react';
 import { formatBs } from '../../utils/calculatorUtils';
 import { PAYMENT_ICONS, ICON_COMPONENTS } from '../../config/paymentMethods';
+import { sumR } from '../../utils/dinero';
+
+const QUICK_USD_BILLS = [5, 10, 20, 50, 100];
 
 const SECTION_STYLES = {
     USD: {
@@ -169,6 +172,41 @@ export default function CheckoutPaymentBars({
                         {mobileMethods.map(method => (
                             <PaymentBar key={method.id} method={method} styles={mobileStyles} {...barProps} />
                         ))}
+                        {mobileCurrency === 'USD' && (() => {
+                            const cashUsdMethod = mobileMethods.find(m => m.id === 'efectivo_usd') || mobileMethods[0];
+                            if (!cashUsdMethod) return null;
+                            const currentVal = Number(barValues[cashUsdMethod.id]) || 0;
+                            return (
+                                <div className="mt-3 pt-2.5 border-t border-emerald-200/70 dark:border-emerald-900/50">
+                                    <div className="flex items-center justify-between mb-1.5">
+                                        <span className="text-[10px] font-black uppercase tracking-wider text-emerald-800/80 dark:text-emerald-300/80">
+                                            Billetes rápidos
+                                        </span>
+                                        {currentVal > 0 && (
+                                            <button
+                                                type="button"
+                                                onClick={() => onBarChange(cashUsdMethod.id, '')}
+                                                className="text-[11px] font-bold text-slate-500 hover:text-rose-600 px-2 py-0.5 rounded-lg"
+                                            >
+                                                Limpiar
+                                            </button>
+                                        )}
+                                    </div>
+                                    <div className="grid grid-cols-5 gap-1.5">
+                                        {QUICK_USD_BILLS.map((bill) => (
+                                            <button
+                                                key={bill}
+                                                type="button"
+                                                onClick={() => onBarChange(cashUsdMethod.id, String(sumR(currentVal, bill)))}
+                                                className="min-h-[44px] rounded-xl bg-white dark:bg-slate-900 border border-emerald-200 dark:border-emerald-800/70 text-emerald-800 dark:text-emerald-300 font-black text-xs shadow-2xs active:scale-95 transition-all"
+                                            >
+                                                +${bill}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+                            );
+                        })()}
                     </div>
                 )}
             </div>

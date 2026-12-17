@@ -75,11 +75,11 @@ export default function DashboardSummary({
                     {canEditRate && <SlidersHorizontal size={11} className="text-slate-400 shrink-0" />}
                 </button>
 
-                <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+                <div className="flex items-center gap-2 shrink-0">
                     <button
                         type="button"
                         onClick={goSell}
-                        className="flex items-center gap-1 px-2 min-[400px]:px-2.5 py-1.5 bg-brand hover:bg-brand-dark text-white rounded-xl font-extrabold text-xs shadow-sm active:scale-95 transition-all shrink-0"
+                        className="flex items-center gap-1 px-2.5 py-2 bg-brand hover:bg-brand-dark text-white rounded-xl font-extrabold text-xs shadow-sm active:scale-95 transition-all shrink-0"
                         title="Ir a Punto de Venta"
                     >
                         <ShoppingCart size={14} className="shrink-0" />
@@ -89,15 +89,18 @@ export default function DashboardSummary({
                     <SyncStatus />
 
                     {requireLogin && usuarioActivo && (
-                        <button
-                            type="button"
-                            onClick={doLogout}
-                            className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 border border-rose-200/60 dark:border-rose-900/50 flex items-center justify-center active:scale-95 shrink-0"
-                            title={`Cerrar sesión (${usuarioActivo.nombre})`}
-                            aria-label="Cerrar sesión"
-                        >
-                            <LogOut size={13} className="text-rose-500" />
-                        </button>
+                        <>
+                            <span className="h-5 w-px bg-slate-200 dark:bg-slate-700 mx-0.5 shrink-0" aria-hidden="true" />
+                            <button
+                                type="button"
+                                onClick={doLogout}
+                                className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 border border-rose-200/70 dark:border-rose-900/50 flex items-center justify-center active:scale-95 shrink-0"
+                                title={`Cerrar sesión (${usuarioActivo.nombre})`}
+                                aria-label="Cerrar sesión"
+                            >
+                                <LogOut size={14} className="text-rose-500" />
+                            </button>
+                        </>
                     )}
                 </div>
             </div>

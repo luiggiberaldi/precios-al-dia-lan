@@ -377,7 +377,7 @@ export default function CheckoutModal({
             )}
 
             {/* --- SCROLLABLE BODY --- */}
-            <div className="flex-1 overflow-y-auto overscroll-contain pb-28">
+            <div className="flex-1 overflow-y-auto overscroll-contain pb-36">
 
                 {/* En móvil el cliente se elige antes de mostrar los medios de pago. */}
                 <div className="sm:hidden px-3 pt-3">
@@ -405,7 +405,7 @@ export default function CheckoutModal({
 
                 {/* FASE 3: CASHEA PANEL — secundario, colapsado por defecto */}
                 {casheaEnabled && allowCredit && (
-                    <div className="px-3 py-2">
+                    <div className="px-3 pt-3 pb-4">
                         <button
                             type="button"
                             onClick={() => setShowMoreOptions(o => !o)}

@@ -45,7 +45,50 @@ execSync('node scripts/nube/check-no-legacy-supabase.mjs dist', { cwd: root, std
 console.log('[release] 3/4 Preparando dist-web para app.asar...');
 execSync('node scripts/lan/prepare-desktop.mjs', { cwd: root, stdio: 'inherit', env });
 
-console.log('[release] 4/4 Empaquetando y publicando release en GitHub...');
+console.log('[release] 4/5 Empaquetando y publicando release Windows en GitHub...');
 const desktopDir = path.join(root, 'desktop');
 const ebBin = path.join(desktopDir, 'node_modules', '.bin', process.platform === 'win32' ? 'electron-builder.cmd' : 'electron-builder');
 execSync(`"${ebBin}" --win --publish always`, { cwd: desktopDir, stdio: 'inherit', env });
+
+// 5/5 Si existe el APK firmado de esta versión, adjuntarlo al mismo GitHub Release
+const desktopPkg = JSON.parse(fs.readFileSync(path.join(desktopDir, 'package.json'), 'utf8'));
+const version = String(desktopPkg.version || '').trim();
+const apkName = `Precios-al-Dia-v${version}.apk`;
+const apkPath = path.join(root, 'android', 'app', 'build', 'outputs', 'apk', 'release', apkName);
+
+if (fs.existsSync(apkPath)) {
+    console.log(`[release] 5/5 Adjuntando ${apkName} al release v${version} en GitHub...`);
+    const owner = desktopPkg?.build?.publish?.[0]?.owner || 'luiggiberaldi';
+    const repo = desktopPkg?.build?.publish?.[0]?.repo || 'precios-al-dia-lan';
+    const headers = {
+        Authorization: `Bearer ${token}`,
+        Accept: 'application/vnd.github+json',
+        'User-Agent': 'PreciosAlDia-Release-Script',
+    };
+    const relRes = await fetch(`https://api.github.com/repos/${owner}/${repo}/releases/tags/v${version}`, { headers });
+    if (!relRes.ok) {
+        console.warn(`[release] Aviso: no se encontró el release v${version} (HTTP ${relRes.status}); sube el APK manualmente si hace falta.`);
+    } else {
+        const rel = await relRes.json();
+        const existing = (rel.assets || []).find((a) => a.name === apkName);
+        if (existing) {
+            await fetch(`https://api.github.com/repos/${owner}/${repo}/releases/assets/${existing.id}`, {
+                method: 'DELETE',
+                headers,
+            });
+        }
+        const uploadUrl = `https://uploads.github.com/repos/${owner}/${repo}/releases/${rel.id}/assets?name=${encodeURIComponent(apkName)}`;
+        const apkBuf = fs.readFileSync(apkPath);
+        const upRes = await fetch(uploadUrl, {
+            method: 'POST',
+            headers: { ...headers, 'Content-Type': 'application/vnd.android.package-archive' },
+            body: apkBuf,
+        });
+        if (!upRes.ok) {
+            throw new Error(`Error subiendo ${apkName} al release (HTTP ${upRes.status})`);
+        }
+        console.log(`[release] ✅ ${apkName} publicado en GitHub Releases (v${version}).`);
+    }
+} else {
+    console.log(`[release] 5/5 Sin APK local (${apkName}); solo se publicó Windows.`);
+}

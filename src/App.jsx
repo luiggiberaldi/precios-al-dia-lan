@@ -852,7 +852,7 @@ function TabButton({ id, icon, label, isActive, badgeCount, onClick, 'data-tour'
       <div className={`relative flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-full transition-all duration-300 shrink-0 ${
         isActive 
           ? 'bg-brand text-white shadow-lg shadow-brand/35 ring-2 ring-brand/35 scale-105' 
-          : 'bg-white/5 text-slate-400 hover:text-white hover:bg-white/10'
+          : 'bg-white/10 text-slate-200 hover:text-white hover:bg-white/15'
       }`}>
         {icon}
         {badgeCount > 0 && (
@@ -861,8 +861,8 @@ function TabButton({ id, icon, label, isActive, badgeCount, onClick, 'data-tour'
           </span>
         )}
       </div>
-      <span className={`w-full max-w-full truncate text-center text-[9px] xs:text-[10px] sm:text-xs tracking-tight xs:tracking-normal leading-tight transition-colors duration-200 ${
-        isActive ? 'text-white font-bold' : 'text-slate-400 group-hover:text-slate-200 font-medium'
+      <span className={`w-full max-w-full truncate text-center text-[10px] sm:text-xs tracking-tight xs:tracking-normal leading-tight transition-colors duration-200 ${
+        isActive ? 'text-white font-bold' : 'text-slate-300 group-hover:text-white font-semibold'
       }`}>
         {label}
       </span>

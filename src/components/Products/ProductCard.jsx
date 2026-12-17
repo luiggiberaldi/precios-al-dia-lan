@@ -234,11 +234,12 @@ export default function ProductCard({
     const margin = marginOverPricePercent(effectiveUsd, effectiveCostUsd);
     const catInfo = categories.find(c => c.id === p.category);
     const unitInfo = UNITS.find(u => u.id === p.unit);
+    const hasPhoto = Boolean(p.image && String(p.image).trim());
 
     return (
         <div className={`h-full bg-white dark:bg-slate-900 rounded-2xl shadow-sm border flex flex-col overflow-hidden group ${cardBorderClass} ${isSelected ? 'ring-2 ring-brand border-brand shadow-brand/20 bg-brand/5 dark:bg-brand/10' : ''}`}>
-            {/* Image */}
-            <div className="w-full h-24 lg:h-20 bg-white dark:bg-slate-900 overflow-hidden relative shrink-0">
+            {/* Image (compacta en celular cuando el producto no tiene foto) */}
+            <div className={`w-full ${hasPhoto ? 'h-24 lg:h-20' : 'h-8 sm:h-24 lg:h-20'} bg-white dark:bg-slate-900 overflow-hidden relative shrink-0`}>
                 {/* Select Checkbox */}
                 <div className="absolute top-1 left-1 z-10 w-6 h-6 flex items-center justify-center bg-white/95 dark:bg-slate-900/95 rounded">
                     <input type="checkbox" checked={isSelected} onChange={onToggleSelect} className="w-4 h-4 rounded border-slate-300 text-brand focus:ring-brand cursor-pointer shadow-sm" />
@@ -249,7 +250,7 @@ export default function ProductCard({
                     alt={p.name}
                     className="w-full h-full object-contain p-1"
                     fallbackIcon={
-                        <div className="w-full h-full flex items-center justify-center text-slate-300 dark:text-slate-600">
+                        <div className="hidden sm:flex w-full h-full items-center justify-center text-slate-300 dark:text-slate-600">
                             <Tag size={24} />
                         </div>
                     }
@@ -279,8 +280,8 @@ export default function ProductCard({
             </div>
 
             {/* Info */}
-            <div className="p-3 lg:p-2.5 flex flex-col flex-1">
-                <h3 className="font-bold text-slate-700 dark:text-slate-200 text-[13px] lg:text-[12px] leading-tight line-clamp-2 min-h-[2.45em] mb-2">{p.name}</h3>
+            <div className="p-2.5 sm:p-3 lg:p-2.5 flex flex-col flex-1">
+                <h3 className="font-bold text-slate-700 dark:text-slate-200 text-[13px] lg:text-[12px] leading-tight line-clamp-2 min-h-[2.45em] mb-1.5 sm:mb-2">{p.name}</h3>
 
                 {/* Presentaciones configuradas */}
                 {hasHierarchy && (
@@ -545,12 +546,12 @@ export default function ProductCard({
                 <button
                     type="button"
                     onClick={onPrint}
-                    className="flex-1 min-h-[44px] py-1 flex flex-col items-center justify-center gap-0.5 text-slate-600 dark:text-slate-300 hover:text-brand hover:bg-brand/10 transition-colors border-r border-slate-100 dark:border-slate-800 cursor-pointer"
+                    className="flex-1 min-h-[38px] sm:min-h-[44px] py-1 flex flex-row sm:flex-col items-center justify-center gap-1 sm:gap-0.5 text-slate-600 dark:text-slate-300 hover:text-brand hover:bg-brand/10 transition-colors border-r border-slate-100 dark:border-slate-800 cursor-pointer"
                     title="Imprimir etiqueta"
                     aria-label={`Imprimir etiqueta de ${p.name}`}
                 >
-                    <Printer size={14} />
-                    <span className="text-[9px] font-bold leading-none">Etiqueta</span>
+                    <Printer size={13} />
+                    <span className="text-[10px] sm:text-[9px] font-bold leading-none">Etiqueta</span>
                 </button>
 
                 {canViewStock && onOpenKardex && (

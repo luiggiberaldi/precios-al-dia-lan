@@ -7,7 +7,10 @@
  *     o permite ingresar la dirección IP/puerto de la Caja Principal y probar la conexión.
  */
 import { useEffect, useRef, useState } from 'react';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { Monitor, Wifi, Server, Search, CheckCircle2, ArrowRight, Loader2, ArrowLeft, Globe, Download, Smartphone } from 'lucide-react';
+
+const NativeLanDiscovery = Capacitor.isNativePlatform() ? registerPlugin('LanDiscovery') : null;
 import { NubeShell, NubeError } from '../nube/NubeScreens';
 import {
     DEFAULT_LAN_PORT,
@@ -155,14 +158,26 @@ export default function LanSetupScreen({ onConfigured, onCloudSupervisorLogin, i
         }
     };
 
+    const canDiscoverLan = Boolean(electronLan?.discoverServers || NativeLanDiscovery);
+
     const discover = async () => {
-        if (!electronLan?.discoverServers) return;
+        if (!canDiscoverLan) return;
         setBusy(true);
         setError(null);
         try {
-            const list = await electronLan.discoverServers();
-            setDiscovered(Array.isArray(list) ? list : []);
-            if (!list?.length) {
+            let list = [];
+            if (electronLan?.discoverServers) {
+                list = await electronLan.discoverServers();
+            } else if (NativeLanDiscovery) {
+                const res = await NativeLanDiscovery.discoverServers({ timeoutMs: 1200 });
+                list = Array.isArray(res?.servers) ? res.servers : [];
+            }
+            const cleanList = Array.isArray(list) ? list : [];
+            setDiscovered(cleanList);
+            if (cleanList.length === 1 && cleanList[0]?.url) {
+                setUrl((prev) => prev || cleanList[0].url);
+            }
+            if (!cleanList.length) {
                 setError('No encontramos ninguna Caja Principal automáticamente. Escribe su dirección IP abajo.');
             }
         } catch (err) {
@@ -181,10 +196,10 @@ export default function LanSetupScreen({ onConfigured, onCloudSupervisorLogin, i
             autoDiscoveredRef.current = false;
             return;
         }
-        if (autoDiscoveredRef.current || !electronLan?.discoverServers) return;
+        if (autoDiscoveredRef.current || !canDiscoverLan) return;
         autoDiscoveredRef.current = true;
         discoverRef.current?.();
-    }, [step, electronLan]);
+    }, [step, canDiscoverLan]);
 
     const connectToUrl = async (rawTarget) => {
         setBusy(true);
@@ -409,7 +424,7 @@ export default function LanSetupScreen({ onConfigured, onCloudSupervisorLogin, i
         >
             <NubeError message={error} />
 
-            {electronLan?.discoverServers && (
+            {canDiscoverLan && (
                 <div className="mb-4">
                     <button
                         type="button"

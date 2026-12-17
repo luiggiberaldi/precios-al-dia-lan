@@ -418,7 +418,7 @@ export default function SalesHistory({
                     type="text"
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
-                    placeholder="Buscar ticket, cliente, producto, vendedor, caja o monto..."
+                    placeholder="Buscar ticket, cliente o producto..."
                     className="w-full pl-9 pr-11 py-2.5 min-h-[44px] bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 rounded-xl text-xs text-slate-800 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-brand/30 dark:focus:ring-brand/20 transition-all"
                 />
                 {searchTerm && (

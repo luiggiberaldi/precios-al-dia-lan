@@ -2,6 +2,8 @@
  * Configuración de red local (LAN) para Precios al Día LAN.
  */
 
+import { getAndroidUpdaterApi } from './androidUpdater';
+
 export const LAN_PROTOCOL_VERSION = 1;
 export const DEFAULT_LAN_PORT = 47800;
 export const LAN_SERVER_URL_KEY = 'pdn_lan_server_url_v1';
@@ -34,7 +36,7 @@ export function getElectronLanApi() {
 
 export function getElectronUpdaterApi() {
     if (typeof window === 'undefined') return null;
-    return window.electronAPI?.updater || null;
+    return window.electronAPI?.updater || getAndroidUpdaterApi() || null;
 }
 
 export function getElectronPrinterApi() {

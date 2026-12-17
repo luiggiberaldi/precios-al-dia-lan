@@ -32,6 +32,9 @@ desktop/dist-web
 .env.development
 .env.production
 .env.staging
+android/keystore.properties
+*.jks
+*.keystore
 
 # Sesiones anónimas de staging reutilizadas por las pruebas (credenciales)
 .staging-test-sessions.json

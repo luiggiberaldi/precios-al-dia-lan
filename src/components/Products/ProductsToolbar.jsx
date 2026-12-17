@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { DUPLICATE_CODE_FILTER, findDuplicateCodeIndex } from '../../utils/barcodeAssign';
 import { INVENTORY_STOCK_FILTERS } from '../../utils/inventoryStockStatus';
-import { Store, Plus, Trash2, Pencil, Search, Percent, CheckSquare, Boxes, TrendingUp, DollarSign, PieChart, ChevronDown, ChevronUp, AlertTriangle, X, Wrench, GitMerge, ArrowUpDown, LayoutGrid, List, History, Sparkles, ClipboardCheck } from 'lucide-react';
+import { Store, Plus, Trash2, Pencil, Search, Percent, CheckSquare, Boxes, TrendingUp, DollarSign, PieChart, ChevronDown, ChevronUp, AlertTriangle, X, Wrench, GitMerge, ArrowUpDown, LayoutGrid, List, History, Sparkles, ClipboardCheck, ScanBarcode } from 'lucide-react';
+import BarcodeCameraModal from './BarcodeCameraModal';
 import { CATEGORY_COLORS } from '../../config/categories';
 import { useProductContext } from '../../context/ProductContext';
 import { formatBs, formatCop } from '../../utils/calculatorUtils';
@@ -49,6 +50,7 @@ const ProductsToolbar = ({
     const { inventoryFinancials, effectiveRate, copEnabled, tasaCop } = useProductContext();
     const [showFinancials, setShowFinancials] = useState(false);
     const [showMobileAlerts, setShowMobileAlerts] = useState(false);
+    const [showCameraScanner, setShowCameraScanner] = useState(false);
     const [showToolsMenu, setShowToolsMenu] = useState(false);
     // Posición fixed calculada al abrir: en móviles angostos el ancla `absolute right-0`
     // hacía que el menú de 256px se saliera del viewport por la izquierda.
@@ -658,20 +660,46 @@ const ProductsToolbar = ({
                             value={searchTerm}
                             onChange={(e) => handleSetSearchTerm(e.target.value)}
                             onKeyDown={(e) => { if (e.key === 'Enter' && onScanCode?.(searchTerm)) e.preventDefault(); }}
-                            className="w-full min-h-[44px] sm:min-h-[38px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl py-2 pl-9 pr-8 text-xs text-slate-700 dark:text-white outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand transition-all shadow-2xs placeholder:text-slate-400"
+                            className="w-full min-h-[44px] sm:min-h-[38px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl py-2 pl-9 pr-16 text-xs text-slate-700 dark:text-white outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand transition-all shadow-2xs placeholder:text-slate-400"
                         />
-                        {searchTerm && (
+                        <div className="absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center gap-0.5">
+                            {searchTerm && (
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        handleSetSearchTerm('');
+                                        triggerHaptic && triggerHaptic();
+                                    }}
+                                    className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors"
+                                    title="Limpiar búsqueda"
+                                >
+                                    <X size={13} />
+                                </button>
+                            )}
                             <button
                                 type="button"
                                 onClick={() => {
-                                    handleSetSearchTerm('');
                                     triggerHaptic && triggerHaptic();
+                                    setShowCameraScanner(true);
                                 }}
-                                className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors"
-                                title="Limpiar búsqueda"
+                                className="p-1.5 rounded-lg bg-brand/10 text-brand hover:bg-brand hover:text-white active:scale-95 transition-all"
+                                title="Escanear código con cámara"
+                                aria-label="Escanear código con cámara"
                             >
-                                <X size={13} />
+                                <ScanBarcode size={15} />
                             </button>
+                        </div>
+                        {showCameraScanner && (
+                            <BarcodeCameraModal
+                                isOpen={showCameraScanner}
+                                onScan={(code) => {
+                                    setShowCameraScanner(false);
+                                    if (!code) return;
+                                    handleSetSearchTerm(code);
+                                    onScanCode?.(code);
+                                }}
+                                onClose={() => setShowCameraScanner(false)}
+                            />
                         )}
                     </div>
 

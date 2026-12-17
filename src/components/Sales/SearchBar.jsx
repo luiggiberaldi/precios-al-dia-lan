@@ -1,5 +1,5 @@
 import { forwardRef, useState, useEffect, useRef } from 'react';
-import { Search, Mic, Package, X, Box, Keyboard, Hand, PlusCircle } from 'lucide-react';
+import { Search, Mic, Package, X, Box, Keyboard, Hand, PlusCircle, ScanBarcode } from 'lucide-react';
 import { BODEGA_CATEGORIES, CATEGORY_ICONS, CATEGORY_COLORS } from '../../config/categories';
 import { formatCop, formatUsd, getCop, getUsd } from '../../utils/calculatorUtils';
 import { mulR } from '../../utils/dinero';
@@ -55,6 +55,7 @@ const SearchBar = forwardRef(function SearchBar({
     posSearchViewMode = 'hybrid',
     onViewModeChange,
     onQuickCreateProduct = null,
+    onOpenCameraScan = null,
     canViewStock = true,
 }, ref) {
     const scrollContainerRef = useRef(null);
@@ -124,6 +125,17 @@ const SearchBar = forwardRef(function SearchBar({
                 className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl sm:rounded-2xl py-3 pl-10 sm:pl-12 pr-[140px] sm:pr-[154px] text-slate-800 dark:text-white font-medium outline-none focus:ring-2 focus:ring-emerald-500/50 shadow-inner text-sm sm:text-base transition-all" />
 
             <div className="absolute right-2 sm:right-3 top-1/2 -translate-y-1/2 flex items-center pr-1 gap-1">
+                {onOpenCameraScan && (
+                    <button
+                        type="button"
+                        onClick={onOpenCameraScan}
+                        title="Escanear código de barras con cámara"
+                        aria-label="Escanear código de barras con cámara"
+                        className="p-2 rounded-xl bg-brand/10 text-brand hover:bg-brand hover:text-white active:scale-95 transition-all shrink-0"
+                    >
+                        <ScanBarcode size={16} />
+                    </button>
+                )}
                 {/* Conmutador de modo de vista en caja */}
                 <div className="flex items-center bg-slate-200/70 dark:bg-slate-800/80 p-0.5 rounded-lg shrink-0">
                     <button

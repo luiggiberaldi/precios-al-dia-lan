@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Precios al Día</string>
+    <string name="title_activity_main">Precios al Día</string>
+    <string name="package_name">com.preciosaldia.lan</string>
+    <string name="custom_url_scheme">com.preciosaldia.lan</string>
+</resources>

@@ -1849,3 +1849,57 @@
 - `docs/sistema/FLUJOS-DEL-SISTEMA.md` y `src/nube/ownerDashboard.js`: actualiza diagramas al `2026-12-15` (IGTF 3%, código legible `C1-00035`, `caja_letter_counters`, cierre ciego blindado, freno de Gaveta Compartida, Libro de Ventas SENIAT y caja abierta para pagos a proveedor en efectivo) y elimina emojis de respaldo en categorías del Supervisor.
 - `tests/financialAuditQuickWins.test.jsx`: agrega prueba para «Dinero neto hoy» y `Margen %` en `SupervisorTodayPanel`.
 **Verificación:** Vitest (`financialAuditQuickWins`, `ownerDashboard`), ESLint en archivos tocados, `bun run docs:check` y `bun run build`. No verificado: prueba visual en celular real conectado al Supervisor por WiFi/Internet. Publicado en `v2.3.53`.
+
+
+## 2026-12-16 — Primer APK Android de prueba para Caja Móvil (Capacitor)
+
+**Contexto:** el dueño pidió generar un archivo `.apk` de prueba para ver cómo queda Precios al Día LAN como Caja Móvil en un celular o tablet Android.
+**Cambios:**
+- `capacitor.config.json`: habilita `android.allowMixedContent: true` (junto a `server.cleartext: true`) para que la app Android pueda conectarse por WiFi local (`http://192.168.x.x:47800`) a la Caja Principal sin bloqueos de contenido mixto.
+- `android/`: proyecto nativo generado con `bunx cap add android`; en `android/app/src/main/AndroidManifest.xml` se agregaron `android:usesCleartextTraffic="true"`, `ACCESS_NETWORK_STATE` y `CAMERA`, y en `android/app/build.gradle` se ajustó `versionName` a `"2.3.53"`.
+- Compilación del APK de prueba en `android/app/build/outputs/apk/debug/app-debug.apk` (23,09 MB).
+**Verificación:** `bun run build` (`vite build --mode lan`), `bunx cap add android` y `.\gradlew.bat assembleDebug` completaron con éxito (código 0) y generaron el `.apk`. No verificado: instalación y prueba en un teléfono Android real ni conexión por WiFi a una Caja Principal viva.
+
+
+## 2026-12-16 — APK Release firmado con descubrimiento automático de IP y logo oficial
+
+**Contexto:** tras probar el primer APK en celular, el dueño pidió detectar la IP de la Caja Principal automáticamente en el mismo Wi-Fi, colocar el logo oficial de Precios al Día y reducir la alerta de «app peligrosa» al instalar.
+**Cambios:**
+- `android/app/src/main/java/com/preciosaldia/lan/LanDiscoveryPlugin.java` (nuevo) y `MainActivity.java`: plugin nativo Capacitor (`LanDiscovery`) que envía broadcast UDP `PDN_LAN_DISCOVER_V1` en puerto `47801` y recoge respuestas `PDN_LAN_HERE_V1` de la Caja Principal en el mismo router; permisos `ACCESS_WIFI_STATE` y `CHANGE_WIFI_MULTICAST_STATE` agregados en `AndroidManifest.xml`.
+- `src/lan/LanSetupScreen.jsx`: habilita el buscador automático y el botón «Buscar Caja Principal en la red» también en Android (`Capacitor.Plugins.LanDiscovery`), rellenando la IP automáticamente cuando encuentra una sola Caja Principal.
+- `android/app/src/main/res/mipmap-*`, `drawable*/splash.png` y `values/ic_launcher_background.xml`: reemplaza los íconos y pantalla de arranque genéricos por el logo oficial de Precios al Día sobre fondo crema `#FBFAF7`.
+- `android/app/build.gradle` y `.gitignore`: configura firma `release` leyendo `android/keystore.properties` (ignorado en git, llave guardada fuera del repo en `%USERPROFILE%\.preciosaldia-android\preciosaldia-release.jks`), `versionCode 2` y compila `android/app/build/outputs/apk/release/app-release.apk`.
+**Verificación:** `bun run build`, `bunx cap sync android`, `.\gradlew.bat assembleRelease`, ESLint en `src/lan/LanSetupScreen.jsx` y `bun run docs:check`. No verificado: instalación del APK Release en teléfono real ni descubrimiento UDP en el router del dueño.
+
+
+## 2026-12-16 — Corrección de puente nativo LAN en Android y nombre oficial del APK
+
+**Contexto:** en la prueba real del APK Release, la pantalla de conexión no mostraba el botón ni corría la búsqueda automática de IP porque Capacitor 8 requiere `registerPlugin` de `@capacitor/core`; el dueño también pidió que el archivo APK lleve el nombre oficial con versión.
+**Cambios:**
+- `src/lan/LanSetupScreen.jsx`: reemplaza la lectura de `window.Capacitor.Plugins.LanDiscovery` por `registerPlugin('LanDiscovery')` protegido con `Capacitor.isNativePlatform()`.
+- `android/app/src/main/java/com/preciosaldia/lan/LanDiscoveryPlugin.java`: añade respaldo automático de escaneo paralelo en subred Wi-Fi `/24` hacia `/lan/health` (puerto `47800`) cuando el router o firewall bloquea UDP `47801`.
+- `android/app/build.gradle`: sube `versionCode` a `3` y renombra automáticamente el instalador a `Precios-al-Dia-v2.3.53.apk`.
+**Verificación:** ESLint en `src/lan/LanSetupScreen.jsx` (0 errores), `bun run build`, `bunx cap sync android`, `.\gradlew.bat assembleRelease` y `bun run docs:check`. No verificado: prueba en teléfono Android físico.
+
+
+## 2026-12-16 — Auto-actualizador nativo en Android conectado a GitHub Releases
+
+**Contexto:** el dueño pidió que el APK de Android detecte, descargue e instale nuevas versiones automáticamente igual que la versión `.exe` de Windows.
+**Cambios:**
+- `android/app/src/main/java/com/preciosaldia/lan/AppUpdaterPlugin.java` (nuevo), `MainActivity.java` y `AndroidManifest.xml`: plugin nativo `AppUpdater` con permiso `REQUEST_INSTALL_PACKAGES` que consulta versión instalada, descarga el `.apk` desde HTTPS emitiendo progreso en vivo y abre el instalador nativo de Android mediante `FileProvider`.
+- `src/lan/androidUpdater.js` (nuevo) y `src/lan/lanConfig.js`: consulta `https://api.github.com/repos/luiggiberaldi/precios-al-dia-lan/releases/latest` (el mismo repositorio de releases de Windows, sin crear uno nuevo) y reutiliza `LanUpdateBanner.jsx` y el botón manual de *Ajustes*.
+- `scripts/android/build-apk.mjs` (nuevo), `package.json` (`bun run android:apk`) y `android/app/build.gradle` (`versionCode 4`): automatiza la compilación del APK firmado `Precios-al-Dia-v2.3.53.apk`.
+**Verificación:** ESLint en `src/lan/androidUpdater.js` y `src/lan/lanConfig.js` (0 errores), `bun run android:apk` (`BUILD SUCCESSFUL`, 21,93 MB) y `bun run docs:check`. No verificado: descarga e instalación en vivo de una versión superior desde un GitHub Release real en teléfono Android.
+
+
+## 2026-12-16 — Auditoría APK móvil: las 7 mejoras UX y corrección Edge-to-Edge Android 15/16
+
+**Contexto:** tras la auditoría `/auditar-pestana` sobre capturas reales del APK en celular, el dueño aprobó aplicar las 7 mejoras (`#1` a `#7`).
+**Cambios:**
+- `android/app/src/main/java/com/preciosaldia/lan/MainActivity.java` y `android/app/build.gradle` (`versionCode 5`): aplica `WindowInsetsCompat` (`systemBars | displayCutout`) y barra de estado clara `#FBFAF7` para corregir la superposición con reloj/batería en Android 15/16 en todas las pantallas.
+- `src/views/dashboard/DashboardSummary.jsx` y `src/App.jsx`: separa con divisor visual el botón rojo de Cerrar Sesión en *Inicio* móvil y sube el contraste de pestañas inactivas en `BottomNav`.
+- `src/components/Dashboard/SalesHistory.jsx`, `src/components/Sales/CheckoutModal.jsx` y `src/components/Sales/CheckoutPaymentBars.jsx`: acorta placeholder de búsqueda, da aire inferior a «Más opciones» en *Cobrar* y agrega billetes rápidos `+$5 / +$10 / +$20 / +$50 / +$100` (con `sumR` de `dinero.js`) en *Cobrar › Dólares* móvil.
+- `src/components/Sales/SearchBar.jsx`, `src/views/SalesView.jsx` y `src/components/Products/ProductsToolbar.jsx`: añade botón de cámara-escáner (`BarcodeCameraModal`) en los buscadores de *Vender* e *Inventario*.
+- `src/components/Products/ProductCard.jsx`: tarjetas compactas en celular cuando el producto no tiene foto y barra de acciones más esbelta.
+- `docs/auditorias/AUDITORIA-APK-MOVIL-2026-12-16.md`: archivo completo de la auditoría aplicada.
+**Verificación:** ESLint en los 9 archivos modificados, `bun run android:apk` (`Precios-al-Dia-v2.3.53.apk`) y `bun run docs:check`. No verificado: prueba visual final en el celular físico del dueño.
