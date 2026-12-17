@@ -30,8 +30,8 @@ export default function SplashScreenPlayer({ onComplete, loop = false, mode = 'f
         const track = part('track');
         const runner = part('runner');
         const fast = mode === 'express';
-        const holdAt = fast ? 430 : 1900;
-        const fadeDuration = fast ? 170 : 300;
+        const holdAt = fast ? 1050 : 2500;
+        const fadeDuration = fast ? 250 : 400;
         let start = performance.now();
         let fadeAt = null;
         let waiting = false;
@@ -57,7 +57,7 @@ export default function SplashScreenPlayer({ onComplete, loop = false, mode = 'f
 
         function tick(now) {
             const ms = now - start;
-            drawLogo(fast ? ms * 2200 / 600 : ms);
+            drawLogo(fast ? ms * 1900 / 900 : ms);
             if (ms >= holdAt && fadeAt === null) {
                 if (current.current.loading) waiting = true;
                 else fadeAt = waiting ? ms : holdAt;
@@ -104,9 +104,9 @@ export default function SplashScreenPlayer({ onComplete, loop = false, mode = 'f
                         <path id={id('outline')} fillRule="evenodd" d="M90 70H250A180 180 0 0 1 250 430H90ZM250 390A140 140 0 1 0 250 110A140 140 0 0 0 250 390Z" />
                         <mask id={id('surface')}><use href={'#' + id('outline')} fill="white" /></mask>
                         <clipPath id={id('rise')} data-part="rise">
-                            <rect x="168" y="305" width="36" height="85" rx="3" />
-                            <rect x="228" y="225" width="36" height="165" rx="3" />
-                            <path d="M306 128L352 205H324V390H288V205H260Z" />
+                            <rect x="168" y="325" width="36" height="65" rx="3" />
+                            <rect x="228" y="249" width="36" height="141" rx="3" />
+                            <path d="M306 152L352 229H324V390H288V229H260Z" />
                         </clipPath>
                     </defs>
                     <g clipPath={url('inside')}>

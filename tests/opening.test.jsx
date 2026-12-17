@@ -18,26 +18,26 @@ const advance = ms => act(() => vi.advanceTimersByTime(ms));
 
 it('muestra una sola apertura completa y luego la rápida, con el mismo tono en la D y las barras', () => {
     const first = render(<React.StrictMode><NubeSplash /></React.StrictMode>);
-    advance(1800);
+    advance(2400);
     expect(first.getAllByRole('status')).toHaveLength(1);
     const letter = first.container.querySelector('[data-part="letter"]');
     expect(first.container.querySelector('g > rect[clip-path]').getAttribute('fill')).toBe(letter.getAttribute('fill'));
-    advance(430);
+    advance(550);
     expect(first.queryByRole('status')).toBeNull();
     first.unmount();
     const next = render(<NubeSplash />);
-    advance(450);
+    advance(1000);
     expect(next.getByRole('status')).toBeTruthy();
-    advance(180);
+    advance(350);
     expect(next.queryByRole('status')).toBeNull();
 });
 
 it('aplaza la salida mientras carga la cuenta y revela el contenido sin repetir la animación', () => {
     const view = render(<NubeSplash loading>Acceso</NubeSplash>);
-    advance(2600);
+    advance(3000);
     expect(view.container.querySelector('[data-part="track"]').style.opacity).toBe('1');
     view.rerender(<NubeSplash loading={false}>Acceso</NubeSplash>);
-    advance(350);
+    advance(450);
     expect(view.queryByRole('status')).toBeNull();
     expect(view.getByText('Acceso')).toBeTruthy();
 });

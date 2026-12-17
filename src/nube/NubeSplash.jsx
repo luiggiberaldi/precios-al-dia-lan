@@ -32,7 +32,7 @@ export default function NubeSplash({ children, loading = false }) {
     useEffect(() => {
         if (!splash.show) return undefined;
         // Red de seguridad por si la animación no avisa al terminar.
-        const timer = setTimeout(hide, loading ? 8000 : splash.mode === 'express' ? 1400 : 2800);
+        const timer = setTimeout(hide, loading ? 8000 : splash.mode === 'express' ? 2100 : 3600);
         const onKey = (e) => { if (e.key === 'Escape') hide(); };
         window.addEventListener('keydown', onKey);
         return () => { clearTimeout(timer); window.removeEventListener('keydown', onKey); };
