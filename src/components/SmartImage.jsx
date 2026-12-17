@@ -62,7 +62,8 @@ export default function SmartImage({
     alt = '',
     className = 'w-full h-full object-contain',
     fallbackIcon = null,
-    product = null
+    product = null,
+    onLoadStateChange = null,
 }) {
     const rawSrc = src || product?.image || '';
     const productImagePath = product?.image_path || '';
@@ -175,6 +176,11 @@ export default function SmartImage({
             setAsyncState({ key: cacheKey, url: null, candidateIndex: startIndex, failed: true });
         }
     };
+
+    const hasVisibleImage = Boolean(currentSource && !isKnownFailed && candidates.length > 0 && isLoaded);
+    useEffect(() => {
+        onLoadStateChange?.(hasVisibleImage);
+    }, [hasVisibleImage, onLoadStateChange]);
 
     if (!currentSource || isKnownFailed || candidates.length === 0) {
         return fallbackIcon;

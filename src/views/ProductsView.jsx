@@ -1351,7 +1351,7 @@ export const ProductsView = ({ rates, triggerHaptic, onNavigate }) => {
     // ─── RENDER ─────────────────────────────────────────────
 
     return (
-        <div ref={revealRef} className="flex flex-col flex-1 min-h-0 h-full bg-surface-50 dark:bg-surface-950 p-3 sm:p-6 pb-28 sm:pb-32 lg:pb-6 overflow-y-auto scroll-pane-stable lg:overflow-hidden">
+        <div ref={revealRef} className="flex flex-col flex-1 min-h-0 h-full bg-surface-50 dark:bg-surface-950 p-3 sm:p-6 pb-0 lg:pb-6 overflow-y-auto scroll-pane-stable lg:overflow-hidden">
 
             {/* Header — Toolbar */}
             <ProductsToolbar

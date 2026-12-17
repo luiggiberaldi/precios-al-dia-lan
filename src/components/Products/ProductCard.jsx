@@ -234,12 +234,12 @@ export default function ProductCard({
     const margin = marginOverPricePercent(effectiveUsd, effectiveCostUsd);
     const catInfo = categories.find(c => c.id === p.category);
     const unitInfo = UNITS.find(u => u.id === p.unit);
-    const hasPhoto = Boolean(p.image && String(p.image).trim());
+    const [photoReady, setPhotoReady] = useState(false);
 
     return (
         <div className={`h-full bg-white dark:bg-slate-900 rounded-2xl shadow-sm border flex flex-col overflow-hidden group ${cardBorderClass} ${isSelected ? 'ring-2 ring-brand border-brand shadow-brand/20 bg-brand/5 dark:bg-brand/10' : ''}`}>
-            {/* Image (compacta en celular cuando el producto no tiene foto) */}
-            <div className={`w-full ${hasPhoto ? 'h-24 lg:h-20' : 'h-8 sm:h-24 lg:h-20'} bg-white dark:bg-slate-900 overflow-hidden relative shrink-0`}>
+            {/* Image (compacta en celular cuando el producto no tiene foto o no cargó) */}
+            <div className={`w-full ${photoReady ? 'h-24 lg:h-20' : 'h-8 sm:h-24 lg:h-20'} bg-white dark:bg-slate-900 overflow-hidden relative shrink-0 transition-[height] duration-150`}>
                 {/* Select Checkbox */}
                 <div className="absolute top-1 left-1 z-10 w-6 h-6 flex items-center justify-center bg-white/95 dark:bg-slate-900/95 rounded">
                     <input type="checkbox" checked={isSelected} onChange={onToggleSelect} className="w-4 h-4 rounded border-slate-300 text-brand focus:ring-brand cursor-pointer shadow-sm" />
@@ -248,6 +248,7 @@ export default function ProductCard({
                     src={p.image}
                     product={p}
                     alt={p.name}
+                    onLoadStateChange={setPhotoReady}
                     className="w-full h-full object-contain p-1"
                     fallbackIcon={
                         <div className="hidden sm:flex w-full h-full items-center justify-center text-slate-300 dark:text-slate-600">

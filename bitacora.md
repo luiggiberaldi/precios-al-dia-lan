@@ -1903,3 +1903,16 @@
 - `src/components/Products/ProductCard.jsx`: tarjetas compactas en celular cuando el producto no tiene foto y barra de acciones más esbelta.
 - `docs/auditorias/AUDITORIA-APK-MOVIL-2026-12-16.md`: archivo completo de la auditoría aplicada.
 **Verificación:** ESLint en los 9 archivos modificados, `bun run android:apk` (`Precios-al-Dia-v2.3.53.apk`) y `bun run docs:check`. No verificado: prueba visual final en el celular físico del dueño.
+
+
+## 2026-12-16 — Auditoría APK #2: Login limpio, PIN sin teclado móvil, Inventario sin franja y lector de huella Android
+
+**Contexto:** tras probar `v2.3.54` en su celular, el dueño auditó Login, Modal PIN e Inventario y aprobó aplicar las 6 mejoras detectadas.
+**Cambios:**
+- `src/nube/NubeScreens.jsx`: oculta el botón «Instalar App» dentro del APK Android (`Capacitor.isNativePlatform()`), evita el recorte de «Equipos y empleados» y ordena el pie de página en pantallas de 360 px.
+- `src/components/security/LoginPinModal.jsx`: configura `inputMode="none"` y desactiva el foco automático en táctil/APK para impedir que el teclado de Android tape el teclado numérico de PIN.
+- `android/app/src/main/java/com/preciosaldia/lan/BiometricAuthPlugin.java` (nuevo), `MainActivity.java`, `android/app/build.gradle` (`androidx.biometric:biometric:1.1.0`, `versionCode 7`) y `src/lan/androidBiometric.js` (nuevo): lector de huella digital nativo de Android atado a un solo perfil por dispositivo con activación opcional en `LoginPinModal.jsx`.
+- `src/views/ProductsView.jsx`: quita el `pb-28 sm:pb-32` duplicado en el contenedor exterior que creaba una franja blanca fija sobre la barra inferior.
+- `src/components/SmartImage.jsx` y `src/components/Products/ProductCard.jsx`: agrega `onLoadStateChange` para colapsar el espacio de foto en celular también cuando la imagen falla al cargar.
+- `docs/auditorias/AUDITORIA-LOGIN-PIN-INVENTARIO-APK-2026-12-16.md`: archivo de la auditoría aplicada.
+**Verificación:** ESLint en los 6 archivos modificados, `bun run android:apk` (`Precios-al-Dia-v2.3.54.apk`) y `bun run docs:check`. No verificado: prueba física del sensor de huella en el teléfono del dueño.

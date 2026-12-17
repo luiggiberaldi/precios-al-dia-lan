@@ -1,18 +1,44 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { X, Delete, Loader2, AlertCircle } from 'lucide-react';
+import { Capacitor } from '@capacitor/core';
+import { X, Delete, Loader2, AlertCircle, Fingerprint } from 'lucide-react';
 import LoginAvatar from './LoginAvatar';
 import { PIN_POLICY } from '../../utils/securityConstants';
+import {
+  checkBiometricAvailability,
+  isProfileBiometricEnrolled,
+  enrollProfileBiometric,
+  clearProfileBiometric,
+  promptBiometricPin,
+} from '../../lan/androidBiometric';
+
+const isTouchDevice = () => {
+  if (Capacitor.isNativePlatform()) return true;
+  if (typeof window === 'undefined') return false;
+  return Boolean(window.matchMedia?.('(pointer: coarse)')?.matches);
+};
 
 export default function LoginPinModal({ isOpen, onClose, user, onSubmit, subtitle, footer, pinLength: pinLengthProp }) {
   // SEC-017: Todos los roles requieren PIN de MIN_LENGTH (6) dígitos.
   // Nube: el cajero puede tener PIN de 4 (migración 012); quien llama lo indica.
   const pinLength = pinLengthProp || PIN_POLICY.MIN_LENGTH;
+  const userId = user?.id ?? null;
+  const userNameRaw = user?.nombre || 'Usuario';
   const [pin, setPin] = useState('');
   const [error, setError] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [lockoutMsg, setLockoutMsg] = useState('');
   const [processing, setProcessing] = useState(false);
+  const [bioAvailable, setBioAvailable] = useState(false);
+  const [bioEnrolled, setBioEnrolled] = useState(false);
+  const [wantEnrollBio, setWantEnrollBio] = useState(false);
   const inputRef = useRef(null);
+  const autoPromptedRef = useRef(false);
+
+  const focusIfDesktop = useCallback(() => {
+    if (!isTouchDevice()) {
+      setTimeout(() => inputRef.current?.focus(), 60);
+    }
+  }, []);
 
   useEffect(() => {
     if (isOpen) {
@@ -21,17 +47,19 @@ export default function LoginPinModal({ isOpen, onClose, user, onSubmit, subtitl
       setErrorMsg('');
       setLockoutMsg('');
       setProcessing(false);
-      setTimeout(() => inputRef.current?.focus(), 60);
+      setWantEnrollBio(false);
+      autoPromptedRef.current = false;
+      focusIfDesktop();
     }
-  }, [isOpen]);
+  }, [isOpen, focusIfDesktop]);
 
-  const handleSubmit = useCallback(async (currentPin) => {
+  const handleSubmit = useCallback(async (currentPin, fromBiometric = false) => {
     if (currentPin.length !== pinLength || processing) return;
     setProcessing(true);
     setLockoutMsg('');
     setErrorMsg('');
 
-    const result = await onSubmit(currentPin, user?.id);
+    const result = await onSubmit(currentPin, userId);
 
     if (result?.error && result.error.includes('Bloqueado')) {
       setLockoutMsg(result.error);
@@ -41,14 +69,58 @@ export default function LoginPinModal({ isOpen, onClose, user, onSubmit, subtitl
     }
 
     if (!result?.success) {
+      if (fromBiometric) {
+        // Si el PIN cambió en el servidor, limpiamos la huella guardada para re-vincular
+        await clearProfileBiometric();
+        setBioEnrolled(false);
+      }
       setError(true);
       setErrorMsg(result?.error || 'PIN incorrecto. Intenta de nuevo.');
       setPin('');
       setProcessing(false);
       setTimeout(() => setError(false), 500);
-      setTimeout(() => inputRef.current?.focus(), 60);
+      focusIfDesktop();
+      return;
     }
-  }, [pinLength, processing, onSubmit, user?.id]);
+
+    if (!fromBiometric && wantEnrollBio && userId) {
+      await enrollProfileBiometric(userId, currentPin);
+      setBioEnrolled(true);
+    }
+  }, [pinLength, processing, onSubmit, userId, wantEnrollBio, focusIfDesktop]);
+
+  const triggerBiometricLogin = useCallback(async () => {
+    if (!userId || processing || lockoutMsg) return;
+    const res = await promptBiometricPin({ userId, userName: userNameRaw });
+    if (res?.ok && res?.pin) {
+      handleSubmit(String(res.pin), true);
+    }
+  }, [userId, userNameRaw, processing, lockoutMsg, handleSubmit]);
+
+  useEffect(() => {
+    if (!isOpen || !userId) {
+      setBioAvailable(false);
+      setBioEnrolled(false);
+      return undefined;
+    }
+    let cancelled = false;
+    (async () => {
+      const avail = await checkBiometricAvailability();
+      if (cancelled || !avail) return;
+      setBioAvailable(true);
+      const enrolled = await isProfileBiometricEnrolled(userId);
+      if (cancelled) return;
+      setBioEnrolled(enrolled);
+      if (enrolled && !autoPromptedRef.current) {
+        autoPromptedRef.current = true;
+        const res = await promptBiometricPin({ userId, userName: userNameRaw });
+        if (!cancelled && res?.ok && res?.pin) {
+          handleSubmit(String(res.pin), true);
+        }
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [isOpen, userId, userNameRaw, handleSubmit]);
 
   useEffect(() => {
     if (pin.length === pinLength && !processing) {
@@ -108,7 +180,7 @@ export default function LoginPinModal({ isOpen, onClose, user, onSubmit, subtitl
         className="relative bg-white dark:bg-slate-900 rounded-3xl p-7 sm:p-8 w-full max-w-sm mx-4 shadow-2xl border border-slate-200/80 dark:border-white/10 animate-in zoom-in-95 duration-200"
         onClick={(e) => {
           e.stopPropagation();
-          inputRef.current?.focus();
+          focusIfDesktop();
         }}
       >
         <button
@@ -166,15 +238,16 @@ export default function LoginPinModal({ isOpen, onClose, user, onSubmit, subtitl
           maxLength={pinLength}
           value={pin}
           disabled={!!lockoutMsg}
+          readOnly={isTouchDevice()}
           onChange={e => {
             if (lockoutMsg) return;
             setErrorMsg('');
             const val = e.target.value.replace(/\D/g, '').slice(0, pinLength);
             setPin(val);
           }}
-          className="absolute opacity-0 w-0 h-0"
+          className="absolute opacity-0 w-0 h-0 pointer-events-none"
           autoComplete="off"
-          inputMode="numeric"
+          inputMode="none"
         />
 
         {/* Numpad */}
@@ -189,7 +262,19 @@ export default function LoginPinModal({ isOpen, onClose, user, onSubmit, subtitl
               {n}
             </button>
           ))}
-          <div />
+          {bioAvailable && bioEnrolled ? (
+            <button
+              type="button"
+              onClick={triggerBiometricLogin}
+              aria-label="Entrar con huella digital"
+              title="Entrar con huella digital"
+              className="h-14 rounded-xl bg-brand/10 dark:bg-brand/20 text-brand flex items-center justify-center hover:bg-brand/20 active:scale-95 transition-all duration-100 border border-brand/25 cursor-pointer"
+            >
+              <Fingerprint size={24} />
+            </button>
+          ) : (
+            <div />
+          )}
           <button
             type="button"
             onClick={() => handlePadPress('0')}
@@ -206,6 +291,19 @@ export default function LoginPinModal({ isOpen, onClose, user, onSubmit, subtitl
             <Delete size={22} />
           </button>
         </div>
+
+        {bioAvailable && !bioEnrolled && (
+          <label className="mt-4 flex items-center justify-center gap-2 text-xs font-bold text-slate-600 dark:text-slate-300 cursor-pointer select-none min-h-[36px]">
+            <input
+              type="checkbox"
+              checked={wantEnrollBio}
+              onChange={(e) => setWantEnrollBio(e.target.checked)}
+              className="w-4 h-4 rounded border-slate-300 text-brand focus:ring-brand cursor-pointer"
+            />
+            <Fingerprint size={15} className="text-brand shrink-0" />
+            <span>Activar huella para entrar más rápido</span>
+          </label>
+        )}
 
         {footer && <div className="mt-5 text-center">{footer}</div>}
 

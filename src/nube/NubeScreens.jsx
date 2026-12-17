@@ -4,6 +4,7 @@
  * y el panel del dueño. Solo presentación: la lógica vive en NubeGate y accountService.
  */
 import { useEffect, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
 import {
     Loader2, UserPlus, Monitor, Smartphone, Trash2, KeyRound, ArrowLeft, Upload, Server,
     Store, MapPin, Cloud, Wifi, ScanBarcode, ShieldCheck, RotateCw, ChevronRight, Pencil, UserX, UserCheck, Crown, CheckCircle2, Download, LogOut, QrCode, Sparkles,
@@ -336,8 +337,9 @@ function Clock() {
 }
 
 const isElectronDesktop = () => typeof window !== 'undefined' && Boolean(window.electronAPI?.isElectron);
+const isNativeMobileApp = () => Capacitor.isNativePlatform();
 const isStandaloneApp = () => typeof window !== 'undefined'
-    && (isElectronDesktop() || Boolean(window.matchMedia?.('(display-mode: standalone)')?.matches || window.navigator?.standalone === true));
+    && (isElectronDesktop() || isNativeMobileApp() || Boolean(window.matchMedia?.('(display-mode: standalone)')?.matches || window.navigator?.standalone === true));
 const isIOSDevice = () => typeof navigator !== 'undefined' && /iPad|iPhone|iPod/.test(navigator.userAgent || '');
 
 /** Instalar como app (PWA): usa el aviso que guarda index.html en window.deferredInstallPrompt. */
@@ -360,13 +362,13 @@ function useInstallApp() {
         } catch { /* el navegador ya no lo permite */ }
         return 'done';
     };
-    return { standalone, electronDesktop, install };
+    return { standalone, electronDesktop, nativeMobile: isNativeMobileApp(), install };
 }
 
 /** Elegir quién va a trabajar en este equipo: la pantalla de Bodega y Farmacia, en azul Nube. */
 export function MemberPickerScreen({ status, members, onPick, onManage, onSignOutAccount, error }) {
     const loc = describeDeviceLocation(status);
-    const { standalone, electronDesktop, install } = useInstallApp();
+    const { standalone, electronDesktop, nativeMobile, install } = useInstallApp();
     const [installHelp, setInstallHelp] = useState(false);
     const [confirmSignOut, setConfirmSignOut] = useState(false);
     const [desktopUpdate, setDesktopUpdate] = useState(null);
@@ -438,7 +440,7 @@ export function MemberPickerScreen({ status, members, onPick, onManage, onSignOu
                             <span className="hidden sm:inline">Cerrar sesión</span>
                         </button>
                     )}
-                    {!electronDesktop && (standalone ? (
+                    {!electronDesktop && !nativeMobile && (standalone ? (
                         <div className="flex items-center gap-1.5 px-3 py-1.5 bg-brand/10 border border-brand/20 text-brand text-[10px] font-extrabold uppercase tracking-wider rounded-xl shadow-sm">
                             <CheckCircle2 size={13} />
                             <span>App Instalada</span>
@@ -515,21 +517,21 @@ export function MemberPickerScreen({ status, members, onPick, onManage, onSignOu
                                 <KeyRound size={15} strokeWidth={2.4} />
                             </div>
                             <div className="min-w-0">
-                                <h2 className="text-xs font-black tracking-wider text-slate-800 dark:text-slate-200 uppercase truncate">Equipos y empleados</h2>
+                                <h2 className="text-[11px] sm:text-xs font-black tracking-wide text-slate-800 dark:text-slate-200 uppercase leading-tight">Equipos y empleados</h2>
                                 <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium truncate">Solo el dueño</p>
                             </div>
                         </div>
-                        <div className="flex items-center gap-1.5 shrink-0">
+                        <div className="flex items-center gap-1 shrink-0">
                             {(() => {
                                 const licSuspended = getNubeLicense()?.status === 'suspended';
                                 return (
-                                    <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border ${
+                                    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-black uppercase tracking-wider border whitespace-nowrap ${
                                         licSuspended
                                             ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800/60'
                                             : 'bg-brand-light text-brand border-brand/20'
                                     }`}>
                                         <span className={`w-1.5 h-1.5 rounded-full ${licSuspended ? 'bg-rose-500' : 'bg-brand'}`} />
-                                        {licSuspended ? 'Licencia suspendida' : (lanActive ? 'En red local' : 'En la nube')}
+                                        {licSuspended ? 'Suspendida' : (lanActive ? 'Red local' : 'En la nube')}
                                     </span>
                                 );
                             })()}
@@ -537,13 +539,13 @@ export function MemberPickerScreen({ status, members, onPick, onManage, onSignOu
                         </div>
                     </button>
                 </section>
-                <div className="flex items-center justify-center gap-3 pt-3 text-[11px] text-slate-400 dark:text-slate-500 font-medium tracking-wide">
-                    <span className="inline-flex items-center gap-1">
-                        <ScanBarcode size={12} className="text-brand/80" aria-hidden="true" />
-                        Acceso con PIN o carnet
+                <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 pt-3 text-[11px] text-slate-500 dark:text-slate-400 font-medium tracking-wide max-w-sm">
+                    <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                        <ScanBarcode size={12} className="text-brand/80 shrink-0" aria-hidden="true" />
+                        PIN o carnet
                     </span>
                     <span className="opacity-40">•</span>
-                    <button type="button" onClick={() => window.location.reload()} className="hover:text-slate-600 dark:hover:text-slate-300 transition-colors inline-flex items-center gap-1 font-semibold cursor-pointer">
+                    <button type="button" onClick={() => window.location.reload()} className="hover:text-slate-700 dark:hover:text-slate-200 transition-colors inline-flex items-center gap-1 font-semibold cursor-pointer whitespace-nowrap">
                         <RotateCw size={10} strokeWidth={2.5} />Recargar
                     </button>
                     {showQuickSeasonalToggle && (
