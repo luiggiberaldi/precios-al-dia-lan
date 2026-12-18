@@ -384,7 +384,7 @@ export default function SettingsTabSistema({
                             data-testid="backup-open-import"
                             className="w-full flex items-center gap-3 p-3.5 min-h-[54px] bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-700 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors group active:scale-[0.98] cursor-pointer"
                         >
-                            <div className="p-2 bg-emerald-50 dark:bg-emerald-900/30 rounded-lg shrink-0"><Upload size={18} className="text-emerald-600" /></div>
+                            <div className="p-2 bg-emerald-50 dark:bg-emerald-900/30 rounded-lg shrink-0"><Download size={18} className="text-emerald-600" /></div>
                             <div className="text-left flex-1 min-w-0">
                                 <p className="text-sm font-bold text-slate-700 dark:text-slate-200">Restaurar o recibir datos</p>
                                 <p className="text-xs text-slate-500 dark:text-slate-400">Desde código temporal o archivo guardado</p>

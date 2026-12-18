@@ -64,6 +64,7 @@ Cada error encontrado va aquí, con su solución. Reglas en [LEY-DOCUMENTACION.m
 | ERR-056 | Al volver del instalador Android se bloquean Instalar y Más tarde | 2026-12-16 | Abierto | CASO-022 |
 | ERR-057 | Falta el icono de Apple solicitado sin red en la PWA | 2026-12-16 | Abierto | — |
 | ERR-058 | La prueba sin internet esperaba una caja abierta en la pantalla de conexión | 2026-12-16 | Resuelto | — |
+| ERR-059 | Importar respaldo en Caja Principal fallaba con `function public.device_status() does not exist` | 2026-12-18 | Resuelto | — |
 
 ERR-004 a ERR-006 se reconstruyeron desde informes ya existentes; el detalle completo está en esos informes. ERR-001 a ERR-003 se arreglaron y guardaron el 2026-11-13 (commit «fix(caja): …», ver CASO-002).
 
@@ -660,3 +661,13 @@ ERR-004 a ERR-006 se reconstruyeron desde informes ya existentes; el detalle com
 - **Fecha:** 2026-12-16
 - **Causa:** la compilación de prueba pedía conectarse a una caja principal. Los datos de prueba pertenecen a una caja independiente.
 - **Solución:** seleccionar caja independiente solo en `playwright.offline.config.js`. La prueba LAN se hizo aparte. Pasaron las seis pruebas de `bun run test:e2e:offline --workers=1`.
+
+
+## ERR-059 — Importar respaldo en Caja Principal fallaba con `function public.device_status() does not exist`
+
+- **Fecha:** 2026-12-18
+- **Estado:** Resuelto
+- **Dónde ocurría:** *Ajustes › Sistema › Restaurar o recibir datos* (`src/components/ShareInventoryModal.jsx`).
+- **Síntoma:** al confirmar cualquier respaldo (por archivo o código) en modo LAN/Nube, la ventana mostraba el error rojo `function public.device_status() does not exist` y bloqueaba por completo la carga.
+- **Causa raíz:** `confirmImport` invocaba un RPC inexistente (`device.rpc('device_status')`) en lugar de usar `ensureDeviceSession` + `getDeviceStatus` de `src/nube/accountService.js`. Además, no excluía `bodega_sales_v1`, no comprobaba `backupHasLedger` antes de subir saldos, podía pisar la tasa local con `"0"` y descartaba en silencio productos con fotos > 90 KB.
+- **Solución:** reemplazado por `ensureDeviceSession(device)` + `getDeviceStatus(device, userId)`, alineadas las barandas con `backupRestore.js`, protegidas las llaves de tasa (`applySafeLocalSettings`), rescatados productos con foto > 90 KB en `importBackup.js` y traducidos los errores técnicos a español de mostrador.

@@ -7,8 +7,9 @@ import {
 import { storageService } from '../utils/storageService';
 import { markBackupExported } from '../utils/backupReminder';
 import { isNubeAccountsEnabled, getDeviceClient } from '../nube/nubeSupabase';
+import { ensureDeviceSession, getDeviceStatus } from '../nube/accountService';
 import { readMemberSession } from '../nube/memberSession';
-import { importBackupToCloud, importInitialBalances, importInitialStock } from '../nube/importBackup';
+import { backupHasLedger, importBackupToCloud, importInitialBalances, importInitialStock } from '../nube/importBackup';
 import {
     compressJsonToBlob,
     fetchSharedPayloadByCode,
@@ -74,6 +75,39 @@ const COLLECTION_LABELS = {
     sales: 'ventas',
 };
 
+const RATE_LS_KEYS = new Set(['street_rate_bs', 'bodega_custom_rate', 'tasa_cop']);
+
+/** Aplica ajustes de configuración del respaldo sin pisar la tasa activa con ceros ni vacíos. */
+function applySafeLocalSettings(ls) {
+    if (!ls || typeof ls !== 'object') return;
+    for (const [key, value] of Object.entries(ls)) {
+        if (value === undefined || value === null) continue;
+        const str = String(value).trim();
+        if (RATE_LS_KEYS.has(key)) {
+            const num = Number(str);
+            if (!Number.isFinite(num) || num <= 0) continue;
+        }
+        if (key === 'business_name' && !str) continue;
+        localStorage.setItem(key, String(value));
+    }
+}
+
+/** Traduce errores técnicos (SQL, JSON, red) a mensajes claros de mostrador. */
+function friendlyTransferError(err, fallback = 'No se pudo completar la operación. Intenta de nuevo.') {
+    const raw = String(err?.message || '').trim();
+    if (!raw) return fallback;
+    if (/function\s+.*does not exist|PGRST202|42883/i.test(raw)) {
+        return 'No se pudo comunicar con la Caja Principal. Actualiza la Caja Principal o intenta de nuevo.';
+    }
+    if (/Failed to fetch|NetworkError|fetch failed|Load failed/i.test(raw)) {
+        return 'No se pudo conectar con la Caja Principal. Revisa que esté encendida y en el mismo router.';
+    }
+    if (/Unexpected token|JSON\.parse|is not valid JSON/i.test(raw)) {
+        return 'El archivo elegido no parece un respaldo válido de Precios al Día.';
+    }
+    return raw;
+}
+
 function formatCount(n) {
     return `${n} registro${n === 1 ? '' : 's'}`;
 }
@@ -86,6 +120,7 @@ export default function ShareInventoryModal({
     onBackupExported,
 }) {
     const fileInputRef = useRef(null);
+    const busyRef = useRef(false);
     const [tab, setTab] = useState(initialTab);
     const [importMethod, setImportMethod] = useState('code'); // 'code' | 'file'
     const [loading, setLoading] = useState(false);
@@ -93,11 +128,13 @@ export default function ShareInventoryModal({
     const [progressMsg, setProgressMsg] = useState('');
     const [error, setError] = useState('');
     const [exportDone, setExportDone] = useState(null); // { mode: 'file'|'code', ... }
+    const [importDone, setImportDone] = useState(null); // { products, customers, strippedPhotos, skippedOversize }
     const [copied, setCopied] = useState(false);
     const [importCode, setImportCode] = useState('');
     const [importPayload, setImportPayload] = useState(null);
     const [importSourceLabel, setImportSourceLabel] = useState('');
     const [includeStock, setIncludeStock] = useState(true);
+    const [importIncludeStock, setImportIncludeStock] = useState(true);
 
     const [selected, setSelected] = useState({ inventory: true, customers: true, sales: true, config: true });
     const [counts, setCounts] = useState(null);
@@ -106,15 +143,19 @@ export default function ShareInventoryModal({
         if (!isOpen) return;
         let cancelled = false;
         setTab(initialTab === 'import' ? 'import' : 'export');
-        setImportMethod('code');
+        const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+        setImportMethod(offline ? 'file' : 'code');
         setExportDone(null);
+        setImportDone(null);
         setCopied(false);
         setError('');
         setProgressMsg('');
         setImportCode('');
         setImportPayload(null);
         setImportSourceLabel('');
+        setImportIncludeStock(true);
         setCounts(null);
+        busyRef.current = false;
 
         async function loadCounts() {
             const entries = await Promise.all(
@@ -297,19 +338,23 @@ export default function ShareInventoryModal({
     };
 
     const handleLookupCode = async () => {
-        if (!isValidShareCodeInput(importCode)) return;
+        if (!isValidShareCodeInput(importCode) || busyRef.current) return;
+        busyRef.current = true;
         setLoading(true);
         setLoadingAction('import');
         setError('');
         setImportPayload(null);
+        setImportDone(null);
         setProgressMsg('Buscando paquete con tu código…');
         try {
             const parsed = await fetchSharedPayloadByCode(importCode, { deviceId });
             setImportPayload(parsed);
+            setImportIncludeStock(parsed?.includeStock !== false);
             setImportSourceLabel(`Código ${importCode}`);
         } catch (err) {
-            setError(err?.message || 'No se encontró ese código.');
+            setError(friendlyTransferError(err, 'No se encontró ese código.'));
         } finally {
+            busyRef.current = false;
             setLoading(false);
             setLoadingAction('');
             setProgressMsg('');
@@ -318,18 +363,22 @@ export default function ShareInventoryModal({
 
     const handleFileSelected = async (e) => {
         const file = e.target.files?.[0];
-        if (!file) return;
+        if (!file || busyRef.current) return;
+        busyRef.current = true;
         setLoading(true);
         setLoadingAction('import');
         setError('');
         setImportPayload(null);
+        setImportDone(null);
         setImportSourceLabel(file.name || 'archivo');
         try {
             const parsed = await readSharedFileToJson(file);
             setImportPayload(parsed);
+            setImportIncludeStock(parsed?.includeStock !== false);
         } catch (err) {
-            setError(err?.message || 'No se pudo leer el archivo seleccionado.');
+            setError(friendlyTransferError(err, 'No se pudo leer el archivo seleccionado.'));
         } finally {
+            busyRef.current = false;
             setLoading(false);
             setLoadingAction('');
             e.target.value = '';
@@ -337,13 +386,22 @@ export default function ShareInventoryModal({
     };
 
     const confirmImport = async () => {
-        if (!importPayload) return;
+        if (!importPayload || busyRef.current) return;
+        busyRef.current = true;
         setLoading(true);
         setLoadingAction('import');
         setError('');
         try {
-            const idb = importPayload.data?.idb || {};
+            const rawIdb = importPayload.data?.idb || {};
             const ls = importPayload.data?.ls || {};
+            const idb = (!importIncludeStock && Array.isArray(rawIdb.bodega_products_v1))
+                ? { ...rawIdb, bodega_products_v1: rawIdb.bodega_products_v1.map((p) => ({ ...p, stock: 0 })) }
+                : rawIdb;
+            const effectivePayload = {
+                ...importPayload,
+                includeStock: importIncludeStock,
+                data: { idb, ls },
+            };
 
             if (nubeEnabled) {
                 const device = getDeviceClient();
@@ -353,42 +411,55 @@ export default function ShareInventoryModal({
                 }
 
                 setProgressMsg('Conectando con la Caja Principal…');
-                const { data: statusData, error: statusErr } = await device.rpc('device_status');
-                if (statusErr) throw new Error(statusErr.message || 'No se pudo verificar la Caja Principal.');
-                const accountId = statusData?.account?.id;
-                if (!accountId) throw new Error('No se encontró la cuenta activa en la Caja Principal.');
+                const deviceUserId = await ensureDeviceSession(device);
+                const statusData = await getDeviceStatus(device, deviceUserId);
+                const accountId = statusData?.account?.id || statusData?.device?.account_id;
+                const sedeId = statusData?.device?.sede_id ?? null;
+                if (!accountId) {
+                    throw new Error('No se encontró la cuenta activa en la Caja Principal. Revisa la conexión e intenta de nuevo.');
+                }
 
                 setProgressMsg('Cargando catálogo y registros en la Caja Principal…');
-                await importBackupToCloud(device, importPayload, {
+                const stats = { strippedPhotos: 0, skippedOversize: 0 };
+                const uploaded = await importBackupToCloud(device, effectivePayload, {
                     session: session.token,
-                    exclude: idb.bodega_sales_v1 ? [] : ['bodega_sales_v1'],
+                    // Las ventas de cada caja viajan por su propio canal de caja (no se duplican aquí).
+                    exclude: ['bodega_sales_v1'],
+                    stats,
                     onProgress: ({ collection, done, total }) => {
                         setProgressMsg(`Cargando ${COLLECTION_LABELS[collection] || collection}: ${done} de ${total}…`);
                     },
                 });
 
-                if (Array.isArray(idb.bodega_products_v1) && idb.bodega_products_v1.length > 0 && importPayload.includeStock !== false) {
-                    setProgressMsg('Cargando cantidades en la Caja Principal…');
-                    await importInitialStock(device, importPayload, {
+                if (Array.isArray(idb.bodega_products_v1) && idb.bodega_products_v1.length > 0) {
+                    setProgressMsg(importIncludeStock ? 'Cargando cantidades en la Caja Principal…' : 'Inicializando cantidades en 0…');
+                    await importInitialStock(device, effectivePayload, {
                         accountId,
+                        sedeId,
                         session: session.token,
                     });
                 }
 
-                if (Array.isArray(idb.bodega_customers_v1) && idb.bodega_customers_v1.length > 0) {
+                if (Array.isArray(idb.bodega_customers_v1) && idb.bodega_customers_v1.length > 0 && !backupHasLedger(effectivePayload)) {
                     setProgressMsg('Cargando saldos de clientes…');
-                    await importInitialBalances(device, importPayload, {
+                    await importInitialBalances(device, effectivePayload, {
                         accountId,
                         session: session.token,
                     });
                 }
 
-                for (const [key, value] of Object.entries(ls)) {
-                    localStorage.setItem(key, value);
-                }
+                applySafeLocalSettings(ls);
 
-                setProgressMsg('¡Listo! Actualizando pantalla…');
-                setTimeout(() => window.location.reload(), 400);
+                setProgressMsg('');
+                setImportDone({
+                    products: uploaded.products ?? (Array.isArray(idb.bodega_products_v1) ? idb.bodega_products_v1.length : 0),
+                    customers: uploaded.customers ?? (Array.isArray(idb.bodega_customers_v1) ? idb.bodega_customers_v1.length : 0),
+                    strippedPhotos: stats.strippedPhotos,
+                    skippedOversize: stats.skippedOversize,
+                });
+                busyRef.current = false;
+                setLoading(false);
+                setLoadingAction('');
                 return;
             }
 
@@ -396,14 +467,22 @@ export default function ShareInventoryModal({
             for (const [key, value] of Object.entries(idb)) {
                 await localforage.setItem(key, value);
             }
-            for (const [key, value] of Object.entries(ls)) {
-                localStorage.setItem(key, value);
-            }
+            applySafeLocalSettings(ls);
             localStorage.setItem(BACKUP_IMPORTED_FLAG, 'true');
             localStorage.setItem('pda_check_dups_after_import', 'true');
-            setTimeout(() => window.location.reload(), 300);
+            setProgressMsg('');
+            setImportDone({
+                products: Array.isArray(idb.bodega_products_v1) ? idb.bodega_products_v1.length : 0,
+                customers: Array.isArray(idb.bodega_customers_v1) ? idb.bodega_customers_v1.length : 0,
+                strippedPhotos: 0,
+                skippedOversize: 0,
+            });
+            busyRef.current = false;
+            setLoading(false);
+            setLoadingAction('');
         } catch (err) {
-            setError(err?.message || 'Error al importar los datos.');
+            setError(friendlyTransferError(err, 'No se pudieron cargar los datos. Revisa la conexión e intenta de nuevo.'));
+            busyRef.current = false;
             setLoading(false);
             setLoadingAction('');
             setProgressMsg('');
@@ -412,7 +491,12 @@ export default function ShareInventoryModal({
 
     const handleClose = () => {
         if (loading) return;
+        if (importDone) {
+            window.location.reload();
+            return;
+        }
         setExportDone(null);
+        setImportDone(null);
         setCopied(false);
         setError('');
         setProgressMsg('');
@@ -583,7 +667,7 @@ export default function ShareInventoryModal({
                                     )}
                                 </p>
 
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                                <div className="sticky bottom-0 bg-white dark:bg-slate-900 pt-2.5 pb-1 -mx-6 px-6 border-t border-slate-100 dark:border-slate-800 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                                     <button
                                         type="button"
                                         onClick={handleExportCode}
@@ -772,6 +856,39 @@ export default function ShareInventoryModal({
                                     </div>
                                 )}
                             </>
+                        ) : importDone ? (
+                            <div className="text-center py-2 space-y-3" data-testid="share-import-done">
+                                <div className="w-14 h-14 bg-emerald-50 dark:bg-emerald-950/30 rounded-2xl flex items-center justify-center mx-auto">
+                                    <CheckCircle2 size={28} className="text-emerald-600" />
+                                </div>
+                                <div>
+                                    <p className="text-sm font-black text-slate-800 dark:text-white">¡Datos cargados con éxito!</p>
+                                    <p className="text-xs text-slate-600 dark:text-slate-300 mt-1">
+                                        {importDone.products > 0 && <><strong>{importDone.products}</strong> productos</>}
+                                        {importDone.products > 0 && importDone.customers > 0 && ' · '}
+                                        {importDone.customers > 0 && <><strong>{importDone.customers}</strong> clientes</>}
+                                        {importDone.products === 0 && importDone.customers === 0 && 'Respaldo aplicado correctamente'}
+                                    </p>
+                                </div>
+                                {importDone.strippedPhotos > 0 && (
+                                    <p className="text-[11px] text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/30 border border-amber-200/70 dark:border-amber-900/40 rounded-xl p-2.5">
+                                        {importDone.strippedPhotos} producto{importDone.strippedPhotos === 1 ? '' : 's'} se cargaron sin foto porque su imagen era muy pesada.
+                                    </p>
+                                )}
+                                {importDone.skippedOversize > 0 && (
+                                    <p className="text-[11px] text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/30 border border-amber-200/70 dark:border-amber-900/40 rounded-xl p-2.5">
+                                        Se omitieron {importDone.skippedOversize} registro{importDone.skippedOversize === 1 ? '' : 's'} por superar el tamaño máximo permitido.
+                                    </p>
+                                )}
+                                <button
+                                    type="button"
+                                    onClick={() => window.location.reload()}
+                                    data-testid="share-import-done-reload"
+                                    className="w-full py-3.5 min-h-[48px] bg-brand hover:bg-brand-dark text-white font-black rounded-2xl text-sm active:scale-95 transition-all cursor-pointer"
+                                >
+                                    Listo — ver datos actualizados
+                                </button>
+                            </div>
                         ) : (
                             <div className="text-center py-1 space-y-3" data-testid="share-import-preview">
                                 <div className="w-12 h-12 bg-emerald-50 dark:bg-emerald-900/20 rounded-2xl flex items-center justify-center mx-auto">
@@ -788,7 +905,7 @@ export default function ShareInventoryModal({
                                             <Package size={13} className="text-brand shrink-0" />
                                             <span>
                                                 <strong>{importSummary.productCount}</strong> productos
-                                                {importSummary.includeStock ? ' (con cantidades)' : ' (solo precios, cantidades en 0)'}
+                                                {importIncludeStock ? ' (con cantidades)' : ' (solo precios, cantidades en 0)'}
                                             </span>
                                         </div>
                                     )}
@@ -813,10 +930,29 @@ export default function ShareInventoryModal({
                                     {importSummary?.hasConfig && (
                                         <div className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300">
                                             <Settings2 size={13} className="text-amber-600 shrink-0" />
-                                            <span>Configuración y métodos de pago</span>
+                                            <span>Configuración y métodos de pago (sin pisar tu tasa actual)</span>
                                         </div>
                                     )}
                                 </div>
+
+                                {importSummary?.productCount > 0 && (
+                                    <button
+                                        type="button"
+                                        role="checkbox"
+                                        aria-checked={importIncludeStock}
+                                        disabled={loading}
+                                        onClick={() => setImportIncludeStock((v) => !v)}
+                                        data-testid="share-import-include-stock-toggle"
+                                        className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/60 text-left cursor-pointer transition-colors hover:bg-slate-100/80 dark:hover:bg-slate-800 disabled:opacity-60"
+                                    >
+                                        <span className={`w-5 h-5 rounded-md border-2 flex items-center justify-center shrink-0 transition-all ${importIncludeStock ? 'bg-brand border-brand' : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-600'}`}>
+                                            {importIncludeStock && <Check size={12} className="text-white" strokeWidth={3} />}
+                                        </span>
+                                        <span className="text-xs font-bold text-slate-700 dark:text-slate-200 leading-snug">
+                                            Cargar también las cantidades del archivo
+                                        </span>
+                                    </button>
+                                )}
 
                                 <div className="flex items-start gap-2 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200/70 dark:border-amber-900/40 p-2.5 text-left text-[11px] font-semibold text-amber-800 dark:text-amber-200">
                                     <AlertTriangle size={14} className="shrink-0 mt-0.5 text-amber-600" />
@@ -831,7 +967,7 @@ export default function ShareInventoryModal({
                                     )}
                                 </div>
 
-                                <div className="flex gap-2.5">
+                                <div className="sticky bottom-0 bg-white dark:bg-slate-900 pt-2.5 pb-1 -mx-6 px-6 border-t border-slate-100 dark:border-slate-800 flex gap-2.5">
                                     <button
                                         type="button"
                                         onClick={() => setImportPayload(null)}

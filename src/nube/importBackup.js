@@ -38,16 +38,26 @@ export function previewImport(json) {
  * Devuelve { [collection]: cantidad }. Con `session` (PIN del dueño) sube desde el equipo.
  * `exclude`: claves que no se suben (p. ej. la caja, que el equipo sube con su propio id).
  */
-export async function importBackupToCloud(ownerClient, json, { onProgress = () => {}, session = null, exclude = [] } = {}) {
+export async function importBackupToCloud(ownerClient, json, { onProgress = () => {}, session = null, exclude = [], stats = null } = {}) {
     const data = backupData(json);
     const result = {};
     for (const key of Object.keys(SYNCED_KEYS)) {
         if (data[key] == null || exclude.includes(key)) continue;
         const { collection } = SYNCED_KEYS[key];
-        const records = toRecords(key, data[key]).filter((rec) => {
-            if (!rec?.id || rec.id.length > MAX_RECORD_ID) return false;
-            return utf8ByteLength(rec.data) <= MAX_RECORD_BYTES;
-        });
+        const records = toRecords(key, data[key]).map((rec) => {
+            if (!rec?.id || rec.id.length > MAX_RECORD_ID) return null;
+            if (utf8ByteLength(rec.data) <= MAX_RECORD_BYTES) return rec;
+            // Si un producto supera 90 KB por una foto pesada incrustada, conservar el producto sin esa foto
+            if (key === 'bodega_products_v1' && rec.data && typeof rec.data === 'object' && rec.data.image) {
+                const stripped = { ...rec.data, image: null };
+                if (utf8ByteLength(stripped) <= MAX_RECORD_BYTES) {
+                    if (stats) stats.strippedPhotos = (stats.strippedPhotos || 0) + 1;
+                    return { ...rec, data: stripped };
+                }
+            }
+            if (stats) stats.skippedOversize = (stats.skippedOversize || 0) + 1;
+            return null;
+        }).filter(Boolean);
         let done = 0;
         for (let i = 0; i < records.length; i += BATCH) {
             const batch = records.slice(i, i + BATCH).map(({ id, data: d }) => ({ id, data: d, deleted: false }));

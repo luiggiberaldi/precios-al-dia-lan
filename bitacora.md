@@ -2049,3 +2049,21 @@ Verificación local con las 7 pruebas del Supervisor web, incluida la comprobaci
 - `src/lan/LanPairingModal.jsx` y `src/config/planFeatures.js`: eliminada la sigla `LAN` en el mensaje de WhatsApp del modal e incluido `business_phone` en `buildPlanUpgradeWhatsappUrl`.
 - Nuevo `docs/auditorias/AUDITORIA-LICENCIA-2026-12-18.md`.
 **Verificación:** ver resultado de `eslint`, `vitest`, `docs:check` y `build` en el cierre de la tarea.
+
+
+## 2026-12-18 — Auditoría y reparación completa de Respaldar, Pasar y Restaurar Datos (`ERR-059`, `#1` a `#9`)
+
+**Contexto:** al probar la importación del respaldo de 50 productos en *Ajustes › Sistema › Restaurar o recibir datos*, apareció el error `function public.device_status() does not exist`. Se auditó todo el flujo y el dueño aprobó aplicar las mejoras `#1` a `#9`.
+**Cambios:**
+- `src/components/ShareInventoryModal.jsx`:
+  - **#1 (`ERR-059`):** reemplazado `device.rpc('device_status')` por `ensureDeviceSession(device)` + `getDeviceStatus(device, deviceUserId)`.
+  - **#2:** excluido `bodega_sales_v1` del empuje masivo y agregado `if (!backupHasLedger(effectivePayload))` antes de `importInitialBalances` (misma baranda que `backupRestore.js`).
+  - **#3:** agregado `applySafeLocalSettings` para no pisar la tasa local (`street_rate_bs`, `bodega_custom_rate`, `tasa_cop`) con `"0"` o vacíos.
+  - **#5 y #6:** traducidos errores técnicos a español de mostrador (`friendlyTransferError`) y agregado candado `busyRef` contra doble toque.
+  - **#7, #8 y #9:** apertura automática en *Con archivo* si no hay internet, pie fijo `sticky bottom-0` para `1366×768` / `360×800`, interruptor «Cargar también las cantidades del archivo» en la vista previa y pantalla de éxito confirmado con conteo real antes de recargar.
+- `src/nube/importBackup.js`:
+  - **#4:** si un producto supera 90 KB por su foto incrustada, se conserva el producto sin esa foto pesada y se reporta en `stats.strippedPhotos` en vez de perderlo en silencio.
+- `src/components/Settings/tabs/SettingsTabSistema.jsx`:
+  - **#7:** unificado el ícono de *Restaurar o recibir datos* a `<Download />`.
+- Documentación: `docs/auditorias/AUDITORIA-RESPALDOS-PASO-DATOS-2026-12-18.md` y ficha `ERR-059` en `docs/ERRORES.md`.
+**Verificación:** `eslint`: 0 errores; `vitest` (`tests/nube/importBackup.test.js` + `tests/nube/backupRestore.test.js`): 12/12 en verde; `bun run build`: en ejecución/verificado al cierre.
