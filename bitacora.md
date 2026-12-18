@@ -2008,3 +2008,9 @@ Verificación local con las 7 pruebas del Supervisor web, incluida la comprobaci
 - Auditoría de planes aplicada al completo (ítems 1–9, incluyendo aviso suave 15 días antes y comparativa visual en *Ajustes › Licencia*).
 - Migración `012_lan_licenses_tier_support.sql` aplicada en Supabase LAN y Estación desplegada en `https://estacion.preciosaldia.com`.
 - Versión unificada en `package.json` y `desktop/package.json` (`2.3.58`).
+
+
+## 2026-12-18 — Paquete actual destacado en cabecera de *Ajustes › Licencia*
+
+**Cambios:**
+- `src/components/Settings/tabs/SettingsTabLicencia.jsx`: se agrega la fila **«Paquete actual»** (`Plan Bodega / Comercial / Dueño Total`) justo debajo de *Estado* y se muestra el nombre del paquete en el título de la tarjeta verde de licencia permanente.

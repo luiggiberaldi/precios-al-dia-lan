@@ -202,11 +202,22 @@ function AccountLicenseTab({ deviceId, triggerHaptic }) {
                             </span>
                         </div>
 
+                        {supportPreset && (
+                            <div className="flex justify-between items-center" data-testid="settings-active-package-row">
+                                <span className="text-xs font-bold text-slate-500">Paquete actual</span>
+                                <span className="text-xs font-black px-2.5 py-1 rounded-lg bg-brand/10 text-brand border border-brand/20">
+                                    {supportPreset.label}
+                                </span>
+                            </div>
+                        )}
+
                         {isPermanent && (
                             <div className="p-4 bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-100 dark:border-emerald-800/30 rounded-2xl flex gap-3 items-start">
                                 <ShieldCheck className="text-emerald-500 shrink-0 mt-0.5" size={20} />
                                 <div>
-                                    <h4 className="text-sm font-black text-emerald-800 dark:text-emerald-400">Licencia Permanente Activa</h4>
+                                    <h4 className="text-sm font-black text-emerald-800 dark:text-emerald-400">
+                                        {supportPreset ? `${supportPreset.label} · Permanente Activa` : 'Licencia Permanente Activa'}
+                                    </h4>
                                     <p className="text-xs text-emerald-700 dark:text-emerald-500 leading-normal mt-1">
                                         Tu negocio cuenta con licencia sin vencimiento para hasta <strong>{maxCajas} {maxCajas === 1 ? 'caja' : 'cajas'}</strong>.
                                     </p>
