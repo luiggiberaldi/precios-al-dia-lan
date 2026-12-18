@@ -38,36 +38,34 @@ export default function PaymentStatusSummary({
     const statusTone = toneClasses[remainderTone];
 
     return (
-        <div className={`shrink-0 border-b border-slate-100 dark:border-slate-800 px-4 py-2 flex items-center justify-between ${statusTone.bg}`}>
-            <div className="flex items-baseline gap-1.5 min-w-0">
-                <span className="text-[10px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">Total</span>
-                <span className="text-lg font-black text-slate-900 dark:text-white leading-none">${cartTotalUsd.toFixed(2)}</span>
-                <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 whitespace-nowrap">· Bs {formatBs(cartTotalBs)}</span>
-                {discountData?.active && (
-                    <span className="text-[9px] font-black text-amber-600 bg-amber-50 dark:bg-amber-900/20 px-1 py-0.5 rounded">
-                        -{discountData.type === 'percentage' ? `${discountData.value}%` : `$${discountData.amountUsd.toFixed(2)}`}
-                    </span>
-                )}
+        <div className={`shrink-0 border-b border-slate-100 dark:border-slate-800 px-3 py-2 grid grid-cols-3 gap-2 items-center ${statusTone.bg}`}>
+            <div className="min-w-0">
+                <div className="flex items-center gap-1">
+                    <span className="text-[10px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 leading-none">Total</span>
+                    {discountData?.active && (
+                        <span className="text-[9px] font-black text-amber-600 bg-amber-50 dark:bg-amber-900/20 px-1 py-0.5 rounded leading-none">
+                            -{discountData.type === 'percentage' ? `${discountData.value}%` : `$${discountData.amountUsd.toFixed(2)}`}
+                        </span>
+                    )}
+                </div>
+                <span className="block text-base font-black text-slate-900 dark:text-white leading-tight truncate">${cartTotalUsd.toFixed(2)}</span>
+                <span className="block text-[10px] font-bold text-slate-500 dark:text-slate-400 leading-tight truncate">Bs {formatBs(cartTotalBs)}</span>
             </div>
-            <div className="flex items-center gap-3 shrink-0">
-                <div className="flex items-baseline gap-1">
-                    <TrendingDown size={12} className="self-center text-emerald-500" />
-                    <div>
-                        <span className="block text-[10px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 leading-none">Pagado</span>
-                        <span className="block text-xs font-black text-emerald-700 dark:text-emerald-400 leading-none">${totalPaidUsd.toFixed(2)}</span>
-                        <span className="block text-[10px] font-bold text-slate-500 leading-none">{paidSecondary}</span>
-                    </div>
-                </div>
-                <div className="flex items-baseline gap-1">
-                    <div>
-                        <span className={`block text-[10px] font-black uppercase tracking-wider leading-none ${statusTone.label}`}>{remainderLabel}</span>
-                        <span className={`block text-xs font-black leading-none ${statusTone.value}`}>${remainderPrimary.toFixed(2)}</span>
-                        <span className="block text-[10px] font-bold text-slate-500 leading-none">Bs {formatBs(remainderSecondary)}</span>
-                    </div>
-                </div>
-                <div aria-live="polite" className="sr-only">
-                    {`Total ${cartTotalUsd.toFixed(2)} dólares, pagado ${totalPaidUsd.toFixed(2)}, ${remainderLabel} ${remainderPrimary.toFixed(2)} dólares, equivalente a ${formatBs(remainderSecondary)} bolívares.`}
-                </div>
+            <div className="min-w-0 border-l border-slate-200/70 dark:border-slate-800 pl-2">
+                <span className="flex items-center gap-1 text-[10px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 leading-none">
+                    <TrendingDown size={11} className="text-emerald-500 shrink-0" />
+                    <span>Pagado</span>
+                </span>
+                <span className="block text-sm font-black text-emerald-700 dark:text-emerald-400 leading-tight truncate">${totalPaidUsd.toFixed(2)}</span>
+                <span className="block text-[10px] font-bold text-slate-500 dark:text-slate-400 leading-tight truncate">{paidSecondary}</span>
+            </div>
+            <div className="min-w-0 border-l border-slate-200/70 dark:border-slate-800 pl-2">
+                <span className={`block text-[10px] font-black uppercase tracking-wider leading-none ${statusTone.label}`}>{remainderLabel}</span>
+                <span className={`block text-sm font-black leading-tight truncate ${statusTone.value}`}>${remainderPrimary.toFixed(2)}</span>
+                <span className="block text-[10px] font-bold text-slate-500 dark:text-slate-400 leading-tight truncate">Bs {formatBs(remainderSecondary)}</span>
+            </div>
+            <div aria-live="polite" className="sr-only">
+                {`Total ${cartTotalUsd.toFixed(2)} dólares, pagado ${totalPaidUsd.toFixed(2)}, ${remainderLabel} ${remainderPrimary.toFixed(2)} dólares, equivalente a ${formatBs(remainderSecondary)} bolívares.`}
             </div>
         </div>
     );

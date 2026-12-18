@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { Zap, Wallet, DollarSign, Banknote, Coins } from 'lucide-react';
+import { Zap, Wallet, DollarSign, Banknote, Coins, X } from 'lucide-react';
 import { formatBs } from '../../utils/calculatorUtils';
 import { PAYMENT_ICONS, ICON_COMPONENTS } from '../../config/paymentMethods';
 import { sumR } from '../../utils/dinero';
 
-const QUICK_USD_BILLS = [5, 10, 20, 50, 100];
+const QUICK_USD_BILLS = [1, 5, 10, 20, 50, 100];
 
 const SECTION_STYLES = {
     USD: {
@@ -68,17 +68,29 @@ function PaymentBar({ method, styles, barValues, effectiveRate, tasaCop, onBarCh
                         value={val}
                         onChange={e => onBarChange(method.id, e.target.value)}
                         placeholder="0.00"
-                        className={`w-full py-3 px-4 pr-14 rounded-xl border-2 text-lg font-bold outline-none transition-all ${hasValue
+                        className={`w-full py-3 px-4 ${hasValue ? 'pr-20' : 'pr-14'} rounded-xl border-2 text-lg font-bold outline-none transition-all ${hasValue
                             ? styles.inputActive
                             : `bg-white dark:bg-slate-900 ${styles.inputBorder}`
                             } text-slate-800 dark:text-white placeholder:text-slate-300 dark:placeholder:text-slate-700 focus:ring-4`}
                     />
-                    <span className={`absolute right-3 top-1/2 -translate-y-1/2 text-xs font-black px-2 py-0.5 rounded-md border ${hasValue
-                        ? `${styles.titleBg} ${styles.title} ${styles.border}`
-                        : 'bg-slate-100 dark:bg-slate-800 text-slate-500 border-slate-200 dark:border-slate-700'
-                        }`}>
-                        {method.currency === 'USD' ? 'USD' : method.currency === 'COP' ? 'COP' : 'Bs'}
-                    </span>
+                    <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
+                        {hasValue && (
+                            <button
+                                type="button"
+                                onClick={() => onBarChange(method.id, '')}
+                                aria-label={`Limpiar ${method.label}`}
+                                className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-white/80 dark:hover:bg-slate-800 transition-colors"
+                            >
+                                <X size={14} strokeWidth={2.5} />
+                            </button>
+                        )}
+                        <span className={`text-xs font-black px-2 py-0.5 rounded-md border ${hasValue
+                            ? `${styles.titleBg} ${styles.title} ${styles.border}`
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-500 border-slate-200 dark:border-slate-700'
+                            }`}>
+                            {method.currency === 'USD' ? 'USD' : method.currency === 'COP' ? 'COP' : 'Bs'}
+                        </span>
+                    </div>
                 </div>
                 <button
                     onClick={() => onFillBar(method.id, method.currency)}
@@ -146,21 +158,42 @@ export default function CheckoutPaymentBars({
             {/* Vista móvil: una sola moneda expandida a la vez. */}
             <div className="sm:hidden mx-3 mb-3">
                 <div className="flex gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label="Moneda del pago">
-                    {availableCurrencies.map(currency => (
-                        <button
-                            key={currency}
-                            type="button"
-                            role="tab"
-                            aria-selected={mobileCurrency === currency}
-                            onClick={() => setMobileCurrency(currency)}
-                            className={`min-h-11 shrink-0 px-4 rounded-xl text-xs font-black transition-colors ${mobileCurrency === currency
-                                ? 'bg-brand text-white shadow-sm'
-                                : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-300'
-                            }`}
-                        >
-                            {currency === 'USD' ? 'Dólares' : currency === 'BS' ? 'Bolívares' : 'COP'}
-                        </button>
-                    ))}
+                    {availableCurrencies.map(currency => {
+                        const list = currency === 'USD' ? methodsUsd : currency === 'BS' ? methodsBs : methodsCop;
+                        const sumCurrency = list.reduce((acc, m) => sumR(acc, Number(barValues[m.id]) || 0), 0);
+                        const hasLoaded = sumCurrency > 0.009;
+                        const loadedTag = currency === 'USD'
+                            ? `$${sumCurrency.toFixed(sumCurrency % 1 === 0 ? 0 : 2)}`
+                            : currency === 'BS'
+                                ? `Bs ${formatBs(sumCurrency)}`
+                                : `${Math.round(sumCurrency).toLocaleString('es-CO')}`;
+                        return (
+                            <button
+                                key={currency}
+                                type="button"
+                                role="tab"
+                                aria-selected={mobileCurrency === currency}
+                                onClick={() => setMobileCurrency(currency)}
+                                className={`min-h-11 shrink-0 px-3.5 rounded-xl text-xs font-black transition-colors inline-flex items-center gap-1.5 ${mobileCurrency === currency
+                                    ? 'bg-brand text-white shadow-sm'
+                                    : hasLoaded
+                                        ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
+                                        : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-300'
+                                }`}
+                            >
+                                <span>{currency === 'USD' ? 'Dólares' : currency === 'BS' ? 'Bolívares' : 'COP'}</span>
+                                {hasLoaded && (
+                                    <span className={`text-[10px] font-black px-1.5 py-0.5 rounded-md ${
+                                        mobileCurrency === currency
+                                            ? 'bg-white/20 text-white'
+                                            : 'bg-emerald-100 dark:bg-emerald-900/60 text-emerald-800 dark:text-emerald-200'
+                                    }`}>
+                                        {loadedTag}
+                                    </span>
+                                )}
+                            </button>
+                        );
+                    })}
                 </div>
                 {mobileMethods.length > 0 && (
                     <div className={`mt-2 rounded-2xl border ${mobileStyles.bg} ${mobileStyles.border} p-3`}>
@@ -192,7 +225,7 @@ export default function CheckoutPaymentBars({
                                             </button>
                                         )}
                                     </div>
-                                    <div className="grid grid-cols-5 gap-1.5">
+                                    <div className="grid grid-cols-3 gap-1.5">
                                         {QUICK_USD_BILLS.map((bill) => (
                                             <button
                                                 key={bill}

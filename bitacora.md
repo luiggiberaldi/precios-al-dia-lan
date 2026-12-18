@@ -2067,3 +2067,22 @@ Verificación local con las 7 pruebas del Supervisor web, incluida la comprobaci
   - **#7:** unificado el ícono de *Restaurar o recibir datos* a `<Download />`.
 - Documentación: `docs/auditorias/AUDITORIA-RESPALDOS-PASO-DATOS-2026-12-18.md` y ficha `ERR-059` en `docs/ERRORES.md`.
 **Verificación:** `eslint`: 0 errores; `vitest` (`tests/nube/importBackup.test.js` + `tests/nube/backupRestore.test.js`): 12/12 en verde; `bun run build`: en ejecución/verificado al cierre.
+
+
+## 2026-12-18 — Probador automático de responsividad (`test:responsive`), Auto-Foto Android y Auditoría de Cobro/Vuelto móvil (`ERR-060`, `#1` a `#8`)
+
+**Contexto:** el dueño pidió crear un probador automático de responsividad para Android APK, reparar las miniaturas WEB caídas de Auto-Foto en Android y auditar/mejorar la zona de Cobro y Vuelto móvil.
+**Cambios:**
+- **Probador automático de responsividad (`package.json`, `tests/e2e/responsividad-apk.e2e.spec.js`):** nuevo script `bun run test:responsive` que recorre las 6 pestañas principales + *Editar Producto* en `360×800` y `1366×768` verificando 0 desbordes, 0 botones recortados y CTA visible, más prueba dedicada de respaldo de Auto-Foto en Android.
+- **Auto-Foto Android + pie de Editar Producto + cabecera Vender móvil:**
+  - `desktop/server/lanServer.mjs`: agregadas cabeceras `Access-Control-Allow-Origin: *` y `Cross-Origin-Resource-Policy: cross-origin` a `/api/image-proxy`.
+  - `src/components/Products/form/AutoPhotoGallery.jsx` y `src/services/productImageSearchService.js`: respaldo directo `referrerPolicy="no-referrer"` cuando falla el proxy LAN en WebView Android.
+  - `src/components/Products/ProductFormModal.jsx`: eliminado `-mb-8 sm:-mb-10` del pie `sticky bottom-0` que dejaba asomar campos debajo de `ACTUALIZAR PRODUCTO`.
+  - `src/components/Sales/SalesHeader.jsx`: corregido desborde detectado por `test:responsive` en `360px` pasando *Gasto / Aporte / Personal* a una segunda fila limpia.
+- **Cobro y Vuelto móvil (`ERR-060`, `#1` a `#8`):**
+  - `src/components/Sales/CheckoutModal.jsx`: corregido `onDeliverAllUsd` → `deliverRealisticChange` (`ERR-060`), candado `submittingRef` anti doble toque y confirmación inteligente directa sin 2do modal cuando el vuelto es `< $20`, asignado directo con *Entregar así* y con gaveta suficiente.
+  - `src/components/Sales/MobileCheckout/MobileChangeAllocation.jsx`: `Todo` en «Cambio en $» solo billetes enteros y steppers `−`/`+` en `44px` (`h-11 w-11`).
+  - `src/components/Sales/CheckoutPaymentBars.jsx`: badge de monto cargado en pestañas de moneda, billete rápido `+$1` (grid 3×2) y botón limpiar `✕` en cada barra.
+  - `src/components/Sales/MobileCheckout/PaymentStatusSummary.jsx`: cabecera de 3 columnas iguales (`Total / Pagado / Resta o Vuelto`) para evitar solapes con montos grandes en Bs.
+- Documentación: `docs/auditorias/AUDITORIA-COBRO-VUELTO-ANDROID-2026-12-18.md` y ficha `ERR-060` en `docs/ERRORES.md`.
+**Verificación:** `eslint`: 0 errores; `bun run test:responsive`: 3/3 en verde; `bun run test:e2e:checkout`: verificando al cierre.

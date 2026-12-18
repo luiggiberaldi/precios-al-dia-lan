@@ -238,13 +238,27 @@ export async function resolveImageChoiceToDataUri(rawUrlOrDataUri, { fetchImpl =
         return compressImageSourceToWebp(resolvedLocal);
     }
 
-    // 3. URL externa (supermercado web / enlace pegado): descargar por proxy anti-CORS
+    // 3. URL externa (supermercado web / enlace pegado): descargar por proxy anti-CORS con respaldo directo
     const apiBase = resolveImageApiBaseUrl();
     const proxyUrl = `${apiBase}/api/image-proxy?url=${encodeURIComponent(src)}&format=json`;
-    const res = await fetchImpl(proxyUrl);
-    const data = await res.json().catch(() => null);
-    if (!res.ok || !data?.success || !data?.dataUri) {
-        throw new Error(data?.error || 'No se pudo descargar la imagen externa');
+    try {
+        const res = await fetchImpl(proxyUrl);
+        const data = await res.json().catch(() => null);
+        if (res.ok && data?.success && data?.dataUri) {
+            return await compressImageSourceToWebp(data.dataUri);
+        }
+    } catch {
+        /* Caer a descarga directa si el proxy LAN no responde en Android WebView */
     }
-    return compressImageSourceToWebp(data.dataUri);
+    try {
+        const directRes = await fetchImpl(src);
+        if (directRes.ok) {
+            const blob = await directRes.blob();
+            const base64 = await blobToDataUri(blob);
+            return await compressImageSourceToWebp(base64);
+        }
+    } catch {
+        /* Intentar compresión directa en Canvas */
+    }
+    return compressImageSourceToWebp(src);
 }

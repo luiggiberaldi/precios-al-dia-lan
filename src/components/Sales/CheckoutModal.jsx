@@ -50,18 +50,38 @@ export default function CheckoutModal({
 }) {
     const [confirmFiar, setConfirmFiar] = useState(false);
     const [changeConfirmation, setChangeConfirmation] = useState(null);
-    const changeSummaryRef = React.useRef({ changeUsd: 0 });
+    const [usedDirectRealisticSplit, setUsedDirectRealisticSplit] = useState(false);
+    const submittingRef = React.useRef(false);
+    const changeSummaryRef = React.useRef({
+        changeUsd: 0,
+        shouldSkipConfirmation: false,
+    });
     const selectedCustomer = customers.find(c => c.id === selectedCustomerId);
 
-    // El hook construye los pagos y valida advertencias. Cuando existe vuelto,
-    // interceptamos el registro para pedir una última confirmación de destinos.
+    useEffect(() => {
+        if (!isProcessing) submittingRef.current = false;
+    }, [isProcessing]);
+
+    const commitSaleSafe = useCallback((payments, saleOptions) => {
+        if (submittingRef.current || isProcessing) return;
+        submittingRef.current = true;
+        onConfirmSale(payments, saleOptions);
+    }, [onConfirmSale, isProcessing]);
+
+    // Confirmación inteligente de vuelto (móvil):
+    // - Si el vuelto es simple (< $20), asignado directo con "Entregar así" sin ajustes
+    //   manuales/propina/billetera y la gaveta alcanza, confirma directo sin 2do modal.
+    // - Si falta efectivo en gaveta, vuelto >= $20 o hubo ajuste manual, abre confirmación.
     const handleCalculatedSale = useCallback((payments, saleOptions) => {
-        if (changeSummaryRef.current.changeUsd > FINANCIAL_EPSILON.PAYMENT_ZERO) {
+        if (
+            changeSummaryRef.current.changeUsd > FINANCIAL_EPSILON.PAYMENT_ZERO
+            && !changeSummaryRef.current.shouldSkipConfirmation
+        ) {
             setChangeConfirmation({ payments, saleOptions });
             return;
         }
-        onConfirmSale(payments, saleOptions);
-    }, [onConfirmSale]);
+        commitSaleSafe(payments, saleOptions);
+    }, [commitSaleSafe]);
 
     const {
         barValues,
@@ -193,9 +213,11 @@ export default function CheckoutModal({
         // VUELTO-REALISTA-fix: aplica el split PREVISUALIZADO (si el cajero ajustó
         // con ±) o la propuesta original. Único punto donde el desglose se
         // compromete a los campos de la venta.
+        const wasStepped = Boolean(steppedSplit);
         const s = steppedSplit || realisticSplit;
         setChangeUsdGiven(s.usdPart > 0 ? s.usdPart.toFixed(2) : '');
         setChangeBsGiven(s.bsPart > 0 ? s.bsPart.toFixed(2) : '');
+        setUsedDirectRealisticSplit(!wasStepped);
         setSteppedSplit(null);
     };
 
@@ -237,7 +259,23 @@ export default function CheckoutModal({
         if (hasPhysicalDistribution || isTipDonated) return 'partial';
         return 'pending';
     })();
-    changeSummaryRef.current = { changeUsd };
+    const fondoActual = evaluarFondoParaVuelto({
+        usdGiven: changeUsdGiven,
+        bsGiven: changeBsGiven,
+        floatUsd: currentFloatUsd,
+        floatBs: currentFloatBs,
+    });
+    const drawerOkForSmartConfirm = !fondoActual.evaluado || fondoActual.alcanza;
+    const shouldSkipConfirmation = Boolean(
+        usedDirectRealisticSplit
+        && changeAllocationComplete
+        && changeUsd > FINANCIAL_EPSILON.PAYMENT_ZERO
+        && changeUsd < 20
+        && drawerOkForSmartConfirm
+        && !isTipDonated
+        && !isChangeCredited
+    );
+    changeSummaryRef.current = { changeUsd, shouldSkipConfirmation };
     // El mismo vuelto puede repartirse entre USD y Bs. Mostramos el remanente
     // convertido en ambas monedas sin rellenar automáticamente el otro campo.
     const changeRemainder = calculateChangeRemainder(
@@ -888,12 +926,13 @@ export default function CheckoutModal({
                 onToggleTip={tipToggle}
                 changeUsdGiven={changeUsdGiven}
                 changeBsGiven={changeBsGiven}
-                setChangeUsdGiven={setChangeUsdGiven}
-                setChangeBsGiven={setChangeBsGiven}
+                setChangeUsdGiven={(v) => { setUsedDirectRealisticSplit(false); setChangeUsdGiven(v); }}
+                setChangeBsGiven={(v) => { setUsedDirectRealisticSplit(false); setChangeBsGiven(v); }}
                 maxChangeUsdGiven={maxChangeUsdGiven}
                 maxChangeBsGiven={maxChangeBsGiven}
+                smallestUsdBill={storeBillPref}
                 isChangeCredited={isChangeCredited}
-                setIsChangeCredited={setIsChangeCredited}
+                setIsChangeCredited={(v) => { setUsedDirectRealisticSplit(false); setIsChangeCredited(v); }}
                 hasCustomer={!!selectedCustomerId}
                 currentFloatUsd={currentFloatUsd}
                 currentFloatBs={currentFloatBs}
@@ -1030,16 +1069,17 @@ export default function CheckoutModal({
                     changeDestinationSelected={changeDestinationSelected}
                     isChangeCredited={isChangeCredited}
                     realisticSplit={realisticSplit}
-                    onDeliverAllUsd={deliverAllUsdChange}
+                    onDeliverAllUsd={deliverRealisticChange}
                     currentFloatUsd={currentFloatUsd}
                     currentFloatBs={currentFloatBs}
                     onOpenAporte={onOpenAporte}
                     onCreditShortfall={selectedCustomerId ? creditFloatShortfall : null}
                     onCancel={() => setChangeConfirmation(null)}
                     onConfirm={() => {
+                        if (submittingRef.current || isProcessing) return;
                         const pending = changeConfirmation;
                         setChangeConfirmation(null);
-                        onConfirmSale(pending.payments, pending.saleOptions);
+                        commitSaleSafe(pending.payments, pending.saleOptions);
                         triggerHaptic && triggerHaptic();
                     }}
                     isProcessing={isProcessing}

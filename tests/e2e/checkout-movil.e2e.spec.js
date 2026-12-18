@@ -178,16 +178,10 @@ test('vuelto simple: pago con $5 sobre $3 genera vuelto $2 y confirma tras asign
     // el desglose propuesto $2.00 + Bs 0 es exacto porque el vuelto es entero).
     await page.getByRole('button', { name: /Entregar así|Entregar todo/ }).click();
 
-    // Con el vuelto asignado, el CTA se habilita.
+    // Con el vuelto asignado (< $20 y fondo suficiente), confirma directo sin 2do modal.
     await expect(cta).toBeEnabled();
     await expect(cta).toContainText('CONFIRMAR VENTA');
     await cta.click();
-
-    // Modal final de distribución del cambio (última puerta).
-    await expect(page.getByRole('heading', { name: /Confirmar distribución/i })).toBeVisible();
-    // Nombre exacto: el CTA del footer "CONFIRMAR VENTA" también coincide en
-    // modo case-insensitive.
-    await page.getByRole('button', { name: 'Confirmar venta', exact: true }).click();
 
     await expect(page.getByText('Tasa BCV Aplicada')).toBeVisible({ timeout: 10_000 });
 });

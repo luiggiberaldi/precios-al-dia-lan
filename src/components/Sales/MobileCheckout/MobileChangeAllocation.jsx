@@ -57,6 +57,7 @@ export default function MobileChangeAllocation({
     setChangeBsGiven,
     maxChangeUsdGiven = 0,
     maxChangeBsGiven = 0,
+    smallestUsdBill = 1,
     // Billetera
     isChangeCredited,
     setIsChangeCredited,
@@ -98,9 +99,9 @@ export default function MobileChangeAllocation({
                                         type="button"
                                         onClick={onStepDown}
                                         aria-label="Restar un billete de dólar al cambio y entregar más en bolívares"
-                                        className="shrink-0 h-9 w-9 inline-flex items-center justify-center rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 active:scale-90 transition-transform"
+                                        className="shrink-0 h-11 w-11 inline-flex items-center justify-center rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 active:scale-90 transition-transform"
                                     >
-                                        <Minus size={14} strokeWidth={3} />
+                                        <Minus size={16} strokeWidth={3} />
                                     </button>
                                 )}
                                 <span
@@ -114,9 +115,9 @@ export default function MobileChangeAllocation({
                                         type="button"
                                         onClick={onStepUp}
                                         aria-label="Sumar un billete de dólar al cambio y entregar menos en bolívares"
-                                        className="shrink-0 h-9 w-9 inline-flex items-center justify-center rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 active:scale-90 transition-transform"
+                                        className="shrink-0 h-11 w-11 inline-flex items-center justify-center rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 active:scale-90 transition-transform"
                                     >
-                                        <Plus size={14} strokeWidth={3} />
+                                        <Plus size={16} strokeWidth={3} />
                                     </button>
                                 )}
                             </div>
@@ -304,7 +305,7 @@ export default function MobileChangeAllocation({
                                     <button
                                         type="button"
                                         onClick={() => handleTipAmountChange(changeUsd.toString())}
-                                        className="absolute right-1.5 top-1/2 -translate-y-1/2 h-8 px-2.5 inline-flex items-center justify-center rounded-lg text-[10px] font-black bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm active:scale-95 transition-all"
+                                        className="absolute right-1.5 top-1/2 -translate-y-1/2 h-9 px-2.5 inline-flex items-center justify-center rounded-lg text-[10px] font-black bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm active:scale-95 transition-all"
                                     >
                                         Todo
                                     </button>
@@ -339,8 +340,12 @@ export default function MobileChangeAllocation({
                                 />
                                 <button
                                     type="button"
-                                    onClick={() => setChangeUsdGiven(maxChangeUsdGiven.toFixed(2))}
-                                    className="absolute right-1.5 top-1/2 -translate-y-1/2 h-8 px-2.5 inline-flex items-center justify-center rounded-lg text-[10px] font-black bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm active:scale-95 transition-all"
+                                    onClick={() => {
+                                        const bill = smallestUsdBill > 0 ? smallestUsdBill : 1;
+                                        const deliverableUsd = Math.floor((maxChangeUsdGiven + 1e-6) / bill) * bill;
+                                        setChangeUsdGiven(deliverableUsd > 0 ? deliverableUsd.toFixed(2) : '');
+                                    }}
+                                    className="absolute right-1.5 top-1/2 -translate-y-1/2 h-9 px-2.5 inline-flex items-center justify-center rounded-lg text-[10px] font-black bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm active:scale-95 transition-all"
                                 >
                                     Todo
                                 </button>
@@ -372,7 +377,7 @@ export default function MobileChangeAllocation({
                                 <button
                                     type="button"
                                     onClick={() => setChangeBsGiven(maxChangeBsGiven.toFixed(2))}
-                                    className="absolute right-1.5 top-1/2 -translate-y-1/2 h-8 px-2.5 inline-flex items-center justify-center rounded-lg text-[10px] font-black bg-blue-600 hover:bg-blue-700 text-white shadow-sm active:scale-95 transition-all"
+                                    className="absolute right-1.5 top-1/2 -translate-y-1/2 h-9 px-2.5 inline-flex items-center justify-center rounded-lg text-[10px] font-black bg-blue-600 hover:bg-blue-700 text-white shadow-sm active:scale-95 transition-all"
                                 >
                                     Todo
                                 </button>

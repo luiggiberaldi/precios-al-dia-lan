@@ -21,10 +21,12 @@ export default function AutoPhotoGallery({
 }) {
     const [customQuery, setCustomQuery] = useState(productName);
     const [brokenUrls, setBrokenUrls] = useState(() => new Set());
+    const [directFallbackUrls, setDirectFallbackUrls] = useState(() => new Set());
     const [lastForcedWeb, setLastForcedWeb] = useState(false);
 
     useEffect(() => {
         setBrokenUrls((prev) => (prev.size === 0 ? prev : new Set()));
+        setDirectFallbackUrls((prev) => (prev.size === 0 ? prev : new Set()));
     }, [matches]);
 
     useEffect(() => {
@@ -141,11 +143,26 @@ export default function AutoPhotoGallery({
                                 </div>
                                 <div className="w-16 h-16 rounded-lg overflow-hidden bg-surface-50 dark:bg-surface-800 flex items-center justify-center shrink-0 relative">
                                     <img
-                                        src={previewKey}
+                                        src={directFallbackUrls.has(previewKey) ? m.dataUri : previewKey}
+                                        referrerPolicy="no-referrer"
                                         className="w-full h-full object-contain"
                                         alt={m.title || 'Opción'}
                                         loading="eager"
                                         onError={() => {
+                                            // Si falla el proxy LAN en Android WebView, intentar la URL directa HTTPS antes de ocultar la opción
+                                            if (
+                                                !directFallbackUrls.has(previewKey)
+                                                && m.dataUri
+                                                && m.dataUri !== previewKey
+                                                && /^https?:\/\//i.test(String(m.dataUri))
+                                            ) {
+                                                setDirectFallbackUrls((prev) => {
+                                                    const next = new Set(prev);
+                                                    next.add(previewKey);
+                                                    return next;
+                                                });
+                                                return;
+                                            }
                                             setBrokenUrls((prev) => {
                                                 if (prev.has(previewKey)) return prev;
                                                 const next = new Set(prev);

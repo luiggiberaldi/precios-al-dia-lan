@@ -1053,6 +1053,8 @@ export async function createLanServer({
                         'Content-Type': contentType,
                         'Cache-Control': 'public, max-age=86400',
                         'Content-Length': buffer.length,
+                        'Access-Control-Allow-Origin': '*',
+                        'Cross-Origin-Resource-Policy': 'cross-origin',
                     });
                     res.end(buffer);
                 } catch (proxyErr) {
