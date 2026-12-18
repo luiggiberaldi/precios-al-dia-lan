@@ -6,6 +6,7 @@ import {
     Download,
     FileSpreadsheet,
     Loader2,
+    Lock,
     Package,
     Plus,
     RefreshCw,
@@ -18,6 +19,8 @@ import {
 } from 'lucide-react';
 import CustomSelect from '../CustomSelect';
 import SmartImage from '../SmartImage';
+import PlanLockModal from '../common/PlanLockModal';
+import { usePlanFeatures } from '../../hooks/usePlanFeatures';
 import { formatUsd } from '../../utils/calculatorUtils';
 import { round2, mulR } from '../../utils/dinero';
 import { perUnitCostUsd, perUnitRetailUsd, packageFactor } from '../../utils/inventoryValuation';
@@ -59,6 +62,8 @@ export default function InvoiceImportModal({
     triggerHaptic,
 }) {
     const [mode, setMode] = useState('photo'); // 'photo' | 'excel'
+    const planCaps = usePlanFeatures();
+    const [showPlanLock, setShowPlanLock] = useState(false);
     const [busy, setBusy] = useState(false);
     const [saving, setSaving] = useState(false);
     const [errorMsg, setErrorMsg] = useState('');
@@ -130,6 +135,11 @@ export default function InvoiceImportModal({
         const file = e.target.files?.[0];
         e.target.value = '';
         if (!file) return;
+
+        if (!planCaps.canInvoiceAi) {
+            setShowPlanLock(true);
+            return;
+        }
 
         const isAppending = appendPhotoRef.current && rows.length > 0;
         appendPhotoRef.current = false;
@@ -546,6 +556,12 @@ export default function InvoiceImportModal({
                             }`}
                         >
                             <Camera size={16} /> Foto de factura (IA)
+                            {!planCaps.canInvoiceAi && (
+                                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300 text-[10px] font-black">
+                                    <Lock size={10} />
+                                    {planCaps.tier === 'pro' && planCaps.supportStatus === 'expired' ? 'Renovar' : 'Dueño Total'}
+                                </span>
+                            )}
                         </button>
                         <button
                             type="button"
@@ -633,8 +649,12 @@ export default function InvoiceImportModal({
                                         <button
                                             type="button"
                                             data-testid="import-append-photo"
-                                            disabled={busy || !isOnline}
+                                            disabled={busy || (!isOnline && planCaps.canInvoiceAi)}
                                             onClick={() => {
+                                                if (!planCaps.canInvoiceAi) {
+                                                    setShowPlanLock(true);
+                                                    return;
+                                                }
                                                 appendPhotoRef.current = true;
                                                 photoInputRef.current?.click();
                                             }}
@@ -646,15 +666,19 @@ export default function InvoiceImportModal({
                                     <button
                                         type="button"
                                         data-testid="import-pick-photo"
-                                        disabled={busy || !isOnline}
+                                        disabled={busy || (!isOnline && planCaps.canInvoiceAi)}
                                         onClick={() => {
+                                            if (!planCaps.canInvoiceAi) {
+                                                setShowPlanLock(true);
+                                                return;
+                                            }
                                             appendPhotoRef.current = false;
                                             photoInputRef.current?.click();
                                         }}
                                         className="w-full sm:w-auto px-4 py-3 min-h-[46px] rounded-xl bg-brand hover:bg-brand-dark disabled:opacity-45 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-sm active:scale-95 transition-all shrink-0"
                                     >
-                                        {busy ? <Loader2 size={17} className="animate-spin" /> : <Camera size={17} />}
-                                        {busy ? 'Leyendo factura…' : photoPreviews.length > 0 ? 'Nueva factura' : 'Elegir o tomar foto'}
+                                        {busy ? <Loader2 size={17} className="animate-spin" /> : !planCaps.canInvoiceAi ? <Lock size={17} /> : <Camera size={17} />}
+                                        {busy ? 'Leyendo factura…' : !planCaps.canInvoiceAi ? 'Desbloquear Foto (IA)' : photoPreviews.length > 0 ? 'Nueva factura' : 'Elegir o tomar foto'}
                                     </button>
                                 </div>
                             </div>
@@ -969,6 +993,15 @@ export default function InvoiceImportModal({
                     />
                 </div>
             )}
+            <PlanLockModal
+                isOpen={showPlanLock}
+                onClose={() => setShowPlanLock(false)}
+                featureLabel="Carga de facturas con Foto (IA)"
+                requiredTier="pro"
+                currentTier={planCaps.tier}
+                accountId={planCaps.license?.account_id ?? null}
+                isRenewal={planCaps.tier === 'pro' && planCaps.supportStatus === 'expired'}
+            />
         </div>
     );
 }

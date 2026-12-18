@@ -43,10 +43,14 @@ import { getActivePaymentMethods } from '../config/paymentMethods';
 // Gestión › Nómina (plan 2026-11-14-plan-nomina-simple-bodega.md, F3)
 import GestionTabs, { canOpenGestionTab } from '../components/Gestion/GestionTabs';
 import PayrollPanel from '../components/Payroll/PayrollPanel';
+import PlanLockModal from '../components/common/PlanLockModal';
+import { usePlanFeatures } from '../hooks/usePlanFeatures';
 
 export default function CustomersView({ triggerHaptic, isActive }) {
     // v1.2.0: reveal-on-scroll para header, filtros y lista de tarjetas.
     const revealRef = useReveal();
+    const planCaps = usePlanFeatures();
+    const [showPayrollPlanLock, setShowPayrollPlanLock] = useState(false);
     const [customers, setCustomers] = useState([]);
     const [searchTerm, setSearchTerm] = useState('');
     const [filterType, setFilterType] = useState('all'); // 'all' | 'deuda' | 'favor' | 'fiadoMes' | 'cashea'
@@ -426,7 +430,18 @@ export default function CustomersView({ triggerHaptic, isActive }) {
     return (
         <div ref={revealRef} className="flex flex-col flex-1 min-h-0 h-full bg-surface-50 dark:bg-surface-950 overflow-hidden relative">
             {/* Sub-pestañas de Gestión (fijas arriba sin desmontar al cambiar de sub-pestaña) */}
-            <GestionTabs activeTab={activeTab} onChange={selectGestionTab} isCajero={isCajero} triggerHaptic={triggerHaptic} />
+            <GestionTabs
+                activeTab={activeTab}
+                onChange={(next) => {
+                    if (next === 'nomina' && !planCaps.canPayroll) {
+                        setShowPayrollPlanLock(true);
+                        return;
+                    }
+                    selectGestionTab(next);
+                }}
+                isCajero={isCajero}
+                triggerHaptic={triggerHaptic}
+            />
 
             {/* ── SUB-PESTAÑA: NÓMINA ── */}
             {canNomina && (activeTab === 'nomina' || mountedSubTabs.nomina) && (
@@ -896,6 +911,14 @@ export default function CustomersView({ triggerHaptic, isActive }) {
                     }}
                 />
             )}
+            <PlanLockModal
+                isOpen={showPayrollPlanLock}
+                onClose={() => setShowPayrollPlanLock(false)}
+                featureLabel="Nómina simple"
+                requiredTier="comercial"
+                currentTier={planCaps.tier}
+                accountId={planCaps.license?.account_id ?? null}
+            />
         </div >
     );
 }

@@ -12,6 +12,7 @@ import {
 import { NUBE_BRAND } from './brand';
 import { isLanModeEnabled, getElectronUpdaterApi, triggerManualUpdateCheck } from '../lan/lanConfig';
 import { getNubeLicense } from './nubeLicense';
+import { PACKAGE_TIERS, normalizePackageTier } from '../config/planFeatures';
 import LoginAvatar, { getRoleVisual } from '../components/security/LoginAvatar';
 import { CardBody, CardContainer, CardItem } from '../components/ui/3d-card';
 import { SeasonalBackground, SeasonalGreetingPill, SeasonalThemeSelector, AvatarSeasonalAccessory } from '../components/security/SeasonalBackdrop';
@@ -206,11 +207,15 @@ export function RegisterDeviceScreen({ account, sedes, devices = [], license = n
                         options={sedes.map((s) => ({ value: s.id, label: s.name }))}
                     />
                 )}
-                {role === 'caja' && cajasFull && (
-                    <p className="text-xs font-bold text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/20 border border-amber-200/80 dark:border-amber-800/50 rounded-[12px] px-3.5 py-2.5 leading-relaxed" role="status" data-testid="nube-register-full">
-                        Tu licencia permite {license.max_cajas} caja(s) y ya están en uso. {onRebind ? 'Reconecta una de abajo o desvincúlala para registrar esta.' : 'Desvincula una de abajo para registrar esta.'}
-                    </p>
-                )}
+                {role === 'caja' && cajasFull && (() => {
+                    const tierId = normalizePackageTier(license?.tier);
+                    const tierLabel = tierId ? PACKAGE_TIERS[tierId].label : 'Tu licencia';
+                    return (
+                        <p className="text-xs font-bold text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/20 border border-amber-200/80 dark:border-amber-800/50 rounded-[12px] px-3.5 py-2.5 leading-relaxed" role="status" data-testid="nube-register-full">
+                            {tierLabel} incluye {license.max_cajas} {license.max_cajas === 1 ? 'caja' : 'cajas'} y ya están en uso. {onRebind ? 'Reconecta una de abajo, desvincúlala o escríbenos por WhatsApp para ampliar tu paquete.' : 'Desvincula una de abajo o escríbenos por WhatsApp para ampliar tu paquete.'}
+                        </p>
+                    );
+                })()}
                 <button className={`${BTN} cursor-pointer`} disabled={busy} type="submit">{busy && <Loader2 className="animate-spin" size={18} />}Registrar este equipo</button>
             </form>
 

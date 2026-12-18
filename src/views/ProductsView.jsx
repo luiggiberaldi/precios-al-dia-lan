@@ -27,6 +27,8 @@ import BulkPriceAdjustModal from '../components/Products/BulkPriceAdjustModal';
 import StockBatchModal from '../components/Products/StockBatchModal';
 import InventoryCountModal from '../components/Products/InventoryCountModal';
 import InvoiceImportModal from '../components/Products/InvoiceImportModal';
+import PlanLockModal from '../components/common/PlanLockModal';
+import { usePlanFeatures } from '../hooks/usePlanFeatures';
 import { getMemberCountMode, RBAC_UPDATED_EVENT } from '../security/rbacConfig';
 import { COUNT_STATUS, computeApprovalAdjustments, readInventoryCounts } from '../services/inventoryCountService';
 import { safeUuid } from '../utils/safeUuid';
@@ -117,6 +119,8 @@ export const ProductsView = ({ rates, triggerHaptic, onNavigate }) => {
     }, [role, requireLogin, can]);
     const [countMode, setCountMode] = useState(() => getMemberCountMode(usuarioActivo));
     const [isInventoryCountOpen, setIsInventoryCountOpen] = useState(false);
+    const planCaps = usePlanFeatures();
+    const [showBlindCountLock, setShowBlindCountLock] = useState(false);
     const [pendingCountReview, setPendingCountReview] = useState(0);
 
     useEffect(() => {
@@ -1385,7 +1389,13 @@ export const ProductsView = ({ rates, triggerHaptic, onNavigate }) => {
                 onOpenMovements={canViewStock ? () => setIsMovementsOpen(true) : undefined}
                 canCountInventory={canCountInventory}
                 pendingCountReview={isCountBoss ? pendingCountReview : 0}
-                onOpenInventoryCount={() => setIsInventoryCountOpen(true)}
+                onOpenInventoryCount={() => {
+                    if (countMode === 'blind' && !planCaps.canBlindCount) {
+                        setShowBlindCountLock(true);
+                        return;
+                    }
+                    setIsInventoryCountOpen(true);
+                }}
                 duplicateGroupCount={dupSummary.groups.length}
                 onOpenDuplicateMerge={() => { dismissPostImportDups(); setIsDuplicateMergeOpen(true); }}
                 triggerHaptic={triggerHaptic}
@@ -1806,6 +1816,14 @@ export const ProductsView = ({ rates, triggerHaptic, onNavigate }) => {
                 onApplyApprovedCount={handleApplyApprovedCount}
                 onCountsChanged={(list) => setPendingCountReview(list.filter((c) => c.status === COUNT_STATUS.PENDING_REVIEW).length)}
                 triggerHaptic={triggerHaptic}
+            />
+            <PlanLockModal
+                isOpen={showBlindCountLock}
+                onClose={() => setShowBlindCountLock(false)}
+                featureLabel="Conteo Ciego de Inventario"
+                requiredTier="comercial"
+                currentTier={planCaps.tier}
+                accountId={planCaps.license?.account_id ?? null}
             />
 
             {/* Ajuste por Lotes */}

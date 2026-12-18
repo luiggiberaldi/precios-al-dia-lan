@@ -14,6 +14,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { parsePromoCode } from './promoCodes.mjs';
+import { evaluatePlanFeatures, normalizePackageTier } from './planFeaturesCore.mjs';
 
 const scryptAsync = promisify(crypto.scrypt);
 export const DEFAULT_LAN_MASTER_KEY = '24457713';
@@ -215,12 +216,19 @@ function verifySignedLicenseTokenPayload(
     const issuedAtMs = (issuedAtRaw && Number.isFinite(Date.parse(issuedAtRaw)))
         ? Date.parse(issuedAtRaw)
         : null;
+    const tier = normalizePackageTier(payload?.tier);
+    const supportRaw = payload?.supportExpiresAt ?? payload?.support_expires_at ?? null;
+    const supportExpiresAt = (typeof supportRaw === 'string' && supportRaw.trim() && Number.isFinite(Date.parse(supportRaw.trim())))
+        ? new Date(Date.parse(supportRaw.trim())).toISOString()
+        : null;
 
     return {
         boundAccount,
         boundLan,
         status,
         reason,
+        tier,
+        supportExpiresAt,
         issuedAt: issuedAtMs !== null ? new Date(issuedAtMs).toISOString() : null,
         issuedAtMs,
         maxCajas,
@@ -1155,8 +1163,17 @@ export async function createLanDb({
             const storedReason = typeof storedLicMeta?.reason === 'string' && storedLicMeta.reason.trim()
                 ? storedLicMeta.reason.trim()
                 : null;
+            const storedTier = normalizePackageTier(storedLicMeta?.tier);
+            const storedSupportExpiresAt = typeof storedLicMeta?.supportExpiresAt === 'string' && storedLicMeta.supportExpiresAt.trim()
+                ? storedLicMeta.supportExpiresAt.trim()
+                : null;
             for (const r of licRows) {
-                const enriched = r?.status === 'suspended' ? { ...r, reason: storedReason } : r;
+                const enriched = {
+                    ...r,
+                    reason: r?.status === 'suspended' ? storedReason : null,
+                    tier: storedTier,
+                    support_expires_at: storedSupportExpiresAt,
+                };
                 events.push({ table: 'account_licenses', account_id: r.account_id, new: enriched });
             }
         }
@@ -1386,6 +1403,10 @@ const LICENSE_GUARDED_RPCS = new Set([
                     reason: rawPassportLic.status === 'suspended' && typeof storedLicMeta?.reason === 'string' && storedLicMeta.reason.trim()
                         ? storedLicMeta.reason.trim()
                         : null,
+                    tier: normalizePackageTier(storedLicMeta?.tier),
+                    support_expires_at: typeof storedLicMeta?.supportExpiresAt === 'string' && storedLicMeta.supportExpiresAt.trim()
+                        ? storedLicMeta.supportExpiresAt.trim()
+                        : null,
                 }
                 : null;
             const issuedAt = new Date().toISOString();
@@ -1513,6 +1534,8 @@ const LICENSE_GUARDED_RPCS = new Set([
                     accountId,
                     token: cleanToken,
                     reason: effectiveReason,
+                    tier: verified.tier || null,
+                    supportExpiresAt: verified.supportExpiresAt || null,
                     issuedAt: verified.issuedAt,
                     appliedAt: new Date(liveClock.effectiveNowMs).toISOString(),
                 })],
@@ -1533,7 +1556,14 @@ const LICENSE_GUARDED_RPCS = new Set([
                 minIssuedAtMs: nextMinIssuedAtMs,
                 hashes: nextHashes,
             });
-            return rows[0] ? { ...rows[0], reason: effectiveReason } : null;
+            return rows[0]
+                ? {
+                    ...rows[0],
+                    reason: effectiveReason,
+                    tier: verified.tier || null,
+                    support_expires_at: verified.supportExpiresAt || null,
+                }
+                : null;
         });
     }
 
@@ -1550,6 +1580,10 @@ const LICENSE_GUARDED_RPCS = new Set([
             const storedReason = typeof storedLicMeta?.reason === 'string' && storedLicMeta.reason.trim()
                 ? storedLicMeta.reason.trim()
                 : null;
+            const storedTier = normalizePackageTier(storedLicMeta?.tier);
+            const storedSupportExpiresAt = typeof storedLicMeta?.supportExpiresAt === 'string' && storedLicMeta.supportExpiresAt.trim()
+                ? storedLicMeta.supportExpiresAt.trim()
+                : null;
             if (
                 clock.rollbackDetected
                 && licRow.expires_at
@@ -1561,13 +1595,18 @@ const LICENSE_GUARDED_RPCS = new Set([
                         ...licRow,
                         status: 'suspended',
                         reason: 'clock_rollback',
+                        tier: storedTier,
+                        support_expires_at: storedSupportExpiresAt,
                         clock_rollback_detected: true,
                     };
                 }
             }
-            return licRow.status === 'suspended'
-                ? { ...licRow, reason: storedReason }
-                : { ...licRow, reason: null };
+            return {
+                ...licRow,
+                reason: licRow.status === 'suspended' ? storedReason : null,
+                tier: storedTier,
+                support_expires_at: storedSupportExpiresAt,
+            };
         });
     }
 
@@ -1853,6 +1892,8 @@ const LICENSE_GUARDED_RPCS = new Set([
                                             accountId: row.account_id,
                                             token: String(signedTokenStr).trim(),
                                             reason: verified.reason || null,
+                                            tier: verified.tier || null,
+                                            supportExpiresAt: verified.supportExpiresAt || null,
                                             issuedAt: verified.issuedAt,
                                             appliedAt: snapshot.licenseSignedToken.appliedAt || new Date(clock.effectiveNowMs).toISOString(),
                                         };
@@ -2203,6 +2244,14 @@ const LICENSE_GUARDED_RPCS = new Set([
         const activeLicense = await getCurrentLicense();
         if (activeLicense?.status === 'suspended') {
             throw new Error('La licencia de este negocio está suspendida. No se pueden aplicar cambios remotos.');
+        }
+        const planCaps = evaluatePlanFeatures(activeLicense);
+        if (!planCaps.canSupervisorRemote) {
+            throw new Error(
+                planCaps.supportStatus === 'expired'
+                    ? 'Tu año de Servicio Técnico y Nube venció. Renueva para aplicar cambios desde el Supervisor remoto.'
+                    : 'El Modo Supervisor remoto está incluido en el Plan Dueño Total.'
+            );
         }
 
         if (action === 'save_product') {

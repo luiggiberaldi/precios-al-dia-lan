@@ -33,6 +33,8 @@
 | P-023 | Licencia LAN: `applyOfflineLicenseToken` no compara el token con el negocio ni con el `lan_id`; sin `expiresAt` no vence. Atar el token al servidor (también cambia la Estación Maestra) | [Auditoría de flujos](docs/auditorias/AUDITORIA-FLUJOS-2026-11-30.md) A-04 | Hecho (2026-11-30) · CASO-010, bitácora · ver Hechos |
 | P-024 | Desbloquear el aviso de actualización en Android y verificar en teléfono | ERR-056 | Pendiente |
 | P-025 | Unificar el icono de Apple y verificarlo sin red | ERR-057 | Pendiente |
+| P-026 | Aviso previo suave en Caja Principal (`LicenseExpiryBanner.jsx`) 15 días antes de vencer el soporte anual (solo dueño, descartable) | Auditoría de planes, 2026-12-18 | Hecho (2026-12-18) · bitácora |
+| P-027 | Mini comparativa visual de los 3 paquetes (Bodega \$100, Comercial \$200, Dueño Total \$350) dentro de *Ajustes › Licencia* | Auditoría de planes, 2026-12-18 | Hecho (2026-12-18) · bitácora |
 
 ---
 

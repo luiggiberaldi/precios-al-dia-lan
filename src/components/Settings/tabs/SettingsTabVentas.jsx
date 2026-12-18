@@ -19,6 +19,8 @@ import { CASH_DRAWER_MODES, CASH_DRAWER_MODE_KEY, readCashDrawerMode, writeCashD
 import { storageService } from '../../../utils/storageService';
 import { findOpenCashShift } from '../../../utils/cashShift';
 import { pullSharedCashNow } from '../../../nube/sharedCashShiftBridge';
+import PlanLockModal from '../../common/PlanLockModal';
+import { usePlanFeatures } from '../../../hooks/usePlanFeatures';
 
 // El IVA viaja al supervisor: las ventas remotas se cobran con el mismo total.
 const publishTaxConfig = (config) => { pushLocalSync('tax_config_v1', JSON.stringify(config)); return config; };
@@ -59,6 +61,8 @@ export default function SettingsTabVentas({
 }) {
     const { checkoutMode, setCheckoutMode, granelUnitMode, setGranelUnitMode } = useProductContext();
     const { mode: cartCompactMode } = useCartCompact();
+    const planCaps = usePlanFeatures();
+    const [showSharedDrawerLock, setShowSharedDrawerLock] = useState(false);
 
     // ── SUB-PESTAÑA ACTIVA CON PERSISTENCIA ──
     const [activeSubTab, setActiveSubTab] = useState(() => {
@@ -650,6 +654,10 @@ export default function SettingsTabVentas({
                                             data-testid={`cash-drawer-mode-${opt.id}`}
                                             onClick={() => {
                                                 if (hasOpenShift || selected) return;
+                                                if (opt.id === CASH_DRAWER_MODES.SHARED && !planCaps.canSharedDrawer) {
+                                                    setShowSharedDrawerLock(true);
+                                                    return;
+                                                }
                                                 const saved = writeCashDrawerMode(opt.id);
                                                 setCashDrawerMode(saved);
                                                 forceHeartbeat?.();
@@ -861,6 +869,14 @@ export default function SettingsTabVentas({
                     </SectionCard>
                 </div>
             )}
+            <PlanLockModal
+                isOpen={showSharedDrawerLock}
+                onClose={() => setShowSharedDrawerLock(false)}
+                featureLabel="Gaveta Única Compartida"
+                requiredTier="comercial"
+                currentTier={planCaps.tier}
+                accountId={planCaps.license?.account_id ?? null}
+            />
         </div>
     );
 }

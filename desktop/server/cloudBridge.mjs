@@ -9,6 +9,7 @@
  */
 import crypto from 'node:crypto';
 import { detectOwnerPushEvents } from './webPushCore.mjs';
+import { evaluatePlanFeatures } from './planFeaturesCore.mjs';
 
 const DEFAULT_PUSH_WORKER_URL = 'https://app.preciosaldia.com';
 
@@ -143,6 +144,15 @@ export function createCloudBridge({
         const cleanKey = String(nextKey || '').trim();
         if (!cleanUrl || !cleanKey) {
             throw new Error('Configura la URL y llave pública del puente en la nube.');
+        }
+        const currentLic = await lanDb.getCurrentLicense?.().catch(() => null);
+        const planCaps = evaluatePlanFeatures(currentLic);
+        if (!planCaps.canSupervisorRemote) {
+            throw new Error(
+                planCaps.supportStatus === 'expired'
+                    ? 'Tu año de Soporte Técnico y Respaldo en línea venció. Tu tienda sigue vendiendo normal; renueva para reactivar el acceso remoto desde el celular.'
+                    : 'El acceso remoto desde el celular está incluido en el Plan Dueño Total.'
+            );
         }
         const snap = await lanDb.buildSupervisorSnapshot();
         if (!snap?.accountId) {
@@ -331,6 +341,14 @@ export function createCloudBridge({
                         config.lastError = 'Puente pausado: licencia suspendida.';
                     }
                     return { processed: 0, suspended: true };
+                }
+                const planCaps = evaluatePlanFeatures(currentLic);
+                if (!planCaps.canSupervisorRemote) {
+                    const pauseMsg = planCaps.supportStatus === 'expired'
+                        ? 'Puente pausado: tu año de Servicio Técnico y Nube venció. Tu tienda sigue vendiendo normal; renueva para reactivar la vista remota.'
+                        : 'Puente pausado: el Modo Supervisor remoto está incluido en el Plan Dueño Total.';
+                    config.lastError = pauseMsg;
+                    return { processed: 0, pausedByPlan: true };
                 }
 
                 const commands = await invokeRpc('lan_bridge_claim_commands', {

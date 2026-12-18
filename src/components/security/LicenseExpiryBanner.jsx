@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { AlertTriangle, KeyRound, X } from 'lucide-react';
+import { AlertTriangle, KeyRound, MessageCircle, ShieldCheck, X } from 'lucide-react';
 import { isLanModeEnabled, getLanServerUrl, isLocalMasterUrl, getSavedLanRole } from '../../lan/lanConfig';
 import { getDeviceClient } from '../../nube/nubeSupabase';
 import { readOfflinePassport } from '../../lan/offlinePassport';
@@ -10,6 +10,8 @@ import {
     setNubeLicense,
     subscribeNubeLicense,
 } from '../../nube/nubeLicense';
+import { buildPlanUpgradeWhatsappUrl, evaluatePlanFeatures } from '../../config/planFeatures';
+import { useAuthStore } from '../../hooks/store/useAuthStore';
 import LanPairingModal from '../../lan/LanPairingModal';
 
 function formatShortDateVe(ms) {
@@ -49,6 +51,8 @@ function getCalendarDaysLeftVe(expMs, nowMs = Date.now()) {
 export default function LicenseExpiryBanner() {
     const lanMode = isLanModeEnabled();
     const isMasterDevice = lanMode && isLocalMasterUrl(getLanServerUrl()) && getSavedLanRole() !== 'client';
+    const usuarioActivo = useAuthStore((s) => s.usuarioActivo);
+    const isOwnerOrAdmin = !usuarioActivo?.rol || ['dueno', 'admin'].includes(String(usuarioActivo.rol).toLowerCase());
     const [license, setLicense] = useState(getNubeLicense);
     const [dismissed, setDismissed] = useState(false);
     const [showModal, setShowModal] = useState(false);
@@ -60,7 +64,63 @@ export default function LicenseExpiryBanner() {
     if (license.status !== 'active') return null;
 
     const expMs = licenseExpiresAtMs(license);
-    if (!expMs) return null; // Permanente
+    if (!expMs) {
+        // P-026: licencia permanente — aviso suave al dueño en Caja Principal si el soporte anual vence en <= 15 días
+        if (!isMasterDevice || !isOwnerOrAdmin || dismissed) return null;
+        const planCaps = evaluatePlanFeatures(license);
+        if (!planCaps.supportExpiresAtMs || planCaps.supportStatus === 'active') return null;
+        const supDaysLeft = getCalendarDaysLeftVe(planCaps.supportExpiresAtMs);
+        if (planCaps.supportStatus !== 'expired' && supDaysLeft > 15) return null;
+        const supDateLabel = formatShortDateVe(planCaps.supportExpiresAtMs);
+        const supHeadline = planCaps.supportStatus === 'expired'
+            ? `Tu año de Soporte Técnico y Respaldo en línea venció (${supDateLabel})`
+            : supDaysLeft === 0
+                ? `Tu año de Soporte Técnico y Respaldo en línea vence hoy (${supDateLabel})`
+                : supDaysLeft === 1
+                    ? `Tu año de Soporte Técnico y Respaldo en línea vence mañana (${supDateLabel})`
+                    : `Tu año de Soporte Técnico y Respaldo en línea vence en ${supDaysLeft} días (${supDateLabel})`;
+        const waUrl = buildPlanUpgradeWhatsappUrl({
+            currentTier: planCaps.tier,
+            accountId: license?.account_id || readOfflinePassport()?.account?.id || null,
+            isRenewal: true,
+        });
+        return (
+            <div
+                data-testid="support-expiry-banner"
+                role="status"
+                className="mx-2 sm:mx-3 mt-2 mb-1 px-3.5 py-2 rounded-2xl border bg-sky-50/90 dark:bg-sky-950/35 border-sky-200 dark:border-sky-800/60 text-sky-900 dark:text-sky-100 flex flex-wrap items-center justify-between gap-2 shrink-0"
+            >
+                <div className="flex items-center gap-2 min-w-0">
+                    <ShieldCheck size={16} className="shrink-0 text-sky-600 dark:text-sky-400" />
+                    <p className="text-xs font-extrabold leading-snug">
+                        {supHeadline}
+                        <span className="font-medium opacity-85">
+                            {' '}· Tu caja seguirá vendiendo normal sin apagarse.
+                        </span>
+                    </p>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                    <a
+                        href={waUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[40px] rounded-xl text-xs font-black text-white bg-emerald-600 hover:bg-emerald-700 transition-colors"
+                    >
+                        <MessageCircle size={13} />
+                        Renovar soporte
+                    </a>
+                    <button
+                        type="button"
+                        onClick={() => setDismissed(true)}
+                        aria-label="Ocultar aviso por hoy"
+                        className="p-1.5 rounded-lg hover:bg-sky-200/60 dark:hover:bg-sky-900/50 text-sky-700 dark:text-sky-300 cursor-pointer"
+                    >
+                        <X size={14} />
+                    </button>
+                </div>
+            </div>
+        );
+    }
 
     const daysLeft = getCalendarDaysLeftVe(expMs);
     if (daysLeft > 5) return null;

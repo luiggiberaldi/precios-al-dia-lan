@@ -1949,3 +1949,45 @@ Verificación local con las 7 pruebas del Supervisor web, incluida la comprobaci
 - **Apertura / Splash (`SplashScreenPlayer`, `NubeSplash`, `NubeGate`, `main.jsx`, `styles.xml`, `vite.config.js`):** se unificó la apertura completa y rápida con fondo `#F8F8F4`, se integró `postSplashScreenTheme` en Android y se evitó que el Service Worker recargue la primera instalación al arrancar. Verificado con `tests/opening.test.jsx` (**3/3**).
 - **Instalación Supervisor (`LanPairingModal.jsx`):** se actualizó la etiqueta del QR a *«Instalar Supervisor en tu celular»* siguiendo el [Plan de descargas](docs/plans/2026-12-17-plan-descargas-supervisor-y-caja-android.md). Verificado con `tests/lan/lanCloudSupervisorWeb.test.jsx` (**7/7**).
 - **Ajuste visual de apertura (`SplashScreenPlayer.jsx`, `NubeSplash.jsx`):** duración ampliada a `2,9 s` (completa) y `1,3 s` (rápida) y barras/flecha bajadas `20–24 px` dentro de la `D` para mayor respiro superior (`tests/opening.test.jsx` 3/3).
+
+
+## 2026-12-18 — Paquetes comerciales y renovación de Servicio Técnico anual (`CASO-023`)
+
+**Contexto:** el dueño pidió crear 3 paquetes de venta (pago único con licencia local permanente + 1 año de servicio técnico) e integrar esa lógica en la Estación Precios al Día y en el sistema LAN.
+**Cambios:**
+- `supabase/lan/012_lan_licenses_tier_support.sql`: columnas opcionales `tier` y `support_expires_at` en `public.lan_licenses` (idempotente, sin afectar licencias existentes).
+- `estacion-precios-al-dia`: presets `bodega` (1 caja / \$100 / ren. \$35), `comercial` (3 cajas / \$200 / ren. \$60) y `pro` (5 cajas / \$350 / ren. \$90), firma RSA con `tier` y `supportExpiresAt`, doble semáforo en ficha, botón **«Renovar Servicio Técnico (+1 año)»** (`renewLanSupportAction`), fallback seguro si la migración `012` no se ha aplicado, y recordatorios automáticos de WhatsApp (30d/7d/1d).
+- `precios al dia lan`: módulo puro `src/config/planFeatures.js` + espejo `desktop/server/planFeaturesCore.mjs`, persistencia en `lan_auth.meta` (`license_signed_token`), puertas suaves en `dailyCloudBackup.mjs`, `cloudBridge.mjs` y `executeSupervisorCommand`, hook `usePlanFeatures.js`, modal `PlanLockModal.jsx` conectado en Foto IA, Libro de Ventas CSV, Nómina, Gaveta compartida y Conteo Ciego, vista clara en `SettingsTabLicencia.jsx` y mejora en `NubeScreens.jsx`.
+- `TERMINOS_Y_CONDICIONES.md`: cláusula **5.4 Paquetes Comerciales, Servicio Técnico Anual y Renovación**.
+- Pruebas unitarias en `estacion-precios-al-dia/tests/lan-license.test.ts` y `precios al dia lan/tests/planFeatures.test.js`.
+**Casos y errores:** `CASO-023`.
+**Verificación:** se ejecutan pruebas, lint, build y `docs:check` a continuación. Pendiente ejecutar `012_lan_licenses_tier_support.sql` en Supabase LAN cuando el dueño confirme.
+
+
+## 2026-12-18 — Correcciones de auditoría de planes (ítems 1–7)
+
+**Contexto:** tras auditar el flujo completo de paquetes y renovación anual (`/auditar-pestana`), el dueño eligió aplicar los 4 hallazgos urgentes y las 3 victorias rápidas de UX.
+**Cambios:**
+- `estacion-precios-al-dia/src/lib/actions.ts`: `renewLanSupportAction` conserva `existing.maxCajas` (evita regalar cajas) y `sendBulkRenewalRemindersAction` incluye paquetes permanentes con soporte anual por vencer o vencido.
+- `desktop/server/cloudBridge.mjs`: `setupBridge` valida `canSupervisorRemote` antes de registrar el puente.
+- `src/components/Products/InvoiceImportModal.jsx`: insignia de candado en *Foto de factura (IA)* y apertura de `PlanLockModal` antes de elegir foto.
+- `estacion-precios-al-dia/src/components/station-dashboard.tsx`: insignias de paquete y soporte en tarjetas de *Clientes*, filtro `Soporte por vencer`, pie fijo `sticky bottom-0` en *Emitir licencia* y textos llanos.
+- `estacion-precios-al-dia/src/components/business-detail-drawer.tsx`: inferencia inteligente de paquete en *Renovar +1 año*, aviso de cajas actuales, botones táctiles `min-h-[44px]` con `flex-wrap` y textos llanos.
+- Textos llanos en `SettingsTabLicencia.jsx`, `PlanLockModal.jsx`, `ReportsView.jsx`, `planFeatures.js` y `planFeaturesCore.mjs`.
+- Informe guardado en [AUDITORIA-PLANES-2026-12-18.md](docs/auditorias/AUDITORIA-PLANES-2026-12-18.md); opcionales 8 y 9 anotados en `PENDIENTES.md` (`P-026`, `P-027`).
+**Verificación:** se ejecutan pruebas unitarias, `tsc --noEmit`, `eslint`, `build` y `docs:check` a continuación.
+
+
+## 2026-12-18 — Opcionales 8 y 9 de la auditoría de planes (`P-026` y `P-027`)
+
+**Cambios:**
+- `src/components/security/LicenseExpiryBanner.jsx`: aviso previo suave (solo dueño/administrador en Caja Principal, descartable) cuando falten ≤ 15 días para vencer el año de Soporte Técnico y Respaldo en línea.
+- `src/components/Settings/tabs/SettingsTabLicencia.jsx`: acordeón «Ver y comparar los 3 paquetes» con precios claros (*Bodega \$100*, *Comercial \$200*, *Dueño Total \$350*), renovación anual, marca «Tu plan» y enlace directo a WhatsApp.
+- `PENDIENTES.md`: `P-026` y `P-027` marcados como hechos.
+**Verificación:** se ejecutan `eslint`, `docs:check` y `bun run build` a continuación. Migración `012_lan_licenses_tier_support.sql` pendiente de ejecutar manualmente en Supabase LAN porque el MCP no tiene token autorizado en esta sesión.
+
+
+## 2026-12-18 — Migración `012_lan_licenses_tier_support.sql` aplicada en Supabase LAN
+
+**Contexto:** el dueño autorizó ejecutar la migración usando `SUPABASE_ACCESS_TOKEN` de `.env.local`.
+**Resultado:** aplicada en `xzxwegllxzvikltwbzrf` vía API de gestión de Supabase. Verificado en `information_schema.columns` que existen `tier` (`text`, `is_nullable: YES`) y `support_expires_at` (`timestamp with time zone`, `is_nullable: YES`) en `public.lan_licenses`. `CASO-023` actualizado a `Verificado`.

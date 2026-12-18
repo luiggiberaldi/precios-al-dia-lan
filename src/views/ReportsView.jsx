@@ -23,6 +23,8 @@ import { usePermissions, PERMISSIONS } from '../hooks/usePermissions';
 import { can as canPerm } from '../security/permissions';
 import ReconciliationNotice from '../components/Reports/ReconciliationNotice';
 import { useReportExport } from '../hooks/useReportExport';
+import PlanLockModal from '../components/common/PlanLockModal';
+import { usePlanFeatures } from '../hooks/usePlanFeatures';
 import ReportsMetricsTab from '../components/Reports/ReportsMetricsTab';
 import ReportsHistoryTab from '../components/Reports/ReportsHistoryTab';
 import ReportsExpensesTab from '../components/Reports/ReportsExpensesTab';
@@ -74,6 +76,8 @@ export default function ReportsView({ rates, triggerHaptic, onNavigate, isActive
     const [historySearch, setHistorySearch] = useState('');
     const [historyFilter, setHistoryFilter] = useState('all'); // all, completed, voided
     const [voidSaleTarget, setVoidSaleTarget] = useState(null);
+    const planCaps = usePlanFeatures();
+    const [showFiscalPlanLock, setShowFiscalPlanLock] = useState(false);
     // T23: selector «Todas las cajas» vs «Esta caja» según permiso RBAC `sales.view_all_cajas`.
     const { can } = usePermissions();
     const canViewProfit = can(PERMISSIONS.REPORTS_PROFIT);
@@ -404,8 +408,14 @@ export default function ReportsView({ rates, triggerHaptic, onNavigate, isActive
                             <button
                                 type="button"
                                 data-testid="reports-export-libro"
-                                onClick={() => handleExportLibroVentas({ sales: historySales, from, to, bcvRate })}
-                                disabled={historySales.length === 0}
+                                onClick={() => {
+                                    if (!planCaps.canFiscalCsv) {
+                                        setShowFiscalPlanLock(true);
+                                        return;
+                                    }
+                                    handleExportLibroVentas({ sales: historySales, from, to, bcvRate });
+                                }}
+                                disabled={historySales.length === 0 && planCaps.canFiscalCsv}
                                 title={historySales.length === 0 ? 'No hay ventas en este período para exportar' : 'Descargar Libro de Ventas fiscal (IVA, Exento, IGTF, RIF y Tasa BCV) para tu contador'}
                                 className="flex items-center gap-2 px-3.5 py-2.5 min-h-[48px] bg-white dark:bg-surface-900 hover:bg-brand-light/40 dark:hover:bg-brand/15 border border-slate-300 dark:border-surface-700 disabled:opacity-45 disabled:cursor-not-allowed text-slate-700 dark:text-slate-200 font-bold rounded-xl text-sm shadow-2xs active:scale-95 transition-colors duration-150"
                             >
@@ -802,6 +812,14 @@ export default function ReportsView({ rates, triggerHaptic, onNavigate, isActive
                     setVoidNeedsAuthSale(null);
                     if (sale && credential) void confirmVoidSale(sale, credential);
                 }}
+            />
+            <PlanLockModal
+                isOpen={showFiscalPlanLock}
+                onClose={() => setShowFiscalPlanLock(false)}
+                featureLabel="Libro de Ventas para tu contador"
+                requiredTier="pro"
+                currentTier={planCaps.tier}
+                accountId={planCaps.license?.account_id ?? null}
             />
         </div>
     );

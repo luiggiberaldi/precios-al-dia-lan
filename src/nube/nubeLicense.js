@@ -87,6 +87,8 @@ export function setNubeLicense(license) {
         status: license.status,
         reason: license.reason ?? license.suspension_reason ?? (license.clock_rollback_detected ? 'clock_rollback' : null),
         clock_rollback_detected: Boolean(license.clock_rollback_detected || license.reason === 'clock_rollback'),
+        tier: license.tier ?? null,
+        support_expires_at: license.support_expires_at ?? license.supportExpiresAt ?? null,
         max_cajas: license.max_cajas,
         max_sedes: license.max_sedes,
         expires_at: license.expires_at ?? null,

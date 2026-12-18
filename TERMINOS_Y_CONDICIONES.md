@@ -68,6 +68,12 @@ Al acceder, instalar o utilizar la aplicación **Precios al Día** (en adelante,
 - Se ofrece un período de prueba inicial al crear el negocio en la Aplicación (ampliable una sola vez mediante código promocional oficial verificado).
 - Transcurrido dicho período, el Comercio podrá adquirir una licencia mensual o permanente para mantener el acceso a las funciones operativas del sistema.
 
+### 5.4 Paquetes Comerciales, Servicio Técnico Anual y Renovación
+- Los paquetes de pago único (*Plan Bodega*, *Plan Comercial* y *Plan Dueño Total*) otorgan **licencia permanente para la operación local de la caja** e incluyen **doce (12) meses de Servicio Técnico, actualizaciones y las funciones en la nube** contempladas en el paquete contratado.
+- **Qué cubre el Servicio Técnico:** soporte remoto vía WhatsApp en horario laboral sobre uso y errores del sistema, reinstalación o recuperación ante cambio/daño de equipo, configuración inicial de impresora térmica/lector y acceso a las actualizaciones publicadas durante el período vigente.
+- **Qué NO cubre el Servicio Técnico:** reparación física de equipos, formateo de Windows, fallas de internet/red eléctrica del local, carga manual producto por producto ni trámites fiscales ante el SENIAT.
+- **Al cumplirse el año (Año 2):** el Comercio **no pierde el acceso a su caja local** (sigue vendiendo, cobrando e imprimiendo normalmente en su local). Si desea mantener soporte técnico, actualizaciones y servicios en la nube (respaldo diario en la nube, Modo Supervisor remoto y lectura de facturas con IA, según su paquete), deberá abonar la **renovación anual de Servicio Técnico**. En caso de no renovar, cualquier asistencia técnica puntual se cotizará por evento.
+
 ---
 
 ## 6. Limitación de Responsabilidad

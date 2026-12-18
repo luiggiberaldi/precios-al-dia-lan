@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { KeyRound, ShieldAlert, ShieldCheck, Clock, Calendar, Hash, Copy, Check, Monitor, Tag, Loader2, RefreshCw } from 'lucide-react';
 import { SectionCard } from '../../SettingsShared';
 import { productPrice } from '../../../config/licensePolicy';
+import { buildPlanUpgradeWhatsappUrl, evaluatePlanFeatures, PACKAGE_TIERS } from '../../../config/planFeatures';
 import { isNubeAccountsEnabled, getDeviceClient } from '../../../nube/nubeSupabase';
 import { isLanModeEnabled } from '../../../lan/lanConfig';
 import { getNubeLicense, setNubeLicense, subscribeNubeLicense, isAccountLicenseValid, licenseExpiresAtMs, normalizeSuspensionReason } from '../../../nube/nubeLicense';
@@ -44,6 +45,7 @@ function AccountLicenseTab({ deviceId, triggerHaptic }) {
     const [promoRedeemed, setPromoRedeemed] = useState(null);
     const [checkingLicense, setCheckingLicense] = useState(false);
     const [checkLicenseMsg, setCheckLicenseMsg] = useState(null);
+    const [showComparePackages, setShowComparePackages] = useState(false);
 
     const handleCheckLicenseOnline = async () => {
         const client = getDeviceClient();
@@ -129,6 +131,9 @@ function AccountLicenseTab({ deviceId, triggerHaptic }) {
     const daysLeft = expMs ? getDaysRemainingMs(expMs) : 0;
     const maxCajas = license?.max_cajas ?? 2;
     const maxSedes = license?.max_sedes ?? 1;
+    const planCaps = evaluatePlanFeatures(license);
+    const hasSupportDate = planCaps.supportExpiresAtMs !== null;
+    const supportPreset = planCaps.tier ? PACKAGE_TIERS[planCaps.tier] : null;
 
     const copyText = (text) => {
         if (!text) return;
@@ -272,12 +277,12 @@ function AccountLicenseTab({ deviceId, triggerHaptic }) {
                                     {maxCajas} {maxCajas === 1 ? 'caja' : 'cajas'}
                                 </span>
                                 <span className="block text-[10px] text-slate-400 mt-0.5">
-                                    {maxSedes > 1 ? `${maxSedes} sedes · ` : ''}Consulta ilimitada
+                                    {supportPreset ? `${supportPreset.label} · ` : ''}{maxSedes > 1 ? `${maxSedes} sedes · ` : ''}Consulta ilimitada
                                 </span>
                             </div>
                             <div className="bg-slate-50 dark:bg-slate-800/30 border border-slate-100 dark:border-slate-800 p-3.5 rounded-2xl">
                                 <span className="text-[10px] uppercase tracking-wider font-bold text-slate-500 block mb-1 flex items-center gap-1">
-                                    <Calendar size={11} /> Vigencia
+                                    <Calendar size={11} /> Licencia de Caja
                                 </span>
                                 <span className="text-sm font-black text-slate-800 dark:text-white block">
                                     {isPermanent ? 'Sin vencimiento' : expMs ? formatDateVe(expMs) : 'N/D'}
@@ -289,6 +294,44 @@ function AccountLicenseTab({ deviceId, triggerHaptic }) {
                                 )}
                             </div>
                         </div>
+
+                        {lanMode && (supportPreset || hasSupportDate) && !isSuspended && (
+                            <div className={`p-4 rounded-2xl border flex gap-3 items-start ${
+                                planCaps.supportStatus === 'expired'
+                                    ? 'bg-rose-50 dark:bg-rose-950/20 border-rose-200 dark:border-rose-800/40'
+                                    : planCaps.supportStatus === 'expiring_soon'
+                                        ? 'bg-amber-50 dark:bg-amber-950/20 border-amber-200 dark:border-amber-800/40'
+                                        : 'bg-sky-50/70 dark:bg-sky-950/20 border-sky-200/80 dark:border-sky-800/40'
+                            }`}>
+                                <ShieldCheck className={`shrink-0 mt-0.5 ${
+                                    planCaps.supportStatus === 'expired'
+                                        ? 'text-rose-500'
+                                        : planCaps.supportStatus === 'expiring_soon'
+                                            ? 'text-amber-500'
+                                            : 'text-sky-600'
+                                }`} size={20} />
+                                <div className="min-w-0">
+                                    <h4 className="text-sm font-black text-slate-800 dark:text-white">
+                                        Soporte Técnico y Respaldo en línea · {
+                                            planCaps.supportStatus === 'expired'
+                                                ? 'Vencido'
+                                                : planCaps.supportStatus === 'expiring_soon'
+                                                    ? `Por vencer (${planCaps.supportDaysLeft}d)`
+                                                    : hasSupportDate
+                                                        ? 'Vigente'
+                                                        : supportPreset?.label || 'Incluido'
+                                        }
+                                    </h4>
+                                    <p className="text-xs text-slate-600 dark:text-slate-300 leading-normal mt-1">
+                                        {planCaps.supportStatus === 'expired'
+                                            ? `Tu año de soporte venció el ${formatDateVe(planCaps.supportExpiresAtMs)}. Tu caja local sigue vendiendo normalmente; renueva para reactivar el soporte técnico, el respaldo en línea y el acceso remoto.`
+                                            : hasSupportDate
+                                                ? `Cubre soporte técnico, actualizaciones y respaldo en línea hasta el ${formatDateVe(planCaps.supportExpiresAtMs)}${planCaps.supportDaysLeft !== null ? ` (${planCaps.supportDaysLeft} días restantes)` : ''}.`
+                                                : 'Tu paquete incluye las funciones locales de tu plan de forma permanente.'}
+                                    </p>
+                                </div>
+                            </div>
+                        )}
 
                         {lanMode && !isPermanent && !isMonthly && !isSuspended && (
                             <form onSubmit={handleRedeemPromoInline} className="rounded-2xl border border-brand/20 bg-brand-light/20 dark:bg-brand/10 p-3.5 space-y-2.5" data-testid="settings-promo-box">
@@ -376,10 +419,87 @@ function AccountLicenseTab({ deviceId, triggerHaptic }) {
                                 ? 'Contactar a soporte por WhatsApp'
                                 : isPaymentSuspended
                                     ? 'Regularizar pago por WhatsApp'
-                                    : isPermanent
-                                        ? 'Ampliar cajas por WhatsApp'
-                                        : 'Solicitar o renovar licencia por WhatsApp'}
+                                    : planCaps.supportStatus === 'expired' || planCaps.supportStatus === 'expiring_soon'
+                                        ? 'Renovar Soporte Técnico por WhatsApp'
+                                        : isPermanent
+                                            ? 'Ampliar cajas o mejorar plan por WhatsApp'
+                                            : 'Solicitar o renovar licencia por WhatsApp'}
                         </button>
+
+                        {lanMode && !isSuspended && (
+                            <div className="pt-1">
+                                <button
+                                    type="button"
+                                    data-testid="settings-compare-packages-toggle"
+                                    onClick={() => setShowComparePackages((prev) => !prev)}
+                                    className="w-full py-2.5 min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/40 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-extrabold text-slate-700 dark:text-slate-200 cursor-pointer transition-colors"
+                                >
+                                    {showComparePackages ? 'Ocultar comparativa de paquetes' : 'Ver y comparar los 3 paquetes'}
+                                </button>
+                                {showComparePackages && (
+                                    <div className="mt-3 grid grid-cols-1 gap-2.5" data-testid="settings-compare-packages-list">
+                                        {[
+                                            {
+                                                ...PACKAGE_TIERS.bodega,
+                                                desc: '1 caja local · Todo lo básico para vender, cobrar e imprimir',
+                                            },
+                                            {
+                                                ...PACKAGE_TIERS.comercial,
+                                                desc: 'Hasta 3 cajas · Respaldo en línea, Conteo Ciego, Nómina y Gaveta compartida',
+                                            },
+                                            {
+                                                ...PACKAGE_TIERS.pro,
+                                                desc: 'Hasta 5 cajas · Todo + Supervisor remoto, Foto de factura (IA) y Libro de Ventas',
+                                            },
+                                        ].map((pkg) => {
+                                            const isCurrent = planCaps.tier === pkg.id;
+                                            return (
+                                                <div
+                                                    key={pkg.id}
+                                                    className={`rounded-2xl border p-3.5 space-y-1.5 ${
+                                                        isCurrent
+                                                            ? 'bg-brand/5 border-brand/40 dark:bg-brand/10'
+                                                            : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
+                                                    }`}
+                                                >
+                                                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                                                        <span className="text-xs font-black text-slate-900 dark:text-white flex items-center gap-1.5">
+                                                            {pkg.label}
+                                                            {isCurrent && (
+                                                                <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-brand text-white">
+                                                                    Tu plan
+                                                                </span>
+                                                            )}
+                                                        </span>
+                                                        <span className="text-xs font-black text-brand tabular-nums">
+                                                            ${pkg.priceUsd} <span className="text-[10px] font-bold text-slate-500">(ren. ${pkg.renewalUsd}/año)</span>
+                                                        </span>
+                                                    </div>
+                                                    <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-snug">
+                                                        {pkg.desc}
+                                                    </p>
+                                                    {!isCurrent && (
+                                                        <a
+                                                            href={buildPlanUpgradeWhatsappUrl({
+                                                                featureLabel: pkg.label,
+                                                                requiredTier: pkg.id,
+                                                                currentTier: planCaps.tier,
+                                                                accountId,
+                                                            })}
+                                                            target="_blank"
+                                                            rel="noreferrer"
+                                                            className="inline-flex items-center justify-center mt-1 px-3 py-1.5 min-h-[36px] rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-extrabold transition-colors"
+                                                        >
+                                                            Consultar {pkg.label}
+                                                        </a>
+                                                    )}
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                )}
+                            </div>
+                        )}
                     </div>
                 </SectionCard>
             </div>

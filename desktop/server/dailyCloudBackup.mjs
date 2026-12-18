@@ -10,6 +10,7 @@
  */
 import crypto from 'node:crypto';
 import zlib from 'node:zlib';
+import { evaluatePlanFeatures } from './planFeaturesCore.mjs';
 
 export const DEFAULT_DAILY_BACKUP_ORIGIN = 'https://preciosaldia-app.preciosaldiaoficial.workers.dev';
 const META_KEY = 'daily_cloud_backup_state';
@@ -213,6 +214,17 @@ export function createDailyCloudBackupManager({
             const now = new Date();
             const today = caracasDayString(now);
             const state = await readState();
+
+            // Respetar paquete comercial y año de Servicio Técnico (nunca frena las copias locales en disco)
+            const currentLic = await lanDb.getCurrentLicense?.().catch(() => null);
+            const planCaps = evaluatePlanFeatures(currentLic, now.getTime());
+            if (!planCaps.canCloudBackup) {
+                const msg = planCaps.supportStatus === 'expired'
+                    ? 'Tu año de Servicio Técnico y Nube venció. Tus copias locales en la PC siguen funcionando; renueva para reactivar el respaldo diario en la nube.'
+                    : 'El respaldo diario en la nube está incluido desde el Plan Comercial. Tus copias locales en la PC siguen funcionando.';
+                await writeState({ lastCheckedAt: now.toISOString(), lastError: force ? msg : null });
+                return { ok: true, skipped: true, reason: 'plan_or_support_expired', message: msg, status: await getStatus() };
+            }
 
             if (!force && state.lastUploadedDay === today) {
                 return { ok: true, skipped: true, reason: 'already_uploaded_today', status: await getStatus() };
