@@ -24,6 +24,7 @@
     "verify:fiado": "bun run lint && bun run typecheck && bun run test:fiado && bun run test && bun run build",
     "test:e2e": "playwright test tests/e2e",
     "test:responsive": "playwright test tests/e2e/responsividad-apk.e2e.spec.js",
+    "test:responsive:supervisor": "playwright test tests/e2e/responsividad-supervisor.e2e.spec.js",
     "test:e2e:checkout": "playwright test tests/e2e/checkout-movil.e2e.spec.js",
     "test:e2e:reportes": "playwright test tests/e2e/reportes-fiado.e2e.spec.js",
     "test:e2e:auditoria": "playwright test tests/e2e/auditoria-flujos.e2e.spec.js",

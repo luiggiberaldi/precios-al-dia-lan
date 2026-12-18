@@ -94,7 +94,7 @@ export default function SupervisorInventoryToolbar({
                         type="button"
                         onClick={() => run(onNewProduct)}
                         disabled={!canCreateProduct}
-                        className="col-span-2 sm:col-span-1 inline-flex min-h-11 items-center justify-center gap-1.5 rounded-2xl bg-blue-600 px-3 text-xs font-black text-white shadow-md transition hover:bg-blue-700 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
+                        className="col-span-2 sm:col-span-1 inline-flex min-h-11 items-center justify-center gap-1.5 rounded-2xl bg-brand px-3 text-xs font-black text-white shadow-md transition hover:bg-brand-dark active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                         <Plus size={16} />
                         Nuevo producto

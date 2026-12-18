@@ -158,7 +158,7 @@ export default function SupplierLedgerPanel({ suppliers, invoices, sales, today,
                             <button
                                 type="button"
                                 onClick={() => setSupplierModal('new')}
-                                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-primary-600 hover:bg-primary-700 text-white text-[10px] font-black uppercase tracking-wider active:scale-95 transition-all"
+                                className="inline-flex min-h-11 items-center gap-1.5 px-3 py-2 rounded-xl bg-brand hover:bg-brand-dark text-white text-[10px] font-black uppercase tracking-wider active:scale-95 transition-all"
                             >
                                 <Plus size={13} />
                                 Proveedor
@@ -167,7 +167,7 @@ export default function SupplierLedgerPanel({ suppliers, invoices, sales, today,
                                 type="button"
                                 onClick={() => setInvoiceModal({ defaultSupplierId: expandedId })}
                                 disabled={snapshot.suppliers.length === 0}
-                                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:bg-slate-400 dark:disabled:bg-slate-700 text-white text-[10px] font-black uppercase tracking-wider active:scale-95 transition-all"
+                                className="inline-flex min-h-11 items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:bg-slate-400 dark:disabled:bg-slate-700 text-white text-[10px] font-black uppercase tracking-wider active:scale-95 transition-all"
                             >
                                 <Plus size={13} />
                                 Factura

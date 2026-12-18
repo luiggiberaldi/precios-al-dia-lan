@@ -1345,7 +1345,7 @@ export default function OwnerMonitorView({ theme, toggleTheme, triggerHaptic, ra
                                     role="tab"
                                     aria-selected={supplierSection === id}
                                     onClick={() => { triggerHaptic?.(); setSupplierSection(id); }}
-                                    className={`flex-1 py-2 rounded-xl text-xs font-bold ${supplierSection === id ? 'bg-white dark:bg-slate-800 text-slate-800 dark:text-white shadow-sm' : 'text-slate-500'}`}
+                                    className={`flex-1 min-h-11 py-2 px-2 rounded-xl text-xs font-bold ${supplierSection === id ? 'bg-white dark:bg-slate-800 text-slate-800 dark:text-white shadow-sm' : 'text-slate-500'}`}
                                 >
                                     {label}
                                 </button>
@@ -1438,20 +1438,20 @@ export default function OwnerMonitorView({ theme, toggleTheme, triggerHaptic, ra
                                     <div className="mt-3.5 pt-3 border-t border-slate-100 dark:border-slate-800/60 grid grid-cols-2 gap-3">
                                         <div className="min-w-0">
                                             <span className="text-[9px] font-black uppercase tracking-wider text-slate-400 block">USD Inicial</span>
-                                            <span className="font-outfit text-base sm:text-xl font-black text-slate-800 dark:text-white tabular-nums block truncate">
+                                            <span className="text-base sm:text-xl font-black text-slate-800 dark:text-white tabular-nums block truncate">
                                                 ${openingUsd.toFixed(2)}
                                             </span>
                                         </div>
                                         <div className="min-w-0">
                                             <span className="text-[9px] font-black uppercase tracking-wider text-slate-400 block">Bs Inicial</span>
-                                            <span className="font-outfit text-base sm:text-xl font-black text-amber-600 dark:text-amber-400 tabular-nums block truncate">
+                                            <span className="text-base sm:text-xl font-black text-amber-600 dark:text-amber-400 tabular-nums block truncate">
                                                 {formatBs(openingBs)} Bs
                                             </span>
                                         </div>
                                         {shouldShowSupervisorCop(copEnabled) && openingCop > 0 && (
                                             <div className="min-w-0 col-span-2 pt-1 border-t border-slate-100 dark:border-slate-800/40">
                                                 <span className="text-[9px] font-black uppercase tracking-wider text-slate-400 block">COP Inicial</span>
-                                                <span className="font-outfit text-sm font-black text-slate-700 dark:text-slate-300 tabular-nums block truncate">
+                                                <span className="text-sm font-black text-slate-700 dark:text-slate-300 tabular-nums block truncate">
                                                     {formatCop(openingCop)} COP
                                                 </span>
                                             </div>
@@ -1482,20 +1482,20 @@ export default function OwnerMonitorView({ theme, toggleTheme, triggerHaptic, ra
                                     <div className="mt-3.5 pt-3 border-t border-emerald-100/60 dark:border-emerald-900/40 grid grid-cols-2 gap-3">
                                         <div className="min-w-0">
                                             <span className="text-[9px] font-black uppercase tracking-wider text-slate-400 block">USD Esperado</span>
-                                            <span className="font-outfit text-base sm:text-xl font-black text-slate-850 dark:text-white tabular-nums block truncate">
+                                            <span className="text-base sm:text-xl font-black text-slate-850 dark:text-white tabular-nums block truncate">
                                                 ${expectedCashUsd.toFixed(2)}
                                             </span>
                                         </div>
                                         <div className="min-w-0">
                                             <span className="text-[9px] font-black uppercase tracking-wider text-slate-400 block">Bs Esperado</span>
-                                            <span className="font-outfit text-base sm:text-xl font-black text-emerald-600 dark:text-emerald-400 tabular-nums block truncate">
+                                            <span className="text-base sm:text-xl font-black text-emerald-600 dark:text-emerald-400 tabular-nums block truncate">
                                                 {formatBs(expectedCashBs)} Bs
                                             </span>
                                         </div>
                                         {shouldShowSupervisorCop(copEnabled) && (expectedCashCop > 0 || openingCop > 0) && (
                                             <div className="min-w-0 col-span-2 pt-1 border-t border-emerald-100/40 dark:border-emerald-900/30">
                                                 <span className="text-[9px] font-black uppercase tracking-wider text-slate-400 block">COP Esperado</span>
-                                                <span className="font-outfit text-sm font-black text-slate-700 dark:text-slate-300 tabular-nums block truncate">
+                                                <span className="text-sm font-black text-slate-700 dark:text-slate-300 tabular-nums block truncate">
                                                     {formatCop(expectedCashCop)} COP
                                                 </span>
                                             </div>
@@ -1516,7 +1516,7 @@ export default function OwnerMonitorView({ theme, toggleTheme, triggerHaptic, ra
                                     </div>
                                 </div>
                                 <div className="mt-2.5 min-w-0">
-                                    <span className="font-outfit text-base sm:text-xl lg:text-2xl font-black text-slate-800 dark:text-white tabular-nums block break-words leading-none">
+                                    <span className="text-base sm:text-xl lg:text-2xl font-black text-slate-800 dark:text-white tabular-nums block break-words leading-none">
                                         ${activeShiftMetrics.totalUsd.toFixed(2)}
                                     </span>
                                 </div>
@@ -1531,7 +1531,7 @@ export default function OwnerMonitorView({ theme, toggleTheme, triggerHaptic, ra
                                     </div>
                                 </div>
                                 <div className="mt-2.5 min-w-0">
-                                    <span className="font-outfit text-base sm:text-xl lg:text-2xl font-black text-emerald-600 dark:text-emerald-400 tabular-nums block break-words leading-none">
+                                    <span className="text-base sm:text-xl lg:text-2xl font-black text-emerald-600 dark:text-emerald-400 tabular-nums block break-words leading-none">
                                         {formatBs(activeShiftMetrics.totalBs)} Bs
                                     </span>
                                     <span className="text-[9px] text-slate-400 block font-medium mt-1">
@@ -1549,7 +1549,7 @@ export default function OwnerMonitorView({ theme, toggleTheme, triggerHaptic, ra
                                     </div>
                                 </div>
                                 <div className="mt-2.5 min-w-0">
-                                    <span className="font-outfit text-base sm:text-xl lg:text-2xl font-black text-blue-600 dark:text-blue-400 tabular-nums block break-words leading-none">
+                                    <span className="text-base sm:text-xl lg:text-2xl font-black text-blue-600 dark:text-blue-400 tabular-nums block break-words leading-none">
                                         ${activeShiftMetrics.profitUsd.toFixed(2)}
                                     </span>
                                 </div>
@@ -1616,16 +1616,16 @@ export default function OwnerMonitorView({ theme, toggleTheme, triggerHaptic, ra
                                                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
                                                     <div className="space-y-0.5">
                                                         <span className="text-[9px] font-bold text-slate-400 uppercase block">USD Inicial</span>
-                                                        <span className="font-outfit text-sm font-black text-slate-700 dark:text-slate-200 tabular-nums">${(activeShiftApertura.openingUsd || 0).toFixed(2)}</span>
+                                                        <span className="text-sm font-black text-slate-700 dark:text-slate-200 tabular-nums">${(activeShiftApertura.openingUsd || 0).toFixed(2)}</span>
                                                     </div>
                                                     <div className="space-y-0.5">
                                                         <span className="text-[9px] font-bold text-slate-400 uppercase block">Bs Inicial</span>
-                                                        <span className="font-outfit text-sm font-black text-slate-700 dark:text-slate-200 tabular-nums">{formatBs(activeShiftApertura.openingBs || 0)} Bs</span>
+                                                        <span className="text-sm font-black text-slate-700 dark:text-slate-200 tabular-nums">{formatBs(activeShiftApertura.openingBs || 0)} Bs</span>
                                                     </div>
                                                     {shouldShowCop && activeShiftApertura.openingCop > 0 && (
                                                         <div className="space-y-0.5">
                                                             <span className="text-[9px] font-bold text-slate-400 uppercase block">COP Inicial</span>
-                                                            <span className="font-outfit text-sm font-black text-slate-700 dark:text-slate-200 tabular-nums">{(activeShiftApertura.openingCop || 0).toLocaleString()} COP</span>
+                                                            <span className="text-sm font-black text-slate-700 dark:text-slate-200 tabular-nums">{(activeShiftApertura.openingCop || 0).toLocaleString()} COP</span>
                                                         </div>
                                                     )}
                                                     <div className="space-y-0.5 col-span-2 sm:col-span-3">
@@ -1663,14 +1663,14 @@ export default function OwnerMonitorView({ theme, toggleTheme, triggerHaptic, ra
                                                                 <div className="flex-1 min-w-0">
                                                                     <div className="flex items-center justify-between gap-2">
                                                                         <span className="text-xs font-black text-slate-700 dark:text-slate-200 truncate">{data.label}</span>
-                                                                        <span className="font-outfit text-xs font-black text-slate-800 dark:text-white tabular-nums shrink-0">${data.totalUsd.toFixed(2)}</span>
+                                                                        <span className="text-xs font-black text-slate-800 dark:text-white tabular-nums shrink-0">${data.totalUsd.toFixed(2)}</span>
                                                                     </div>
                                                                     <div className="flex items-center justify-between gap-2 mt-1">
                                                                         <div className="flex items-center gap-2">
                                                                             <span className="text-[9px] font-bold text-slate-400">{data.count} {data.count === 1 ? 'transacción' : 'transacciones'}</span>
                                                                             <span className="text-[9px] font-black text-violet-500 bg-violet-50 dark:bg-violet-950/20 dark:text-violet-400 px-1.5 py-0.5 rounded-md">{pct}%</span>
                                                                         </div>
-                                                                        <span className="font-outfit text-[10px] font-bold text-slate-400 tabular-nums">{formatBs(data.totalBs)} Bs</span>
+                                                                        <span className="text-[10px] font-bold text-slate-400 tabular-nums">{formatBs(data.totalBs)} Bs</span>
                                                                     </div>
                                                                     <div className="mt-1.5 h-1 bg-slate-200/60 dark:bg-slate-800 rounded-full overflow-hidden">
                                                                         <div
@@ -1694,15 +1694,15 @@ export default function OwnerMonitorView({ theme, toggleTheme, triggerHaptic, ra
                                                 </span>
                                             </div>
                                             <div className="text-right">
-                                                <span className="font-outfit text-sm font-black text-slate-850 dark:text-white tabular-nums">${activeShiftMetrics.totalUsd.toFixed(2)}</span>
-                                                <span className="font-outfit text-[10px] font-bold text-slate-400 ml-2">{formatBs(activeShiftMetrics.totalBs)} Bs</span>
+                                                <span className="text-sm font-black text-slate-850 dark:text-white tabular-nums">${activeShiftMetrics.totalUsd.toFixed(2)}</span>
+                                                <span className="text-[10px] font-bold text-slate-400 ml-2">{formatBs(activeShiftMetrics.totalBs)} Bs</span>
                                             </div>
                                         </div>
 
                                         {/* Ticket promedio */}
                                         <div className="flex items-center justify-between px-1 mt-1">
                                             <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">Ticket Promedio</span>
-                                            <span className="font-outfit text-xs font-black text-blue-650 dark:text-blue-400 tabular-nums">
+                                            <span className="text-xs font-black text-blue-650 dark:text-blue-400 tabular-nums">
                                                 {activeShiftSales.length > 0 ? `$${activeShiftAvgTicket.toFixed(2)}` : '—'}
                                             </span>
                                         </div>
@@ -1758,8 +1758,8 @@ export default function OwnerMonitorView({ theme, toggleTheme, triggerHaptic, ra
                                                                 </div>
                                                             </div>
                                                             <div className="text-right space-y-0.5 shrink-0">
-                                                                <span className="font-outfit text-sm font-black text-slate-800 dark:text-white block">${(sale.totalUsd || 0).toFixed(2)}</span>
-                                                                <span className="font-outfit text-[10px] font-bold text-slate-400 block">{formatBs(sale.totalBs || 0)} Bs</span>
+                                                                <span className="text-sm font-black text-slate-800 dark:text-white block">${(sale.totalUsd || 0).toFixed(2)}</span>
+                                                                <span className="text-[10px] font-bold text-slate-400 block">{formatBs(sale.totalBs || 0)} Bs</span>
                                                                 {SUPERVISOR_REMOTE_SALES_ENABLED && isRemotelyVoidable(sale) && (
                                                                     <button
                                                                         type="button"
@@ -1909,7 +1909,7 @@ export default function OwnerMonitorView({ theme, toggleTheme, triggerHaptic, ra
                                                                         {prod.name}
                                                                     </span>
                                                                     <div className="flex items-center gap-1.5 mt-0.5 text-[10px] text-slate-400 font-medium">
-                                                                        <span className="font-outfit font-bold text-slate-600 dark:text-slate-350">
+                                                                        <span className="font-bold text-slate-600 dark:text-slate-350">
                                                                             ${priceDisplay}
                                                                         </span>
                                                                         {prod.barcode && (
@@ -2032,7 +2032,7 @@ export default function OwnerMonitorView({ theme, toggleTheme, triggerHaptic, ra
                                                             {dateObj.toLocaleDateString()} • {dateObj.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                                                         </span>
                                                     </div>
-                                                    <span className="font-outfit text-xs font-black tabular-nums shrink-0">${c.totalUsd.toFixed(2)}</span>
+                                                    <span className="text-xs font-black tabular-nums shrink-0">${c.totalUsd.toFixed(2)}</span>
                                                 </button>
                                             );
                                         })}
@@ -2061,11 +2061,11 @@ export default function OwnerMonitorView({ theme, toggleTheme, triggerHaptic, ra
                                                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
                                                     <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200/60 dark:border-slate-800 shadow-sm">
                                                         <span className="text-[9px] font-black uppercase text-slate-400">Total USD</span>
-                                                        <strong className="font-outfit text-base sm:text-lg font-black text-slate-800 dark:text-white block mt-1">${activeC.totalUsd.toFixed(2)}</strong>
+                                                        <strong className="text-base sm:text-lg font-black text-slate-800 dark:text-white block mt-1">${activeC.totalUsd.toFixed(2)}</strong>
                                                     </div>
                                                     <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200/60 dark:border-slate-800 shadow-sm">
                                                         <span className="text-[9px] font-black uppercase text-slate-400">Total Bs</span>
-                                                        <strong className="font-outfit text-base sm:text-lg font-black text-emerald-600 dark:text-emerald-400 block mt-1">{formatBs(activeC.totalBs)} Bs</strong>
+                                                        <strong className="text-base sm:text-lg font-black text-emerald-600 dark:text-emerald-400 block mt-1">{formatBs(activeC.totalBs)} Bs</strong>
                                                     </div>
                                                     <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200/60 dark:border-slate-800 shadow-sm">
                                                         <span className="text-[9px] font-black uppercase text-slate-400">Cajero</span>
@@ -2107,9 +2107,9 @@ export default function OwnerMonitorView({ theme, toggleTheme, triggerHaptic, ra
                                                             {/* USD Row */}
                                                             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 px-3 sm:px-4 py-3 border-b border-slate-100 dark:border-slate-800 items-center">
                                                                 <span className="font-bold text-slate-700 dark:text-slate-200">Dólares ($)</span>
-                                                                <span className="font-outfit font-mono text-slate-400 text-center">${expectedUsd.toFixed(2)}</span>
-                                                                <span className="font-outfit font-mono font-black text-slate-700 dark:text-white text-center">${declaredUsd.toFixed(2)}</span>
-                                                                <span className={`font-outfit font-mono font-black text-right ${
+                                                                <span className="font-mono text-slate-400 text-center">${expectedUsd.toFixed(2)}</span>
+                                                                <span className="font-mono font-black text-slate-700 dark:text-white text-center">${declaredUsd.toFixed(2)}</span>
+                                                                <span className={`font-mono font-black text-right ${
                                                                     diffUsd === 0 ? 'text-slate-400' : diffUsd > 0 ? 'text-emerald-600' : 'text-rose-600'
                                                                 }`}>
                                                                     {diffUsd > 0 ? '+' : ''}{diffUsd.toFixed(2)}
@@ -2119,9 +2119,9 @@ export default function OwnerMonitorView({ theme, toggleTheme, triggerHaptic, ra
                                                             {/* Bs Row */}
                                                             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 px-3 sm:px-4 py-3 border-b border-slate-100 dark:border-slate-800 items-center">
                                                                 <span className="font-bold text-slate-700 dark:text-slate-200">Bolívares (Bs)</span>
-                                                                <span className="font-outfit font-mono text-slate-400 text-center">{formatBs(activeC.reconData?.expectedBs || 0)}</span>
-                                                                <span className="font-outfit font-mono font-black text-slate-700 dark:text-white text-center">{formatBs(declaredBs)}</span>
-                                                                <span className={`font-outfit font-mono font-black text-right ${
+                                                                <span className="font-mono text-slate-400 text-center">{formatBs(activeC.reconData?.expectedBs || 0)}</span>
+                                                                <span className="font-mono font-black text-slate-700 dark:text-white text-center">{formatBs(declaredBs)}</span>
+                                                                <span className={`font-mono font-black text-right ${
                                                                     (declaredBs - (activeC.reconData?.expectedBs || 0)) === 0 
                                                                         ? 'text-slate-400' 
                                                                         : (declaredBs - (activeC.reconData?.expectedBs || 0)) > 0 
@@ -2137,9 +2137,9 @@ export default function OwnerMonitorView({ theme, toggleTheme, triggerHaptic, ra
                                                             {shouldShowCop && activeC.reconData?.expectedCop > 0 && (
                                                                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 px-3 sm:px-4 py-3 items-center">
                                                                     <span className="font-bold text-slate-700 dark:text-slate-200">Pesos (COP)</span>
-                                                                    <span className="font-outfit font-mono text-slate-400 text-center">{(activeC.reconData.expectedCop).toLocaleString()}</span>
-                                                                    <span className="font-outfit font-mono font-black text-slate-700 dark:text-white text-center">{hasDeclaredCop ? formatCop(declaredCop) : 'Sin declarar'}</span>
-                                                                    <span className={`font-outfit font-mono font-black text-right ${
+                                                                    <span className="font-mono text-slate-400 text-center">{(activeC.reconData.expectedCop).toLocaleString()}</span>
+                                                                    <span className="font-mono font-black text-slate-700 dark:text-white text-center">{hasDeclaredCop ? formatCop(declaredCop) : 'Sin declarar'}</span>
+                                                                    <span className={`font-mono font-black text-right ${
                                                                         (declaredCop - activeC.reconData.expectedCop) === 0 
                                                                             ? 'text-slate-400' 
                                                                             : (declaredCop - activeC.reconData.expectedCop) > 0 
@@ -2172,11 +2172,11 @@ export default function OwnerMonitorView({ theme, toggleTheme, triggerHaptic, ra
                                                                     <div className="flex-1 min-w-0">
                                                                         <div className="flex items-center justify-between text-xs">
                                                                             <span className="font-black text-slate-700 dark:text-slate-200">{data.label}</span>
-                                                                            <span className="font-outfit font-black text-slate-800 dark:text-white">${data.totalUsd.toFixed(2)}</span>
+                                                                            <span className="font-black text-slate-800 dark:text-white">${data.totalUsd.toFixed(2)}</span>
                                                                         </div>
                                                                         <div className="flex items-center justify-between text-[10px] text-slate-400 mt-0.5">
                                                                             <span>{data.count} tx • {pct}%</span>
-                                                                            <span className="font-outfit">{formatBs(data.totalBs)} Bs</span>
+                                                                            <span >{formatBs(data.totalBs)} Bs</span>
                                                                         </div>
                                                                     </div>
                                                                 </div>
@@ -2203,8 +2203,8 @@ export default function OwnerMonitorView({ theme, toggleTheme, triggerHaptic, ra
                                                                         </p>
                                                                     </div>
                                                                     <div className="text-right shrink-0">
-                                                                        <span className="font-outfit font-black text-slate-850 dark:text-white block">${(sale.totalUsd || 0).toFixed(2)}</span>
-                                                                        <span className="font-outfit text-[9px] text-slate-400 block">{formatBs(sale.totalBs || 0)} Bs</span>
+                                                                        <span className="font-black text-slate-850 dark:text-white block">${(sale.totalUsd || 0).toFixed(2)}</span>
+                                                                        <span className="text-[9px] text-slate-400 block">{formatBs(sale.totalBs || 0)} Bs</span>
                                                                     </div>
                                                             </div>
                                                         ))}
@@ -2228,7 +2228,7 @@ export default function OwnerMonitorView({ theme, toggleTheme, triggerHaptic, ra
                             <div className="bg-white dark:bg-slate-900 p-4 sm:p-5 rounded-3xl border border-slate-200/60 dark:border-slate-800/80 shadow-sm flex flex-col justify-between min-h-[90px] sm:min-h-[110px]">
                                 <span className="text-[9px] sm:text-[10px] font-black uppercase tracking-wider text-slate-400">Total Artículos</span>
                                 <div className="flex items-end justify-between mt-1">
-                                    <span className="font-outfit text-xl sm:text-2xl font-black text-slate-800 dark:text-white tabular-nums leading-none">
+                                    <span className="text-xl sm:text-2xl font-black text-slate-800 dark:text-white tabular-nums leading-none">
                                         {inventoryMetrics.count}
                                     </span>
                                     <span className="text-[10px] text-slate-400 font-bold">{inventoryMetrics.totalQty} unds</span>
@@ -2239,7 +2239,7 @@ export default function OwnerMonitorView({ theme, toggleTheme, triggerHaptic, ra
                             <div className="bg-white dark:bg-slate-900 p-4 sm:p-5 rounded-3xl border border-slate-200/60 dark:border-slate-800/80 shadow-sm flex flex-col justify-between min-h-[90px] sm:min-h-[110px]">
                                 <span className="text-[9px] sm:text-[10px] font-black uppercase tracking-wider text-slate-400">Valor Inventario (Costo)</span>
                                 <div className="flex items-end justify-between mt-1">
-                                    <span className="font-outfit text-xl sm:text-2xl font-black text-slate-800 dark:text-white tabular-nums leading-none">
+                                    <span className="text-xl sm:text-2xl font-black text-slate-800 dark:text-white tabular-nums leading-none">
                                         ${inventoryMetrics.totalCost.toFixed(2)}
                                     </span>
                                 </div>
@@ -2249,7 +2249,7 @@ export default function OwnerMonitorView({ theme, toggleTheme, triggerHaptic, ra
                             <div className="bg-white dark:bg-slate-900 p-4 sm:p-5 rounded-3xl border border-slate-200/60 dark:border-slate-800/80 shadow-sm flex flex-col justify-between min-h-[90px] sm:min-h-[110px]">
                                 <span className="text-[9px] sm:text-[10px] font-black uppercase tracking-wider text-slate-400">Valor Estimado (Venta)</span>
                                 <div className="flex items-end justify-between mt-1">
-                                    <span className="font-outfit text-xl sm:text-2xl font-black text-slate-800 dark:text-white tabular-nums leading-none">
+                                    <span className="text-xl sm:text-2xl font-black text-slate-800 dark:text-white tabular-nums leading-none">
                                         ${inventoryMetrics.totalRetail.toFixed(2)}
                                     </span>
                                 </div>
@@ -2259,7 +2259,7 @@ export default function OwnerMonitorView({ theme, toggleTheme, triggerHaptic, ra
                             <div className="bg-white dark:bg-slate-900 p-4 sm:p-5 rounded-3xl border border-slate-200/60 dark:border-slate-800/80 shadow-sm flex flex-col justify-between min-h-[90px] sm:min-h-[110px]">
                                 <span className="text-[9px] sm:text-[10px] font-black uppercase tracking-wider text-slate-400">Ganancia en mercancía</span>
                                 <div className="flex items-end justify-between mt-1">
-                                    <span className="font-outfit text-xl sm:text-2xl font-black text-blue-600 dark:text-blue-400 tabular-nums leading-none">
+                                    <span className="text-xl sm:text-2xl font-black text-blue-600 dark:text-blue-400 tabular-nums leading-none">
                                         ${inventoryMetrics.expectedProfit.toFixed(2)}
                                     </span>
                                 </div>
@@ -2269,7 +2269,7 @@ export default function OwnerMonitorView({ theme, toggleTheme, triggerHaptic, ra
                             <button type="button" onClick={() => setFilterStockInventario('movidos')} className="text-left bg-white dark:bg-slate-900 p-4 sm:p-5 rounded-3xl border border-slate-200/60 dark:border-slate-800/80 shadow-sm transition hover:border-emerald-300 dark:hover:border-emerald-700 min-h-[90px] sm:min-h-[110px]">
                                 <span className="text-[9px] sm:text-[10px] font-black uppercase tracking-wider text-slate-400">Movimientos registrados</span>
                                 <div className="mt-1 flex items-end justify-between">
-                                    <span className="font-outfit text-xl sm:text-2xl font-black text-emerald-600 dark:text-emerald-400 tabular-nums leading-none">{inventoryMovementMetrics.total}</span>
+                                    <span className="text-xl sm:text-2xl font-black text-emerald-600 dark:text-emerald-400 tabular-nums leading-none">{inventoryMovementMetrics.total}</span>
                                     <span className="text-[10px] font-bold text-slate-400">+{inventoryMovementMetrics.incomeUnits} / −{inventoryMovementMetrics.egressUnits} u</span>
                                 </div>
                             </button>

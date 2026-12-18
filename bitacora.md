@@ -2086,3 +2086,24 @@ Verificación local con las 7 pruebas del Supervisor web, incluida la comprobaci
   - `src/components/Sales/MobileCheckout/PaymentStatusSummary.jsx`: cabecera de 3 columnas iguales (`Total / Pagado / Resta o Vuelto`) para evitar solapes con montos grandes en Bs.
 - Documentación: `docs/auditorias/AUDITORIA-COBRO-VUELTO-ANDROID-2026-12-18.md` y ficha `ERR-060` en `docs/ERRORES.md`.
 **Verificación:** `eslint`: 0 errores; `bun run test:responsive`: 3/3 en verde; `bun run test:e2e:checkout`: verificando al cierre.
+
+
+## 2026-12-18 — Auditoría y unificación tipográfica de todo el sistema (`#1` a `#5`)
+
+**Contexto:** el dueño notó que el título de *Reportes* usaba una fuente diferente al resto de pestañas (*Inventario*, *Gestión*) y pidió auditar y unificar la tipografía del sistema completo.
+**Cambios:**
+- **#1 y #5 (Cabeceras unificadas):** `src/views/ReportsView.jsx` (quitada clase `.display` en *Instrument Serif*), `src/components/Products/ProductsToolbar.jsx`, `src/views/CustomersView.jsx`, `src/views/WalletView.jsx` y `src/views/SettingsView.jsx` unificados a `text-lg sm:text-2xl font-black tracking-tight` en *Work Sans*.
+- **#2 y #3 (Gastos y KPIs de Reportes):** quitado `font-display` de montos en `src/components/Reports/ReportsExpensesTab.jsx` y `src/components/GastosInternos/GastosInternosModal.jsx`, y agregado `tabular-nums` en `ReportsMetricsTab.jsx`, `ReportsExpensesTab.jsx` y `ReportsPurchasesTab.jsx`.
+- **#4 (Limpieza de familias de fuentes):** `src/main.jsx`, `tailwind.config.js`, `src/styles/tokens.css`, `src/views/MonitorView.jsx`, `src/remotion/LogoMark.jsx` y 12 vistas/componentes limpiados de `font-outfit`, `DM Mono` y `Plus Jakarta Sans` (reducido de 20 a 12 archivos CSS de fuente; agregado `@fontsource/work-sans/latin-900.css` para `font-black` nítido).
+- Documentación: `docs/auditorias/AUDITORIA-TIPOGRAFIA-2026-12-18.md`.
+**Verificación:** `bun run lint`, `bun run build` y `bun run docs:check` verificados al cierre.
+
+
+## 2026-12-18 — Auditoría de responsividad de la PWA Supervisor (`test:responsive:supervisor`) y despliegue en Cloudflare
+
+**Contexto:** el dueño pidió auditar la PWA de Supervisión con el probador automático de responsividad y aplicar los hallazgos detectados + desplegar en Cloudflare.
+**Cambios:**
+- `tests/e2e/responsividad-supervisor.e2e.spec.js` y `package.json` (`test:responsive:supervisor`): probador automático para las 6 pestañas del Supervisor en `360×800` y `1366×768` verificando `0` desbordes, `0` botones recortados, `0` fuera de pantalla y `0` botones pequeños (`< 34px`).
+- `src/views/OwnerMonitorView.jsx` y `src/components/Monitor/SupplierLedgerPanel.jsx`: subidos a `min-h-11` (`44px`) los 4 botones de *Proveedores* (`Estado de cuenta`, `Compras de mercancía`, `Proveedor` y `Factura`) y unificado *Proveedor* a `bg-brand`.
+- `src/components/Monitor/SupervisorInventoryToolbar.jsx`: cambiado *Nuevo producto* de azul viejo (`bg-blue-600`) al Turquesa oficial (`bg-brand`).
+**Verificación:** `bun run test:responsive:supervisor`: 2/2 en verde (0 hallazgos en 12 pantallas); despliegue Cloudflare (`bun run web:supervisor:deploy`) ejecutado al cierre.
