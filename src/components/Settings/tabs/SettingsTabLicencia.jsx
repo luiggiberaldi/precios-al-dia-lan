@@ -1,10 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { KeyRound, ShieldAlert, ShieldCheck, Clock, Calendar, Hash, Copy, Check, Monitor, Tag, Loader2, RefreshCw } from 'lucide-react';
+import { KeyRound, ShieldAlert, ShieldCheck, Clock, Calendar, Hash, Copy, Check, Monitor, Tag, Loader2, RefreshCw, CheckCircle2, Lock, MessageCircle } from 'lucide-react';
 import { SectionCard } from '../../SettingsShared';
 import { productPrice } from '../../../config/licensePolicy';
 import { buildPlanUpgradeWhatsappUrl, evaluatePlanFeatures, PACKAGE_TIERS } from '../../../config/planFeatures';
 import { isNubeAccountsEnabled, getDeviceClient } from '../../../nube/nubeSupabase';
-import { isLanModeEnabled } from '../../../lan/lanConfig';
+import { isLanModeEnabled, getLanServerUrl, isLocalMasterUrl, getSavedLanRole } from '../../../lan/lanConfig';
 import { getNubeLicense, setNubeLicense, subscribeNubeLicense, isAccountLicenseValid, licenseExpiresAtMs, normalizeSuspensionReason } from '../../../nube/nubeLicense';
 import { readOfflinePassport } from '../../../lan/offlinePassport';
 import LanPairingModal from '../../../lan/LanPairingModal';
@@ -33,8 +33,10 @@ function getDaysRemainingMs(expiresAtMs) {
     return Math.max(0, Math.floor(diffTime / (1000 * 60 * 60 * 24)));
 }
 
-function AccountLicenseTab({ deviceId, triggerHaptic }) {
+function AccountLicenseTab({ deviceId, isAdmin = true, triggerHaptic }) {
     const lanMode = isLanModeEnabled();
+    const isMasterDevice = !lanMode || (isLocalMasterUrl(getLanServerUrl()) && getSavedLanRole() !== 'client');
+    const canManageLicense = Boolean(isAdmin) && isMasterDevice;
     const [copied, setCopied] = useState(false);
     const [showLanLicenseModal, setShowLanLicenseModal] = useState(false);
     const [license, setLicense] = useState(getNubeLicense);
@@ -46,6 +48,7 @@ function AccountLicenseTab({ deviceId, triggerHaptic }) {
     const [checkingLicense, setCheckingLicense] = useState(false);
     const [checkLicenseMsg, setCheckLicenseMsg] = useState(null);
     const [showComparePackages, setShowComparePackages] = useState(false);
+    const [licenseAppliedMsg, setLicenseAppliedMsg] = useState(null);
 
     const handleCheckLicenseOnline = async () => {
         const client = getDeviceClient();
@@ -129,11 +132,20 @@ function AccountLicenseTab({ deviceId, triggerHaptic }) {
     const isPaymentSuspended = suspensionReason === 'payment';
     const isClockRollback = suspensionReason === 'clock_rollback';
     const daysLeft = expMs ? getDaysRemainingMs(expMs) : 0;
-    const maxCajas = license?.max_cajas ?? 2;
-    const maxSedes = license?.max_sedes ?? 1;
+    const maxCajas = Number(license?.max_cajas) > 0 ? Number(license.max_cajas) : 1;
+    const maxSedes = Number(license?.max_sedes) > 0 ? Number(license.max_sedes) : 1;
     const planCaps = evaluatePlanFeatures(license);
     const hasSupportDate = planCaps.supportExpiresAtMs !== null;
     const supportPreset = planCaps.tier ? PACKAGE_TIERS[planCaps.tier] : null;
+    const inferredTierId = planCaps.tier
+        || (isPermanent
+            ? (maxCajas >= 5 ? 'pro' : maxCajas >= 3 ? 'comercial' : 'bodega')
+            : null);
+    const formattedBusinessCode = (accountId
+        ? (String(accountId).trim().toUpperCase().startsWith('PDL-')
+            ? String(accountId).trim().toUpperCase()
+            : `PDL-${String(accountId).trim().toUpperCase()}`)
+        : deviceId) || '...';
 
     const copyText = (text) => {
         if (!text) return;
@@ -185,7 +197,69 @@ function AccountLicenseTab({ deviceId, triggerHaptic }) {
         window.open(`https://wa.me/584124340546?text=${encodeURIComponent(parts.join('\n'))}`, '_blank');
     };
 
+    // Vista de solo lectura para cajeros/empleados o cajas secundarias
+    if (!canManageLicense) {
+        return (
+            <div className="max-w-xl">
+                <SectionCard
+                    icon={Lock}
+                    title="Licencia del Negocio"
+                    subtitle="Solo el dueño puede gestionar la licencia desde la Caja Principal"
+                    iconColor="text-slate-500"
+                >
+                    <div className="space-y-4">
+                        <div className="flex justify-between items-center">
+                            <span className="text-xs font-bold text-slate-500">Estado</span>
+                            <span className={`text-xs font-black px-2.5 py-1 rounded-lg ${badgeClass}`}>
+                                {badgeLabel}
+                            </span>
+                        </div>
+                        <div className="grid grid-cols-2 gap-3">
+                            <div className="bg-slate-50 dark:bg-slate-800/30 border border-slate-100 dark:border-slate-800 p-3.5 rounded-2xl">
+                                <span className="text-[10px] uppercase tracking-wider font-bold text-slate-500 block mb-1 flex items-center gap-1">
+                                    <Monitor size={11} /> Cupo de Cajas
+                                </span>
+                                <span className="text-lg font-black text-slate-800 dark:text-white tabular-nums">
+                                    {maxCajas} {maxCajas === 1 ? 'caja' : 'cajas'}
+                                </span>
+                            </div>
+                            <div className="bg-slate-50 dark:bg-slate-800/30 border border-slate-100 dark:border-slate-800 p-3.5 rounded-2xl">
+                                <span className="text-[10px] uppercase tracking-wider font-bold text-slate-500 block mb-1 flex items-center gap-1">
+                                    <Calendar size={11} /> Licencia de Caja
+                                </span>
+                                <span className="text-sm font-black text-slate-800 dark:text-white block">
+                                    {isPermanent ? 'Sin vencimiento' : expMs ? formatDateVe(expMs) : 'N/D'}
+                                </span>
+                            </div>
+                        </div>
+                        <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                            {!isAdmin
+                                ? 'Para ver planes, renovar o cambiar la licencia, inicia sesión como Dueño o Administrador en la Caja Principal.'
+                                : 'Estás en una caja secundaria. Para renovar o cambiar la licencia, hazlo desde la Caja Principal.'}
+                        </p>
+                    </div>
+                </SectionCard>
+            </div>
+        );
+    }
+
+    const packageOptions = [
+        {
+            ...PACKAGE_TIERS.bodega,
+            desc: '1 caja local · Todo lo básico para vender, cobrar e imprimir',
+        },
+        {
+            ...PACKAGE_TIERS.comercial,
+            desc: 'Hasta 3 cajas · Respaldo en línea, Conteo Ciego, Nómina y Gaveta compartida',
+        },
+        {
+            ...PACKAGE_TIERS.pro,
+            desc: 'Hasta 5 cajas · Todo + Supervisor remoto, Foto de factura (IA) y Libro de Ventas',
+        },
+    ];
+
     return (
+        <div className="space-y-4">
         <div className="cq-grid items-start">
             <div>
                 <SectionCard
@@ -213,7 +287,7 @@ function AccountLicenseTab({ deviceId, triggerHaptic }) {
 
                         {isPermanent && (
                             <div className="p-4 bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-100 dark:border-emerald-800/30 rounded-2xl flex gap-3 items-start">
-                                <ShieldCheck className="text-emerald-500 shrink-0 mt-0.5" size={20} />
+                                <ShieldCheck className="text-emerald-600 shrink-0 mt-0.5" size={20} />
                                 <div>
                                     <h4 className="text-sm font-black text-emerald-800 dark:text-emerald-400">
                                         {supportPreset ? `${supportPreset.label} · Permanente Activa` : 'Licencia Permanente Activa'}
@@ -222,6 +296,13 @@ function AccountLicenseTab({ deviceId, triggerHaptic }) {
                                         Tu negocio cuenta con licencia sin vencimiento para hasta <strong>{maxCajas} {maxCajas === 1 ? 'caja' : 'cajas'}</strong>.
                                     </p>
                                 </div>
+                            </div>
+                        )}
+
+                        {licenseAppliedMsg && (
+                            <div className="p-3 bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800/40 rounded-xl flex items-center gap-2 text-xs font-bold text-emerald-700 dark:text-emerald-300">
+                                <CheckCircle2 size={16} className="shrink-0" />
+                                <span>{licenseAppliedMsg}</span>
                             </div>
                         )}
 
@@ -287,8 +368,8 @@ function AccountLicenseTab({ deviceId, triggerHaptic }) {
                                 <span className="text-lg font-black text-slate-800 dark:text-white tabular-nums">
                                     {maxCajas} {maxCajas === 1 ? 'caja' : 'cajas'}
                                 </span>
-                                <span className="block text-[10px] text-slate-400 mt-0.5">
-                                    {supportPreset ? `${supportPreset.label} · ` : ''}{maxSedes > 1 ? `${maxSedes} sedes · ` : ''}Consulta ilimitada
+                                <span className="block text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
+                                    {supportPreset ? `${supportPreset.label} · ` : ''}{maxSedes > 1 ? `${maxSedes} sedes · ` : ''}Supervisión desde tu celular
                                 </span>
                             </div>
                             <div className="bg-slate-50 dark:bg-slate-800/30 border border-slate-100 dark:border-slate-800 p-3.5 rounded-2xl">
@@ -391,126 +472,72 @@ function AccountLicenseTab({ deviceId, triggerHaptic }) {
 
                         {lanMode && (
                             <div className="space-y-2">
-                                <button
-                                    type="button"
-                                    data-testid="settings-open-lan-license"
-                                    onClick={() => { triggerHaptic?.(); setShowLanLicenseModal(true); }}
-                                    className="w-full py-2.5 min-h-[44px] bg-brand hover:bg-brand-dark text-white text-xs font-black rounded-xl transition-all shadow-sm shadow-brand/20 active:scale-[0.98] flex items-center justify-center gap-2 cursor-pointer"
-                                >
-                                    <KeyRound size={15} aria-hidden="true" />
-                                    {isPermanent ? 'Gestionar o cambiar licencia' : 'Activar licencia (QR o código)'}
-                                </button>
-                                <button
-                                    type="button"
-                                    data-testid="settings-check-lan-license"
-                                    disabled={checkingLicense}
-                                    onClick={handleCheckLicenseOnline}
-                                    className="w-full py-2.5 min-h-[44px] bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-extrabold rounded-xl transition-all active:scale-[0.98] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-                                >
-                                    {checkingLicense ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
-                                    {checkingLicense ? 'Comprobando…' : 'Comprobar licencia en línea'}
-                                </button>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                    <button
+                                        type="button"
+                                        data-testid="settings-open-lan-license"
+                                        onClick={() => { triggerHaptic?.(); setShowLanLicenseModal(true); }}
+                                        className="w-full py-2.5 px-3 min-h-[44px] bg-brand hover:bg-brand-dark text-white text-xs font-black rounded-xl transition-all shadow-sm shadow-brand/20 active:scale-[0.98] flex items-center justify-center gap-2 cursor-pointer"
+                                    >
+                                        <KeyRound size={15} aria-hidden="true" />
+                                        {isPermanent ? 'Gestionar licencia' : 'Activar licencia (QR o código)'}
+                                    </button>
+                                    <button
+                                        type="button"
+                                        data-testid="settings-check-lan-license"
+                                        disabled={checkingLicense}
+                                        onClick={handleCheckLicenseOnline}
+                                        className="w-full py-2.5 px-3 min-h-[44px] bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-extrabold rounded-xl transition-all active:scale-[0.98] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                                    >
+                                        {checkingLicense ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
+                                        {checkingLicense ? 'Comprobando…' : 'Comprobar en línea'}
+                                    </button>
+                                </div>
                                 {checkLicenseMsg && (
-                                    <p className="text-[11px] font-bold text-center text-brand dark:text-brand bg-brand/5 border border-brand/20 rounded-xl px-3 py-2">
-                                        {checkLicenseMsg}
+                                    <p className="flex items-center justify-center gap-1.5 text-xs font-bold text-emerald-700 dark:text-emerald-400 py-0.5">
+                                        <CheckCircle2 size={14} className="shrink-0" aria-hidden="true" />
+                                        <span>{checkLicenseMsg}</span>
                                     </p>
                                 )}
                                 <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed text-center">
-                                    Al activarla en la Caja Principal, todas las cajas conectadas se actualizan solas sin internet.
+                                    Al activarla en la Caja Principal, todas las cajas conectadas se actualizan solas aunque se caiga el internet.
                                 </p>
                             </div>
                         )}
 
-                        <button
-                            type="button"
-                            onClick={openWhatsApp}
-                            className="w-full py-2.5 min-h-[44px] bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-black rounded-xl transition-all shadow-sm shadow-emerald-500/20 active:scale-[0.97] text-center"
-                        >
-                            {isTosRevoked
-                                ? 'Contactar a soporte por WhatsApp'
-                                : isPaymentSuspended
-                                    ? 'Regularizar pago por WhatsApp'
-                                    : planCaps.supportStatus === 'expired' || planCaps.supportStatus === 'expiring_soon'
-                                        ? 'Renovar Soporte Técnico por WhatsApp'
-                                        : isPermanent
-                                            ? 'Ampliar cajas o mejorar plan por WhatsApp'
-                                            : 'Solicitar o renovar licencia por WhatsApp'}
-                        </button>
+                        <div className="flex flex-col sm:flex-row gap-2 pt-1 border-t border-slate-100 dark:border-slate-800">
+                            <button
+                                type="button"
+                                onClick={openWhatsApp}
+                                className={`flex-1 py-2.5 px-3 min-h-[44px] text-xs font-extrabold rounded-xl transition-all active:scale-[0.98] flex items-center justify-center gap-1.5 cursor-pointer ${
+                                    isTosRevoked || isPaymentSuspended || !isValid
+                                        ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm shadow-emerald-600/20'
+                                        : 'bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/30 dark:hover:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/50'
+                                }`}
+                            >
+                                <MessageCircle size={15} className="shrink-0" aria-hidden="true" />
+                                {isTosRevoked
+                                    ? 'Contactar a soporte por WhatsApp'
+                                    : isPaymentSuspended
+                                        ? 'Regularizar pago por WhatsApp'
+                                        : planCaps.supportStatus === 'expired' || planCaps.supportStatus === 'expiring_soon'
+                                            ? 'Renovar Soporte por WhatsApp'
+                                            : isPermanent
+                                                ? 'Ampliar cajas por WhatsApp'
+                                                : 'Solicitar o renovar por WhatsApp'}
+                            </button>
 
-                        {lanMode && !isSuspended && (
-                            <div className="pt-1">
+                            {lanMode && !isSuspended && (
                                 <button
                                     type="button"
                                     data-testid="settings-compare-packages-toggle"
                                     onClick={() => setShowComparePackages((prev) => !prev)}
-                                    className="w-full py-2.5 min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/40 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-extrabold text-slate-700 dark:text-slate-200 cursor-pointer transition-colors"
+                                    className="sm:shrink-0 py-2.5 px-4 min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/40 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer transition-colors"
                                 >
-                                    {showComparePackages ? 'Ocultar comparativa de paquetes' : 'Ver y comparar los 3 paquetes'}
+                                    {showComparePackages ? 'Ocultar paquetes' : 'Comparar los 3 paquetes'}
                                 </button>
-                                {showComparePackages && (
-                                    <div className="mt-3 grid grid-cols-1 gap-2.5" data-testid="settings-compare-packages-list">
-                                        {[
-                                            {
-                                                ...PACKAGE_TIERS.bodega,
-                                                desc: '1 caja local · Todo lo básico para vender, cobrar e imprimir',
-                                            },
-                                            {
-                                                ...PACKAGE_TIERS.comercial,
-                                                desc: 'Hasta 3 cajas · Respaldo en línea, Conteo Ciego, Nómina y Gaveta compartida',
-                                            },
-                                            {
-                                                ...PACKAGE_TIERS.pro,
-                                                desc: 'Hasta 5 cajas · Todo + Supervisor remoto, Foto de factura (IA) y Libro de Ventas',
-                                            },
-                                        ].map((pkg) => {
-                                            const isCurrent = planCaps.tier === pkg.id;
-                                            return (
-                                                <div
-                                                    key={pkg.id}
-                                                    className={`rounded-2xl border p-3.5 space-y-1.5 ${
-                                                        isCurrent
-                                                            ? 'bg-brand/5 border-brand/40 dark:bg-brand/10'
-                                                            : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
-                                                    }`}
-                                                >
-                                                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                                                        <span className="text-xs font-black text-slate-900 dark:text-white flex items-center gap-1.5">
-                                                            {pkg.label}
-                                                            {isCurrent && (
-                                                                <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-brand text-white">
-                                                                    Tu plan
-                                                                </span>
-                                                            )}
-                                                        </span>
-                                                        <span className="text-xs font-black text-brand tabular-nums">
-                                                            ${pkg.priceUsd} <span className="text-[10px] font-bold text-slate-500">(ren. ${pkg.renewalUsd}/año)</span>
-                                                        </span>
-                                                    </div>
-                                                    <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-snug">
-                                                        {pkg.desc}
-                                                    </p>
-                                                    {!isCurrent && (
-                                                        <a
-                                                            href={buildPlanUpgradeWhatsappUrl({
-                                                                featureLabel: pkg.label,
-                                                                requiredTier: pkg.id,
-                                                                currentTier: planCaps.tier,
-                                                                accountId,
-                                                            })}
-                                                            target="_blank"
-                                                            rel="noreferrer"
-                                                            className="inline-flex items-center justify-center mt-1 px-3 py-1.5 min-h-[36px] rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-extrabold transition-colors"
-                                                        >
-                                                            Consultar {pkg.label}
-                                                        </a>
-                                                    )}
-                                                </div>
-                                            );
-                                        })}
-                                    </div>
-                                )}
-                            </div>
-                        )}
+                            )}
+                        </div>
                     </div>
                 </SectionCard>
             </div>
@@ -522,38 +549,111 @@ function AccountLicenseTab({ deviceId, triggerHaptic }) {
                     subtitle="Identificador único para emitir tu licencia"
                     iconColor="text-slate-500"
                 >
-                    <div className="flex items-start justify-between gap-2 bg-slate-50 dark:bg-slate-800/20 border border-slate-100 dark:border-slate-800 p-3 rounded-xl">
+                    <div className="flex items-center justify-between gap-2 bg-slate-50 dark:bg-slate-800/20 border border-slate-100 dark:border-slate-800 p-3 rounded-xl">
                         <div className="min-w-0 flex-1">
-                            <p className="text-[11px] uppercase tracking-wider font-extrabold text-slate-500 dark:text-slate-400 mb-1">
-                                {accountId ? 'Código del Negocio' : 'ID de Instalación'}
-                            </p>
+                            {!accountId && (
+                                <p className="text-[11px] uppercase tracking-wider font-extrabold text-slate-500 dark:text-slate-400 mb-1">
+                                    ID de Instalación
+                                </p>
+                            )}
                             <p className="font-mono text-xs font-black text-slate-700 dark:text-slate-200 select-all break-all leading-relaxed">
-                                {(accountId
-                                    ? (String(accountId).trim().toUpperCase().startsWith('PDL-')
-                                        ? String(accountId).trim().toUpperCase()
-                                        : `PDL-${String(accountId).trim().toUpperCase()}`)
-                                    : deviceId) || '...'}
+                                {formattedBusinessCode}
                             </p>
                         </div>
                         <button
                             type="button"
-                            onClick={() => copyText(accountId
-                                ? (String(accountId).trim().toUpperCase().startsWith('PDL-')
-                                    ? String(accountId).trim().toUpperCase()
-                                    : `PDL-${String(accountId).trim().toUpperCase()}`)
-                                : deviceId)}
-                            className="shrink-0 p-2.5 min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-slate-400 hover:text-teal-500 hover:bg-teal-50 dark:hover:bg-teal-900/20 transition-all"
+                            onClick={() => copyText(formattedBusinessCode)}
+                            className="shrink-0 p-2.5 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-slate-500 hover:text-brand hover:bg-brand/10 dark:hover:bg-teal-900/20 transition-all cursor-pointer"
                             title="Copiar código completo"
                             aria-label="Copiar código del negocio"
                         >
-                            {copied ? <Check size={14} className="text-emerald-500" /> : <Copy size={14} />}
+                            {copied ? <Check size={16} className="text-emerald-600" /> : <Copy size={16} />}
                         </button>
                     </div>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 leading-normal mt-1">
+                    <p className="text-xs text-slate-500 dark:text-slate-400 leading-normal mt-2">
                         Envía este código al solicitar o renovar tu licencia. Al restaurar un respaldo en otra computadora, este código se conserva junto con tu licencia.
                     </p>
                 </SectionCard>
             </div>
+        </div>
+
+        {lanMode && !isSuspended && showComparePackages && (
+            <div className="space-y-2.5" data-testid="settings-compare-packages-list">
+                <div className="flex items-baseline justify-between gap-2 flex-wrap px-1">
+                    <h3 className="text-sm font-black text-slate-800 dark:text-white">
+                        Compara los 3 paquetes
+                    </h3>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                        La licencia de caja es permanente · La renovación anual cubre solo soporte y respaldo en línea.
+                    </p>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    {packageOptions.map((pkg) => {
+                        const isCurrent = inferredTierId === pkg.id;
+                        const isIncludedLower = isPermanent && !isCurrent && maxCajas > pkg.defaultCajas;
+                        return (
+                            <div
+                                key={pkg.id}
+                                className={`rounded-2xl border p-4 flex flex-col justify-between gap-3 ${
+                                    isCurrent
+                                        ? 'bg-brand/5 border-brand/40 dark:bg-brand/10 shadow-sm'
+                                        : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
+                                }`}
+                            >
+                                <div className="space-y-2">
+                                    <div className="flex items-start justify-between gap-2">
+                                        <span className="text-sm font-black text-slate-900 dark:text-white leading-tight">
+                                            {pkg.label}
+                                        </span>
+                                        {isCurrent && (
+                                            <span className="shrink-0 text-[10px] font-black px-2 py-0.5 rounded-full bg-brand text-white">
+                                                Tu plan
+                                            </span>
+                                        )}
+                                    </div>
+                                    <div>
+                                        <span className="text-xl font-black text-brand tabular-nums">
+                                            ${pkg.priceUsd}
+                                        </span>
+                                        <span className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                                            Soporte y respaldo: ${pkg.renewalUsd}/año
+                                        </span>
+                                    </div>
+                                    <p className="text-xs text-slate-600 dark:text-slate-300 leading-snug">
+                                        {pkg.desc}
+                                    </p>
+                                </div>
+                                {isCurrent ? (
+                                    <span className="inline-flex items-center justify-center min-h-[44px] px-3 py-2 rounded-xl bg-brand/10 text-brand text-xs font-black">
+                                        Plan actual ({maxCajas} {maxCajas === 1 ? 'caja' : 'cajas'})
+                                    </span>
+                                ) : isIncludedLower ? (
+                                    <span className="inline-flex items-center justify-center min-h-[44px] px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 text-xs font-bold">
+                                        Incluido en tu licencia
+                                    </span>
+                                ) : (
+                                    <a
+                                        href={buildPlanUpgradeWhatsappUrl({
+                                            featureLabel: pkg.label,
+                                            requiredTier: pkg.id,
+                                            currentTier: inferredTierId,
+                                            accountId,
+                                        })}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        onClick={() => triggerHaptic?.()}
+                                        className="inline-flex items-center justify-center gap-1.5 w-full px-3 py-2 min-h-[44px] rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold transition-colors"
+                                    >
+                                        <MessageCircle size={14} aria-hidden="true" />
+                                        Consultar {pkg.label}
+                                    </a>
+                                )}
+                            </div>
+                        );
+                    })}
+                </div>
+            </div>
+        )}
 
             {lanMode && showLanLicenseModal && (
                 <LanPairingModal
@@ -561,9 +661,11 @@ function AccountLicenseTab({ deviceId, triggerHaptic }) {
                     accountId={accountId}
                     initialTab="licencia"
                     isLicenseSuspended={isSuspended}
-                    onLicenseApplied={() => {
+                    onLicenseApplied={(nextLic) => {
+                        if (nextLic) setNubeLicense(nextLic);
                         setShowLanLicenseModal(false);
-                        window.location.reload();
+                        setLicenseAppliedMsg('¡Licencia actualizada correctamente!');
+                        triggerHaptic?.();
                     }}
                     onClose={() => setShowLanLicenseModal(false)}
                 />
@@ -583,9 +685,9 @@ function readCachedLicense() {
     }
 }
 
-export default function SettingsTabLicencia({ deviceId, triggerHaptic }) {
+export default function SettingsTabLicencia({ deviceId, isAdmin = true, triggerHaptic }) {
     if (isNubeAccountsEnabled()) {
-        return <AccountLicenseTab deviceId={deviceId} triggerHaptic={triggerHaptic} />;
+        return <AccountLicenseTab deviceId={deviceId} isAdmin={isAdmin} triggerHaptic={triggerHaptic} />;
     }
     return <LegacyDeviceLicenseTab deviceId={deviceId} triggerHaptic={triggerHaptic} />;
 }

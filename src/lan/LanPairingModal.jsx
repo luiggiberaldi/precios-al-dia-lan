@@ -1002,9 +1002,11 @@ export default function LanPairingModal({ client, accountId, initialTab = 'conec
                 const isOtherBusiness = Boolean(previewAccountNorm && currentAccountNorm && previewAccountNorm !== currentAccountNorm);
                 const openWhatsAppWithCode = () => {
                     const bizName = typeof localStorage !== 'undefined' ? (localStorage.getItem('business_name') || '') : '';
-                    const parts = ['Hola! Quiero activar o renovar mi licencia de Precios al Día LAN.'];
+                    const bizPhone = typeof localStorage !== 'undefined' ? (localStorage.getItem('business_phone') || '') : '';
+                    const parts = ['Hola! Quiero activar o renovar mi licencia de Precios al Día.'];
                     if (bizName) parts.push(`Negocio: ${bizName}`);
-                    if (lanBusinessCode) parts.push(`Código del negocio LAN: ${lanBusinessCode}`);
+                    if (lanBusinessCode) parts.push(`Código del negocio: ${lanBusinessCode}`);
+                    if (bizPhone) parts.push(`Mi teléfono: ${bizPhone}`);
                     window.open(`https://wa.me/584124340546?text=${encodeURIComponent(parts.join('\n'))}`, '_blank');
                 };
                 return (

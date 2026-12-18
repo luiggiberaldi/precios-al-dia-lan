@@ -343,6 +343,7 @@ export default function SettingsView({ onClose, theme, toggleTheme, triggerHapti
                             <div className={activeTab === 'licencia' ? '' : 'hidden'}>
                                 <SettingsTabLicencia
                                     deviceId={deviceId}
+                                    isAdmin={isAdmin}
                                     triggerHaptic={triggerHaptic}
                                 />
                             </div>

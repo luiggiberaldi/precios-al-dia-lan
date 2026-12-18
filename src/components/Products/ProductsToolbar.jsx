@@ -22,6 +22,8 @@ const ProductsToolbar = ({
     onChangeSort,
     viewMode = 'grid',
     onChangeViewMode,
+    mobileLayout = 'list',
+    onChangeMobileLayout,
     isCajero,
     canViewCost = !isCajero,
     canViewStock = true,
@@ -269,23 +271,24 @@ const ProductsToolbar = ({
             {/* ═══════════════════════════════════════════════════════════════════
                 NIVEL 1A: CABECERA MAESTRA (Título + Valoración a la izq | Acciones a la der)
             ═══════════════════════════════════════════════════════════════════ */}
-            <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+            <div className="flex flex-nowrap sm:flex-wrap items-center justify-between gap-1.5 sm:gap-3">
                 {/* LADO IZQUIERDO: Tienda + Título + Conteo + Valoración */}
-                <div className="flex items-center gap-2 sm:gap-2.5 flex-wrap min-w-0">
-                    <div className="w-9 h-9 rounded-xl bg-brand/10 dark:bg-brand/20 flex items-center justify-center text-brand shrink-0 shadow-2xs">
+                <div className="flex items-center gap-1.5 sm:gap-2.5 sm:flex-wrap min-w-0">
+                    <div className="hidden sm:flex w-9 h-9 rounded-xl bg-brand/10 dark:bg-brand/20 items-center justify-center text-brand shrink-0 shadow-2xs">
                         <Store size={18} strokeWidth={2.3} />
                     </div>
 
-                    <div className="flex items-center gap-1.5 shrink-0">
-                        <h2 className="text-base sm:text-lg font-black text-slate-800 dark:text-white tracking-tight">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                        <h2 className="text-[15px] sm:text-lg font-black text-slate-800 dark:text-white tracking-tight truncate">
                             Inventario
                         </h2>
-                        <span className="text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 px-2 py-0.5 rounded-full">
-                            {products.length.toLocaleString('es-VE')} {products.length === 1 ? 'producto' : 'productos'}
+                        <span className="text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 px-1.5 sm:px-2 py-0.5 rounded-full shrink-0">
+                            {products.length.toLocaleString('es-VE')}
+                            <span className="hidden sm:inline"> {products.length === 1 ? 'producto' : 'productos'}</span>
                         </span>
                     </div>
 
-                    {/* Chip de Valoración Financiera (requiere permiso products.view_cost) */}
+                    {/* Chip de Valoración Financiera (desktop/tablet; en móvil va compacto junto a Alertas) */}
                     {canViewCost && (
                         <button
                             type="button"
@@ -293,7 +296,7 @@ const ProductsToolbar = ({
                                 setShowFinancials(!showFinancials);
                                 triggerHaptic && triggerHaptic();
                             }}
-                            className={`min-h-[34px] text-[11px] font-bold px-2.5 py-1 rounded-xl flex items-center gap-1.5 cursor-pointer transition-all border shadow-2xs active:scale-95 ${
+                            className={`hidden sm:flex min-h-[34px] text-[11px] font-bold px-2.5 py-1 rounded-xl items-center gap-1.5 cursor-pointer transition-all border shadow-2xs active:scale-95 ${
                                 showFinancials
                                     ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
                                     : 'bg-emerald-50/80 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 border-emerald-200/60 dark:border-emerald-800/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/40'
@@ -308,7 +311,7 @@ const ProductsToolbar = ({
                 </div>
 
                 {/* LADO DERECHO: Conteo + Movimientos + Herramientas en Lote + Toggle Vista + Botón Nuevo */}
-                <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 ml-auto">
+                <div className="flex items-center gap-1 sm:gap-2 shrink-0 ml-auto">
                     {canCountInventory && onOpenInventoryCount && (
                         <button
                             type="button"
@@ -551,7 +554,7 @@ const ProductsToolbar = ({
             </div>
 
             {/* ═══════════════════════════════════════════════════════════════════
-                NIVEL 1B: CINTA DE SALUD Y ALERTAS (Ordenadas por gravedad; resumidas en móvil)
+                NIVEL 1B: CINTA DE SALUD Y ALERTAS (Ordenadas por gravedad; compactas en móvil junto a Valoración)
             ═══════════════════════════════════════════════════════════════════ */}
             {hasAnyAlert && (
                 <>
@@ -559,39 +562,65 @@ const ProductsToolbar = ({
                     <div data-testid="inventory-alerts-strip" className="hidden sm:flex flex-wrap items-center gap-1.5">
                         {alertChipsContent}
                     </div>
+                </>
+            )}
 
-                    {/* Celular (< 640px): resumen de 1 toque para no empujar los productos */}
-                    <div className="sm:hidden space-y-1.5">
-                        <button
-                            type="button"
-                            data-testid="inventory-mobile-alerts-toggle"
-                            aria-expanded={showMobileAlerts || isAnyAlertFilterActive}
-                            onClick={() => {
-                                setShowMobileAlerts((v) => !v);
-                                triggerHaptic && triggerHaptic();
-                            }}
-                            className={`w-full min-h-[40px] px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center justify-between gap-2 transition-colors cursor-pointer ${
-                                criticalAlertCount > 0
-                                    ? 'bg-red-50/80 dark:bg-red-950/20 border-red-200/80 dark:border-red-900/40 text-red-700 dark:text-red-300'
-                                    : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200'
-                            }`}
-                        >
-                            <span className="flex items-center gap-2 min-w-0 truncate">
-                                <AlertTriangle size={13} className={criticalAlertCount > 0 ? 'text-red-500 shrink-0' : 'text-amber-500 shrink-0'} />
-                                <span className="truncate">
-                                    Alertas del inventario ({totalAlertTypes})
-                                    {criticalAlertCount > 0 ? ` · ${criticalAlertCount.toLocaleString('es-VE')} urgentes` : ''}
+            {/* Celular (< 640px): Valoración + Resumen de alertas en 1 sola fila compacta */}
+            {(canViewCost || hasAnyAlert) && (
+                <div className="sm:hidden space-y-1.5">
+                    <div className="flex items-center gap-1.5">
+                        {canViewCost && (
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setShowFinancials(!showFinancials);
+                                    triggerHaptic && triggerHaptic();
+                                }}
+                                className={`min-h-[34px] text-[11px] font-bold px-2.5 py-1 rounded-xl inline-flex items-center gap-1 cursor-pointer transition-all border shadow-2xs active:scale-95 shrink-0 ${
+                                    showFinancials
+                                        ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+                                        : 'bg-emerald-50/80 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 border-emerald-200/60 dark:border-emerald-800/40'
+                                }`}
+                                title="Ver desglose de costos, ganancias y márgenes"
+                            >
+                                <TrendingUp size={12} strokeWidth={2.5} className="shrink-0" />
+                                <span>${totalRetailUsd.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}</span>
+                                {showFinancials ? <ChevronUp size={12} className="shrink-0" /> : <ChevronDown size={12} className="shrink-0" />}
+                            </button>
+                        )}
+                        {hasAnyAlert && (
+                            <button
+                                type="button"
+                                data-testid="inventory-mobile-alerts-toggle"
+                                aria-expanded={showMobileAlerts || isAnyAlertFilterActive}
+                                onClick={() => {
+                                    setShowMobileAlerts((v) => !v);
+                                    triggerHaptic && triggerHaptic();
+                                }}
+                                className={`flex-1 min-w-0 min-h-[34px] px-2.5 py-1 rounded-xl border text-[11px] font-bold flex items-center justify-between gap-1.5 transition-colors cursor-pointer ${
+                                    criticalAlertCount > 0
+                                        ? 'bg-red-50/80 dark:bg-red-950/20 border-red-200/80 dark:border-red-900/40 text-red-700 dark:text-red-300'
+                                        : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200'
+                                }`}
+                            >
+                                <span className="flex items-center gap-1.5 min-w-0 truncate">
+                                    <AlertTriangle size={12} className={criticalAlertCount > 0 ? 'text-red-500 shrink-0' : 'text-amber-500 shrink-0'} />
+                                    <span className="truncate">
+                                        {criticalAlertCount > 0
+                                            ? `${criticalAlertCount.toLocaleString('es-VE')} ${criticalAlertCount === 1 ? 'urgente' : 'urgentes'} · ver (${totalAlertTypes})`
+                                            : `Alertas (${totalAlertTypes} ${totalAlertTypes === 1 ? 'tipo' : 'tipos'})`}
+                                    </span>
                                 </span>
-                            </span>
-                            {(showMobileAlerts || isAnyAlertFilterActive) ? <ChevronUp size={14} className="shrink-0" /> : <ChevronDown size={14} className="shrink-0" />}
-                        </button>
-                        {(showMobileAlerts || isAnyAlertFilterActive) && (
-                            <div className="flex flex-wrap items-center gap-1.5">
-                                {alertChipsContent}
-                            </div>
+                                {(showMobileAlerts || isAnyAlertFilterActive) ? <ChevronUp size={13} className="shrink-0" /> : <ChevronDown size={13} className="shrink-0" />}
+                            </button>
                         )}
                     </div>
-                </>
+                    {hasAnyAlert && (showMobileAlerts || isAnyAlertFilterActive) && (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                            {alertChipsContent}
+                        </div>
+                    )}
+                </div>
             )}
 
             {/* ═══════════════════════════════════════════════════════════════════
@@ -738,7 +767,7 @@ const ProductsToolbar = ({
                             }}
                             icon={<ArrowUpDown size={13} className="text-slate-400" />}
                             className="flex-1 sm:flex-none shrink-0"
-                            buttonClassName="!min-h-[42px] sm:!min-h-[38px] !bg-white dark:!bg-slate-900 !border-slate-200 dark:!border-slate-800 !rounded-xl !py-2 !px-2.5 !text-[11px] !font-bold !text-slate-600 dark:!text-slate-300 !shadow-2xs"
+                            buttonClassName="!min-h-[38px] !bg-white dark:!bg-slate-900 !border-slate-200 dark:!border-slate-800 !rounded-xl !py-1.5 !px-2.5 !text-[11px] !font-bold !text-slate-600 dark:!text-slate-300 !shadow-2xs"
                             menuClassName="min-w-[185px]"
                             options={[
                                 { value: 'name:asc', label: 'Nombre (A–Z)' },
@@ -757,6 +786,52 @@ const ProductsToolbar = ({
                                 ] : []),
                             ]}
                         />
+                    )}
+
+                    {/* Toggle Lista / Tarjetas exclusivo de celular (< 640px) */}
+                    {onChangeMobileLayout && (
+                        <div
+                            className="sm:hidden inline-flex items-center p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 shrink-0"
+                            role="group"
+                            aria-label="Cambiar vista móvil"
+                        >
+                            <button
+                                type="button"
+                                data-testid="inventory-mobile-layout-list"
+                                aria-pressed={mobileLayout === 'list'}
+                                onClick={() => {
+                                    onChangeMobileLayout('list');
+                                    triggerHaptic && triggerHaptic();
+                                }}
+                                title="Lista compacta"
+                                aria-label="Vista de lista compacta"
+                                className={`min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg transition-all cursor-pointer ${
+                                    mobileLayout === 'list'
+                                        ? 'bg-white dark:bg-slate-900 text-brand shadow-2xs'
+                                        : 'text-slate-500 dark:text-slate-400'
+                                }`}
+                            >
+                                <List size={15} />
+                            </button>
+                            <button
+                                type="button"
+                                data-testid="inventory-mobile-layout-grid"
+                                aria-pressed={mobileLayout === 'grid'}
+                                onClick={() => {
+                                    onChangeMobileLayout('grid');
+                                    triggerHaptic && triggerHaptic();
+                                }}
+                                title="Tarjetas en 2 columnas"
+                                aria-label="Vista de tarjetas"
+                                className={`min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg transition-all cursor-pointer ${
+                                    mobileLayout === 'grid'
+                                        ? 'bg-white dark:bg-slate-900 text-brand shadow-2xs'
+                                        : 'text-slate-500 dark:text-slate-400'
+                                }`}
+                            >
+                                <LayoutGrid size={15} />
+                            </button>
+                        </div>
                     )}
                 </div>
 

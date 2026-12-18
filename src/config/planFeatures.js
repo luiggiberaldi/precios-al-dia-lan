@@ -178,11 +178,12 @@ export function buildPlanUpgradeWhatsappUrl({
     isRenewal = false,
 } = {}) {
     const bizName = typeof localStorage !== 'undefined' ? (localStorage.getItem('business_name') || '') : '';
+    const bizPhone = typeof localStorage !== 'undefined' ? (localStorage.getItem('business_phone') || '') : '';
     const targetPreset = PACKAGE_TIERS[requiredTier] || PACKAGE_TIERS.comercial;
     const currentLabel = currentTier && PACKAGE_TIERS[currentTier] ? PACKAGE_TIERS[currentTier].label : 'mi plan actual';
     const lines = [
         isRenewal
-            ? `Hola! Quiero renovar mi año de Servicio Técnico y Nube en Precios al Día (${currentLabel}).`
+            ? `Hola! Quiero renovar mi año de Servicio Técnico y Respaldo en línea en Precios al Día (${currentLabel}).`
             : `Hola! Me interesa subir a *${targetPreset.label}* para habilitar *${featureLabel || 'más funciones'}* en Precios al Día.`,
     ];
     if (bizName) lines.push(`Negocio: ${bizName}`);
@@ -190,5 +191,6 @@ export function buildPlanUpgradeWhatsappUrl({
         const clean = String(accountId).trim().toUpperCase();
         lines.push(`Código del negocio: ${clean.startsWith('PDL-') ? clean : `PDL-${clean}`}`);
     }
+    if (bizPhone) lines.push(`Mi teléfono: ${bizPhone}`);
     return `https://wa.me/${SUPPORT_WHATSAPP_NUMBER}?text=${encodeURIComponent(lines.join('\n'))}`;
 }

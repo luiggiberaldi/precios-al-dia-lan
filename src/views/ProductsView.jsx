@@ -511,6 +511,18 @@ export const ProductsView = ({ rates, triggerHaptic, onNavigate }) => {
         try { localStorage.setItem('inventory_view_mode', next); } catch { /* sin almacenamiento */ }
         setCurrentPage(1);
     };
+    const [mobileLayout, setMobileLayout] = useState(() => {
+        try {
+            return localStorage.getItem('inventory_mobile_layout') === 'grid' ? 'grid' : 'list';
+        } catch {
+            return 'list';
+        }
+    });
+    const handleChangeMobileLayout = (layout) => {
+        const next = layout === 'grid' ? 'grid' : 'list';
+        setMobileLayout(next);
+        try { localStorage.setItem('inventory_mobile_layout', next); } catch { /* sin almacenamiento */ }
+    };
     const handleSortColumn = (field) => {
         if (sortField === field) {
             setSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'));
@@ -1355,7 +1367,7 @@ export const ProductsView = ({ rates, triggerHaptic, onNavigate }) => {
     // ─── RENDER ─────────────────────────────────────────────
 
     return (
-        <div ref={revealRef} className="flex flex-col flex-1 min-h-0 h-full bg-surface-50 dark:bg-surface-950 p-3 sm:p-6 pb-0 lg:pb-6 overflow-y-auto scroll-pane-stable lg:overflow-hidden">
+        <div ref={revealRef} className="flex flex-col flex-1 min-h-0 h-full bg-surface-50 dark:bg-surface-950 p-3 sm:p-6 pb-0 lg:pb-6 overflow-hidden">
 
             {/* Header — Toolbar */}
             <ProductsToolbar
@@ -1372,6 +1384,8 @@ export const ProductsView = ({ rates, triggerHaptic, onNavigate }) => {
                 onChangeSort={handleChangeSort}
                 viewMode={viewMode}
                 onChangeViewMode={handleChangeViewMode}
+                mobileLayout={mobileLayout}
+                onChangeMobileLayout={handleChangeMobileLayout}
                 isCajero={isCajero}
                 canViewCost={canViewCost}
                 canViewStock={canViewStock}
@@ -1692,7 +1706,7 @@ export const ProductsView = ({ rates, triggerHaptic, onNavigate }) => {
                                 onSortColumn={handleSortColumn}
                             />
                         ) : (
-                            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-6 gap-3">
+                            <div className={`grid ${mobileLayout === 'list' ? 'grid-cols-1' : 'grid-cols-2'} sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-6 gap-2 sm:gap-3 items-start sm:items-stretch`}>
                                 {paginatedProducts.map(p => (
                                     <div key={p.id} className="h-full">
                                     <SwipeableItem
@@ -1720,6 +1734,7 @@ export const ProductsView = ({ rates, triggerHaptic, onNavigate }) => {
                                             isSelected={selectedIds.has(p.id)}
                                             onToggleSelect={() => handleToggleSelect(p.id)}
                                             onPrint={() => handlePrintSingle(p)}
+                                            mobileLayout={mobileLayout}
                                         />
                                     </SwipeableItem>
                                     </div>

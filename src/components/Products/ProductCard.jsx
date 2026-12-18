@@ -46,7 +46,8 @@ export default function ProductCard({
     canViewStock = true,
 
     onEdit,
-    onDelete
+    onDelete,
+    mobileLayout = 'list',
 }) {
     // GRANEL-001: edición inline rápida del stock al tocar el número.
     const isGranel = isGranelProduct(p);
@@ -236,10 +237,12 @@ export default function ProductCard({
     const unitInfo = UNITS.find(u => u.id === p.unit);
     const [photoReady, setPhotoReady] = useState(false);
 
+    const isListMobile = mobileLayout === 'list';
+
     return (
         <div className={`h-full bg-white dark:bg-slate-900 rounded-2xl shadow-sm border flex flex-col overflow-hidden group ${cardBorderClass} ${isSelected ? 'ring-2 ring-brand border-brand shadow-brand/20 bg-brand/5 dark:bg-brand/10' : ''}`}>
-            {/* Image (compacta en celular cuando el producto no tiene foto o no cargó) */}
-            <div className={`w-full ${photoReady ? 'h-24 lg:h-20' : 'h-8 sm:h-24 lg:h-20'} bg-white dark:bg-slate-900 overflow-hidden relative shrink-0 transition-[height] duration-150`}>
+            {/* Image (oculta en modo lista móvil; compacta en tarjetas móvil cuando no hay foto) */}
+            <div className={`${isListMobile ? 'hidden sm:block' : 'block'} w-full ${photoReady ? 'h-24 lg:h-20' : 'h-8 sm:h-24 lg:h-20'} bg-white dark:bg-slate-900 overflow-hidden relative shrink-0 transition-[height] duration-150`}>
                 {/* Select Checkbox */}
                 <div className="absolute top-1 left-1 z-10 w-6 h-6 flex items-center justify-center bg-white/95 dark:bg-slate-900/95 rounded">
                     <input type="checkbox" checked={isSelected} onChange={onToggleSelect} className="w-4 h-4 rounded border-slate-300 text-brand focus:ring-brand cursor-pointer shadow-sm" />
@@ -282,11 +285,38 @@ export default function ProductCard({
 
             {/* Info */}
             <div className="p-2.5 sm:p-3 lg:p-2.5 flex flex-col flex-1">
-                <h3 className="font-bold text-slate-700 dark:text-slate-200 text-[13px] lg:text-[12px] leading-tight line-clamp-2 min-h-[2.45em] mb-1.5 sm:mb-2">{p.name}</h3>
+                {/* Fila superior: en lista móvil muestra checkbox + nombre + badge de estado en 1 sola línea limpia */}
+                <div className={`${isListMobile ? 'flex items-start gap-2 mb-1.5 sm:block sm:mb-0' : 'contents'}`}>
+                    {isListMobile && (
+                        <input
+                            type="checkbox"
+                            checked={isSelected}
+                            onChange={onToggleSelect}
+                            aria-label={`Seleccionar ${p.name}`}
+                            className="sm:hidden mt-0.5 w-4 h-4 rounded border-slate-300 text-brand focus:ring-brand cursor-pointer shrink-0"
+                        />
+                    )}
+                    <h3 className={`font-bold text-slate-700 dark:text-slate-200 text-[13px] lg:text-[12px] leading-tight line-clamp-2 ${isListMobile ? 'flex-1 min-w-0 sm:min-h-[2.45em] sm:mb-2' : 'min-h-[2.45em] mb-1.5 sm:mb-2'}`}>{p.name}</h3>
+                    {isListMobile && canViewStock && stockStatus === 'negative' && (
+                        <span className="sm:hidden shrink-0 bg-red-600 text-white text-[9px] font-black px-1.5 py-0.5 rounded flex items-center gap-0.5">
+                            <AlertTriangle size={9} /> Neg.
+                        </span>
+                    )}
+                    {isListMobile && canViewStock && stockStatus === 'out' && (
+                        <span className="sm:hidden shrink-0 bg-rose-500 text-white text-[9px] font-black px-1.5 py-0.5 rounded flex items-center gap-0.5">
+                            <AlertTriangle size={9} /> 0
+                        </span>
+                    )}
+                    {isListMobile && canViewStock && stockStatus === 'low' && (
+                        <span className="sm:hidden shrink-0 bg-amber-500 text-white text-[9px] font-black px-1.5 py-0.5 rounded flex items-center gap-0.5">
+                            <AlertTriangle size={9} /> Bajo
+                        </span>
+                    )}
+                </div>
 
                 {/* Presentaciones configuradas */}
                 {hasHierarchy && (
-                    <div className="flex items-center gap-1 text-[10px] font-bold text-brand dark:text-brand mb-2 mt-[-4px]">
+                    <div className={`${isListMobile ? 'hidden sm:flex' : 'flex'} items-center gap-1 text-[10px] font-bold text-brand dark:text-brand mb-2 mt-[-4px]`}>
                         <Package size={11} />
                         {levels.length >= 3
                             ? `${levels[2].name} ${levels[2].factorToBase} · ${levels[1].name} ${levels[1].factorToBase}`
@@ -294,8 +324,8 @@ export default function ProductCard({
                     </div>
                 )}
 
-                <div className="flex justify-between items-end mb-3">
-                    <div>
+                <div className={`${isListMobile ? 'flex flex-row items-center justify-between gap-2 mb-1.5 sm:mb-3' : 'flex justify-between items-end mb-3'}`}>
+                    <div className="min-w-0">
                         {copEnabled && tasaCop > 0 ? (
                             copPrimary ? (
                                 <>
@@ -547,24 +577,24 @@ export default function ProductCard({
                 <button
                     type="button"
                     onClick={onPrint}
-                    className="flex-1 min-h-[38px] sm:min-h-[44px] py-1 flex flex-row sm:flex-col items-center justify-center gap-1 sm:gap-0.5 text-slate-600 dark:text-slate-300 hover:text-brand hover:bg-brand/10 transition-colors border-r border-slate-100 dark:border-slate-800 cursor-pointer"
+                    className={`flex-1 ${isListMobile ? 'min-h-[42px] gap-1' : 'min-h-[44px]'} py-1 flex ${isListMobile ? 'flex-row sm:flex-col' : 'flex-col'} items-center justify-center sm:gap-0.5 text-slate-600 dark:text-slate-300 hover:text-brand hover:bg-brand/10 transition-colors border-r border-slate-100 dark:border-slate-800 cursor-pointer`}
                     title="Imprimir etiqueta"
                     aria-label={`Imprimir etiqueta de ${p.name}`}
                 >
-                    <Printer size={13} />
-                    <span className="text-[10px] sm:text-[9px] font-bold leading-none">Etiqueta</span>
+                    <Printer size={14} />
+                    <span className={`${isListMobile ? 'text-[10px] sm:text-[9px]' : 'hidden sm:inline text-[9px]'} font-bold leading-none`}>Etiqueta</span>
                 </button>
 
                 {canViewStock && onOpenKardex && (
                     <button
                         type="button"
                         onClick={() => onOpenKardex(p)}
-                        className="flex-1 min-h-[44px] py-1 flex flex-col items-center justify-center gap-0.5 text-slate-600 dark:text-slate-300 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-950/30 transition-colors border-r border-slate-100 dark:border-slate-800 cursor-pointer"
+                        className={`flex-1 ${isListMobile ? 'min-h-[42px] gap-1' : 'min-h-[44px]'} py-1 flex ${isListMobile ? 'flex-row sm:flex-col' : 'flex-col'} items-center justify-center sm:gap-0.5 text-slate-600 dark:text-slate-300 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-950/30 transition-colors border-r border-slate-100 dark:border-slate-800 cursor-pointer`}
                         title="Ver movimientos de este producto"
                         aria-label={`Ver movimientos de ${p.name}`}
                     >
                         <History size={14} />
-                        <span className="text-[9px] font-bold leading-none">Movimientos</span>
+                        <span className={`${isListMobile ? 'text-[10px] sm:text-[9px]' : 'hidden sm:inline text-[9px]'} font-bold leading-none`}>Movim.</span>
                     </button>
                 )}
 
@@ -572,23 +602,24 @@ export default function ProductCard({
                     <button
                         type="button"
                         onClick={() => onEdit(p)}
-                        className="flex-1 min-h-[44px] py-1 flex flex-col items-center justify-center gap-0.5 text-slate-600 dark:text-slate-300 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/30 transition-colors cursor-pointer"
+                        className={`flex-1 ${isListMobile ? 'min-h-[42px] gap-1' : 'min-h-[44px]'} py-1 flex ${isListMobile ? 'flex-row sm:flex-col' : 'flex-col'} items-center justify-center sm:gap-0.5 text-slate-600 dark:text-slate-300 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/30 transition-colors border-r border-slate-100 dark:border-slate-800 sm:border-r-0 cursor-pointer`}
                         title="Editar producto"
                         aria-label={`Editar ${p.name}`}
                     >
                         <Pencil size={14} />
-                        <span className="text-[9px] font-bold leading-none">Editar</span>
+                        <span className={`${isListMobile ? 'text-[10px] sm:text-[9px]' : 'hidden sm:inline text-[9px]'} font-bold leading-none`}>Editar</span>
                     </button>
                 )}
                 {!readOnly && (
                     <button
                         type="button"
                         onClick={() => onDelete(p.id)}
-                        className="w-11 shrink-0 min-h-[44px] ml-1.5 border-l border-slate-200 dark:border-slate-700 flex items-center justify-center text-rose-500/80 dark:text-rose-400/80 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors cursor-pointer"
+                        className={`${isListMobile ? 'flex-1 min-h-[42px] gap-1 sm:flex-none sm:w-11 sm:ml-1.5 sm:border-l sm:border-slate-200 sm:dark:border-slate-700' : 'flex-1 sm:flex-none sm:w-11 shrink-0 min-h-[44px] sm:ml-1.5 sm:border-l sm:border-slate-200 sm:dark:border-slate-700'} flex items-center justify-center text-rose-500/80 dark:text-rose-400/80 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors cursor-pointer`}
                         title="Eliminar producto"
                         aria-label={`Eliminar ${p.name}`}
                     >
                         <Trash2 size={15} />
+                        {isListMobile && <span className="sm:hidden text-[10px] font-bold leading-none">Borrar</span>}
                     </button>
                 )}
             </div>

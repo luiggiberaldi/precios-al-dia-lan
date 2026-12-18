@@ -2014,3 +2014,38 @@ Verificación local con las 7 pruebas del Supervisor web, incluida la comprobaci
 
 **Cambios:**
 - `src/components/Settings/tabs/SettingsTabLicencia.jsx`: se agrega la fila **«Paquete actual»** (`Plan Bodega / Comercial / Dueño Total`) justo debajo de *Estado* y se muestra el nombre del paquete en el título de la tarjeta verde de licencia permanente.
+
+
+## 2026-12-18 — Auditoría visual y mejoras de Inventario en móvil APK (`#1` a `#7`)
+
+**Contexto:** el dueño pidió auditar la visual de *Inventario* en la versión móvil APK a partir de una captura real (`360px` con 2.438 productos) y aprobó aplicar las mejoras `#1` a `#7`.
+**Cambios:**
+- `src/views/ProductsView.jsx`:
+  - **#5:** agregado estado `mobileLayout` (`'list'` por defecto, persistido en `localStorage` como `inventory_mobile_layout`) y `grid-cols-1` en móvil para modo lista.
+  - **#4:** aplicado `items-start sm:items-stretch` para eliminar los huecos blancos gigantes entre tarjetas de distinta altura en celular.
+  - **#7:** contenedor raíz cambiado a `overflow-hidden` en todos los tamaños para eliminar el doble scroll vertical en Android.
+- `src/components/Products/ProductsToolbar.jsx`:
+  - **#2:** redacción clara de alertas móviles (`"9 urgentes · ver (5)"` / `"Alertas (N tipos)"` en lugar de `"Alertas del inventario (5) · 9 urgentes"`).
+  - **#6:** cabecera móvil compactada de 7 filas a 4 filas (título + conteo + acciones en fila 1; `Valoración` + `Alertas` lado a lado en fila 2).
+  - **#5:** agregado selector `Lista | Tarjetas` visible en `< 640px`.
+- `src/components/Products/ProductCard.jsx`:
+  - **#1 y #3:** corregido el recorte del botón `Eliminar` en celular (en modo lista los 4 botones `Etiqueta`, `Movim.`, `Editar` y `Borrar` caben holgados con `min-h-[42px]`; en modo tarjetas de 2 columnas usan íconos uniformes `min-h-[44px]` con `hidden sm:inline`).
+  - **#5:** diseño de fila compacta en `< 640px` para modo lista (checkbox + nombre + badge de estado en una sola línea, sin recuadro de foto).
+- Nuevo `docs/auditorias/AUDITORIA-INVENTARIO-MOVIL-APK-2026-12-18.md` (con `#8` opcional sobre la barra inferior de 6 → 5 destinos).
+**Verificación:** `eslint` en los 3 archivos modificados: 0 errores (112 avisos preexistentes); `docs:check`: sin errores; `bun run build`: ver resultado en cierre de tarea. No verificado visualmente aún en APK compilado.
+
+
+## 2026-12-18 — Auditoría UX y mejoras en *Ajustes › Licencia* (`#1` a `#8`)
+
+**Contexto:** el dueño pidió auditar *Ajustes › Licencia* a partir de 2 capturas reales en monitor de caja (`1366×768`) y aprobó aplicar los puntos `#1` a `#8`.
+**Cambios:**
+- `src/views/SettingsView.jsx` y `src/components/Settings/tabs/SettingsTabLicencia.jsx`:
+  - **#1:** vista de solo lectura para cajeros/empleados y cajas secundarias (oculta precios, código del negocio y botón de gestionar licencia).
+  - **#2:** jerarquía clara de botones (1 primario sólido, *Comprobar en línea* al lado, mensaje de check sutil sin forma de botón y WhatsApp en `emerald-600`).
+  - **#3:** en licencias permanentes anteriores sin `tier`, se deduce el paquete equivalente por `maxCajas` y los paquetes inferiores muestran *«Incluido en tu licencia»* en vez de botón de compra.
+  - **#4 y #5:** español venezolano llano (*«Soporte y respaldo: $X/año»*, *«Supervisión desde tu celular»*, sin título duplicado de código) y tamaños táctiles `min-h-[44px]` en botones de compra y copiar.
+  - **#6:** comparativa de los 3 paquetes movida a ancho completo en 3 columnas lado a lado en escritorio (`grid-cols-1 md:grid-cols-3`).
+  - **#7 y #8:** `onLicenseApplied` actualiza estado en memoria sin `window.location.reload()` y `maxCajas` por defecto corregido de `2` a `1`.
+- `src/lan/LanPairingModal.jsx` y `src/config/planFeatures.js`: eliminada la sigla `LAN` en el mensaje de WhatsApp del modal e incluido `business_phone` en `buildPlanUpgradeWhatsappUrl`.
+- Nuevo `docs/auditorias/AUDITORIA-LICENCIA-2026-12-18.md`.
+**Verificación:** ver resultado de `eslint`, `vitest`, `docs:check` y `build` en el cierre de la tarea.
