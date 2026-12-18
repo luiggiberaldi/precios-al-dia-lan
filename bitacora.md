@@ -1991,3 +1991,11 @@ Verificación local con las 7 pruebas del Supervisor web, incluida la comprobaci
 
 **Contexto:** el dueño autorizó ejecutar la migración usando `SUPABASE_ACCESS_TOKEN` de `.env.local`.
 **Resultado:** aplicada en `xzxwegllxzvikltwbzrf` vía API de gestión de Supabase. Verificado en `information_schema.columns` que existen `tier` (`text`, `is_nullable: YES`) y `support_expires_at` (`timestamp with time zone`, `is_nullable: YES`) en `public.lan_licenses`. `CASO-023` actualizado a `Verificado`.
+
+
+## 2026-12-18 — Sincronización de versión `package.json` con `desktop/package.json` (`2.3.57`)
+
+**Contexto:** el dueño notó que `package.json` de la raíz decía `2.0.6` mientras los releases van por `2.3.57`.
+**Cambios:**
+- `package.json`: actualizado de `2.0.6` a `2.3.57` para coincidir con `desktop/package.json`.
+- `scripts/lan/publish-release.mjs`: ahora sincroniza automáticamente `package.json` desde `desktop/package.json` al iniciar cada release futuro.

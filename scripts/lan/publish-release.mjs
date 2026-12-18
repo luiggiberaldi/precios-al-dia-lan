@@ -36,22 +36,31 @@ const env = {
     GH_TOKEN: token,
 };
 
-console.log('[release] 1/3 Compilando frontend Electron...');
+console.log('[release] 0/5 Sincronizando versión de package.json con desktop/package.json...');
+const desktopDir = path.join(root, 'desktop');
+const desktopPkg = JSON.parse(fs.readFileSync(path.join(desktopDir, 'package.json'), 'utf8'));
+const rootPkgPath = path.join(root, 'package.json');
+const rootPkg = JSON.parse(fs.readFileSync(rootPkgPath, 'utf8'));
+if (desktopPkg.version && rootPkg.version !== desktopPkg.version) {
+    rootPkg.version = desktopPkg.version;
+    fs.writeFileSync(rootPkgPath, `${JSON.stringify(rootPkg, null, 2)}\n`, 'utf8');
+    console.log(`[release] package.json actualizado a v${desktopPkg.version}.`);
+}
+
+console.log('[release] 1/5 Compilando frontend Electron...');
 execSync('bun run build', { cwd: root, stdio: 'inherit', env });
 
-console.log('[release] 2/4 Verificando build sin llaves de Supabase heredadas...');
+console.log('[release] 2/5 Verificando build sin llaves de Supabase heredadas...');
 execSync('node scripts/nube/check-no-legacy-supabase.mjs dist', { cwd: root, stdio: 'inherit', env });
 
-console.log('[release] 3/4 Preparando dist-web para app.asar...');
+console.log('[release] 3/5 Preparando dist-web para app.asar...');
 execSync('node scripts/lan/prepare-desktop.mjs', { cwd: root, stdio: 'inherit', env });
 
 console.log('[release] 4/5 Empaquetando y publicando release Windows en GitHub...');
-const desktopDir = path.join(root, 'desktop');
 const ebBin = path.join(desktopDir, 'node_modules', '.bin', process.platform === 'win32' ? 'electron-builder.cmd' : 'electron-builder');
 execSync(`"${ebBin}" --win --publish always`, { cwd: desktopDir, stdio: 'inherit', env });
 
 // 5/5 Si existe el APK firmado de esta versión, adjuntarlo al mismo GitHub Release
-const desktopPkg = JSON.parse(fs.readFileSync(path.join(desktopDir, 'package.json'), 'utf8'));
 const version = String(desktopPkg.version || '').trim();
 const apkName = `Precios-al-Dia-v${version}.apk`;
 const apkPath = path.join(root, 'android', 'app', 'build', 'outputs', 'apk', 'release', apkName);
