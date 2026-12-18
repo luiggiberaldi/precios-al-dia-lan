@@ -1999,3 +1999,12 @@ Verificación local con las 7 pruebas del Supervisor web, incluida la comprobaci
 **Cambios:**
 - `package.json`: actualizado de `2.0.6` a `2.3.57` para coincidir con `desktop/package.json`.
 - `scripts/lan/publish-release.mjs`: ahora sincroniza automáticamente `package.json` desde `desktop/package.json` al iniciar cada release futuro.
+
+
+## 2026-12-18 — Release `v2.3.58` (Paquetes comerciales y soporte anual)
+
+**Cambios incluidos:**
+- Paquetes comerciales (*Plan Bodega*, *Plan Comercial*, *Plan Dueño Total*) con licencia local permanente + 1 año de Soporte Técnico y Respaldo en línea (`CASO-023`).
+- Auditoría de planes aplicada al completo (ítems 1–9, incluyendo aviso suave 15 días antes y comparativa visual en *Ajustes › Licencia*).
+- Migración `012_lan_licenses_tier_support.sql` aplicada en Supabase LAN y Estación desplegada en `https://estacion.preciosaldia.com`.
+- Versión unificada en `package.json` y `desktop/package.json` (`2.3.58`).
