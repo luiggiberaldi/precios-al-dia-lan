@@ -481,7 +481,7 @@ export default function ReportsMetricsTab({
                                     : new Date(day.date + 'T12:00:00').toLocaleDateString('es-VE', { day: 'numeric', month: 'short' });
                                 const valueLabel = copEnabled && copPrimary && tasaCop > 0
                                     ? `${Math.round(day.total * tasaCop / 1000)}k`
-                                    : (day.total > 0 && day.total < 10 ? `$${day.total.toFixed(2)}` : `$${day.total.toFixed(0)}`);
+                                    : (hasSales ? `$${formatUsd(day.total)}` : '$0');
                                 const tooltipText = copEnabled && copPrimary && tasaCop > 0
                                     ? `${dayLabel}: ${formatCop(day.total * tasaCop)} COP`
                                     : `${dayLabel}: $${formatUsd(day.total)}`;

@@ -172,8 +172,35 @@ export default function ProductFormModal({
         return true;
     };
 
+    const wizardDisabledReason = () => {
+        if (wizardStep === 1 && !(name && name.trim().length >= 3)) {
+            return 'Escribe un nombre de al menos 3 letras para continuar.';
+        }
+        if (wizardStep === 2 && !canAdvance()) {
+            return 'Completa los niveles de empaque (mínimo 2 unidades por nivel).';
+        }
+        if (wizardStep === 3 && !canAdvance()) {
+            return 'Ingresa un precio de venta mayor a 0 para continuar.';
+        }
+        return '';
+    };
+
+    const quickMissingHint = (() => {
+        if (!name || !name.trim()) return 'Falta el nombre del producto.';
+        const hasValidPrice = (packagingMode !== 'granel' && Array.isArray(presentations) && presentations.length > 0)
+            ? presentations.some((l) => l.sellable && ((Number(l.priceUsd) || 0) > 0 || (Number(l.priceCop) || 0) > 0))
+            : ((parseFloat(priceUsd) || 0) > 0 || (parseFloat(priceBs) || 0) > 0 || (parseFloat(priceCop) || 0) > 0);
+        if (!hasValidPrice) return 'Falta indicar un precio mayor a $0.';
+        return '';
+    })();
+
     const saveCtaButton = (
         <div className="space-y-2">
+            {quickMissingHint && (
+                <p data-testid="product-quick-validation-hint" className="text-[11px] font-semibold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/30 border border-amber-200/70 dark:border-amber-800/40 rounded-xl px-3 py-1.5 text-center">
+                    {quickMissingHint}
+                </p>
+            )}
             <button
                 type="button"
                 disabled={isSaving}
@@ -286,25 +313,39 @@ export default function ProductFormModal({
 
                 {/* ─── INDICADOR DE PASOS (Solo en Asistente) ─── */}
                 {formMode === 'wizard' && (
-                    <div className="flex items-center justify-between px-6 mb-4 select-none">
-                        {[1, 2, 3, 4].map(step => {
+                    <div className="flex items-start justify-between px-3 sm:px-6 mb-4 select-none">
+                        {[
+                            { step: 1, label: 'Producto' },
+                            { step: 2, label: 'Empaque' },
+                            { step: 3, label: 'Precio' },
+                            { step: 4, label: 'Stock' },
+                        ].map(({ step, label }) => {
                             const isActive = wizardStep === step;
                             const isCompleted = wizardStep > step;
                             return (
                                 <React.Fragment key={step}>
-                                    <div className="flex flex-col items-center">
+                                    <div className="flex flex-col items-center gap-1">
                                         <div className={`w-7 h-7 rounded-full flex items-center justify-center font-bold text-xs transition-all ${
                                             isActive
                                                 ? 'bg-emerald-500 text-white ring-4 ring-emerald-500/20'
                                                 : isCompleted
                                                 ? 'bg-emerald-100 dark:bg-emerald-950/30 text-emerald-600 dark:text-emerald-400'
-                                                : 'bg-slate-100 dark:bg-slate-800 text-slate-400'
+                                                : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
                                         }`}>
                                             {step}
                                         </div>
+                                        <span className={`text-[10px] font-bold leading-none ${
+                                            isActive
+                                                ? 'text-emerald-700 dark:text-emerald-400'
+                                                : isCompleted
+                                                ? 'text-slate-600 dark:text-slate-300'
+                                                : 'text-slate-400 dark:text-slate-500'
+                                        }`}>
+                                            {label}
+                                        </span>
                                     </div>
                                     {step < 4 && (
-                                        <div className={`flex-1 h-0.5 mx-2 transition-all ${
+                                        <div className={`flex-1 h-0.5 mx-2 mt-3.5 transition-all ${
                                             wizardStep > step ? 'bg-emerald-300' : 'bg-slate-200 dark:bg-slate-700'
                                         }`} />
                                     )}
@@ -327,7 +368,13 @@ export default function ProductFormModal({
                         {saveCtaButton}
                     </div>
                 ) : (
-                    <div className="sticky bottom-0 -mx-4 sm:-mx-6 px-4 pt-3 pb-[max(0.85rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-4 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-100 dark:border-slate-800 flex gap-3 z-20">
+                    <div className="sticky bottom-0 -mx-4 sm:-mx-6 px-4 pt-3 pb-[max(0.85rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-4 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-100 dark:border-slate-800 space-y-2 z-20">
+                        {wizardStep < 4 && wizardDisabledReason() && (
+                            <p data-testid="wizard-step-hint" className="text-xs font-semibold text-amber-700 dark:text-amber-300 text-center">
+                                {wizardDisabledReason()}
+                            </p>
+                        )}
+                        <div className="flex gap-3">
                         {wizardStep > 1 && (
                             <button
                                 type="button"
@@ -342,7 +389,7 @@ export default function ProductFormModal({
                                 type="button"
                                 disabled={!canAdvance()}
                                 onClick={() => setWizardStep(prev => prev + 1)}
-                                className="flex-[2] py-4 rounded-2xl font-black bg-emerald-500 hover:bg-emerald-600 disabled:bg-slate-200 dark:disabled:bg-slate-800 text-white disabled:text-slate-400 active:scale-95 transition-all text-sm shadow-lg shadow-emerald-500/10"
+                                className="flex-[2] py-4 rounded-2xl font-black bg-emerald-500 hover:bg-emerald-600 disabled:bg-slate-200 dark:disabled:bg-slate-800 text-white disabled:text-slate-500 active:scale-95 transition-all text-sm shadow-lg shadow-emerald-500/10"
                             >
                                 Siguiente
                             </button>
@@ -357,6 +404,7 @@ export default function ProductFormModal({
                                 {isSaving ? 'Guardando...' : 'Guardar Producto'}
                             </button>
                         )}
+                        </div>
                     </div>
                 )}
             </div>

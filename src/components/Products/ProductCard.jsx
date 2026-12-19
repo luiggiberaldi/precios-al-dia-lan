@@ -553,19 +553,20 @@ export default function ProductCard({
 
                     {/* Days Remaining Badge */}
                     {canViewStock && daysRemaining !== null && daysRemaining !== undefined && (
-                        <div className={`flex items-center justify-center gap-1 mt-1.5 py-1 rounded-lg text-[10px] font-bold ${
-                            daysRemaining <= 3
-                                ? 'bg-red-50 dark:bg-red-900/20 text-red-500'
-                                : daysRemaining <= 7
-                                    ? 'bg-amber-50 dark:bg-amber-900/20 text-amber-500'
-                                    : 'bg-brand-light dark:bg-surface-800/20 text-brand'
-                        }`}>
-                            <Clock size={10} />
-                            {daysRemaining <= 3
-                                ? `Agotado en ~${daysRemaining}d`
-                                : daysRemaining > 90
-                                    ? '+90 días de mercancía'
-                                    : `~${daysRemaining} días de mercancía`
+                        <div
+                            title={`Proyección estimada según ventas recientes: quedan aprox. ${daysRemaining} ${daysRemaining === 1 ? 'día' : 'días'} de existencia`}
+                            className={`flex items-center justify-center gap-1 mt-1.5 py-1 px-2 rounded-lg text-[11px] font-bold cursor-help ${
+                                daysRemaining <= 3
+                                    ? 'bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400'
+                                    : daysRemaining <= 7
+                                        ? 'bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-400'
+                                        : 'bg-brand-light dark:bg-surface-800/20 text-brand-dark dark:text-brand'
+                            }`}
+                        >
+                            <Clock size={11} />
+                            {daysRemaining > 90
+                                ? 'Dura +90 días (est.)'
+                                : `Dura ~${daysRemaining} ${daysRemaining === 1 ? 'día' : 'días'} (est.)`
                             }
                         </div>
                     )}

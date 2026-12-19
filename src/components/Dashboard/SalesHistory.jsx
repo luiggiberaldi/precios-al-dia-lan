@@ -526,8 +526,21 @@ export default function SalesHistory({
                 </div>
             )}
 
-            {/* Empty state cuando no hay coincidencias o no hay ventas */}
-            {filteredSales.length === 0 ? (
+            {/* Estado de carga (evita mostrar un vacío falso mientras llegan las ventas de la nube) */}
+            {((isDaySales && daySalesStatus?.loading && !daySalesStatus?.loadedAt && filteredSales.length === 0)
+                || (isAllCajas && cajas.loading && !cajas.loadedAt && filteredSales.length === 0)) ? (
+                <div data-testid="sales-history-loading" className="py-10 min-h-[180px] text-center flex flex-col items-center justify-center space-y-2.5">
+                    <div className="w-12 h-12 rounded-2xl bg-brand/10 flex items-center justify-center text-brand">
+                        <RefreshCw size={22} className="animate-spin" />
+                    </div>
+                    <p className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                        Cargando ventas de las cajas…
+                    </p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 max-w-xs leading-relaxed">
+                        Consultando los registros más recientes antes de mostrar el resumen.
+                    </p>
+                </div>
+            ) : filteredSales.length === 0 ? (
                 <div className="py-10 text-center flex flex-col items-center justify-center space-y-2">
                     <div className="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-slate-800/80 flex items-center justify-center text-slate-400">
                         {hasActiveFilters ? <Search size={22} /> : <Receipt size={22} />}

@@ -81,6 +81,7 @@ export default function CustomersView({ triggerHaptic, isActive }) {
     const { playSuccess, playError } = useSounds();
     const [expandedHistory, setExpandedHistory] = useState(null);
     const [historyData, setHistoryData] = useState([]);
+    const [isLoadingHistory, setIsLoadingHistory] = useState(false);
     const expandedHistoryRef = useRef(null);
     expandedHistoryRef.current = expandedHistory;
     // Modales de Clientes
@@ -296,12 +297,17 @@ export default function CustomersView({ triggerHaptic, isActive }) {
     const toggleHistory = async (customerId) => {
         triggerHaptic && triggerHaptic();
         setExpandedHistory(customerId);
-        const [allSales, freshLedger] = await Promise.all([
-            storageService.getItem('bodega_sales_v1', []),
-            storageService.getItem(CUSTOMER_LEDGER_KEY, []),
-        ]);
-        const customerHistory = buildUnifiedCustomerHistory(customerId, allSales, freshLedger, { limit: 20 });
-        setHistoryData(customerHistory);
+        setIsLoadingHistory(true);
+        try {
+            const [allSales, freshLedger] = await Promise.all([
+                storageService.getItem('bodega_sales_v1', []),
+                storageService.getItem(CUSTOMER_LEDGER_KEY, []),
+            ]);
+            const customerHistory = buildUnifiedCustomerHistory(customerId, allSales, freshLedger, { limit: 20 });
+            setHistoryData(customerHistory);
+        } finally {
+            setIsLoadingHistory(false);
+        }
     };
 
     const handleResetBalance = async (customer) => {
@@ -856,6 +862,7 @@ export default function CustomersView({ triggerHaptic, isActive }) {
                 copEnabled={copEnabled}
                 copPrimary={copPrimary}
                 sales={historyData}
+                loadingHistory={isLoadingHistory}
                 onSelectTransaction={setDetailingTransaction}
             />
 
@@ -1100,7 +1107,7 @@ function buildCustomerStatementWhatsAppUrl(customer, sales, bcvRate) {
 }
 
 // ─── Sub-componente: Bottom Sheet de Detalle ────────────────
-function CustomerDetailSheet({ customer, isOpen, isAdmin, onClose, onAjustar, onReset, onSaldarCashea, onEdit, onDelete, bcvRate, tasaCop, copEnabled, copPrimary, sales, onSelectTransaction }) {
+function CustomerDetailSheet({ customer, isOpen, isAdmin, onClose, onAjustar, onReset, onSaldarCashea, onEdit, onDelete, bcvRate, tasaCop, copEnabled, copPrimary, sales, loadingHistory = false, onSelectTransaction }) {
     // ⚠️ Reglas de los Hooks: TODOS los hooks van antes de cualquier salida
     // temprana; si no, la cantidad de hooks cambia entre renders y React
     // emite "Expected static flag was missing" (hallazgo H1 de la auditoría E2E).
@@ -1335,12 +1342,18 @@ function CustomerDetailSheet({ customer, isOpen, isAdmin, onClose, onAjustar, on
                     </div>
 
                     {/* Historial Section */}
-                    <div className="pt-2">
+                    <div className="pt-2 min-h-[180px]">
                         <h4 className="text-xs font-black uppercase tracking-wider text-stone-500 dark:text-slate-400 flex items-center gap-1.5 mb-3">
                             <Clock size={14} className="text-stone-400" /> HISTORIAL
                         </h4>
 
-                        {(!sales || sales.length === 0) ? (
+                        {loadingHistory ? (
+                            <div data-testid="customer-history-loading" className="bg-white/60 dark:bg-slate-900/40 border border-stone-200/70 dark:border-slate-800 rounded-[2rem] p-6 space-y-2.5 animate-pulse">
+                                <div className="h-4 w-1/2 mx-auto rounded bg-stone-200 dark:bg-slate-800" />
+                                <div className="h-10 w-full rounded-xl bg-stone-200/80 dark:bg-slate-800/80" />
+                                <div className="h-10 w-full rounded-xl bg-stone-200/60 dark:bg-slate-800/60" />
+                            </div>
+                        ) : (!sales || sales.length === 0) ? (
                             <div className="bg-white/60 dark:bg-slate-900/40 border border-dashed border-stone-200/80 dark:border-slate-800 rounded-[2rem] p-8 text-center flex flex-col items-center justify-center animate-in fade-in duration-200">
                                 <div className="w-10 h-10 rounded-full bg-stone-100 dark:bg-slate-800 flex items-center justify-center text-stone-400 mb-2">
                                     <Clock size={18} />

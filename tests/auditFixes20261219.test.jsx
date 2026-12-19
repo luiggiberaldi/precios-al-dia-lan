@@ -6,8 +6,11 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { render, screen, cleanup } from '@testing-library/react';
 import DashboardStats from '../src/components/Dashboard/DashboardStats';
 import DashboardPorCaja from '../src/components/Dashboard/DashboardPorCaja';
+import SalesHistory from '../src/components/Dashboard/SalesHistory';
 import ReportsMetricsTab from '../src/components/Reports/ReportsMetricsTab';
+import ReportsPurchasesTab from '../src/components/Reports/ReportsPurchasesTab';
 import PaymentInputs from '../src/components/Sales/CheckoutModalPOS/components/PaymentInputs';
+import PaymentFooter from '../src/components/Sales/CheckoutModalPOS/components/PaymentFooter';
 import { formatRate } from '../src/utils/calculatorUtils';
 import { FinancialEngine } from '../src/core/FinancialEngine';
 
@@ -130,5 +133,79 @@ describe('Auditoría 2026-12-19 — Fixes de regresión (H-01, H-02, UX-02, UX-0
 
         const exactLabels = screen.getAllByText('Exacto');
         expect(exactLabels.length).toBeGreaterThanOrEqual(2);
+    });
+
+    it('P1-1: SalesHistory en Hoy muestra estado de carga (y NO vacío falso) mientras daySalesStatus.loading está activo', () => {
+        render(
+            <SalesHistory
+                sales={[]}
+                recentSales={[]}
+                todaySales={[]}
+                bcvRate={947.4024}
+                isAdmin={true}
+                daySales={[]}
+                daySalesStatus={{ loading: true, loadedAt: null, error: null, refresh: () => {} }}
+            />
+        );
+
+        expect(screen.getByTestId('sales-history-loading')).toBeTruthy();
+        expect(screen.queryByText(/Hoy no hay ventas en ninguna caja/i)).toBeNull();
+    });
+
+    it('P1-2: ReportsPurchasesTab titula "Registrar compra ya pagada" y destaca su alcance antes del formulario', () => {
+        render(
+            <ReportsPurchasesTab
+                purchases={[]}
+                from="2026-12-13"
+                to="2026-12-19"
+                rate={947.4024}
+            />
+        );
+
+        expect(screen.getByText(/Registrar compra ya pagada/i)).toBeTruthy();
+        expect(screen.getByTestId('purchases-scope-banner')).toBeTruthy();
+    });
+
+    it('P2-1: ReportsMetricsTab muestra montos exactos con 2 decimales ($13.59 y $6.73, no $14)', () => {
+        render(
+            <ReportsMetricsTab
+                salesForStats={[]}
+                salesForCashFlow={[]}
+                historySales={[]}
+                totalUsd={20.32}
+                totalBs={19251.22}
+                totalCop={0}
+                totalItems={5}
+                profit={0}
+                paymentBreakdown={{}}
+                topProducts={[]}
+                salesByDay={[
+                    { date: '2026-12-16', total: 13.59 },
+                    { date: '2026-12-17', total: 6.73 },
+                ]}
+                maxDayTotal={13.59}
+                bcvRate={947.4024}
+                hideHistory={true}
+            />
+        );
+
+        expect(screen.getByText('$13.59')).toBeTruthy();
+        expect(screen.getByText('$6.73')).toBeTruthy();
+    });
+
+    it('P2-4: PaymentFooter en modo crédito sin cliente indica "ELIGE UN CLIENTE PARA FIAR" y bloquea el botón', () => {
+        render(
+            <PaymentFooter
+                modo="credito"
+                isProcessing={false}
+                faltaPorPagar={5}
+                totalPagadoGlobalUSD={0}
+                clienteSeleccionado={null}
+                onProcesar={() => {}}
+            />
+        );
+
+        const btn = screen.getByRole('button', { name: /ELIGE UN CLIENTE PARA FIAR/i });
+        expect(btn.disabled).toBe(true);
     });
 });

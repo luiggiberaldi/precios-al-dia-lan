@@ -316,15 +316,18 @@ export default function CategoryBar({
                     })}
                 </div>
 
-                {/* Scroll Right Button (PC Only) */}
+                {/* Scroll Right Button (PC Only) + Gradiente de desbordamiento */}
                 {canScrollRight && !isExpanded && (
-                    <button
-                        onClick={() => { triggerHaptic && triggerHaptic(); scrollByAmount(260); }}
-                        className="hidden md:flex shrink-0 items-center justify-center w-8 h-8 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-md text-slate-600 dark:text-slate-300 hover:text-brand hover:border-brand transition-all active:scale-95 z-10"
-                        title="Desplazar a la derecha"
-                    >
-                        <ChevronRight size={16} />
-                    </button>
+                    <>
+                        <div className="pointer-events-none absolute right-9 md:right-[6.75rem] top-0 bottom-0 w-7 bg-gradient-to-l from-white dark:from-slate-950 to-transparent z-[5]" />
+                        <button
+                            onClick={() => { triggerHaptic && triggerHaptic(); scrollByAmount(260); }}
+                            className="hidden md:flex shrink-0 items-center justify-center w-8 h-8 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-md text-slate-600 dark:text-slate-300 hover:text-brand hover:border-brand transition-all active:scale-95 z-10"
+                            title="Desplazar categorías a la derecha"
+                        >
+                            <ChevronRight size={16} />
+                        </button>
+                    </>
                 )}
 
                 {/* PC Expand / Wrap Toggle Button */}
@@ -371,13 +374,13 @@ export default function CategoryBar({
                                     ? 'border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300'
                                     : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 hover:border-slate-300 hover:text-slate-700'
                             }`}
-                            title={hideOutOfStock ? 'Mostrar productos agotados al final' : 'Ocultar productos agotados de la grilla'}
+                            title={hideOutOfStock ? 'Mostrar productos sin existencia (en 0 o negativos) al final' : 'Ocultar productos sin existencia (en 0 o negativos) de la grilla'}
                         >
                             {hideOutOfStock ? <Eye size={12} /> : <EyeOff size={12} />}
                             <span>
                                 {canViewStock
-                                    ? (hideOutOfStock ? `Agotados ocultos (${outOfStockCount})` : `Ocultar agotados (${outOfStockCount})`)
-                                    : (hideOutOfStock ? 'Agotados ocultos' : 'Ocultar agotados')}
+                                    ? (hideOutOfStock ? `Sin stock ocultos (${outOfStockCount})` : `Ocultar sin stock (${outOfStockCount})`)
+                                    : (hideOutOfStock ? 'Sin stock ocultos' : 'Ocultar sin stock')}
                             </span>
                         </button>
                     )}

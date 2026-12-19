@@ -18,6 +18,7 @@ const ICON_OPTIONS = [
 
 export default function PaymentMethodsManager({ triggerHaptic }) {
     const [methods, setMethods] = useState([]);
+    const [loadingMethods, setLoadingMethods] = useState(true);
     const [showAdd, setShowAdd] = useState(false);
     const [newLabel, setNewLabel] = useState('');
     const [newCurrency, setNewCurrency] = useState('BS');
@@ -26,19 +27,25 @@ export default function PaymentMethodsManager({ triggerHaptic }) {
     const [copEnabled, setCopEnabled] = useState(() => localStorage.getItem('cop_enabled') === 'true');
 
     useEffect(() => {
-        getAllPaymentMethods().then(setMethods);
-        if (typeof window === 'undefined') return undefined;
+        let alive = true;
+        getAllPaymentMethods()
+            .then((list) => { if (alive) setMethods(list); })
+            .finally(() => { if (alive) setLoadingMethods(false); });
+        if (typeof window === 'undefined') return () => { alive = false; };
         const onUpdate = (e) => {
             const key = e?.detail?.key;
             if (!key || key === 'bodega_payment_methods_v1') {
-                getAllPaymentMethods().then(setMethods);
+                getAllPaymentMethods().then((list) => { if (alive) setMethods(list); });
             }
             if (!key || key === 'cop_enabled') {
                 setCopEnabled(localStorage.getItem('cop_enabled') === 'true');
             }
         };
         window.addEventListener('app_storage_update', onUpdate);
-        return () => window.removeEventListener('app_storage_update', onUpdate);
+        return () => {
+            alive = false;
+            window.removeEventListener('app_storage_update', onUpdate);
+        };
     }, []);
 
     const handleAdd = async () => {
@@ -234,28 +241,42 @@ export default function PaymentMethodsManager({ triggerHaptic }) {
                 </div>
             )}
 
-            {/* Sección Dólares */}
-            {methodsUsd.length > 0 && (
-                <div>
-                    <p className="text-[10px] font-black text-emerald-500 uppercase tracking-widest mb-2">Dólares ($)</p>
-                    {methodsUsd.map(renderMethod)}
+            {/* Lista con altura reservada durante carga para evitar saltos de layout */}
+            {loadingMethods ? (
+                <div data-testid="payment-methods-loading" className="min-h-[260px] space-y-2.5 animate-pulse">
+                    <div className="h-3 w-24 rounded bg-slate-200 dark:bg-slate-800" />
+                    <div className="h-12 w-full rounded-xl bg-slate-100 dark:bg-slate-800/70" />
+                    <div className="h-12 w-full rounded-xl bg-slate-100 dark:bg-slate-800/70" />
+                    <div className="h-3 w-28 rounded bg-slate-200 dark:bg-slate-800 mt-3" />
+                    <div className="h-12 w-full rounded-xl bg-slate-100 dark:bg-slate-800/70" />
+                    <div className="h-12 w-full rounded-xl bg-slate-100 dark:bg-slate-800/70" />
                 </div>
-            )}
+            ) : (
+                <>
+                    {/* Sección Dólares */}
+                    {methodsUsd.length > 0 && (
+                        <div>
+                            <p className="text-[11px] font-black text-emerald-600 dark:text-emerald-400 uppercase tracking-wider mb-2">Dólares ($)</p>
+                            {methodsUsd.map(renderMethod)}
+                        </div>
+                    )}
 
-            {/* Sección Bolívares */}
-            {methodsBs.length > 0 && (
-                <div>
-                    <p className="text-[10px] font-black text-brand uppercase tracking-widest mb-2">Bolívares (Bs)</p>
-                    {methodsBs.map(renderMethod)}
-                </div>
-            )}
+                    {/* Sección Bolívares */}
+                    {methodsBs.length > 0 && (
+                        <div>
+                            <p className="text-[11px] font-black text-brand uppercase tracking-wider mb-2">Bolívares (Bs)</p>
+                            {methodsBs.map(renderMethod)}
+                        </div>
+                    )}
 
-            {/* Sección COP */}
-            {copEnabled && methodsCop.length > 0 && (
-                <div>
-                    <p className="text-[10px] font-black text-amber-500 uppercase tracking-widest mb-2 mt-4">Pesos Colombianos (COP)</p>
-                    {methodsCop.map(renderMethod)}
-                </div>
+                    {/* Sección COP */}
+                    {copEnabled && methodsCop.length > 0 && (
+                        <div>
+                            <p className="text-[11px] font-black text-amber-600 dark:text-amber-400 uppercase tracking-wider mb-2 mt-4">Pesos Colombianos (COP)</p>
+                            {methodsCop.map(renderMethod)}
+                        </div>
+                    )}
+                </>
             )}
         </div>
     );

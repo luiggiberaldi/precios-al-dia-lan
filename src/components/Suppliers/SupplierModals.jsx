@@ -131,19 +131,19 @@ export function AddSupplierModal({ onClose, onSave, editingSupplier = null }) {
                 </div>
                 <form onSubmit={handleSubmit} className="p-5 space-y-4">
                     <div>
-                        <label className="block text-xs font-bold text-slate-400 uppercase mb-2">Nombre de Empresa/Proveedor *</label>
+                        <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 uppercase mb-2">Nombre de Empresa/Proveedor *</label>
                         <input type="text" required value={name} onChange={(e) => setName(e.target.value)} className="w-full form-input bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-3 text-sm font-bold text-slate-800 dark:text-white focus:ring-2 focus:ring-brand/50 transition-all" placeholder="Ej: Distribuidora Polar" autoFocus />
                     </div>
                     <div>
-                        <label className="block text-xs font-bold text-slate-400 uppercase mb-2">RIF / Documento</label>
+                        <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase mb-2">RIF / Documento (Opcional)</label>
                         <input type="text" value={documentId} onChange={(e) => setDocumentId(e.target.value)} className="w-full form-input bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-3 text-sm font-bold text-slate-800 dark:text-white focus:ring-2 focus:ring-brand/50 transition-all" placeholder="Ej: J-123456789" />
                     </div>
                     <div>
-                        <label className="block text-xs font-bold text-slate-400 uppercase mb-2">Teléfono</label>
+                        <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase mb-2">Teléfono (Opcional)</label>
                         <input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} className="w-full form-input bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-3 text-sm font-bold text-slate-800 dark:text-white focus:ring-2 focus:ring-brand/50 transition-all" placeholder="Ej: 0414-1234567" />
                     </div>
                     <div>
-                        <label className="block text-xs font-bold text-slate-400 uppercase mb-2">Persona de Contacto (Opcional)</label>
+                        <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase mb-2">Persona de Contacto (Opcional)</label>
                         <input type="text" value={contactName} onChange={(e) => setContactName(e.target.value)} className="w-full form-input bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-3 text-sm font-bold text-slate-800 dark:text-white focus:ring-2 focus:ring-brand/50 transition-all" placeholder="Ej: Juan Pérez" />
                     </div>
                     <button type="submit" disabled={!name.trim()} className="w-full py-3.5 bg-brand-dark hover:bg-brand-dark disabled:bg-brand-dark/50 text-white font-bold rounded-xl active:scale-95 transition-all text-sm flex justify-center items-center gap-2 mt-4">

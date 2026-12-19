@@ -151,48 +151,55 @@ function UserRow({ user, currentUserId, onChangePin, onDelete, onEditName, onTog
 
                 <button
                     onClick={() => { triggerHaptic?.(); onOpenBadge(user); }}
-                    className={`p-2.5 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl transition-all active:scale-90 ${user.badgeHash
-                        ? 'text-teal-600 dark:text-teal-400 bg-teal-50 dark:bg-teal-900/20 hover:bg-teal-100 dark:hover:bg-teal-900/40'
-                        : 'text-slate-400 hover:text-brand hover:bg-brand-light dark:hover:bg-surface-800/20'
+                    className={`px-2.5 py-2 min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl text-[11px] font-bold transition-all active:scale-95 ${user.badgeHash
+                        ? 'text-teal-700 dark:text-teal-300 bg-teal-50 dark:bg-teal-900/20 hover:bg-teal-100 dark:hover:bg-teal-900/40'
+                        : 'text-slate-600 dark:text-slate-300 hover:text-brand hover:bg-brand-light dark:hover:bg-surface-800/30'
                     }`}
                     title={user.badgeHash ? 'Carnet de barras/QR activo (clic para gestionar)' : 'Crear carnet de barras/QR'}
                 >
-                    <BadgeCheck size={16} />
+                    <BadgeCheck size={15} />
+                    <span className="hidden sm:inline">Carnet</span>
                 </button>
                 {!isAdmin && (
                     <button
                         onClick={() => { triggerHaptic?.(); onOpenPermissions(user); }}
-                        className={`p-2.5 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl transition-all active:scale-90 ${user.permisos
-                            ? 'text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-900/20 hover:bg-indigo-100'
-                            : 'text-slate-400 hover:text-brand hover:bg-brand-light dark:hover:bg-surface-800/20'
+                        className={`px-2.5 py-2 min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl text-[11px] font-bold transition-all active:scale-95 ${user.permisos
+                            ? 'text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-900/20 hover:bg-indigo-100'
+                            : 'text-slate-600 dark:text-slate-300 hover:text-brand hover:bg-brand-light dark:hover:bg-surface-800/30'
                         }`}
                         title="Permisos especiales de este empleado"
                     >
-                        <SlidersHorizontal size={16} />
+                        <SlidersHorizontal size={15} />
+                        <span className="hidden sm:inline">Permisos</span>
                     </button>
                 )}
                 <button
                     onClick={() => { triggerHaptic?.(); onChangePin(user); }}
-                    className="p-2.5 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-slate-400 hover:text-brand hover:bg-brand-light dark:hover:bg-surface-800/20 transition-all active:scale-90"
+                    className="px-2.5 py-2 min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl text-[11px] font-bold text-slate-600 dark:text-slate-300 hover:text-brand hover:bg-brand-light dark:hover:bg-surface-800/30 transition-all active:scale-95"
                     title="Cambiar PIN"
                 >
-                    <KeyRound size={16} />
+                    <KeyRound size={15} />
+                    <span className="hidden sm:inline">PIN</span>
                 </button>
                 <button
                     onClick={() => { triggerHaptic?.(); onEditName(user); }}
-                    className="p-2.5 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-slate-400 hover:text-brand hover:bg-brand-light dark:hover:bg-surface-800/20 transition-all active:scale-90"
+                    className="px-2.5 py-2 min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl text-[11px] font-bold text-slate-600 dark:text-slate-300 hover:text-brand hover:bg-brand-light dark:hover:bg-surface-800/30 transition-all active:scale-95"
                     title="Editar Nombre"
                 >
-                    <Edit2 size={16} />
+                    <Edit2 size={15} />
+                    <span className="hidden sm:inline">Editar</span>
                 </button>
                 {!isCurrentUser && (
-                    <button
-                        onClick={() => { triggerHaptic?.(); onDelete(user); }}
-                        className="p-2.5 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 transition-all active:scale-90"
-                        title="Eliminar"
-                    >
-                        <Trash2 size={16} />
-                    </button>
+                    <div className="ml-1 pl-1.5 border-l border-slate-200 dark:border-slate-700">
+                        <button
+                            onClick={() => { triggerHaptic?.(); onDelete(user); }}
+                            className="px-2.5 py-2 min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl text-[11px] font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-all active:scale-95"
+                            title="Eliminar usuario"
+                        >
+                            <Trash2 size={15} />
+                            <span className="hidden sm:inline">Eliminar</span>
+                        </button>
+                    </div>
                 )}
             </div>
         </div>

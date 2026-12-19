@@ -69,11 +69,13 @@ export default function PaymentFooter({
                 {isProcessing ? (
                     <><span className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin"></span> PROCESANDO...</>
                 ) : modo === 'credito' ? (
-                    creditOverpayment
-                        ? <><Wallet size={20} /> PAGO EXCEDE LA VENTA</>
-                        : <><Wallet size={20} /> {faltaPorPagar > 0.01
-                            ? (totalPagadoGlobalUSD > 0.01 ? 'PROCESAR CON ABONO' : 'FIAR TOTALMENTE')
-                            : 'REGISTRAR VENTA'}</>
+                    !clienteSeleccionado
+                        ? <><Wallet size={20} /> ELIGE UN CLIENTE PARA FIAR</>
+                        : creditOverpayment
+                            ? <><Wallet size={20} /> PAGO EXCEDE LA VENTA</>
+                            : <><Wallet size={20} /> {faltaPorPagar > 0.01
+                                ? (totalPagadoGlobalUSD > 0.01 ? 'PROCESAR CON ABONO' : 'FIAR TOTALMENTE')
+                                : 'REGISTRAR VENTA'}</>
                 ) : (
                     faltaPorPagar > 0.01
                         ? <>FALTAN ${faltaPorPagar.toFixed(2)}</>

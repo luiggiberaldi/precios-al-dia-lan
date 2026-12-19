@@ -149,13 +149,19 @@ export default function ReportsPurchasesTab({
                     <div className="flex items-center justify-between gap-2">
                         <h3 className="text-sm font-black text-slate-800 dark:text-white flex items-center gap-2">
                             <ShoppingBag size={16} className="text-brand" />
-                            {editing ? 'Corregir compra' : 'Agregar compra de mercancía'}
+                            {editing ? 'Corregir compra ya pagada' : 'Registrar compra ya pagada'}
                         </h3>
                         {editing && (
                             <button type="button" onClick={resetForm} className="text-xs font-bold text-slate-500 flex items-center gap-1">
                                 <X size={14} /> Cancelar
                             </button>
                         )}
+                    </div>
+                    <div
+                        data-testid="purchases-scope-banner"
+                        className="rounded-xl bg-amber-50/90 dark:bg-amber-950/25 border border-amber-200/80 dark:border-amber-800/40 px-3 py-2 text-xs font-semibold text-amber-900 dark:text-amber-200"
+                    >
+                        <strong>Solo registro contable:</strong> {formHint}
                     </div>
                     <div className="grid grid-cols-2 sm:grid-cols-12 gap-2">
                         <label className="col-span-2 sm:col-span-3">
@@ -231,14 +237,20 @@ export default function ReportsPurchasesTab({
                                 className="w-full py-2.5 min-h-[44px] rounded-xl bg-brand hover:bg-brand-dark disabled:opacity-50 text-white text-sm font-black flex items-center justify-center gap-1.5"
                             >
                                 {editing ? <Pencil size={15} /> : <Plus size={16} />}
-                                {editing ? 'Guardar cambios' : 'Agregar'}
+                                {editing ? 'Guardar cambios' : 'Registrar compra'}
                             </button>
                         </div>
                     </div>
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                        <span className="text-slate-500">
-                            {amountPreview ? `${amountPreview} a la tasa de hoy · ` : ''}{formHint}
-                        </span>
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        {amountPreview ? (
+                            <span className="font-semibold text-slate-600 dark:text-slate-300">
+                                {amountPreview} a la tasa de hoy
+                            </span>
+                        ) : (
+                            <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                                No modifica efectivo en caja ni existencias de inventario.
+                            </span>
+                        )}
                         {error && <span role="alert" className="font-bold text-red-600">{error}</span>}
                         {!error && formDisabledReason && <span role="alert" className="font-bold text-amber-700">{formDisabledReason}</span>}
                     </div>
