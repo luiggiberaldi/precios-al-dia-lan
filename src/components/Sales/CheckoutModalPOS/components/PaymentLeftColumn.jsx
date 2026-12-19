@@ -205,7 +205,7 @@ const PaymentLeftColumn = ({
                             <div className={`text-lg font-black ${isCreditOverpayment ? 'text-red-600 dark:text-red-300' : 'text-amber-600 dark:text-amber-300'}`}>
                                 {isCreditOverpayment
                                     ? `Excedente · Bs ${round2(cambioUSD * tasaSegura).toLocaleString('es-VE', { minimumFractionDigits: 2 })}`
-                                    : `Bs ${round2(deudaCliente * tasaSegura).toLocaleString('es-VE', { minimumFractionDigits: 2 })}`
+                                    : `Bs ${round2(faltaPorPagarBS).toLocaleString('es-VE', { minimumFractionDigits: 2 })}`
                                 }
                             </div>
                             {isCreditOverpayment && (

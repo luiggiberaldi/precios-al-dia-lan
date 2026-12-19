@@ -112,7 +112,7 @@ export default function OnboardingOverlay({ isPremium = false }) {
 
                 {/* Card — keyed by step for slideIn animation; inner content staggers via Tailwind animate-* */}
                 <div
-                    className="bg-surface-100 dark:bg-surface-100 rounded-[2rem] shadow-tone-lg border border-surface-200 dark:border-surface-700 overflow-hidden"
+                    className="bg-surface-100 dark:bg-slate-900 rounded-[2rem] shadow-tone-lg border border-surface-200 dark:border-slate-700 overflow-hidden"
                     key={step}
                     style={{
                         animation: `${direction > 0 ? 'slideInRight' : 'slideInLeft'} 0.3s ease-out`,

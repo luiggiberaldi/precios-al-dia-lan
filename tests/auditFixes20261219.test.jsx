@@ -2,6 +2,8 @@
  * @vitest-environment jsdom
  */
 import React from 'react';
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, it, expect, afterEach } from 'vitest';
 import { render, screen, cleanup } from '@testing-library/react';
 import DashboardStats from '../src/components/Dashboard/DashboardStats';
@@ -207,5 +209,15 @@ describe('Auditoría 2026-12-19 — Fixes de regresión (H-01, H-02, UX-02, UX-0
 
         const btn = screen.getByRole('button', { name: /ELIGE UN CLIENTE PARA FIAR/i });
         expect(btn.disabled).toBe(true);
+    });
+
+    it('P0 Modo Oscuro: tokens.css NO invierte --color-surface-800/900/950 en .dark (evita tarjetas blancas con texto blanco)', () => {
+        const css = fs.readFileSync(path.resolve(process.cwd(), 'src/styles/tokens.css'), 'utf8');
+        const darkBlockStart = css.indexOf('[data-theme="dark"]');
+        expect(darkBlockStart).toBeGreaterThan(-1);
+        const darkSlice = css.slice(darkBlockStart);
+        expect(darkSlice).not.toMatch(/--color-surface-900\s*:/);
+        expect(darkSlice).not.toMatch(/--color-surface-950\s*:/);
+        expect(darkSlice).not.toMatch(/--color-surface-800\s*:/);
     });
 });

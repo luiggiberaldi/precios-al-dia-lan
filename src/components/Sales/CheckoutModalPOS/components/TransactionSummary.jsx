@@ -26,7 +26,7 @@ const TransactionSummary = ({
     if (isCredit) {
         estado = creditOver
             ? { label: 'Excede la venta', usd: `+$${cambioUSD.toFixed(2)}`, bs: fmtBs(cambioUSD * tasaSegura), tone: 'red' }
-            : { label: 'Queda debiendo', usd: `$${deudaCliente.toFixed(2)}`, bs: fmtBs(deudaCliente * tasaSegura), tone: 'amber' };
+            : { label: 'Queda debiendo', usd: `$${deudaCliente.toFixed(2)}`, bs: fmtBs(faltaPorPagarBS), tone: 'amber' };
     } else if (faltaPorPagar > 0.01) {
         estado = { label: 'Falta', usd: `$${faltaPorPagar.toFixed(2)}`, bs: fmtBs(faltaPorPagarBS), tone: 'amber' };
     } else if (cambioUSD > 0.009) {

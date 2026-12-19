@@ -554,7 +554,7 @@ export default function ProductCard({
                     {/* Days Remaining Badge */}
                     {canViewStock && daysRemaining !== null && daysRemaining !== undefined && (
                         <div
-                            title={`Proyección estimada según ventas recientes: quedan aprox. ${daysRemaining} ${daysRemaining === 1 ? 'día' : 'días'} de existencia`}
+                            title={`Proyección estimada según ventas de los últimos 30 días: quedan aprox. ${daysRemaining} ${daysRemaining === 1 ? 'día' : 'días'} de existencia`}
                             className={`flex items-center justify-center gap-1 mt-1.5 py-1 px-2 rounded-lg text-[11px] font-bold cursor-help ${
                                 daysRemaining <= 3
                                     ? 'bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400'

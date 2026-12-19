@@ -1,11 +1,12 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { PackagePlus, X, Loader2, Barcode, ShoppingCart } from 'lucide-react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { PackagePlus, X, Loader2, Barcode, ShoppingCart, AlertTriangle } from 'lucide-react';
 import { buildProductPayload } from '../../utils/productProcessor';
 import { buildPresetPresentations } from '../../utils/presentations';
 import { persistCatalogLocked } from '../../utils/catalogLock';
 import { storageService } from '../../utils/storageService';
 import { isLikelyBarcode, normalizeBarcode } from '../../utils/barcodeNormalizer';
 import { findOtherProductWithCode } from '../../utils/barcodeAssign';
+import { findSimilarNames } from '../../utils/similarName';
 import { formatBs } from '../../utils/calculatorUtils';
 import { showToast } from '../Toast';
 
@@ -52,6 +53,23 @@ export default function QuickCreateProductModal({
         const t = setTimeout(() => nameInputRef.current?.focus(), 60);
         return () => clearTimeout(t);
     }, [isOpen, initialQuery]);
+
+    useEffect(() => {
+        if (!isOpen) return undefined;
+        const onKeyDown = (e) => {
+            if (e.key === 'Escape' && !isSaving) {
+                e.preventDefault();
+                onClose?.();
+            }
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [isOpen, isSaving, onClose]);
+
+    const similarMatches = useMemo(
+        () => (isOpen ? findSimilarNames(products, name, { limit: 3 }) : []),
+        [isOpen, products, name],
+    );
 
     if (!isOpen) return null;
 
@@ -210,6 +228,19 @@ export default function QuickCreateProductModal({
                             required
                             className="w-full min-h-[46px] bg-slate-50 dark:bg-slate-800 px-3.5 py-2.5 rounded-xl font-bold text-sm text-slate-800 dark:text-white border border-slate-200 dark:border-slate-700 focus:border-brand outline-none capitalize"
                         />
+                        {similarMatches.length > 0 && (
+                            <div className="mt-2 p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-xs text-amber-800 dark:text-amber-300 flex items-start gap-2">
+                                <AlertTriangle size={14} className="shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+                                <div className="min-w-0">
+                                    <p className="font-bold leading-snug">
+                                        {similarMatches[0].exact ? 'Ya existe un producto con ese nombre:' : 'Productos parecidos en inventario:'}
+                                    </p>
+                                    <p className="text-[11px] font-medium truncate opacity-90">
+                                        {similarMatches.map((m) => m.product.name).join(' · ')}
+                                    </p>
+                                </div>
+                            </div>
+                        )}
                     </div>
 
                     {barcode && (

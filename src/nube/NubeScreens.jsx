@@ -7,7 +7,7 @@ import { useEffect, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import {
     Loader2, UserPlus, Monitor, Smartphone, Trash2, KeyRound, ArrowLeft, Upload, Server,
-    Store, MapPin, Cloud, Wifi, ScanBarcode, ShieldCheck, RotateCw, ChevronRight, Pencil, UserX, UserCheck, Crown, CheckCircle2, Download, LogOut, QrCode, Sparkles,
+    Store, MapPin, Cloud, Wifi, ScanBarcode, ShieldCheck, RotateCw, ChevronRight, Pencil, UserX, UserCheck, Crown, CheckCircle2, Download, LogOut, QrCode, Sparkles, AlertTriangle, Clock as ClockIcon,
 } from 'lucide-react';
 import { NUBE_BRAND } from './brand';
 import { isLanModeEnabled, getElectronUpdaterApi, triggerManualUpdateCheck } from '../lan/lanConfig';
@@ -623,7 +623,7 @@ export function MemberPickerScreen({ status, members, onPick, onManage, onSignOu
  * Panel del dueño: equipos (renombrar, expulsar), empleados (agregar, editar, cambiar PIN,
  * desactivar) y su propio PIN. Las acciones de los modales lanzan si fallan (el modal muestra el error).
  */
-const ICON_BTN = 'min-h-[38px] min-w-[38px] rounded-xl bg-slate-50 dark:bg-slate-800/80 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 hover:text-brand flex items-center justify-center cursor-pointer transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40';
+const ACTION_BTN = 'inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 min-h-[40px] rounded-xl bg-slate-100/90 dark:bg-slate-800 hover:bg-slate-200/80 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 hover:text-brand text-xs font-bold cursor-pointer transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40';
 
 export function ManagePanel({
     license, devices, members, summary, currentDeviceId, liveDeviceIds = null, onRename, onRevoke, onSaveMember, onSetOwnerPin,
@@ -642,47 +642,68 @@ export function ManagePanel({
 
     const memberRow = (m) => {
         const inactive = m.active === false;
+        const hasNoPin = m.role !== 'dueno' && m.pin_length === null;
         const visual = getRoleVisual(toAppRole(m.role));
         const badgeCls = inactive
             ? 'bg-slate-100 dark:bg-slate-800 text-slate-500 border-slate-200 dark:border-slate-700'
             : visual.pill;
         return (
-            <li key={m.id} className={`flex items-center gap-3 rounded-xl border bg-white dark:bg-slate-900 px-3.5 py-3 shadow-xs transition-colors ${inactive ? 'border-dashed border-slate-200 dark:border-slate-700 opacity-75' : 'border-slate-200/75 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'}`}>
-                <LoginAvatar user={{ nombre: m.display_name, rol: toAppRole(m.role) }} size="sm" />
-                <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                        <p className="text-sm font-black text-slate-800 dark:text-white truncate">{titleCase(m.display_name)}</p>
-                        <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider ${badgeCls}`}>
-                            {roleLabel(m.role)}
-                        </span>
-                        {inactive && (
-                            <span className="inline-flex items-center rounded-full bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-[10px] font-bold text-slate-500">
-                                Desactivado
+            <li key={m.id} className={`flex flex-col sm:flex-row sm:items-center gap-3 rounded-xl border bg-white dark:bg-slate-900 px-3.5 py-3 shadow-xs transition-colors ${inactive ? 'border-dashed border-slate-200 dark:border-slate-700 opacity-75' : 'border-slate-200/75 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'}`}>
+                <div className="flex items-center gap-3 flex-1 min-w-0">
+                    <LoginAvatar user={{ nombre: m.display_name, rol: toAppRole(m.role) }} size="sm" />
+                    <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                            <p className="text-sm font-black text-slate-800 dark:text-white truncate">{titleCase(m.display_name)}</p>
+                            <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-extrabold uppercase tracking-wide ${badgeCls}`}>
+                                {roleLabel(m.role)}
                             </span>
-                        )}
+                            {hasNoPin && (
+                                <span
+                                    data-testid="member-no-pin-badge"
+                                    title="Entra con solo tocar su nombre, sin clave"
+                                    className="inline-flex items-center gap-1 rounded-full border border-amber-300/80 dark:border-amber-700/70 bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 text-xs font-extrabold text-amber-800 dark:text-amber-300"
+                                >
+                                    Sin PIN
+                                </span>
+                            )}
+                            {inactive && (
+                                <span className="inline-flex items-center rounded-full bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-xs font-bold text-slate-500">
+                                    Desactivado
+                                </span>
+                            )}
+                        </div>
                     </div>
                 </div>
                 {m.role === 'dueno' ? (
                     onSetOwnerPin && (
                         <button type="button" disabled={busy} onClick={() => setModal({ kind: 'ownerpin' })} data-testid="nube-owner-pin"
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[38px] rounded-xl bg-brand/10 hover:bg-brand/15 text-brand text-xs font-black cursor-pointer transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40">
+                            className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 min-h-[40px] rounded-xl bg-brand/10 hover:bg-brand/15 text-brand text-xs font-black cursor-pointer transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 shrink-0">
                             <KeyRound size={14} />Mi PIN
                         </button>
                     )
                 ) : (
-                    <div className="flex items-center gap-1.5 shrink-0">
+                    <div className="flex items-center flex-wrap gap-1.5 shrink-0">
                         {!inactive && (
                             <>
-                                <button type="button" disabled={busy} className={ICON_BTN} title="Cambiar PIN" aria-label={`Cambiar PIN de ${m.display_name}`}
-                                    onClick={() => setModal({ kind: 'pin', member: m })}><KeyRound size={16} /></button>
-                                <button type="button" disabled={busy} className={ICON_BTN} title="Editar" aria-label={`Editar a ${m.display_name}`}
-                                    onClick={() => setModal({ kind: 'edit', member: m })}><Pencil size={16} /></button>
+                                <button type="button" disabled={busy} className={ACTION_BTN} title="Cambiar PIN" aria-label={`Cambiar PIN de ${m.display_name}`}
+                                    onClick={() => setModal({ kind: 'pin', member: m })}>
+                                    <KeyRound size={14} aria-hidden="true" />
+                                    <span>PIN</span>
+                                </button>
+                                <button type="button" disabled={busy} className={ACTION_BTN} title="Editar" aria-label={`Editar a ${m.display_name}`}
+                                    onClick={() => setModal({ kind: 'edit', member: m })}>
+                                    <Pencil size={14} aria-hidden="true" />
+                                    <span>Editar</span>
+                                </button>
                             </>
                         )}
                         <button type="button" disabled={busy}
-                            className={`min-h-[38px] min-w-[38px] rounded-xl flex items-center justify-center cursor-pointer transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 ${inactive ? 'bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 text-emerald-600' : 'bg-slate-50 dark:bg-slate-800/80 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-slate-400 hover:text-rose-600'}`}
+                            className={`inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 min-h-[40px] rounded-xl text-xs font-bold cursor-pointer transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 ${inactive ? 'bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 text-emerald-700 dark:text-emerald-300' : 'bg-rose-50/70 dark:bg-rose-950/30 hover:bg-rose-100 dark:hover:bg-rose-950/60 text-rose-700 dark:text-rose-300'}`}
                             title={inactive ? 'Reactivar' : 'Desactivar'} aria-label={`${inactive ? 'Reactivar' : 'Desactivar'} a ${m.display_name}`}
-                            onClick={() => setModal({ kind: 'toggle', member: m })}>{inactive ? <UserCheck size={16} /> : <UserX size={16} />}</button>
+                            onClick={() => setModal({ kind: 'toggle', member: m })}>
+                            {inactive ? <UserCheck size={14} aria-hidden="true" /> : <UserX size={14} aria-hidden="true" />}
+                            <span>{inactive ? 'Reactivar' : 'Baja'}</span>
+                        </button>
                     </div>
                 )}
             </li>
@@ -704,13 +725,13 @@ export function ManagePanel({
                             />
                         </div>
                         {cajas >= maxCajas && (
-                            <span className="text-[10px] font-extrabold text-amber-700 dark:text-amber-300 bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 rounded-full">
+                            <span className="text-xs font-extrabold text-amber-800 dark:text-amber-300 bg-amber-500/15 border border-amber-500/25 px-2.5 py-0.5 rounded-full">
                                 Límite alcanzado
                             </span>
                         )}
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
-                        <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-black uppercase tracking-wider ${
+                        <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-black uppercase tracking-wider ${
                             license.status === 'suspended'
                                 ? 'bg-rose-500/10 text-rose-700 dark:text-rose-300'
                                 : isTrial
@@ -731,9 +752,9 @@ export function ManagePanel({
                                 disabled={busy}
                                 data-testid="lan-open-license"
                                 onClick={() => onOpenLanPairing('licencia')}
-                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-brand hover:bg-brand-dark text-white text-[11px] font-black shadow-xs cursor-pointer transition-colors disabled:opacity-50"
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded-xl bg-brand hover:bg-brand-dark text-white text-xs font-black shadow-xs cursor-pointer transition-colors disabled:opacity-50"
                             >
-                                <KeyRound size={12} aria-hidden="true" />
+                                <KeyRound size={13} aria-hidden="true" />
                                 {isTrial ? 'Activar licencia' : 'Licencia'}
                             </button>
                         )}
@@ -742,7 +763,7 @@ export function ManagePanel({
             )}
 
             <NubeError message={error} />
-            <DaySummary rows={summary} devices={devices} />
+            <DaySummary rows={summary} devices={devices} liveDeviceIds={liveDeviceIds} currentDeviceId={currentDeviceId} />
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start mb-5">
             <section className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/55 dark:bg-slate-950/40 p-4">
@@ -775,67 +796,77 @@ export function ManagePanel({
                             const isOpen = Boolean(dayRow?.caja_abierta);
                             const customLabel = String(d.label || '').trim();
                             const displayTitle = customLabel || (d.caja_letter ? `Caja ${d.caja_letter}` : 'Equipo de consulta');
-                            const receiptSuffix = d.role === 'caja' && d.caja_letter ? ` · Recibos #${d.caja_letter}` : '';
-                            const roleSubtitle = d.role === 'caja'
-                                ? `${dayRow ? (isOpen ? 'Caja de ventas · Turno abierto' : 'Caja de ventas · Cerrada') : 'Caja de ventas'}${receiptSuffix}`
+                            const receiptLabel = d.role === 'caja' && d.caja_letter ? `Recibos #${d.caja_letter}` : null;
+                            const roleStatus = d.role === 'caja'
+                                ? (dayRow ? (isOpen ? 'Caja de ventas · Turno abierto' : 'Caja de ventas · Cerrada') : 'Caja de ventas')
                                 : 'Equipo de consulta';
                             return (
-                                <li key={d.id} className="flex items-center gap-3 rounded-xl border border-slate-200/75 dark:border-slate-800 bg-white dark:bg-slate-900 px-3.5 py-3 shadow-xs hover:border-slate-300 dark:hover:border-slate-700 transition-colors">
-                                    <div className="w-10 h-10 rounded-xl bg-brand/10 text-brand flex items-center justify-center shrink-0">
-                                        {d.role === 'caja' ? <Monitor size={18} /> : <Smartphone size={18} />}
-                                    </div>
-                                    <div className="flex-1 min-w-0">
-                                        <div className="flex items-center gap-2 flex-wrap">
-                                            <p className="text-sm font-black text-slate-800 dark:text-white truncate">
-                                                {displayTitle}
-                                            </p>
-                                            {isThis && (
-                                                <span className="inline-flex items-center rounded-full bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 text-[10px] font-extrabold text-emerald-700 dark:text-emerald-300">
-                                                    Este equipo
-                                                </span>
-                                            )}
-                                            {isThis && isMasterDevice && (
-                                                <span
-                                                    data-testid="device-master-badge"
-                                                    className="inline-flex items-center gap-1 rounded-full bg-brand/10 border border-brand/25 px-2 py-0.5 text-[10px] font-extrabold text-brand dark:text-brand"
-                                                >
-                                                    <Server size={10} strokeWidth={2.5} aria-hidden="true" />
-                                                    Caja Principal
-                                                </span>
-                                            )}
-                                            {Array.isArray(liveDeviceIds) && (() => {
-                                                const online = isThis || liveDeviceIds.includes(d.id);
-                                                return (
-                                                    <span
-                                                        data-testid={`device-live-${d.id}`}
-                                                        className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-extrabold ${
-                                                            online
-                                                                ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300'
-                                                                : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400'
-                                                        }`}
-                                                    >
-                                                        <span className={`w-1.5 h-1.5 rounded-full ${online ? 'bg-emerald-500' : 'bg-slate-400'}`} aria-hidden="true" />
-                                                        {online ? 'En línea' : 'Sin señal'}
-                                                    </span>
-                                                );
-                                            })()}
+                                <li key={d.id} className="flex flex-col sm:flex-row sm:items-center gap-3 rounded-xl border border-slate-200/75 dark:border-slate-800 bg-white dark:bg-slate-900 px-3.5 py-3 shadow-xs hover:border-slate-300 dark:hover:border-slate-700 transition-colors">
+                                    <div className="flex items-start gap-3 flex-1 min-w-0">
+                                        <div className="w-10 h-10 rounded-xl bg-brand/10 text-brand flex items-center justify-center shrink-0">
+                                            {d.role === 'caja' ? <Monitor size={18} /> : <Smartphone size={18} />}
                                         </div>
-                                        <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium truncate mt-0.5 flex items-center gap-1.5">
-                                            {d.role === 'caja' && dayRow && (
-                                                <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${isOpen ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-600'}`} aria-hidden="true" />
-                                            )}
-                                            <span className="truncate">{roleSubtitle}</span>
-                                        </p>
+                                        <div className="flex-1 min-w-0">
+                                            <div className="flex items-center gap-1.5 flex-wrap">
+                                                <p className="text-sm font-black text-slate-800 dark:text-white break-words">
+                                                    {displayTitle}
+                                                </p>
+                                                {isThis && (
+                                                    <span className="inline-flex items-center rounded-full bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 text-xs font-extrabold text-emerald-700 dark:text-emerald-300">
+                                                        Este equipo
+                                                    </span>
+                                                )}
+                                                {isThis && isMasterDevice && (
+                                                    <span
+                                                        data-testid="device-master-badge"
+                                                        className="inline-flex items-center gap-1 rounded-full bg-brand/10 border border-brand/25 px-2 py-0.5 text-xs font-extrabold text-brand dark:text-brand"
+                                                    >
+                                                        <Server size={11} strokeWidth={2.5} aria-hidden="true" />
+                                                        Caja Principal
+                                                    </span>
+                                                )}
+                                                {Array.isArray(liveDeviceIds) && (() => {
+                                                    const online = isThis || liveDeviceIds.includes(d.id);
+                                                    return (
+                                                        <span
+                                                            data-testid={`device-live-${d.id}`}
+                                                            className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-extrabold ${
+                                                                online
+                                                                    ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300'
+                                                                    : 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300'
+                                                            }`}
+                                                        >
+                                                            <span className={`w-1.5 h-1.5 rounded-full ${online ? 'bg-emerald-500' : 'bg-amber-500'}`} aria-hidden="true" />
+                                                            {online ? 'En línea' : 'Sin señal'}
+                                                        </span>
+                                                    );
+                                                })()}
+                                            </div>
+                                            <div className="text-xs text-slate-600 dark:text-slate-300 font-medium mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                                                <span className="inline-flex items-center gap-1.5">
+                                                    {d.role === 'caja' && dayRow && (
+                                                        <span className={`w-2 h-2 rounded-full shrink-0 ${isOpen ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-600'}`} aria-hidden="true" />
+                                                    )}
+                                                    <span>{roleStatus}</span>
+                                                </span>
+                                                {receiptLabel && (
+                                                    <span className="inline-flex items-center rounded-md bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-xs font-bold text-slate-700 dark:text-slate-200">
+                                                        {receiptLabel}
+                                                    </span>
+                                                )}
+                                            </div>
+                                        </div>
                                     </div>
-                                    <div className="flex items-center gap-1.5 shrink-0">
+                                    <div className="flex items-center flex-wrap gap-1.5 shrink-0">
                                         <button type="button" disabled={busy} onClick={() => setModal({ kind: 'rename', device: d })}
-                                            className="px-3 py-1.5 min-h-[38px] rounded-xl bg-slate-100 hover:bg-slate-200/80 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40">
+                                            className="px-3 py-1.5 min-h-[40px] rounded-xl bg-slate-100 hover:bg-slate-200/80 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40">
                                             Renombrar
                                         </button>
                                         {!isThis && (
-                                            <button type="button" disabled={busy} aria-label="Expulsar" title="Expulsar equipo" onClick={() => setModal({ kind: 'revoke', device: d })}
-                                                className="min-h-[38px] min-w-[38px] rounded-xl bg-slate-50 dark:bg-slate-800/80 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-slate-400 hover:text-rose-600 flex items-center justify-center cursor-pointer transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400/40">
-                                                <Trash2 size={16} />
+                                            <button type="button" disabled={busy} aria-label={`Expulsar a ${displayTitle}`} title="Expulsar equipo" onClick={() => setModal({ kind: 'revoke', device: d })}
+                                                className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 min-h-[40px] rounded-xl bg-rose-50/80 dark:bg-rose-950/30 hover:bg-rose-100 dark:hover:bg-rose-950/60 text-rose-700 dark:text-rose-300 text-xs font-bold cursor-pointer transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400/40">
+                                                <Trash2 size={14} aria-hidden="true" />
+                                                <span>Expulsar</span>
                                             </button>
                                         )}
                                     </div>
@@ -939,10 +970,15 @@ export function ManagePanel({
                                 <Upload size={18} />
                             </div>
                             <div className="min-w-0">
-                                <h2 className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-200">Traer datos de Precios al Día</h2>
-                                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
-                                    Sube el archivo de «Exportar respaldo» de tu Precios al Día actual: productos (con su stock), clientes (con su deuda o saldo a favor), proveedores, métodos de pago y categorías.
+                                <h2 className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-200">Traer datos de Precios al Día (fusionar catálogo)</h2>
+                                <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 leading-relaxed">
+                                    Sube el archivo de «Exportar respaldo» para <strong>fusionar y actualizar</strong> productos, clientes, proveedores, métodos de pago y categorías (no duplica los que ya existen ni borra ventas ni empleados). <strong>Atención:</strong> el stock actual se ajusta al del archivo y se cargan las deudas/saldos iniciales. Antes de aplicar verás un resumen para confirmar.
                                 </p>
+                                {onOpenLanPairing && (
+                                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
+                                        ¿Quieres reemplazar por completo la base de la Caja Principal (incluyendo ventas y equipo)? Usa <strong>Red Local → Respaldos</strong>.
+                                    </p>
+                                )}
                             </div>
                         </div>
                         <label className="shrink-0 inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[42px] rounded-xl bg-white dark:bg-slate-800 hover:bg-brand hover:text-white border border-slate-200 dark:border-slate-700 hover:border-brand text-slate-700 dark:text-slate-200 text-xs font-black shadow-xs cursor-pointer transition-colors">
@@ -1016,72 +1052,160 @@ export function ManagePanel({
 
 const usd = (n) => `$${(Number(n) || 0).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
+const DAY_TZ = 'America/Caracas';
+
+function dayKeyInTz(dateInput) {
+    try {
+        const d = dateInput ? new Date(dateInput) : new Date();
+        if (Number.isNaN(d.getTime())) return null;
+        return new Intl.DateTimeFormat('en-CA', { timeZone: DAY_TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+    } catch {
+        return null;
+    }
+}
+
+function formatActivityStamp(ts, todayKey) {
+    if (!ts) return 'Sin registros';
+    const d = new Date(ts);
+    if (Number.isNaN(d.getTime())) return 'Sin registros';
+    const key = dayKeyInTz(d);
+    const time = d.toLocaleTimeString('es-VE', { timeZone: DAY_TZ, hour: '2-digit', minute: '2-digit' });
+    if (key && todayKey && key === todayKey) return `Hoy ${time}`;
+    const day = d.toLocaleDateString('es-VE', { timeZone: DAY_TZ, day: '2-digit', month: 'short' });
+    return `${day} ${time}`;
+}
+
 /** F5: hoy en todas las cajas, por sede y en total (lo calcula el servidor). */
-export function DaySummary({ rows, devices = [] }) {
+export function DaySummary({ rows, devices = [], liveDeviceIds = null, currentDeviceId = null }) {
     if (!Array.isArray(rows) || !rows.length) return null;
     const total = rows.reduce((t, r) => ({
         ventas: t.ventas + (r.ventas || 0), ventas_usd: t.ventas_usd + Number(r.ventas_usd || 0),
         cobros_usd: t.cobros_usd + Number(r.cobros_usd || 0), egresos_usd: t.egresos_usd + Number(r.egresos_usd || 0),
     }), { ventas: 0, ventas_usd: 0, cobros_usd: 0, egresos_usd: 0 });
+    const matchDevice = (r) => (Array.isArray(devices)
+        ? devices.find((d) => (r.device_id && d.id === r.device_id) || (r.caja_letter && d.caja_letter === r.caja_letter))
+        : null);
     const resolveCajaName = (r) => {
-        const matched = Array.isArray(devices)
-            ? devices.find((d) => (r.device_id && d.id === r.device_id) || (r.caja_letter && d.caja_letter === r.caja_letter))
-            : null;
+        const matched = matchDevice(r);
         const lbl = String(matched?.label || '').trim();
         return lbl || (r.caja_letter ? `Caja ${r.caja_letter}` : '—');
     };
+    const isRowOffline = (r) => {
+        if (!Array.isArray(liveDeviceIds)) return false;
+        const matched = matchDevice(r);
+        const devId = r.device_id || matched?.id;
+        if (!devId) return false;
+        if (currentDeviceId && devId === currentDeviceId) return false;
+        return !liveDeviceIds.includes(devId);
+    };
+    const todayKey = dayKeyInTz(new Date());
+    const todayLabel = (() => {
+        try {
+            return new Intl.DateTimeFormat('es-VE', { timeZone: DAY_TZ, day: '2-digit', month: 'short', year: 'numeric' }).format(new Date());
+        } catch {
+            return '';
+        }
+    })();
     const abiertas = rows.filter((r) => r.caja_abierta).map((r) => resolveCajaName(r));
+    const offlineNames = rows.filter(isRowOffline).map((r) => resolveCajaName(r));
+    const hasPartialTotal = offlineNames.length > 0;
+    const hasOpenFromPriorDay = rows.some((r) => {
+        if (!r.caja_abierta || !r.ultima_actividad || !todayKey) return false;
+        const k = dayKeyInTz(r.ultima_actividad);
+        return Boolean(k && k !== todayKey);
+    });
     return (
         <section className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/55 dark:bg-slate-950/40 p-4 mb-5" data-testid="nube-day-summary">
-            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-                <h2 className="text-xs font-black uppercase tracking-wider text-slate-600 dark:text-slate-300">Hoy en todas las cajas</h2>
+            <div className="flex flex-wrap items-start justify-between gap-2 mb-3">
+                <div>
+                    <h2 className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-200">Hoy en todas las cajas</h2>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                        {todayLabel ? `${todayLabel} · Hora de Venezuela` : 'Fecha actual · Hora de Venezuela'}
+                        {hasOpenFromPriorDay ? ' · Un turno abierto puede venir de un día anterior.' : ''}
+                    </p>
+                </div>
                 {abiertas.length > 0 && (
-                    <span className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200/80 dark:border-emerald-800/50 px-2.5 py-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" aria-hidden="true" />
+                    <span className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200/80 dark:border-emerald-800/50 px-2.5 py-1 text-xs font-bold text-emerald-700 dark:text-emerald-300">
+                        <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" aria-hidden="true" />
                         Siguen abiertas: {abiertas.join(', ')}
                     </span>
                 )}
             </div>
+            {hasPartialTotal && (
+                <div
+                    role="status"
+                    data-testid="day-summary-partial-warning"
+                    className="mb-3 rounded-xl border border-amber-300/80 dark:border-amber-800/70 bg-amber-50/90 dark:bg-amber-950/35 px-3 py-2 text-xs text-amber-900 dark:text-amber-200 flex items-start gap-2"
+                >
+                    <AlertTriangle size={15} className="shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+                    <span>
+                        <strong>Total posiblemente parcial:</strong> {offlineNames.join(', ')}{' '}
+                        {offlineNames.length === 1 ? 'está «Sin señal»' : 'están «Sin señal»'}. Sus ceros reflejan solo lo recibido hasta su última conexión; si registraron ventas sin red, se sumarán al reconectarse.
+                    </span>
+                </div>
+            )}
             {/* Móvil (< sm): tarjetas apiladas sin scroll horizontal */}
             {(() => {
                 const showSedeCol = new Set(rows.map((r) => r.sede_name).filter(Boolean)).size > 1;
                 return (
                 <>
             <div className="sm:hidden space-y-2">
-                {rows.map((r, idx) => (
-                    <div key={r.device_id || r.caja_letter || idx} className="rounded-xl border border-slate-200/75 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 space-y-2">
-                        <div className="flex items-center justify-between gap-2 min-w-0">
-                            <span className="inline-flex items-center gap-2 font-black text-xs text-slate-800 dark:text-white min-w-0">
-                                <span className={`w-2 h-2 rounded-full shrink-0 ${r.caja_abierta ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-600'}`} aria-hidden="true" />
-                                <span className="truncate">{resolveCajaName(r)}{showSedeCol && r.sede_name ? ` · ${r.sede_name}` : ''}</span>
-                            </span>
-                            <span className={`text-[10px] font-black px-2 py-0.5 rounded-full shrink-0 ${r.caja_abierta ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300' : 'bg-slate-100 dark:bg-slate-800 text-slate-500'}`}>
-                                {r.caja_abierta ? 'Abierta' : 'Cerrada'}
-                            </span>
+                {rows.map((r, idx) => {
+                    const offline = isRowOffline(r);
+                    const matched = matchDevice(r);
+                    const lastTs = r.ultima_actividad || matched?.last_seen_at || null;
+                    const lastLabel = formatActivityStamp(lastTs, todayKey);
+                    const priorDayOpen = Boolean(r.caja_abierta && r.ultima_actividad && todayKey && dayKeyInTz(r.ultima_actividad) !== todayKey);
+                    return (
+                    <div key={r.device_id || r.caja_letter || idx} className={`rounded-xl border bg-white dark:bg-slate-900 p-3 space-y-2 ${offline ? 'border-amber-200 dark:border-amber-800/60' : 'border-slate-200/75 dark:border-slate-800'}`}>
+                        <div className="flex items-start justify-between gap-2 min-w-0">
+                            <div className="min-w-0">
+                                <span className="inline-flex items-center gap-2 font-black text-xs text-slate-800 dark:text-white min-w-0">
+                                    <span className={`w-2 h-2 rounded-full shrink-0 ${r.caja_abierta ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-600'}`} aria-hidden="true" />
+                                    <span className="truncate">{resolveCajaName(r)}{showSedeCol && r.sede_name ? ` · ${r.sede_name}` : ''}</span>
+                                </span>
+                                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 flex items-center gap-1">
+                                    <ClockIcon size={11} aria-hidden="true" />
+                                    <span>Últ. act.: {lastLabel}</span>
+                                </p>
+                            </div>
+                            <div className="flex items-center gap-1 flex-wrap justify-end shrink-0">
+                                {offline && (
+                                    <span className="text-xs font-extrabold px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300">
+                                        Sin señal
+                                    </span>
+                                )}
+                                <span className={`text-xs font-black px-2 py-0.5 rounded-full ${r.caja_abierta ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}`}>
+                                    {r.caja_abierta ? (priorDayOpen ? 'Turno abierto (día ant.)' : 'Turno abierto') : 'Cerrada'}
+                                </span>
+                            </div>
                         </div>
                         <div className="grid grid-cols-2 gap-2 text-xs tabular-nums">
                             <div className="rounded-lg bg-slate-50 dark:bg-slate-800/60 px-2.5 py-1.5">
-                                <span className="text-[10px] font-bold uppercase text-slate-400 block">Ventas</span>
-                                <span className="font-black text-slate-800 dark:text-white">{r.ventas ?? 0}</span>
+                                <span className="text-xs font-bold uppercase text-slate-500 block">Ventas</span>
+                                <span className={`font-black ${offline ? 'text-amber-800 dark:text-amber-300' : 'text-slate-800 dark:text-white'}`}>{r.ventas ?? 0}</span>
                             </div>
                             <div className="rounded-lg bg-slate-50 dark:bg-slate-800/60 px-2.5 py-1.5">
-                                <span className="text-[10px] font-bold uppercase text-slate-400 block">Vendido</span>
-                                <span className="font-black text-brand">{usd(r.ventas_usd)}</span>
+                                <span className="text-xs font-bold uppercase text-slate-500 block">Vendido</span>
+                                <span className={`font-black ${offline ? 'text-amber-800 dark:text-amber-300' : 'text-brand'}`}>{usd(r.ventas_usd)}</span>
                             </div>
                             <div className="rounded-lg bg-slate-50 dark:bg-slate-800/60 px-2.5 py-1.5">
-                                <span className="text-[10px] font-bold uppercase text-slate-400 block">Cobros</span>
+                                <span className="text-xs font-bold uppercase text-slate-500 block">Cobros</span>
                                 <span className="font-bold text-emerald-600">{usd(r.cobros_usd)}</span>
                             </div>
                             <div className="rounded-lg bg-slate-50 dark:bg-slate-800/60 px-2.5 py-1.5">
-                                <span className="text-[10px] font-bold uppercase text-slate-400 block">Egresos</span>
+                                <span className="text-xs font-bold uppercase text-slate-500 block">Egresos</span>
                                 <span className="font-bold text-rose-600">{usd(r.egresos_usd)}</span>
                             </div>
                         </div>
                     </div>
-                ))}
+                    );
+                })}
                 {rows.length > 1 && (
                     <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-100/80 dark:bg-slate-800/70 p-3 flex items-center justify-between gap-2 text-xs font-black tabular-nums">
-                        <span className="text-slate-700 dark:text-slate-200">Total ({total.ventas} vtas)</span>
+                        <span className="text-slate-700 dark:text-slate-200">
+                            {hasPartialTotal ? 'Total parcial' : 'Total'} ({total.ventas} vtas)
+                        </span>
                         <span className="text-brand">{usd(total.ventas_usd)}</span>
                     </div>
                 )}
@@ -1091,7 +1215,7 @@ export function DaySummary({ rows, devices = [] }) {
             <div className="hidden sm:block rounded-xl border border-slate-200/75 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-x-auto">
                 <table className="w-full text-xs sm:text-[13px] tabular-nums">
                     <thead>
-                        <tr className="bg-slate-50/90 dark:bg-slate-800/60 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 text-left">
+                        <tr className="bg-slate-50/90 dark:bg-slate-800/60 text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 text-left">
                             <th className="px-3 py-2.5">Caja</th>
                             <th className="px-3 py-2.5 text-center">Ventas</th>
                             <th className="px-3 py-2.5 text-right">Vendido</th>
@@ -1100,23 +1224,48 @@ export function DaySummary({ rows, devices = [] }) {
                         </tr>
                     </thead>
                     <tbody>
-                        {rows.map((r, idx) => (
-                            <tr key={r.device_id || r.caja_letter || idx} className="border-t border-slate-100 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
-                                <td className="px-3 py-2.5 font-bold whitespace-nowrap">
-                                    <span className="inline-flex items-center gap-2">
-                                        <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${r.caja_abierta ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-600'}`} aria-hidden="true" />
+                        {rows.map((r, idx) => {
+                            const offline = isRowOffline(r);
+                            const matched = matchDevice(r);
+                            const lastTs = r.ultima_actividad || matched?.last_seen_at || null;
+                            const lastLabel = formatActivityStamp(lastTs, todayKey);
+                            const priorDayOpen = Boolean(r.caja_abierta && r.ultima_actividad && todayKey && dayKeyInTz(r.ultima_actividad) !== todayKey);
+                            return (
+                            <tr key={r.device_id || r.caja_letter || idx} className={`border-t border-slate-100 dark:border-slate-800 text-slate-700 dark:text-slate-200 transition-colors ${offline ? 'bg-amber-50/40 dark:bg-amber-950/15 hover:bg-amber-50/70 dark:hover:bg-amber-950/25' : 'hover:bg-slate-50/80 dark:hover:bg-slate-800/40'}`}>
+                                <td className="px-3 py-2.5">
+                                    <div className="flex items-center gap-2 flex-wrap font-bold">
+                                        <span className={`w-2 h-2 rounded-full shrink-0 ${r.caja_abierta ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-600'}`} aria-hidden="true" />
                                         <span>{resolveCajaName(r)}</span>
                                         {showSedeCol && r.sede_name && <span className="text-slate-400 font-medium">· {r.sede_name}</span>}
-                                    </span>
+                                        {offline && (
+                                            <span className="inline-flex items-center rounded-full bg-amber-100 dark:bg-amber-950/60 border border-amber-300/70 dark:border-amber-800 px-2 py-0.5 text-xs font-extrabold text-amber-800 dark:text-amber-300">
+                                                Sin señal
+                                            </span>
+                                        )}
+                                    </div>
+                                    <div className="text-xs text-slate-500 dark:text-slate-400 font-medium mt-0.5 flex items-center gap-2 flex-wrap">
+                                        <span>Últ. act.: {lastLabel}</span>
+                                        {priorDayOpen && (
+                                            <span className="text-emerald-700 dark:text-emerald-400 font-semibold">· Turno abierto (día anterior)</span>
+                                        )}
+                                    </div>
                                 </td>
-                                <td className="px-3 py-2.5 text-center font-semibold">{r.ventas ?? 0}</td>
-                                <td className="px-3 py-2.5 text-right font-semibold">{usd(r.ventas_usd)}</td>
+                                <td className={`px-3 py-2.5 text-center font-semibold ${offline ? 'text-amber-800 dark:text-amber-300' : ''}`}>
+                                    {r.ventas ?? 0}
+                                </td>
+                                <td className={`px-3 py-2.5 text-right font-semibold ${offline ? 'text-amber-800 dark:text-amber-300' : ''}`}>
+                                    {usd(r.ventas_usd)}
+                                    {offline && <span className="block text-xs font-normal text-amber-700 dark:text-amber-400">pendiente de señal</span>}
+                                </td>
                                 <td className="px-3 py-2.5 text-right text-slate-600 dark:text-slate-300">{usd(r.cobros_usd)}</td>
                                 <td className="px-3 py-2.5 text-right text-slate-600 dark:text-slate-300">{usd(r.egresos_usd)}</td>
                             </tr>
-                        ))}
+                            );
+                        })}
                         <tr className="bg-slate-50/80 dark:bg-slate-800/50 border-t border-slate-200 dark:border-slate-700 font-black text-slate-900 dark:text-white">
-                            <td className="px-3 py-2.5">Total</td>
+                            <td className="px-3 py-2.5">
+                                {hasPartialTotal ? 'Total (parcial)' : 'Total'}
+                            </td>
                             <td className="px-3 py-2.5 text-center">{total.ventas}</td>
                             <td className="px-3 py-2.5 text-right text-brand">{usd(total.ventas_usd)}</td>
                             <td className="px-3 py-2.5 text-right">{usd(total.cobros_usd)}</td>

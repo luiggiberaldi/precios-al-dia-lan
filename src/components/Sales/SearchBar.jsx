@@ -57,6 +57,7 @@ const SearchBar = forwardRef(function SearchBar({
     onQuickCreateProduct = null,
     onOpenCameraScan = null,
     canViewStock = true,
+    isSearchPending = false,
 }, ref) {
     const scrollContainerRef = useRef(null);
 
@@ -356,8 +357,8 @@ const SearchBar = forwardRef(function SearchBar({
                 </div>
             )}
 
-            {/* Sin coincidencias: atajo directo para crear producto (solo si el rol tiene permiso) */}
-            {typeof onQuickCreateProduct === 'function' && searchTerm.trim().length >= 2 && searchResults.length === 0 && !hierarchyPending && !weightPending && (
+            {/* Sin coincidencias: atajo directo para crear producto (solo cuando la consulta ya terminó y el rol tiene permiso) */}
+            {typeof onQuickCreateProduct === 'function' && !isSearchPending && searchTerm.trim().length >= 2 && searchResults.length === 0 && !hierarchyPending && !weightPending && (
                 <div className="absolute top-full mt-2 left-0 right-0 z-50 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-xl p-2.5">
                     <button
                         type="button"

@@ -16,6 +16,7 @@ export function useSalesKeyboard({
     showHoldsModal = false,
     showCashAdvanceModal = false,
     showEmployeeGoodsModal = false,
+    showQuickCreateModal = false,
     searchInputRef,
     setCartSelectedIndex,
     setShowClearCartConfirm,
@@ -49,7 +50,8 @@ export function useSalesKeyboard({
             if (
                 showCheckout || showReceipt || hierarchyPending || weightPending
                 || showClearCartConfirm || showCustomAmountModal || showRateConfig
-                || showDiscountModal || showHoldsModal || showCashAdvanceModal || showEmployeeGoodsModal
+                || showDiscountModal || showHoldsModal || showCashAdvanceModal
+                || showEmployeeGoodsModal || showQuickCreateModal
             ) {
                 return;
             }
@@ -188,7 +190,7 @@ export function useSalesKeyboard({
     }, [
         isActive, todayAperturaData, showCheckout, showReceipt, hierarchyPending, weightPending,
         showClearCartConfirm, showCustomAmountModal, showRateConfig, showKeyboardHelp,
-        showDiscountModal, showHoldsModal, showCashAdvanceModal, showEmployeeGoodsModal,
+        showDiscountModal, showHoldsModal, showCashAdvanceModal, showEmployeeGoodsModal, showQuickCreateModal,
         searchInputRef, setCartSelectedIndex, setShowClearCartConfirm,
         cartRef, setShowCheckout, cartSelectedIndex, updateQty, removeFromCart,
         onOpenCustomAmount, onOpenDiscount, onHoldCart, onOpenHolds, onOpenLastReceipt,

@@ -64,7 +64,7 @@ export default function TermsOverlay({ onAccept, isLicenseLoading = true, isPrem
 
     return (
         <div className="fixed inset-0 z-[9999] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-300">
-            <div className="w-full max-w-2xl bg-surface-100 border border-surface-200 dark:border-surface-700 rounded-[2rem] shadow-tone-lg overflow-hidden flex flex-col max-h-[85vh] animate-in zoom-in-95 duration-500">
+            <div className="w-full max-w-2xl bg-surface-100 dark:bg-slate-900 border border-surface-200 dark:border-slate-700 rounded-[2rem] shadow-tone-lg overflow-hidden flex flex-col max-h-[85vh] animate-in zoom-in-95 duration-500">
 
                 {step === 1 ? (
                     <>

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Wallet, X, Check } from 'lucide-react';
 
 /**
@@ -12,7 +12,22 @@ export default function AporteCajaModal({ isOpen, onClose, onConfirm, copEnabled
     const [motivo, setMotivo] = useState('');
     const [isSubmitting, setIsSubmitting] = useState(false);
 
+    useEffect(() => {
+        if (!isOpen) return undefined;
+        const onKeyDown = (e) => {
+            if (e.key === 'Escape' && !isSubmitting) {
+                e.preventDefault();
+                onClose?.();
+            }
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [isOpen, isSubmitting, onClose]);
+
     if (!isOpen) return null;
+
+    const totalIngresado = (parseFloat(usd) || 0) + (parseFloat(bs) || 0) + (copEnabled ? (parseFloat(cop) || 0) : 0);
+    const canSubmit = !isSubmitting && totalIngresado > 0 && motivo.trim().length > 0;
 
     const reset = () => {
         setUsd('');
@@ -95,8 +110,8 @@ export default function AporteCajaModal({ isOpen, onClose, onConfirm, copEnabled
                         </button>
                         <button
                             onClick={handleConfirm}
-                            disabled={isSubmitting}
-                            className="flex-[2] py-3 flex items-center justify-center gap-2 bg-emerald-500 hover:bg-emerald-600 text-white font-black text-sm rounded-xl active:scale-95 transition-all shadow-md shadow-emerald-500/20 disabled:opacity-60"
+                            disabled={!canSubmit}
+                            className="flex-[2] py-3 flex items-center justify-center gap-2 bg-emerald-500 hover:bg-emerald-600 text-white font-black text-sm rounded-xl active:scale-95 transition-all shadow-md shadow-emerald-500/20 disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                             <Check size={16} />
                             Registrar Aporte

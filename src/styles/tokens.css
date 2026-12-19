@@ -170,18 +170,11 @@
   --border:            oklch(0.28 0.015 85);   /* #383633 */
   --border-strong:     oklch(0.38 0.018 85);
 
-  /* RGB overrides para dark (invierte la escala surface) */
-  --color-surface-50:  26 25 23;       /* bg dark */
-  --color-surface-100: 45 43 40;       /* surface dark */
-  --color-surface-200: 34 33 31;       /* surface-2 dark */
-  --color-surface-300: 56 54 51;       /* border dark */
-  --color-surface-400: 172 169 163;    /* text-muted dark (AA) */
-  --color-surface-500: 148 145 139;
-  --color-surface-600: 90 88 84;
-  --color-surface-700: 242 240 236;    /* text dark (invertido) */
-  --color-surface-800: 230 228 224;
-  --color-surface-900: 250 249 246;
-  --color-surface-950: 252 251 248;
+  /* NOTA P0 (2026-12-19): NO invertir --color-surface-50..950 aquí.
+     tailwind.config.js mapea slate-* y surface-* a estas variables y toda la app
+     usa dark:bg-slate-900 / dark:bg-slate-950 / dark:text-white esperando la escala
+     estándar de Tailwind (50 = claro → 950 = oscuro). Invertirlas volvía blancas
+     las tarjetas dark:bg-slate-900 sobre texto dark:text-white. */
 
   --color-primary-500: 28 226 238;     /* #1ce2ee cian brillante dark */
   --color-primary-600: 20 200 210;
@@ -213,9 +206,6 @@
     --text: oklch(0.94 0.010 85);
     --text-muted: oklch(0.68 0.015 85);
     --border: oklch(0.28 0.015 85);
-    --color-surface-50: 26 25 23;
-    --color-surface-100: 45 43 40;
-    --color-surface-700: 242 240 236;
     --color-primary-500: 28 226 238;
   }
 }

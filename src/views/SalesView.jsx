@@ -16,7 +16,7 @@ import { ShoppingCart, X, DollarSign, CheckCircle2, Trash2, ShoppingBag, MoreHor
 import { useCart } from '../context/CartContext';
 import { useProductContext } from '../context/ProductContext';
 import { isGranelProduct, parseCartQuantity, adjustStockValue, parseEan13ScaleBarcode, calculateItemStockDeduction } from '../utils/granel'; // GRANEL-001
-import { deriveCartFields, resyncCartItems, cartLineName } from '../utils/cartSync'; // SYNC-CESTA-001
+import { deriveCartFields, resyncCartItems, cartLineName, isSyntheticCartLine } from '../utils/cartSync'; // SYNC-CESTA-001
 import { buildCashAdvanceProduct } from '../utils/cashAdvance';
 
 // Components
@@ -188,13 +188,14 @@ export default function SalesView({ triggerHaptic, isActive }) {
 
     useEffect(() => {
         if (!actionsMenuOpen) return undefined;
-        const onDocClick = (e) => {
-            if (actionsMenuRef.current && !actionsMenuRef.current.contains(e.target)) {
+        const onKeyDown = (e) => {
+            if (e.key === 'Escape') {
+                e.preventDefault();
                 setActionsMenuOpen(false);
             }
         };
-        document.addEventListener('mousedown', onDocClick);
-        return () => document.removeEventListener('mousedown', onDocClick);
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
     }, [actionsMenuOpen]);
 
     const lastClosedShift = useMemo(() => {
@@ -368,6 +369,7 @@ export default function SalesView({ triggerHaptic, isActive }) {
         setPendingCarts(newHolds);
         setCart([]);
         setDiscount({ type: 'percentage', value: 0 });
+        setSelectedCustomerId('');
         setCartSelectedIndex(-1);
         playHold();
         showToast(nota.trim() ? `Venta "${nota.trim()}" guardada en espera` : `Venta guardada en espera`, 'success');
@@ -397,26 +399,51 @@ export default function SalesView({ triggerHaptic, isActive }) {
 
         const itemsActualizados = [];
         const reportesCambio = [];
+        const productsById = new Map(products.map(p => [String(p?.id), p]));
 
-        for (const item of hold.items) {
-            // Buscamos el producto en el catálogo cargado en memoria
-            const prodActual = products.find(p => p.id === item.id);
+        for (const item of (hold.items || [])) {
+            // Líneas sintéticas (Venta Libre / Avance de efectivo): no viven en catálogo, se preservan tal cual.
+            if (isSyntheticCartLine(item)) {
+                itemsActualizados.push({ ...item });
+                continue;
+            }
+
+            // Buscamos el producto base en el catálogo (soporta presentaciones con _originalId)
+            const baseId = String(item._originalId || item.id);
+            const prodActual = productsById.get(baseId);
             if (!prodActual) {
                 reportesCambio.push(`❌ ${item.name} ya no existe en el catálogo.`);
                 continue;
             }
 
-            // Validar cambio de precio
-            const precioSnapshot = item.priceUsd;
-            const precioActual = prodActual.priceUsd || prodActual.precio || 0;
+            // Derivar precio y campos vigentes respetando la presentación exacta (unidad / paquete / bulto)
+            const targetModeOrLevel = item._presentationId || item._mode;
+            const fresh = deriveCartFields(prodActual, targetModeOrLevel, item._unitsPerPackage, { tasaCop, effectiveRate });
+            const precioSnapshot = Number(item.priceUsd) || 0;
+            const precioActual = Number(fresh.priceUsd) || 0;
             if (Math.abs(precioSnapshot - precioActual) > 0.01) {
                 reportesCambio.push(`💰 ${item.name}: $${precioSnapshot.toFixed(2)} -> $${precioActual.toFixed(2)}`);
             }
 
-            itemsActualizados.push({
+            const matchedPres = item._presentationId && Array.isArray(prodActual.presentations)
+                ? prodActual.presentations.find(l => l.id === item._presentationId)
+                : null;
+            const nextName = cartLineName(prodActual.name, matchedPres || item._mode);
+
+            const restoredItem = {
                 ...item,
-                priceUsd: precioActual
-            });
+                ...fresh,
+                name: nextName || item.name,
+            };
+            if (restoredItem._productMissing) delete restoredItem._productMissing;
+            itemsActualizados.push(restoredItem);
+        }
+
+        // Nunca borrar una espera ni contaminar la cesta vacía si no quedó ninguna línea válida
+        if (itemsActualizados.length === 0) {
+            playError();
+            showToast('No se pudo recuperar ningún artículo de esta espera. Se conservó en la lista.', 'warning');
+            return;
         }
 
         // Validar cambio de tasa
@@ -426,12 +453,11 @@ export default function SalesView({ triggerHaptic, isActive }) {
         }
 
         const finalizeRestore = async () => {
+            if (itemsActualizados.length === 0) return;
             setCart(itemsActualizados);
-            setDiscount(hold.discount);
-            if (hold.cliente && hold.cliente.id) {
-                setSelectedCustomerId(hold.cliente.id);
-            }
-            
+            setDiscount(hold.discount && hold.discount.value > 0 ? hold.discount : { type: 'percentage', value: 0 });
+            setSelectedCustomerId(hold.cliente?.id || '');
+
             // Eliminar de espera bajo lock para no pisar esperas de otras cajas
             const newHolds = await withLock('pos_write_lock', async () => {
                 const current = await storageService.getItem('bodega_pending_holds_v1', []);
@@ -441,6 +467,7 @@ export default function SalesView({ triggerHaptic, isActive }) {
             });
             setPendingCarts(newHolds);
             setShowHoldsModal(false);
+            setHoldAlertData(null);
             playHold();
             showToast('Venta cargada en cesta', 'success');
         };
@@ -1082,7 +1109,7 @@ export default function SalesView({ triggerHaptic, isActive }) {
         }
     };
 
-    const handleAddCustomAmount = (amount, currency) => {
+    const handleAddCustomAmount = (amount, currency, concept = '') => {
         let amountUsd = 0;
         let exactBsToStore = null;
 
@@ -1101,9 +1128,10 @@ export default function SalesView({ triggerHaptic, isActive }) {
 
         if (amountUsd <= 0) return;
 
+        const cleanConcept = String(concept || '').trim();
         const customProduct = {
             id: `custom_${Date.now()}`,
-            name: 'Venta Libre',
+            name: cleanConcept ? `Venta Libre: ${cleanConcept}` : 'Venta Libre',
             priceUsdt: amountUsd, // Usamos priceUsdt para que la validación temprana lo acepte
             exactBs: exactBsToStore, // Monto exacto original en Bs, o null si debe flotar
             costBs: 0,
@@ -1140,6 +1168,7 @@ export default function SalesView({ triggerHaptic, isActive }) {
         todayAperturaData, showCheckout, showReceipt, hierarchyPending, weightPending,
         showClearCartConfirm, showCustomAmountModal, showRateConfig, showKeyboardHelp,
         showDiscountModal, showHoldsModal, showCashAdvanceModal, showEmployeeGoodsModal,
+        showQuickCreateModal: quickCreateQuery !== null,
         searchInputRef, setCartSelectedIndex,
         setShowClearCartConfirm: (open) => { if (open) handleRequestClearCart(); else setShowClearCartConfirm(false); },
         cartRef, setShowCheckout: canSell ? setShowCheckout : () => {}, cartSelectedIndex, updateQty, removeFromCart,
@@ -1232,6 +1261,7 @@ export default function SalesView({ triggerHaptic, isActive }) {
                                         onKeyDown={handleSearchKeyDown}
                                         onPasteBarcode={handlePasteBarcode}
                                         searchResults={searchResults}
+                                        isSearchPending={searchTerm !== deferredSearchTerm}
                                         selectedIndex={selectedIndex} setSelectedIndex={setSelectedIndex}
                                         posSearchViewMode={posSearchViewMode}
                                         canViewStock={canViewStock}
@@ -1269,10 +1299,19 @@ export default function SalesView({ triggerHaptic, isActive }) {
                                         </button>
 
                                         {actionsMenuOpen && (
-                                            <div
-                                                data-testid="pos-actions-menu"
-                                                className="absolute right-0 top-full mt-2 w-56 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl p-1.5 z-50 animate-in fade-in slide-in-from-top-1 duration-150 space-y-1"
-                                            >
+                                            <>
+                                                <div
+                                                    className="fixed inset-0 z-40"
+                                                    aria-hidden="true"
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        setActionsMenuOpen(false);
+                                                    }}
+                                                />
+                                                <div
+                                                    data-testid="pos-actions-menu"
+                                                    className="absolute right-0 top-full mt-2 w-56 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl p-1.5 z-50 animate-in fade-in slide-in-from-top-1 duration-150 space-y-1"
+                                                >
                                                 {canEditProducts && (
                                                     <button
                                                         type="button"
@@ -1373,6 +1412,7 @@ export default function SalesView({ triggerHaptic, isActive }) {
                                                     </button>
                                                 )}
                                             </div>
+                                            </>
                                         )}
                                     </div>
                                 )}
@@ -1638,20 +1678,21 @@ export default function SalesView({ triggerHaptic, isActive }) {
             {showCustomAmountModal && (
                 <CustomAmountModal
                     onClose={() => setShowCustomAmountModal(false)}
-                    onConfirm={(amount, currency) => {
+                    onConfirm={(amount, currency, concept) => {
                         if (needsFreeAmountApproval) {
                             const formatted = currency === 'USD'
                                 ? `$${Number(amount || 0).toFixed(2)}`
                                 : `${Number(amount || 0).toLocaleString('es-VE')} ${currency || 'Bs'}`;
+                            const conceptLabel = String(concept || '').trim();
                             requestActionApproval({
                                 permission: PERMISSIONS.SALES_FREE_AMOUNT,
                                 actionLabel: 'agregar venta libre',
-                                summary: `Venta libre por ${formatted}`,
-                                onConfirm: () => handleAddCustomAmount(amount, currency),
+                                summary: conceptLabel ? `Venta libre (${conceptLabel}) por ${formatted}` : `Venta libre por ${formatted}`,
+                                onConfirm: () => handleAddCustomAmount(amount, currency, concept),
                             });
                             return;
                         }
-                        handleAddCustomAmount(amount, currency);
+                        handleAddCustomAmount(amount, currency, concept);
                     }}
                     effectiveRate={effectiveRate}
                     triggerHaptic={triggerHaptic}
@@ -1791,6 +1832,7 @@ export default function SalesView({ triggerHaptic, isActive }) {
                     }}
                     onClose={() => setShowDiscountModal(false)}
                     cartSubtotalUsd={cartSubtotalUsd}
+                    cartSubtotalBs={cartSubtotalBs}
                     effectiveRate={effectiveRate}
                     tasaCop={tasaCop}
                     copEnabled={copEnabled}

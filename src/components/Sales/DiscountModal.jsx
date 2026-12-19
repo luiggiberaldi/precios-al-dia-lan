@@ -1,13 +1,14 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { X, Percent, DollarSign, Calculator } from 'lucide-react';
 import { formatCop, formatBs } from '../../utils/calculatorUtils';
-import { round2, mulR } from '../../utils/dinero';
+import { round2, mulR, subR } from '../../utils/dinero';
 
 export default function DiscountModal({
     currentDiscount,
     onApply,
     onClose,
     cartSubtotalUsd,
+    cartSubtotalBs = null,
     effectiveRate,
     tasaCop,
     copEnabled,
@@ -15,6 +16,7 @@ export default function DiscountModal({
 }) {
     const [type, setType] = useState(currentDiscount?.type || 'percentage');
     const [value, setValue] = useState(currentDiscount?.value ? currentDiscount.value.toString() : '');
+    const [pctCappedNotice, setPctCappedNotice] = useState(false);
     const inputRef = useRef(null);
 
     useEffect(() => {
@@ -24,13 +26,25 @@ export default function DiscountModal({
         return () => clearTimeout(id);
     }, []);
 
-    const numValue = parseFloat(value) || 0;
+    useEffect(() => {
+        const onKeyDown = (e) => {
+            if (e.key === 'Escape') {
+                e.preventDefault();
+                onClose?.();
+            }
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [onClose]);
 
-    // Calculate real preview
+    const numValue = Math.max(0, parseFloat(value) || 0);
+    const effectivePct = type === 'percentage' ? Math.min(100, numValue) : 0;
+    const exceedsSubtotal = type === 'fixed' && numValue > cartSubtotalUsd && cartSubtotalUsd > 0;
+
+    // Paridad exacta con FinancialEngine.buildCartTotals (evita discrepancias de Bs 0,01)
     let discountAmountUsd = 0;
     if (type === 'percentage') {
-        // FIN-016-pattern: mulR + round2 para preview consistente con FinancialEngine.
-        discountAmountUsd = mulR(cartSubtotalUsd, round2(numValue / 100));
+        discountAmountUsd = round2((cartSubtotalUsd * effectivePct) / 100);
     } else {
         discountAmountUsd = round2(numValue);
     }
@@ -40,16 +54,20 @@ export default function DiscountModal({
         discountAmountUsd = cartSubtotalUsd;
     }
 
-    const newTotalUsd = round2(cartSubtotalUsd - discountAmountUsd);
-    // FIN-016-pattern: mulR para conversión a Bs.
-    const newTotalBs = mulR(newTotalUsd, effectiveRate);
+    const newTotalUsd = round2(Math.max(0, subR(cartSubtotalUsd, discountAmountUsd)));
+    const effectiveSubtotalBs = cartSubtotalBs != null ? cartSubtotalBs : mulR(cartSubtotalUsd, effectiveRate);
+    const discountAmountBs = mulR(discountAmountUsd, effectiveRate);
+    const newTotalBs = round2(Math.max(0, subR(effectiveSubtotalBs, discountAmountBs)));
 
     // FIN-031: `formatBs` antes estaba shadowed localmente, pisando el import.
     //   Usamos directamente el import de calculatorUtils (mismo Intl.NumberFormat).
 
     const handleSubmit = (e) => {
         e.preventDefault();
-        onApply({ type, value: numValue });
+        const cappedValue = type === 'percentage'
+            ? effectivePct
+            : Math.min(round2(numValue), round2(cartSubtotalUsd));
+        onApply({ type, value: cappedValue });
     };
 
     const handleClear = () => {
@@ -80,14 +98,14 @@ export default function DiscountModal({
                     <div className="flex bg-slate-100 dark:bg-slate-950 p-1.5 rounded-2xl shadow-inner">
                         <button
                             type="button"
-                            onClick={() => { setType('percentage'); setValue(''); inputRef.current?.focus(); }}
+                            onClick={() => { setType('percentage'); setValue(''); setPctCappedNotice(false); inputRef.current?.focus(); }}
                             className={`flex flex-1 items-center justify-center gap-2 py-2.5 text-sm font-bold rounded-xl transition-all duration-300 ${type === 'percentage' ? 'bg-white dark:bg-slate-900 shadow-sm text-brand-dark dark:text-brand scale-100 ring-1 ring-slate-900/5 dark:ring-white/10' : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 scale-95 hover:scale-100'}`}
                         >
                             <Percent size={16} /> Porcentaje
                         </button>
                         <button
                             type="button"
-                            onClick={() => { setType('fixed'); setValue(''); inputRef.current?.focus(); }}
+                            onClick={() => { setType('fixed'); setValue(''); setPctCappedNotice(false); inputRef.current?.focus(); }}
                             className={`flex flex-1 items-center justify-center gap-2 py-2.5 text-sm font-bold rounded-xl transition-all duration-300 ${type === 'fixed' ? 'bg-white dark:bg-slate-900 shadow-sm text-emerald-600 dark:text-emerald-400 scale-100 ring-1 ring-slate-900/5 dark:ring-white/10' : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 scale-95 hover:scale-100'}`}
                         >
                             <DollarSign size={16} /> Monto (USD)
@@ -112,9 +130,13 @@ export default function DiscountModal({
                                 min="0"
                                 value={value}
                                 onChange={(e) => {
-                                    // Limite heurístico
                                     let val = e.target.value;
-                                    if (type === 'percentage' && parseFloat(val) > 100) val = '100';
+                                    if (type === 'percentage' && parseFloat(val) > 100) {
+                                        val = '100';
+                                        setPctCappedNotice(true);
+                                    } else {
+                                        setPctCappedNotice(false);
+                                    }
                                     setValue(val);
                                 }}
                                 className="w-full bg-white dark:bg-slate-950 border-2 border-slate-200 dark:border-slate-800 rounded-2xl py-4 pl-12 pr-4 text-2xl font-black text-slate-800 dark:text-white placeholder:text-slate-300 dark:placeholder:text-slate-700 focus:outline-none focus:ring-4 focus:ring-brand/20 focus:border-brand transition-all text-center"
@@ -122,6 +144,16 @@ export default function DiscountModal({
                                 autoFocus
                             />
                         </div>
+                        {pctCappedNotice && (
+                            <p className="mt-2 text-xs font-bold text-amber-600 dark:text-amber-400 text-center">
+                                Tope máximo: 100% del subtotal.
+                            </p>
+                        )}
+                        {exceedsSubtotal && (
+                            <p className="mt-2 text-xs font-bold text-amber-600 dark:text-amber-400 text-center">
+                                Se aplicará hasta el tope del subtotal (${cartSubtotalUsd.toFixed(2)}).
+                            </p>
+                        )}
                     </div>
 
                     {/* Preview Area */}

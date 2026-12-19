@@ -6,7 +6,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
-import { QrCode, RefreshCw, Download, Upload, Wifi, Loader2, CheckCircle2, KeyRound, Smartphone, Globe, Copy, ShieldCheck, AlertTriangle, ClipboardPaste, MessageCircle, Tag } from 'lucide-react';
+import { QrCode, RefreshCw, Download, Upload, Wifi, Loader2, CheckCircle2, KeyRound, Smartphone, Globe, Copy, ShieldCheck, AlertTriangle, ClipboardPaste, MessageCircle, Tag, Clock } from 'lucide-react';
 import { NubeModal, ConfirmModal, PinInput } from '../nube/NubeTeamUI';
 import { NubeError } from '../nube/NubeScreens';
 import { getNubeLicense, setNubeLicense } from '../nube/nubeLicense';
@@ -61,10 +61,52 @@ function previewLicenseToken(rawInput) {
     }
 }
 
-export default function LanPairingModal({ client, accountId, initialTab = 'conectar', isLicenseSuspended = false, onRestored, onLicenseApplied, onClose }) {
-    const suspendedNow = Boolean(isLicenseSuspended || getNubeLicense()?.status === 'suspended');
+function formatRelativeSync(iso) {
+    if (!iso) return { text: 'Aún sin envíos confirmados', stale: true };
+    const ms = Date.parse(iso);
+    if (Number.isNaN(ms)) return { text: 'Fecha desconocida', stale: true };
+    const diffSec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+    const exact = new Date(ms).toLocaleString('es-VE', { dateStyle: 'short', timeStyle: 'short' });
+    let rel;
+    if (diffSec < 60) rel = 'hace menos de 1 min';
+    else if (diffSec < 3600) rel = `hace ${Math.floor(diffSec / 60)} min`;
+    else if (diffSec < 86400) rel = `hace ${Math.floor(diffSec / 3600)} h`;
+    else rel = `hace ${Math.floor(diffSec / 86400)} d`;
+    return { text: `${rel} (${exact})`, stale: diffSec > 15 * 60 };
+}
+
+function summarizeLanSnapshot(snap) {
+    if (!snap || typeof snap !== 'object') return null;
+    const rawDate = snap.exportedAt || snap.createdAt || snap.timestamp || null;
+    let dateLabel = null;
+    if (rawDate) {
+        const d = new Date(rawDate);
+        if (!Number.isNaN(d.getTime())) {
+            dateLabel = d.toLocaleString('es-VE', { dateStyle: 'medium', timeStyle: 'short' });
+        }
+    }
+    const tables = snap.tables && typeof snap.tables === 'object' ? snap.tables : null;
+    const bizName = tables?.['public.accounts']?.[0]?.name || snap.accountName || snap.businessName || null;
+    const parts = [];
+    if (tables) {
+        const sales = Array.isArray(tables['public.sales']) ? tables['public.sales'].length : 0;
+        const members = Array.isArray(tables['public.account_members']) ? tables['public.account_members'].length : 0;
+        const devices = Array.isArray(tables['public.account_devices']) ? tables['public.account_devices'].length : 0;
+        const records = Array.isArray(tables['public.account_records']) ? tables['public.account_records'].length : 0;
+        if (records) parts.push(`${records} registro(s)`);
+        if (sales) parts.push(`${sales} venta(s)`);
+        if (devices) parts.push(`${devices} equipo(s)`);
+        if (members) parts.push(`${members} empleado(s)`);
+    }
+    return { dateLabel, bizName, summary: parts.length ? parts.join(', ') : null };
+}
+
+export default function LanPairingModal({ client, accountId, initialTab = 'conectar', license = null, cajasCount = null, isLicenseSuspended = false, onRestored, onLicenseApplied, onClose }) {
+    const effectiveLicense = license || getNubeLicense();
+    const suspendedNow = Boolean(isLicenseSuspended || effectiveLicense?.status === 'suspended');
     const [tab, setTab] = useState(initialTab || 'conectar'); // conectar | internet | respaldo | licencia
     const [info, setInfo] = useState(null);
+    const [pairingSecondsLeft, setPairingSecondsLeft] = useState(null);
     const [selectedUrl, setSelectedUrl] = useState('');
     const [qrDataUrl, setQrDataUrl] = useState('');
     const [supervisorQrUrl, setSupervisorQrUrl] = useState('');
@@ -210,6 +252,22 @@ export default function LanPairingModal({ client, accountId, initialTab = 'conec
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
+    useEffect(() => {
+        if (!info?.expiresAt) {
+            setPairingSecondsLeft(null);
+            return undefined;
+        }
+        const expMs = Date.parse(info.expiresAt);
+        if (Number.isNaN(expMs)) {
+            setPairingSecondsLeft(null);
+            return undefined;
+        }
+        const tick = () => setPairingSecondsLeft(Math.max(0, Math.ceil((expMs - Date.now()) / 1000)));
+        tick();
+        const timer = setInterval(tick, 1000);
+        return () => clearInterval(timer);
+    }, [info?.expiresAt]);
+
     const cloudSupervisorLink = bridgeStatus?.enabled && bridgeStatus?.supervisorCode && envCloud.webUrl
         ? buildCloudSupervisorUrl(envCloud.webUrl, bridgeStatus.supervisorCode, { install: true })
         : '';
@@ -257,22 +315,32 @@ export default function LanPairingModal({ client, accountId, initialTab = 'conec
         }
     };
 
-    const handleRestoreFile = (file) => {
+    const handleRestoreFile = async (file) => {
         if (!file) return;
-        setError(null);
-        setStatusMsg(null);
-        setPendingRestoreFile(file);
-    };
-
-    const confirmRestoreFile = async () => {
-        const file = pendingRestoreFile;
-        setPendingRestoreFile(null);
-        if (!file) return;
-        setBusy(true);
         setError(null);
         setStatusMsg(null);
         try {
             const snap = JSON.parse(await file.text());
+            if (!snap || typeof snap !== 'object') {
+                setError('El archivo elegido no es un respaldo válido de Caja Principal.');
+                return;
+            }
+            const meta = summarizeLanSnapshot(snap);
+            setPendingRestoreFile({ file, snap, meta });
+        } catch {
+            setError('No se pudo leer el archivo JSON. Verifica que sea un respaldo válido.');
+        }
+    };
+
+    const confirmRestoreFile = async () => {
+        const pending = pendingRestoreFile;
+        setPendingRestoreFile(null);
+        if (!pending) return;
+        setBusy(true);
+        setError(null);
+        setStatusMsg(null);
+        try {
+            const snap = pending.snap || JSON.parse(await pending.file.text());
             await client.lan.restoreSnapshot(snap);
             setStatusMsg('Respaldo restaurado y verificado. Todas las cajas verán los datos al reconectar.');
             onRestored?.();
@@ -476,9 +544,23 @@ export default function LanPairingModal({ client, accountId, initialTab = 'conec
                     </div>
                 ) : info ? (
                     <div className="space-y-3">
+                        {effectiveLicense && typeof cajasCount === 'number' && cajasCount >= Math.max(1, Number(effectiveLicense.max_cajas) || 1) && (
+                            <div
+                                role="note"
+                                data-testid="lan-pairing-limit-notice"
+                                className="rounded-xl border border-amber-300/80 dark:border-amber-800/70 bg-amber-50 dark:bg-amber-950/35 px-3 py-2.5 text-xs text-amber-900 dark:text-amber-200 flex items-start gap-2 leading-relaxed"
+                            >
+                                <AlertTriangle size={15} className="shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+                                <span>
+                                    <strong>Límite de cajas alcanzado ({cajasCount} de {effectiveLicense.max_cajas}):</strong>{' '}
+                                    puedes usar este código para <strong>reconectar una caja ya registrada</strong> o vincular un equipo de <strong>solo consulta</strong>. Para añadir una caja nueva, expulsa una existente o amplía tu licencia en la pestaña{' '}
+                                    <button type="button" onClick={() => setTab('licencia')} className="underline font-black cursor-pointer">Licencia</button>.
+                                </span>
+                            </div>
+                        )}
                         <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/50 p-3 space-y-3">
                             <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                                Para conectar otra <strong>Caja PC</strong>, escanea el QR o copia la dirección de red y el código de 6 dígitos (dura 10 minutos):
+                                Para conectar otra <strong>Caja PC</strong>, escanea el QR o copia la dirección de red y el código de 6 dígitos (dura 10 minutos; al cerrar y reabrir se emite uno nuevo):
                             </p>
 
                             <div className="flex flex-col sm:flex-row items-center gap-3">
@@ -487,12 +569,29 @@ export default function LanPairingModal({ client, accountId, initialTab = 'conec
                                         <div className="rounded-2xl border border-slate-200 bg-white p-2">
                                             <img src={qrDataUrl} alt="QR de conexión LAN" className="w-32 h-32 block" style={{ imageRendering: 'pixelated' }} />
                                         </div>
-                                        <span className="text-[10px] font-bold text-slate-400">QR Caja PC</span>
+                                        <span className="text-xs font-bold text-slate-500">QR Caja PC</span>
                                     </div>
                                 )}
 
                                 <div className="w-full flex-1 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 p-3 text-center space-y-2">
-                                    <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">Código temporal</p>
+                                    <div className="flex items-center justify-between gap-2">
+                                        <p className="text-xs font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">Código temporal</p>
+                                        {pairingSecondsLeft !== null && (
+                                            <span
+                                                data-testid="lan-pairing-countdown"
+                                                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-mono font-bold tabular-nums ${
+                                                    pairingSecondsLeft === 0
+                                                        ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300'
+                                                        : 'bg-brand/10 text-brand'
+                                                }`}
+                                            >
+                                                <Clock size={11} aria-hidden="true" />
+                                                {pairingSecondsLeft === 0
+                                                    ? 'Vencido'
+                                                    : `${Math.floor(pairingSecondsLeft / 60)}:${String(pairingSecondsLeft % 60).padStart(2, '0')}`}
+                                            </span>
+                                        )}
+                                    </div>
                                     <div className="flex items-center justify-center gap-2">
                                         <span className="text-3xl font-black tracking-[0.22em] text-brand font-mono select-all" data-testid="lan-pairing-code">
                                             {info.code}
@@ -785,20 +884,41 @@ export default function LanPairingModal({ client, accountId, initialTab = 'conec
                     <p className="text-xs text-slate-500 leading-relaxed">
                         Activa el puente para ver ventas y editar precios, mercancía o tasa desde <strong>Android, iOS o Windows</strong> fuera del local con internet.
                     </p>
-                    {bridgeStatus?.enabled ? (
-                        <div className="rounded-2xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900 p-3 space-y-2">
-                            <div className="flex items-center justify-between">
-                                <span className="text-xs font-black text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
+                    {bridgeStatus?.enabled ? (() => {
+                        const syncMeta = formatRelativeSync(bridgeStatus.lastSyncAt);
+                        return (
+                        <div className="rounded-2xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900 p-3 space-y-2.5">
+                            <div className="flex items-center justify-between gap-2 flex-wrap">
+                                <span className="text-xs font-black text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
                                     <Globe size={14} /> Puente activo
                                 </span>
-                                {bridgeStatus.lastSyncAt && (
-                                    <span className="text-[10px] text-emerald-600">
-                                        Último envío: {new Date(bridgeStatus.lastSyncAt).toLocaleTimeString('es-VE')}
+                                {syncMeta.stale && !bridgeStatus.lastError && (
+                                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 dark:bg-amber-950/60 border border-amber-300/70 dark:border-amber-800 px-2 py-0.5 text-xs font-extrabold text-amber-800 dark:text-amber-300">
+                                        Sin envíos recientes
                                     </span>
                                 )}
                             </div>
+                            <div
+                                data-testid="lan-bridge-sync-freshness"
+                                className={`rounded-xl px-3 py-2 text-xs font-bold flex items-center gap-2 ${
+                                    bridgeStatus.lastError
+                                        ? 'bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300'
+                                        : syncMeta.stale
+                                            ? 'bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200'
+                                            : 'bg-white/80 dark:bg-slate-900/60 border border-emerald-200/80 dark:border-emerald-800/60 text-emerald-800 dark:text-emerald-200'
+                                }`}
+                            >
+                                <Clock size={14} className="shrink-0" aria-hidden="true" />
+                                <span>Último envío: {syncMeta.text}</span>
+                            </div>
+                            {bridgeStatus.lastError && (
+                                <p role="alert" className="rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 px-3 py-2 text-xs text-rose-700 dark:text-rose-300 font-bold flex items-start gap-2">
+                                    <AlertTriangle size={14} className="shrink-0 mt-0.5" aria-hidden="true" />
+                                    <span>{bridgeStatus.lastError}</span>
+                                </p>
+                            )}
                             <div className="text-center py-1">
-                                <p className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1">Código del negocio</p>
+                                <p className="text-xs font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Código del negocio</p>
                                 <button
                                     type="button"
                                     data-testid="lan-bridge-code"
@@ -811,7 +931,7 @@ export default function LanPairingModal({ client, accountId, initialTab = 'conec
                                         ? <CheckCircle2 size={18} className="text-emerald-600 shrink-0" />
                                         : <Copy size={18} className="text-slate-400 shrink-0" />}
                                 </button>
-                                <p className="text-[10px] font-bold mt-1 text-emerald-700 dark:text-emerald-300">
+                                <p className="text-xs font-bold mt-1 text-emerald-700 dark:text-emerald-300">
                                     {copiedKey === 'bridge-code' ? '¡Código copiado!' : 'Toca para copiar'}
                                 </p>
                             </div>
@@ -828,7 +948,7 @@ export default function LanPairingModal({ client, accountId, initialTab = 'conec
                                             />
                                         </div>
                                     )}
-                                    <p className="text-[11px] font-bold text-slate-600 dark:text-slate-300 text-center">
+                                    <p className="text-xs font-bold text-slate-600 dark:text-slate-300 text-center">
                                         Escanea desde tu celular en cualquier red (4G / Wi-Fi)
                                     </p>
                                     <button
@@ -836,21 +956,20 @@ export default function LanPairingModal({ client, accountId, initialTab = 'conec
                                         data-testid="lan-bridge-url"
                                         onClick={() => copyText('bridge-url', cloudSupervisorLink, 'Enlace copiado al portapapeles.')}
                                         title="Toca para copiar enlace"
-                                        className="w-full text-[11px] font-mono text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg px-2.5 py-1.5 break-all text-center cursor-pointer transition-colors"
+                                        className="w-full text-xs font-mono text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg px-2.5 py-1.5 break-all text-center cursor-pointer transition-colors"
                                     >
                                         {cloudSupervisorLink}
                                     </button>
                                     <button
                                         type="button"
                                         onClick={() => copyText('bridge-url', cloudSupervisorLink, 'Enlace copiado al portapapeles.')}
-                                        className="w-full rounded-xl border border-emerald-200 dark:border-emerald-800 py-1.5 text-xs font-bold text-emerald-700 dark:text-emerald-300 flex items-center justify-center gap-1.5 cursor-pointer"
+                                        className="w-full rounded-xl border border-emerald-200 dark:border-emerald-800 py-2 text-xs font-bold text-emerald-700 dark:text-emerald-300 flex items-center justify-center gap-1.5 cursor-pointer"
                                     >
                                         {copiedKey === 'bridge-url' ? <CheckCircle2 size={13} /> : <Copy size={13} />}
                                         {copiedKey === 'bridge-url' ? '¡Enlace copiado!' : 'Copiar enlace'}
                                     </button>
                                 </div>
                             )}
-                            {bridgeStatus.lastError && <p className="text-xs text-red-600 font-bold">{bridgeStatus.lastError}</p>}
                             <div className="flex gap-2">
                                 <button
                                     type="button"
@@ -863,7 +982,7 @@ export default function LanPairingModal({ client, accountId, initialTab = 'conec
                                             setStatusMsg('Actualizado con internet.');
                                         } catch (e) { setError(e?.message); } finally { setBusy(false); }
                                     }}
-                                    className="flex-1 rounded-xl bg-brand text-white py-2 text-xs font-black"
+                                    className="flex-1 rounded-xl bg-brand hover:bg-brand-dark text-white py-2.5 text-xs font-black cursor-pointer transition-colors"
                                 >
                                     Actualizar ahora
                                 </button>
@@ -875,16 +994,20 @@ export default function LanPairingModal({ client, accountId, initialTab = 'conec
                                         try {
                                             const r = await client.lan.disableBridge();
                                             setBridgeStatus(r.status);
-                                            setStatusMsg('Puente pausado.');
+                                            setStatusMsg('Puente pausado. Tus cajas en red local siguen trabajando normalmente.');
                                         } catch (e) { setError(e?.message); } finally { setBusy(false); }
                                     }}
-                                    className="rounded-xl border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs font-bold text-slate-600 dark:text-slate-300"
+                                    className="rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2.5 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer"
                                 >
                                     Pausar
                                 </button>
                             </div>
+                            <p className="text-xs text-slate-600 dark:text-slate-300 leading-snug">
+                                <strong>Pausar</strong> solo detiene el envío por internet al Supervisor remoto; tus cajas en red local siguen trabajando y no se borra ningún dato.
+                            </p>
                         </div>
-                    ) : (
+                        );
+                    })() : (
                         <form
                             onSubmit={async (e) => {
                                 e.preventDefault();
@@ -979,14 +1102,27 @@ export default function LanPairingModal({ client, accountId, initialTab = 'conec
                             }}
                         />
                     </label>
-                    <p className="flex items-start gap-1.5 text-[11px] text-slate-400 dark:text-slate-500 leading-snug">
-                        <AlertTriangle size={13} className="shrink-0 mt-0.5 text-amber-500" aria-hidden="true" />
-                        <span>Restaurar reemplaza los datos actuales de la Caja Principal por los del archivo elegido.</span>
-                    </p>
+                    <div className="rounded-xl border border-amber-300/80 dark:border-amber-800/70 bg-amber-50/90 dark:bg-amber-950/35 px-3 py-2.5 flex items-start gap-2 text-xs text-amber-900 dark:text-amber-200 leading-relaxed">
+                        <AlertTriangle size={15} className="shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+                        <span>
+                            <strong>Restaurar reemplaza por completo</strong> todos los datos actuales de la Caja Principal (productos, clientes, ventas y equipo) por los del archivo elegido. Verás un resumen antes de confirmar. Si solo deseas fusionar un catálogo sin borrar ventas, usa <strong>Traer datos</strong> en la pantalla anterior.
+                        </span>
+                    </div>
                 </div>
             )}
 
             {tab === 'licencia' && (() => {
+                const currentStatusLabel = effectiveLicense?.status === 'suspended'
+                    ? 'Suspendida'
+                    : effectiveLicense?.status === 'trial'
+                        ? 'Prueba'
+                        : effectiveLicense?.status === 'active'
+                            ? (!effectiveLicense.expires_at ? 'Permanente' : 'Activa')
+                            : (effectiveLicense?.status || null);
+                const currentMaxCajas = effectiveLicense?.max_cajas ? Math.max(1, Number(effectiveLicense.max_cajas)) : null;
+                const currentExpLabel = effectiveLicense?.expires_at
+                    ? new Date(effectiveLicense.expires_at).toLocaleDateString('es-VE', { dateStyle: 'medium' })
+                    : null;
                 const lanBusinessCode = accountId
                     ? (String(accountId).trim().toUpperCase().startsWith('PDL-')
                         ? String(accountId).trim().toUpperCase()
@@ -1011,6 +1147,35 @@ export default function LanPairingModal({ client, accountId, initialTab = 'conec
                 };
                 return (
                 <div className="space-y-4">
+                {effectiveLicense && currentStatusLabel && (
+                    <div
+                        data-testid="lan-license-current-status"
+                        className="rounded-xl border border-emerald-200/80 dark:border-emerald-800/60 bg-emerald-50/70 dark:bg-emerald-950/30 p-3 space-y-1.5"
+                    >
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <span className="text-xs font-black text-slate-800 dark:text-white flex items-center gap-1.5">
+                                <ShieldCheck size={14} className="text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
+                                Licencia actual: {currentStatusLabel}
+                            </span>
+                            {currentMaxCajas && (
+                                <span className="text-xs font-extrabold text-emerald-800 dark:text-emerald-300 tabular-nums">
+                                    {typeof cajasCount === 'number'
+                                        ? `${cajasCount} de ${currentMaxCajas} ${currentMaxCajas === 1 ? 'caja' : 'cajas'} en uso`
+                                        : `Hasta ${currentMaxCajas} ${currentMaxCajas === 1 ? 'caja' : 'cajas'}`}
+                                </span>
+                            )}
+                        </div>
+                        <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                            {currentStatusLabel === 'Permanente'
+                                ? 'Tu licencia permanente no vence. Usa las opciones de abajo solo si deseas ampliar el número de cajas o aplicar otro plan.'
+                                : currentStatusLabel === 'Suspendida'
+                                    ? 'Tu licencia está suspendida. Activa un código o QR nuevo abajo para reactivar todas las cajas.'
+                                    : currentExpLabel
+                                        ? `Vence el ${currentExpLabel}. Usa las opciones de abajo para renovar o ampliar el límite de cajas.`
+                                        : 'Usa las opciones de abajo para activar tu licencia definitiva o ampliar el límite de cajas.'}
+                        </p>
+                    </div>
+                )}
                 {lanBusinessCode && (
                     <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-3 space-y-2.5" data-testid="lan-qr-activation-card">
                         <div className="flex items-center justify-between gap-2">
@@ -1244,7 +1409,7 @@ export default function LanPairingModal({ client, accountId, initialTab = 'conec
                 <ConfirmModal
                     danger
                     title="¿Restaurar este respaldo?"
-                    message={`Se reemplazarán los datos actuales de la Caja Principal por el archivo «${pendingRestoreFile.name}». Conviene descargar un respaldo antes si tienes ventas recientes.`}
+                    message={`Archivo: «${pendingRestoreFile.file.name}»${pendingRestoreFile.meta?.bizName ? ` · Negocio: ${pendingRestoreFile.meta.bizName}` : ''}${pendingRestoreFile.meta?.dateLabel ? ` · Fecha: ${pendingRestoreFile.meta.dateLabel}` : ''}${pendingRestoreFile.meta?.summary ? ` · Contiene: ${pendingRestoreFile.meta.summary}` : ''}. Se reemplazarán por completo los datos actuales de la Caja Principal. Conviene descargar un respaldo antes si tienes ventas recientes.`}
                     confirmLabel="Sí, restaurar"
                     onClose={() => setPendingRestoreFile(null)}
                     onConfirm={confirmRestoreFile}

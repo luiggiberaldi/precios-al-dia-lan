@@ -120,16 +120,15 @@ export default function CartPanel({
 
     React.useEffect(() => {
         if (!customerPopoverOpen) return undefined;
-        const onDocClick = (e) => {
-            const insideDesktop = customerPopoverRef.current && customerPopoverRef.current.contains(e.target);
-            const insideMobile = mobileCustomerPopoverRef.current && mobileCustomerPopoverRef.current.contains(e.target);
-            if (!insideDesktop && !insideMobile) {
+        const onKeyDown = (e) => {
+            if (e.key === 'Escape') {
+                e.preventDefault();
                 setCustomerPopoverOpen(false);
                 setCreatingCustomer(false);
             }
         };
-        document.addEventListener('mousedown', onDocClick);
-        return () => document.removeEventListener('mousedown', onDocClick);
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
     }, [customerPopoverOpen]);
 
     const openCreateCustomerForm = () => {
@@ -248,33 +247,51 @@ export default function CartPanel({
                         Volver
                     </button>
                 </div>
-                <input
-                    type="text"
-                    data-testid="cart-customer-new-name"
-                    value={newCustName}
-                    onChange={(e) => setNewCustName(e.target.value)}
-                    placeholder="Nombre y apellido *"
-                    className="w-full px-2.5 py-2 text-xs font-semibold rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand/30"
-                    autoFocus
-                    required
-                />
+                <div>
+                    <label htmlFor="cart-customer-new-name" className="block text-[10px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1">
+                        Nombre y apellido <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                        id="cart-customer-new-name"
+                        type="text"
+                        data-testid="cart-customer-new-name"
+                        value={newCustName}
+                        onChange={(e) => setNewCustName(e.target.value)}
+                        placeholder="Ej: María Pérez"
+                        className="w-full px-2.5 py-2 text-xs font-semibold rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand/30"
+                        autoFocus
+                        required
+                    />
+                </div>
                 <div className="grid grid-cols-2 gap-1.5">
-                    <input
-                        type="text"
-                        data-testid="cart-customer-new-phone"
-                        value={newCustPhone}
-                        onChange={(e) => setNewCustPhone(e.target.value)}
-                        placeholder="Teléfono (opc.)"
-                        className="w-full px-2.5 py-1.5 text-xs font-medium rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand/30"
-                    />
-                    <input
-                        type="text"
-                        data-testid="cart-customer-new-doc"
-                        value={newCustDoc}
-                        onChange={(e) => setNewCustDoc(e.target.value)}
-                        placeholder="Cédula (opc.)"
-                        className="w-full px-2.5 py-1.5 text-xs font-medium rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand/30"
-                    />
+                    <div>
+                        <label htmlFor="cart-customer-new-phone" className="block text-[10px] font-bold text-slate-400 dark:text-slate-500 mb-0.5">
+                            Teléfono (opc.)
+                        </label>
+                        <input
+                            id="cart-customer-new-phone"
+                            type="text"
+                            data-testid="cart-customer-new-phone"
+                            value={newCustPhone}
+                            onChange={(e) => setNewCustPhone(e.target.value)}
+                            placeholder="0414-0000000"
+                            className="w-full px-2.5 py-1.5 text-xs font-medium rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand/30"
+                        />
+                    </div>
+                    <div>
+                        <label htmlFor="cart-customer-new-doc" className="block text-[10px] font-bold text-slate-400 dark:text-slate-500 mb-0.5">
+                            Cédula / RIF (opc.)
+                        </label>
+                        <input
+                            id="cart-customer-new-doc"
+                            type="text"
+                            data-testid="cart-customer-new-doc"
+                            value={newCustDoc}
+                            onChange={(e) => setNewCustDoc(e.target.value)}
+                            placeholder="V-12345678"
+                            className="w-full px-2.5 py-1.5 text-xs font-medium rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand/30"
+                        />
+                    </div>
                 </div>
                 <button
                     type="submit"
@@ -369,9 +386,15 @@ export default function CartPanel({
             {/* Header */}
             <div className="relative shrink-0 hidden lg:block px-4 py-3.5 border-b border-slate-100 dark:border-slate-800 bg-brand dark:bg-brand rounded-t-2xl sm:rounded-t-3xl">
                 <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-black text-white flex items-center gap-2 shrink-0">
+                    <span
+                        className="text-sm font-black text-white flex items-center gap-2 shrink-0"
+                        title={`${cartItemCount} ${cartItemCount === 1 ? 'línea' : 'líneas'} en cesta`}
+                    >
                         <ShoppingCart size={16} className="opacity-80" />
-                        Cesta ({cartItemCount})
+                        <span>Cesta</span>
+                        <span className="text-[11px] font-bold bg-white/15 px-1.5 py-0.5 rounded-lg">
+                            {cartItemCount} {cartItemCount === 1 ? 'línea' : 'líneas'}
+                        </span>
                     </span>
                     <div className="flex items-center gap-1.5 min-w-0">
                     {/* Selector rápido de cliente: vive en la misma barra azul (0 px extra de altura) */}
@@ -416,12 +439,23 @@ export default function CartPanel({
                             )}
 
                             {customerPopoverOpen && (
-                                <div
-                                    data-testid="cart-customer-popover"
-                                    className="absolute right-0 top-full mt-2 w-72 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl p-2.5 z-50 animate-in fade-in slide-in-from-top-1 duration-150"
-                                >
-                                    {renderCustomerPopoverBody()}
-                                </div>
+                                <>
+                                    <div
+                                        className="fixed inset-0 z-40"
+                                        aria-hidden="true"
+                                        onClick={(e) => {
+                                            e.stopPropagation();
+                                            setCustomerPopoverOpen(false);
+                                            setCreatingCustomer(false);
+                                        }}
+                                    />
+                                    <div
+                                        data-testid="cart-customer-popover"
+                                        className="absolute right-0 top-full mt-2 w-72 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl p-2.5 z-50 animate-in fade-in slide-in-from-top-1 duration-150"
+                                    >
+                                        {renderCustomerPopoverBody()}
+                                    </div>
+                                </>
                             )}
                         </div>
                     )}
@@ -517,12 +551,23 @@ export default function CartPanel({
                                 </button>
                             )}
                             {customerPopoverOpen && (
-                                <div
-                                    data-testid="cart-mobile-customer-popover"
-                                    className="absolute left-0 top-full mt-2 w-72 max-w-[calc(100vw-1.5rem)] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl p-2.5 z-50 animate-in fade-in slide-in-from-top-1 duration-150"
-                                >
-                                    {renderCustomerPopoverBody()}
-                                </div>
+                                <>
+                                    <div
+                                        className="fixed inset-0 z-40"
+                                        aria-hidden="true"
+                                        onClick={(e) => {
+                                            e.stopPropagation();
+                                            setCustomerPopoverOpen(false);
+                                            setCreatingCustomer(false);
+                                        }}
+                                    />
+                                    <div
+                                        data-testid="cart-mobile-customer-popover"
+                                        className="absolute left-0 top-full mt-2 w-72 max-w-[calc(100vw-1.5rem)] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl p-2.5 z-50 animate-in fade-in slide-in-from-top-1 duration-150"
+                                    >
+                                        {renderCustomerPopoverBody()}
+                                    </div>
+                                </>
                             )}
                         </div>
                     ) : <div />}

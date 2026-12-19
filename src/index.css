@@ -36,7 +36,8 @@
     max-width: 100%;
   }
 
-  [data-theme='dark'] html,
+  html[data-theme='dark'],
+  html.dark,
   [data-theme='dark'] body,
   .dark body {
     background-color: var(--bg);

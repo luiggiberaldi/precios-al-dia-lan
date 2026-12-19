@@ -10,6 +10,7 @@ export default function CustomAmountModal({
 }) {
     const [amount, setAmount] = useState('');
     const [currency, setCurrency] = useState('BS');
+    const [concept, setConcept] = useState('');
     const inputRef = useRef(null);
 
     const copEnabled = localStorage.getItem('cop_enabled') === 'true';
@@ -17,8 +18,20 @@ export default function CustomAmountModal({
 
     useEffect(() => {
         // Auto-focus on mount
-        setTimeout(() => inputRef.current?.focus(), 100);
+        const t = setTimeout(() => inputRef.current?.focus(), 100);
+        return () => clearTimeout(t);
     }, []);
+
+    useEffect(() => {
+        const onKey = (e) => {
+            if (e.key === 'Escape') {
+                e.preventDefault();
+                onClose?.();
+            }
+        };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, [onClose]);
 
     const handleChange = (e) => {
         let v = e.target.value.replace(',', '.');
@@ -32,7 +45,7 @@ export default function CustomAmountModal({
         const value = parseFloat(amount);
         if (value > 0) {
             triggerHaptic && triggerHaptic();
-            onConfirm(value, currency);
+            onConfirm(value, currency, concept.trim());
         }
     };
 
@@ -138,6 +151,22 @@ export default function CustomAmountModal({
                                 </span>
                             </div>
                         )}
+                    </div>
+
+                    <div>
+                        <label htmlFor="custom-amount-concept" className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+                            Concepto / Descripción (opcional)
+                        </label>
+                        <input
+                            id="custom-amount-concept"
+                            type="text"
+                            maxLength={80}
+                            value={concept}
+                            onChange={(e) => setConcept(e.target.value)}
+                            onKeyDown={handleKeyDown}
+                            placeholder="Ej: Recarga, empaque, servicio..."
+                            className="w-full py-2.5 px-3.5 text-sm font-semibold bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-800 dark:text-white placeholder:text-slate-400 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 transition-all"
+                        />
                     </div>
                 </div>
 

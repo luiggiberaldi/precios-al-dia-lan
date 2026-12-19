@@ -30,7 +30,7 @@ import {
     NubeLoading, NubeShell, NubeError, OwnerAuthScreen, CreateAccountScreen, RegisterDeviceScreen,
     MemberPickerScreen, ManagePanel, NewPasswordScreen, AuthLinkErrorScreen, EmailConfirmedScreen,
 } from './NubeScreens';
-import { MasterKeyAccessModal } from './NubeTeamUI';
+import { MasterKeyAccessModal, ConfirmModal } from './NubeTeamUI';
 import { detectClockSkew } from '../lan/lanClient';
 import {
     clearLanServerUrl, getElectronLanApi, getLanServerUrl, getSavedLanRole, isLanModeEnabled, isLocalMasterUrl, setLanServerUrl,
@@ -77,6 +77,7 @@ function NubeGateFlow({ children, onLoadingChange }) {
     const isMasterDevice = lanMode && isLocalMasterUrl(lanUrl) && getSavedLanRole() !== 'client';
     const [cloudSup, setCloudSup] = useState(() => (lanMode ? readCloudSupervisorSession() : null));
     const [lanPairingTab, setLanPairingTab] = useState(null);
+    const [pendingImport, setPendingImport] = useState(null);
     const [offlineMode, setOfflineMode] = useState(false);
     const [clockSkewMinutes, setClockSkewMinutes] = useState(0);
     const offlinePinRef = useRef(null);
@@ -1091,29 +1092,53 @@ function NubeGateFlow({ children, onLoadingChange }) {
                         const preview = previewImport(json).filter((p) => p.count > 0);
                         const resumen = preview.map((p) => `${p.count} ${IMPORT_LABELS[p.collection] || p.collection}`).join(', ');
                         if (!preview.length) throw new svc.NubeError('El respaldo no tiene productos ni clientes para importar.');
-                        if (!window.confirm(`Se van a subir: ${resumen}. Los que ya existan se actualizan. ¿Continuar?`)) return;
-                        const session = adminSession();
-                        const result = await importBackupToCloud(adminClient(), json, {
-                            session,
-                            // Con el correo (sin caja) el servidor no acepta registros de caja: las
-                            // ventas viejas las sube la caja que restaure el respaldo.
-                            exclude: session ? [] : ['bodega_sales_v1'],
-                            onProgress: ({ collection, done, total }) => setInfo(`Subiendo ${IMPORT_LABELS[collection] || collection}: ${done} de ${total}…`),
-                        });
-                        setInfo('Cargando el stock inicial…');
-                        const accountId = session ? status?.account?.id : (await svc.getOwnerAccount(ownerRef.current))?.id;
-                        const stock = await importInitialStock(adminClient(), json, { accountId, session });
-                        setInfo('Cargando deudas y saldos a favor…');
-                        const saldos = await importInitialBalances(adminClient(), json, { accountId, session });
-                        setInfo(`Listo: ${Object.entries(result).map(([c, n]) => `${n} ${IMPORT_LABELS[c] || c}`).join(', ')}, stock inicial de ${stock} producto(s) y saldo de ${saldos} cliente(s). Las cajas los verán en segundos.`);
+                        const rawStamp = json?.timestamp || json?.exportedAt || json?.date || null;
+                        let dateLabel = null;
+                        if (rawStamp) {
+                            const d = new Date(rawStamp);
+                            if (!Number.isNaN(d.getTime())) {
+                                dateLabel = d.toLocaleString('es-VE', { dateStyle: 'medium', timeStyle: 'short' });
+                            }
+                        }
+                        setPendingImport({ fileName: file.name, dateLabel, resumen, json });
                     })}
-                    onClose={async () => { setLanPairingTab(null); await closeOwner(); await refresh(); }}
+                    onClose={async () => { setLanPairingTab(null); setPendingImport(null); await closeOwner(); await refresh(); }}
                 />
+                {pendingImport && (
+                    <ConfirmModal
+                        title="¿Importar estos datos?"
+                        confirmLabel="Sí, importar datos"
+                        onClose={() => setPendingImport(null)}
+                        onConfirm={async () => {
+                            const { json } = pendingImport;
+                            setPendingImport(null);
+                            await run(async () => {
+                                const session = adminSession();
+                                const result = await importBackupToCloud(adminClient(), json, {
+                                    session,
+                                    // Con el correo (sin caja) el servidor no acepta registros de caja: las
+                                    // ventas viejas las sube la caja que restaure el respaldo.
+                                    exclude: session ? [] : ['bodega_sales_v1'],
+                                    onProgress: ({ collection, done, total }) => setInfo(`Subiendo ${IMPORT_LABELS[collection] || collection}: ${done} de ${total}…`),
+                                });
+                                setInfo('Cargando el stock inicial…');
+                                const accountId = session ? status?.account?.id : (await svc.getOwnerAccount(ownerRef.current))?.id;
+                                const stock = await importInitialStock(adminClient(), json, { accountId, session });
+                                setInfo('Cargando deudas y saldos a favor…');
+                                const saldos = await importInitialBalances(adminClient(), json, { accountId, session });
+                                setInfo(`Listo: ${Object.entries(result).map(([c, n]) => `${n} ${IMPORT_LABELS[c] || c}`).join(', ')}, stock inicial de ${stock} producto(s) y saldo de ${saldos} cliente(s). Las cajas los verán en segundos.`);
+                            });
+                        }}
+                        message={`Archivo: «${pendingImport.fileName}»${pendingImport.dateLabel ? ` (${pendingImport.dateLabel})` : ''}. Se fusionarán ${pendingImport.resumen}: los registros con el mismo ID se actualizan sin duplicar y tus ventas y empleados no se borran. Atención: el stock actual se ajustará al conteo del archivo y se cargarán las deudas/saldos iniciales. Conviene descargar un respaldo antes.`}
+                    />
+                )}
                 {lanPairingTab && (
                     <LanPairingModal
                         client={ownerRef.current || device}
                         accountId={status?.account?.id}
                         initialTab={lanPairingTab}
+                        license={manage.license}
+                        cajasCount={manage.devices.filter((d) => d.role === 'caja').length}
                         onLicenseApplied={reloadManage}
                         onClose={() => setLanPairingTab(null)}
                     />

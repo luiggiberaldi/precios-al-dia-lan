@@ -226,7 +226,7 @@ function ProductsTableRow({
                     )}
                     {daysRemaining !== null && daysRemaining !== undefined && (
                         <span
-                            title={`Cobertura estimada: quedan aprox. ${daysRemaining} ${daysRemaining === 1 ? 'día' : 'días'} de existencia según ventas recientes`}
+                            title={`Proyección estimada según ventas de los últimos 30 días: quedan aprox. ${daysRemaining} ${daysRemaining === 1 ? 'día' : 'días'} de existencia`}
                             className={`inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-md cursor-help ${
                                 daysRemaining <= 3
                                     ? 'bg-red-50 dark:bg-red-900/20 text-red-700 dark:text-red-400'
@@ -300,9 +300,9 @@ function ProductsTableRow({
                             onClick={() => tapStock(-1)}
                             disabled={confirming}
                             aria-label={`Restar 1 a ${p.name}`}
-                            className="w-9 h-9 sm:w-8 sm:h-8 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-red-50 hover:text-red-600 flex items-center justify-center text-slate-600 dark:text-slate-300 transition-colors cursor-pointer"
+                            className="w-9 h-9 min-w-[36px] min-h-[36px] rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-red-50 hover:text-red-600 flex items-center justify-center text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
                         >
-                            <Minus size={14} strokeWidth={2.5} />
+                            <Minus size={15} strokeWidth={2.5} />
                         </button>
                     )}
 
@@ -343,9 +343,9 @@ function ProductsTableRow({
                             onClick={() => tapStock(1)}
                             disabled={confirming}
                             aria-label={`Sumar 1 a ${p.name}`}
-                            className="w-9 h-9 sm:w-8 sm:h-8 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-emerald-50 hover:text-emerald-600 flex items-center justify-center text-slate-600 dark:text-slate-300 transition-colors cursor-pointer"
+                            className="w-9 h-9 min-w-[36px] min-h-[36px] rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-emerald-50 hover:text-emerald-600 flex items-center justify-center text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
                         >
-                            <Plus size={14} strokeWidth={2.5} />
+                            <Plus size={15} strokeWidth={2.5} />
                         </button>
                     )}
 
@@ -381,14 +381,14 @@ function ProductsTableRow({
             )}
 
             {/* Acciones */}
-            <td className="pl-2 pr-3 py-2 align-middle text-right whitespace-nowrap">
-                <div className="inline-flex items-center justify-end gap-1">
+            <td className="pl-3 pr-3 py-2 align-middle text-right whitespace-nowrap border-l border-slate-100 dark:border-slate-800/80">
+                <div className="inline-flex items-center justify-end gap-1.5">
                     <button
                         type="button"
                         onClick={() => onPrint?.(p)}
                         title="Imprimir etiqueta"
                         aria-label={`Imprimir etiqueta de ${p.name}`}
-                        className="min-w-[36px] min-h-[36px] rounded-lg flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-brand hover:bg-brand/10 transition-colors cursor-pointer"
+                        className="min-w-[38px] min-h-[38px] px-2 rounded-lg inline-flex items-center justify-center gap-1 text-xs font-bold text-slate-600 dark:text-slate-300 hover:text-brand hover:bg-brand/10 transition-colors cursor-pointer"
                     >
                         <Printer size={15} />
                     </button>
@@ -398,7 +398,7 @@ function ProductsTableRow({
                             onClick={() => onEdit(p)}
                             title="Editar producto"
                             aria-label={`Editar ${p.name}`}
-                            className="min-w-[36px] min-h-[36px] rounded-lg flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-amber-500 hover:bg-amber-50 dark:hover:bg-amber-950/30 transition-colors cursor-pointer"
+                            className="min-w-[38px] min-h-[38px] px-2 rounded-lg inline-flex items-center justify-center gap-1 text-xs font-bold text-slate-600 dark:text-slate-300 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/30 transition-colors cursor-pointer"
                         >
                             <Pencil size={15} />
                         </button>
@@ -410,7 +410,7 @@ function ProductsTableRow({
                                 onClick={() => onDelete(p.id)}
                                 title="Eliminar producto del catálogo"
                                 aria-label={`Eliminar ${p.name}`}
-                                className="min-w-[36px] min-h-[36px] rounded-lg flex items-center justify-center text-rose-500/80 dark:text-rose-400/80 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors cursor-pointer"
+                                className="min-w-[38px] min-h-[38px] px-2 rounded-lg inline-flex items-center justify-center text-rose-600/85 dark:text-rose-400/90 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors cursor-pointer"
                             >
                                 <Trash2 size={15} />
                             </button>

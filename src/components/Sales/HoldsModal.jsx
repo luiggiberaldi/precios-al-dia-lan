@@ -1,10 +1,27 @@
-import { useState } from 'react';
-import { X, Clock, User, FileText, Trash2, ArrowRightCircle, Eye, EyeOff } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { X, Clock, User, FileText, Trash2, ArrowRightCircle, Eye, EyeOff, Percent } from 'lucide-react';
 import { formatSaleItemQuantity } from '../../utils/granel';
+import { FinancialEngine } from '../../core/FinancialEngine';
+import { getCartIvaOpts } from '../../config/taxConfig';
 
 export default function HoldsModal({ tickets = [], onRecuperar, onEliminar, onClose, effectiveRate = 0 }) {
     const [expandedId, setExpandedId] = useState(null);
     const [confirmDeleteId, setConfirmDeleteId] = useState(null);
+
+    useEffect(() => {
+        const onKeyDown = (e) => {
+            if (e.key === 'Escape') {
+                e.preventDefault();
+                if (confirmDeleteId) {
+                    setConfirmDeleteId(null);
+                } else {
+                    onClose?.();
+                }
+            }
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [confirmDeleteId, onClose]);
 
     const toggleExpand = (id) => {
         setExpandedId(expandedId === id ? null : id);
@@ -52,10 +69,20 @@ export default function HoldsModal({ tickets = [], onRecuperar, onEliminar, onCl
                             const isExpanded = expandedId === t.id;
                             const isConfirmingDelete = confirmDeleteId === t.id;
                             
-                            // Calculate totals
-                            const totalUsd = t.items.reduce((sum, item) => sum + (item.qty * item.priceUsd), 0);
+                            // Calculate totals using canonical FinancialEngine (applies discount & Bs rounding)
                             const rateUsed = t.tasaSnapshot || effectiveRate || 0;
-                            const totalBs = totalUsd * rateUsed;
+                            const totals = FinancialEngine.buildCartTotals(
+                                Array.isArray(t.items) ? t.items : [],
+                                t.discount,
+                                rateUsed,
+                                0,
+                                false,
+                                getCartIvaOpts(),
+                            );
+                            const subtotalUsd = totals.subtotalUsd;
+                            const totalUsd = totals.totalUsd;
+                            const totalBs = totals.totalBs;
+                            const hasDiscount = totals.discountAmountUsd > 0;
 
                             // Formatter
                             const formatBsVal = (val) => new Intl.NumberFormat('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(val);
@@ -107,6 +134,14 @@ export default function HoldsModal({ tickets = [], onRecuperar, onEliminar, onCl
                                                             <User size={9} /> {t.cliente.nombre}
                                                         </span>
                                                     )}
+                                                    {hasDiscount && (
+                                                        <span className="text-[9px] font-bold bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 px-1.5 py-0.5 rounded-md border border-emerald-200/70 dark:border-emerald-900/40 flex items-center gap-1">
+                                                            <Percent size={9} />
+                                                            {t.discount?.type === 'percentage'
+                                                                ? `-${t.discount.value}%`
+                                                                : `-$${totals.discountAmountUsd.toFixed(2)}`}
+                                                        </span>
+                                                    )}
                                                 </div>
 
                                                 {t.nota && (
@@ -116,7 +151,12 @@ export default function HoldsModal({ tickets = [], onRecuperar, onEliminar, onCl
                                                     </div>
                                                 )}
 
-                                                <div className="flex items-baseline gap-1.5 mt-1">
+                                                <div className="flex items-baseline gap-1.5 mt-1 flex-wrap">
+                                                    {hasDiscount && (
+                                                        <span className="text-xs font-bold text-slate-400 dark:text-slate-500 line-through">
+                                                            ${subtotalUsd.toFixed(2)}
+                                                        </span>
+                                                    )}
                                                     <span className="font-extrabold text-base text-slate-800 dark:text-white">${totalUsd.toFixed(2)}</span>
                                                     <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500">/</span>
                                                     <span className="font-bold text-xs text-brand">Bs {formatBsVal(totalBs)}</span>

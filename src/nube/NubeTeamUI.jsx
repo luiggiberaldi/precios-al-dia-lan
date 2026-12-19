@@ -4,7 +4,7 @@
  * Las usan Ajustes → Usuarios (NubeTeamSettings) y el panel del dueño (ManagePanel).
  */
 import { useEffect, useState } from 'react';
-import { X, Loader2, KeyRound, UserPlus, Save, Eye, EyeOff, ShieldCheck } from 'lucide-react';
+import { X, Loader2, KeyRound, UserPlus, Save, Eye, EyeOff, ShieldCheck, AlertTriangle } from 'lucide-react';
 import { validatePin, validateMemberName, onlyPinDigits, roleLabel, roleDescription, pinHint } from './teamRules';
 import { isLanModeEnabled } from '../lan/lanConfig';
 import CustomSelect from '../components/CustomSelect';
@@ -176,15 +176,24 @@ export function MemberFormModal({ member = null, roles, onSubmit, onClose, packs
                     </div>
                 )}
                 {role === 'cajero' && (
-                    <label className="flex items-center justify-between gap-3 rounded-xl border-2 border-slate-200 dark:border-slate-700 px-4 py-3 cursor-pointer">
-                        <span>
-                            <span className="block text-sm font-black text-slate-800 dark:text-white">Entrar sin PIN</span>
-                            <span className="block text-[11px] text-slate-500 leading-snug">Entra con solo tocar su nombre</span>
-                        </span>
-                        <input type="checkbox" checked={sinPin} data-testid="nube-member-sin-pin"
-                            onChange={(e) => { setSinPin(e.target.checked); setError(null); }}
-                            className="w-5 h-5 shrink-0 accent-[#01696f]" />
-                    </label>
+                    <div className="space-y-2">
+                        <label className="flex items-center justify-between gap-3 rounded-xl border-2 border-slate-200 dark:border-slate-700 px-4 py-3 cursor-pointer">
+                            <span>
+                                <span className="block text-sm font-black text-slate-800 dark:text-white">Entrar sin PIN</span>
+                                <span className="block text-xs text-slate-500 dark:text-slate-400 leading-snug">Entra con solo tocar su nombre en cualquier caja (solo cajeros)</span>
+                            </span>
+                            <input type="checkbox" checked={sinPin} data-testid="nube-member-sin-pin"
+                                onChange={(e) => { setSinPin(e.target.checked); setError(null); }}
+                                className="w-5 h-5 shrink-0 accent-[#01696f]" />
+                        </label>
+                        {sinPin && (
+                            <p role="note" data-testid="nube-member-sin-pin-warning"
+                                className="flex items-start gap-2 rounded-xl border border-amber-300/80 dark:border-amber-800/70 bg-amber-50 dark:bg-amber-950/35 px-3 py-2 text-xs text-amber-900 dark:text-amber-200 leading-snug">
+                                <AlertTriangle size={14} className="shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+                                <span>Atención: cualquier persona con acceso físico a una caja podrá operar usando este nombre sin clave.</span>
+                            </p>
+                        )}
+                    </div>
                 )}
                 {!noPin && (
                     <div className="space-y-2">
