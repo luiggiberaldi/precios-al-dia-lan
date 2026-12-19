@@ -730,7 +730,11 @@ export async function createLanServer({
                     return;
                 }
                 const activeAuthIds = [...new Set([...sseClients].map((c) => c?.userId).filter(Boolean))];
-                const liveDeviceIds = await lanDb.getLiveDeviceIdsForAuthUsers(activeAuthIds).catch(() => []);
+                const liveDeviceIds = await lanDb.getLiveDeviceIdsForAuthUsers(activeAuthIds).catch(() => null);
+                if (!liveDeviceIds) {
+                    sendJson(res, 503, { error: 'No se pudo verificar la conexión de los equipos.' });
+                    return;
+                }
                 sendJson(res, 200, {
                     liveDeviceIds,
                     count: liveDeviceIds.length,

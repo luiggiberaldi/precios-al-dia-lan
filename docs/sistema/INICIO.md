@@ -59,3 +59,7 @@ Además existen la vista del dueño (**Supervisor / Monitor**) y la calculadora.
 Para ver **cada flujo dibujado paso a paso** (arranque, vincular cajas, PIN, venta, caja, sincronización, Supervisor, respaldos, licencia), ver [Diagramas de flujo del sistema](FLUJOS-DEL-SISTEMA.md).
 
 Para el detalle técnico completo, ver [AGENT.md](../../AGENT.md). Palabras difíciles: [Glosario](GLOSARIO.md).
+
+## Equipos y empleados
+
+Entra con el PIN del dueño y selecciona **Resumen** para comprobar las cajas. Si aparece un total parcial o sin verificar, revisa la conexión y pulsa **Actualizar** o **Reintentar**. En **Equipos** encontrarás la licencia, la conexión de cajas y las acciones de cada dispositivo. En **Empleados** puedes crear, editar, cambiar el PIN o desactivar desde **Más opciones**. Consulta el [detalle del cambio](../casos/CASO-024-equipos-empleados.md).

@@ -4,6 +4,9 @@
 
 ## En resumen
 
+En **Equipos y empleados**, el dueño elige Resumen, Equipos o Empleados. La actividad se consulta cada 30 segundos en las vistas de cajas visibles. El panel avisa si conserva datos anteriores o desconoce la conexión.
+Una expulsión con turno abierto o conexión incierta requiere una confirmación adicional. El turno anterior se identifica por la apertura, aunque haya ventas posteriores.
+
 - Este documento es la **foto real del sistema hoy** en 2 páginas, en español sencillo. Sirve para que tú y cualquier IA sepan cómo funciona **Precios al Día LAN** sin tener que leer decenas de casos viejos ni toda la bitácora.
 - **Regla de oro:** cada vez que un cambio modifique una regla importante del negocio, se actualizan 2–3 líneas aquí en el mismo cambio.
 

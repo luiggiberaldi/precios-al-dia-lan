@@ -3,11 +3,28 @@
  * window.prompt), formulario de empleado, cambio de PIN y confirmación.
  * Las usan Ajustes → Usuarios (NubeTeamSettings) y el panel del dueño (ManagePanel).
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { X, Loader2, KeyRound, UserPlus, Save, Eye, EyeOff, ShieldCheck, AlertTriangle } from 'lucide-react';
 import { validatePin, validateMemberName, onlyPinDigits, roleLabel, roleDescription, pinHint } from './teamRules';
 import { isLanModeEnabled } from '../lan/lanConfig';
 import CustomSelect from '../components/CustomSelect';
+
+// Un envío pendiente también bloquea Enter, antes del siguiente render.
+function useSaveLock() {
+    const lock = useRef(false);
+    const [saving, setSaving] = useState(false);
+    const start = () => {
+        if (lock.current) return false;
+        lock.current = true;
+        setSaving(true);
+        return true;
+    };
+    const retry = () => {
+        lock.current = false;
+        setSaving(false);
+    };
+    return [saving, start, retry];
+}
 
 const FIELD = 'w-full rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-4 py-3 min-h-[48px] text-slate-800 dark:text-white outline-none focus:border-brand focus:ring-2 focus:ring-brand/30 transition-colors';
 const PIN_FIELD = `${FIELD} text-center text-lg font-black tracking-[0.4em] placeholder:tracking-normal placeholder:font-medium placeholder:text-sm`;
@@ -58,7 +75,7 @@ export function PinInput({ value, onChange, placeholder, autoFocus, testId, onEn
                     const digits = onlyPinDigits(e.target.value);
                     onChange(maxLength ? digits.slice(0, maxLength) : digits);
                 }}
-                onKeyDown={(e) => { if (e.key === 'Enter') onEnter?.(); }}
+                onKeyDown={(e) => { if (e.key === 'Enter' && onEnter) { e.preventDefault(); onEnter(); } }}
                 className={`${PIN_FIELD} ${showCount ? 'pl-12 pr-16' : 'px-12'}`} />
             {showCount && (
                 <span className={`absolute left-3.5 top-1/2 -translate-y-1/2 text-[11px] font-bold tabular-nums pointer-events-none ${len === maxLength ? 'text-brand' : 'text-slate-400'}`}>
@@ -95,7 +112,7 @@ export function MemberFormModal({ member = null, roles, onSubmit, onClose, packs
     const [sinPin, setSinPin] = useState(hadNoPin);
     const noPin = role === 'cajero' && sinPin;
     const [error, setError] = useState(null);
-    const [saving, setSaving] = useState(false);
+    const [saving, startSaving, retry] = useSaveLock();
     const [packId, setPackId] = useState(initialPackId || '');
     const lanMode = isLanModeEnabled();
     const maxPin = role === 'cajero' ? 4 : (lanMode ? 6 : 32);
@@ -111,7 +128,7 @@ export function MemberFormModal({ member = null, roles, onSubmit, onClose, packs
         const err = validateMemberName(name)
             || (noPin ? null : ((needsNewPin || pin || confirm) ? validatePin(pin, confirm, role) : null));
         if (err) { setError(err); return; }
-        setSaving(true);
+        if (!startSaving()) return;
         setError(null);
         try {
             await onSubmit({
@@ -122,7 +139,7 @@ export function MemberFormModal({ member = null, roles, onSubmit, onClose, packs
             });
         } catch (ex) {
             setError(ex?.message || 'No se pudo guardar.');
-            setSaving(false);
+            retry();
         }
     };
 
@@ -227,7 +244,7 @@ export function PinChangeModal({ title, subtitle, role = 'cajero', needsCurrent 
     const [pin, setPin] = useState('');
     const [confirm, setConfirm] = useState('');
     const [error, setError] = useState(null);
-    const [saving, setSaving] = useState(false);
+    const [saving, startSaving, retry] = useSaveLock();
 
     const submit = async (e) => {
         e?.preventDefault?.();
@@ -239,13 +256,13 @@ export function PinChangeModal({ title, subtitle, role = 'cajero', needsCurrent 
         const err = validatePin(pin, confirm, role);
         if (err) { setError(err); return; }
         if (needsCurrent && current === pin) { setError('El PIN nuevo debe ser distinto del actual.'); return; }
-        setSaving(true);
+        if (!startSaving()) return;
         setError(null);
         try {
             await onSubmit({ currentPin: current, pin });
         } catch (ex) {
             setError(ex?.message || 'No se pudo cambiar el PIN.');
-            setSaving(false);
+            retry();
         }
     };
 
@@ -279,11 +296,11 @@ export function PinChangeModal({ title, subtitle, role = 'cajero', needsCurrent 
 /** Confirmación con botón de peligro opcional. `onConfirm` puede lanzar. */
 export function ConfirmModal({ title, message, confirmLabel = 'Confirmar', danger = false, onConfirm, onClose }) {
     const [error, setError] = useState(null);
-    const [saving, setSaving] = useState(false);
+    const [saving, startSaving, retry] = useSaveLock();
     const go = async () => {
-        setSaving(true);
+        if (!startSaving()) return;
         setError(null);
-        try { await onConfirm(); } catch (ex) { setError(ex?.message || 'No se pudo completar.'); setSaving(false); }
+        try { await onConfirm(); } catch (ex) { setError(ex?.message || 'No se pudo completar.'); retry(); }
     };
     return (
         <NubeModal title={title} onClose={onClose} testId="nube-confirm">
@@ -304,13 +321,13 @@ export function ConfirmModal({ title, message, confirmLabel = 'Confirmar', dange
 export function TextPromptModal({ title, label, initial = '', maxLength = 40, onSubmit, onClose }) {
     const [value, setValue] = useState(initial);
     const [error, setError] = useState(null);
-    const [saving, setSaving] = useState(false);
+    const [saving, startSaving, retry] = useSaveLock();
     const submit = async (e) => {
         e?.preventDefault?.();
         if (!value.trim()) { setError('Escribe un nombre.'); return; }
-        setSaving(true);
+        if (!startSaving()) return;
         setError(null);
-        try { await onSubmit(value.trim()); } catch (ex) { setError(ex?.message || 'No se pudo guardar.'); setSaving(false); }
+        try { await onSubmit(value.trim()); } catch (ex) { setError(ex?.message || 'No se pudo guardar.'); retry(); }
     };
     return (
         <NubeModal title={title} onClose={onClose} testId="nube-text-prompt">
@@ -367,7 +384,7 @@ export function MasterKeyAccessModal({ ownerName = 'Dueño', purpose = 'login', 
     const [pin, setPin] = useState('');
     const [confirm, setConfirm] = useState('');
     const [error, setError] = useState(null);
-    const [saving, setSaving] = useState(false);
+    const [saving, startSaving, retry] = useSaveLock();
 
     const submit = async (e) => {
         e?.preventDefault?.();
@@ -382,7 +399,7 @@ export function MasterKeyAccessModal({ ownerName = 'Dueño', purpose = 'login', 
                 return;
             }
         }
-        setSaving(true);
+        if (!startSaving()) return;
         setError(null);
         try {
             await onSubmit({
@@ -391,7 +408,7 @@ export function MasterKeyAccessModal({ ownerName = 'Dueño', purpose = 'login', 
             });
         } catch (ex) {
             setError(ex?.message || 'Clave Maestra incorrecta.');
-            setSaving(false);
+            retry();
         }
     };
 
@@ -473,7 +490,7 @@ export function MasterKeyConfigModal({ isCustom = false, onSubmit, onClose }) {
     const [newKey, setNewKey] = useState('');
     const [confirmKey, setConfirmKey] = useState('');
     const [error, setError] = useState(null);
-    const [saving, setSaving] = useState(false);
+    const [saving, startSaving, retry] = useSaveLock();
 
     const submit = async (e) => {
         e?.preventDefault?.();
@@ -495,7 +512,7 @@ export function MasterKeyConfigModal({ isCustom = false, onSubmit, onClose }) {
             setError('Las Claves Maestras no coinciden.');
             return;
         }
-        setSaving(true);
+        if (!startSaving()) return;
         setError(null);
         try {
             await onSubmit({
@@ -504,7 +521,7 @@ export function MasterKeyConfigModal({ isCustom = false, onSubmit, onClose }) {
             });
         } catch (ex) {
             setError(ex?.message || 'No se pudo guardar la Clave Maestra.');
-            setSaving(false);
+            retry();
         }
     };
 

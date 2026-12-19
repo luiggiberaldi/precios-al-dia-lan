@@ -2107,3 +2107,7 @@ Verificación local con las 7 pruebas del Supervisor web, incluida la comprobaci
 - `src/views/OwnerMonitorView.jsx` y `src/components/Monitor/SupplierLedgerPanel.jsx`: subidos a `min-h-11` (`44px`) los 4 botones de *Proveedores* (`Estado de cuenta`, `Compras de mercancía`, `Proveedor` y `Factura`) y unificado *Proveedor* a `bg-brand`.
 - `src/components/Monitor/SupervisorInventoryToolbar.jsx`: cambiado *Nuevo producto* de azul viejo (`bg-blue-600`) al Turquesa oficial (`bg-brand`).
 **Verificación:** `bun run test:responsive:supervisor`: 2/2 en verde (0 hallazgos en 12 pantallas); despliegue Cloudflare (`bun run web:supervisor:deploy`) ejecutado al cierre.
+
+## 2026-12-19 — Equipos y empleados
+
+[CASO-024](docs/casos/CASO-024-equipos-empleados.md). Se aplicaron los diez puntos de la auditoría. El dueño puede revisar el último resumen recibido, distinguir turnos de conexiones, comprobar los totales en celular y administrar equipos y empleados por separado. Se protegieron los envíos repetidos y la expulsión con datos pendientes. Pruebas locales con datos ficticios. Sin publicación ni cambios en la tienda.

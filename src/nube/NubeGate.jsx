@@ -10,6 +10,7 @@
  * La sesión del dueño es temporal: se cierra apenas termina el registro o la administración.
  * Se enciende con VITE_NUBE_ACCOUNTS=true (ver nubeSupabase.isNubeAccountsEnabled).
  */
+import { readTeamActivity, mergeActivity } from './teamActivity';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuthStore } from '../hooks/store/useAuthStore';
 import { round2 } from '../utils/dinero';
@@ -567,24 +568,40 @@ function NubeGateFlow({ children, onLoadingChange }) {
         await loadRegister(ownerRef.current, manage.account);
     };
 
+    const [refreshing, setRefreshing] = useState(false);
+    const pendingRefresh = useRef(null);
+    const refreshManage = async () => {
+        if (pendingRefresh.current) return pendingRefresh.current;
+        setRefreshing(true);
+        const request = readTeamActivity(adminClient(), lanMode, manage.devices);
+        pendingRefresh.current = request;
+        try {
+            const activity = await request;
+            // Una consulta iniciada antes de cerrar o guardar nunca reemplaza el panel nuevo.
+            setManage(prev => prev === manage ? { ...prev, ...mergeActivity(prev, activity) } : prev);
+            return activity;
+        } finally {
+            pendingRefresh.current = null;
+            setRefreshing(false);
+        }
+    };
+
     const loadManage = async (client) => {
-        const [devices, ownerMembers, lic, summary, masterKeyStatus, liveRes] = await Promise.all([
+        const [devices, ownerMembers, lic, masterKeyStatus] = await Promise.all([
             svc.listOwnerDevices(client),
             svc.listTeam(client),
             client.from('account_licenses').select('status, max_cajas, max_sedes, expires_at').limit(1),
-            client.rpc('cash_day_summary', {}),
             lanMode ? client.lan?.getMasterKeyStatus?.().catch(() => null) : Promise.resolve(null),
-            lanMode ? client.lan?.getLiveDevices?.().catch(() => null) : Promise.resolve(null),
         ]);
-        setManage({
+        const activity = await readTeamActivity(client, lanMode, devices);
+        setManage(prev => ({
             purpose: 'manage',
             devices,
             members: ownerMembers,
             license: lic.data?.[0] ?? null,
-            summary: summary?.data ?? [],
+            ...mergeActivity(prev?.purpose === 'manage' ? prev : null, activity),
             masterKeyStatus: masterKeyStatus || null,
-            liveDeviceIds: Array.isArray(liveRes?.liveDeviceIds) ? liveRes.liveDeviceIds : null,
-        });
+        }));
         setPhase('administrar');
     };
 
@@ -1049,6 +1066,7 @@ function NubeGateFlow({ children, onLoadingChange }) {
         return (
             <>
                 <ManagePanel
+                    paused={Boolean(lanPairingTab)} onRefresh={refreshManage} refreshing={refreshing} stale={manage.stale} updatedAt={manage.updatedAt}
                     license={manage.license} devices={manage.devices} members={manage.members} summary={manage.summary}
                     currentDeviceId={status?.device?.id} liveDeviceIds={manage.liveDeviceIds} busy={busy} error={error}
                     masterKeyStatus={manage.masterKeyStatus}

@@ -1306,3 +1306,7 @@ flowchart TD
 - Si cambias un flujo, actualiza su diagrama **en el mismo commit** ([Ley de documentación](../LEY-DOCUMENTACION.md)).
 - Los diagramas se escribieron leyendo el código el 2026-11-30; **no se verificaron con clics en pantalla**.
 - Para el estado de pruebas de cada flujo LAN (F-01 a F-25), ver [LAN-FLUJOS-Y-PRUEBAS.md](../LAN-FLUJOS-Y-PRUEBAS.md).
+
+## Administración de equipos y empleados
+
+Desde la selección de usuario, el dueño entra con su PIN. En Resumen puede actualizar las cajas. En Equipos puede reconectar una caja o vincular un equipo de consulta aun si alcanzó el límite de cajas. Antes de expulsar un equipo conviene reconectarlo, recibir sus movimientos y cerrar el turno. Si es irrecuperable, el dueño puede confirmar la excepción. En Empleados, la opción de desactivar está en Más opciones. La licencia y el acceso a los respaldos conservan sus restricciones.

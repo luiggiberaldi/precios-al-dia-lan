@@ -926,7 +926,7 @@ describe('F7 · pantalla del panel', () => {
         container.remove();
     });
 
-    it('DaySummary usa color verde (emerald) cuando una caja está abierta', async () => {
+    it('DaySummary separa turno abierto de conexión desconocida', async () => {
         const container = document.createElement('div');
         document.body.appendChild(container);
         const root = createRoot(container);
@@ -939,9 +939,9 @@ describe('F7 · pantalla del panel', () => {
             );
         });
 
-        expect(container.innerHTML).toContain('bg-emerald-500');
-        expect(container.innerHTML).not.toContain('bg-amber-500');
-        expect(container.textContent).toContain('Abierta');
+        expect(container.textContent).toContain('Sin verificar');
+        expect(container.textContent).toContain('Turno abierto');
+        expect(container.textContent).not.toContain('En línea');
 
         act(() => root.unmount());
         container.remove();

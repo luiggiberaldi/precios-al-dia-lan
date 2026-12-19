@@ -97,6 +97,17 @@ describe('LAN cash_day_summary · exactitud de ventas, egresos, anulaciones y es
         expect(rowA.ventas).toBe(1);
         expect(Number(rowA.ventas_usd)).toBeCloseTo(12.5, 2);
 
+        const opened = await cajaA.rpc('push_records_v2', {
+            p_session: loginA.token, p_collection: 'cash',
+            p_records: [{ id: `apertura_ayer@${stA.device.id}`, data: {
+                id: 'apertura_ayer', tipo: 'APERTURA_CAJA', cajaCerrada: false, timestamp: oldIso,
+            } }],
+        });
+        expect(opened.error).toBeNull();
+        const shifts = await owner.rpc('cash_shift_openings', {});
+        expect(shifts.error).toBeNull();
+        expect(Date.parse(shifts.data.find(r => r.device_id === stA.device.id).apertura_turno)).toBe(Date.parse(oldIso));
+
         // 2) Subir a account_records(cash):
         //    - la misma venta (no debe duplicarse)
         //    - una mercancía al personal de -$1.00 (isAutoconsumo: true, afectaCaja: false -> NO es egreso de caja)
@@ -167,6 +178,7 @@ describe('LAN cash_day_summary · exactitud de ventas, egresos, anulaciones y es
         expect(Number(rowA.ventas_usd)).toBeCloseTo(12.5, 2);
         expect(Number(rowA.egresos_usd)).toBeCloseTo(3.25, 2);
         expect(rowA.caja_abierta).toBe(false);
+        expect((await owner.rpc('cash_shift_openings', {})).data.some(r => r.device_id === stA.device.id)).toBe(false);
 
         // 3) Anular la venta por `process_void` (como desde Supervisor): debe bajar a 0 ventas al instante
         //    incluso antes de que la caja vuelva a subir status='ANULADA' en account_records(cash).
@@ -181,5 +193,5 @@ describe('LAN cash_day_summary · exactitud de ventas, egresos, anulaciones y es
         rowA = sumRes.data.find((r) => r.device_id === stA.device.id);
         expect(rowA.ventas).toBe(0);
         expect(Number(rowA.ventas_usd)).toBeCloseTo(0, 2);
-    }, 30_000);
+    }, 90_000);
 });

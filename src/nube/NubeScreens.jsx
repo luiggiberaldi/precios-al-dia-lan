@@ -4,10 +4,12 @@
  * y el panel del dueño. Solo presentación: la lógica vive en NubeGate y accountService.
  */
 import { useEffect, useState } from 'react';
+import ManageStatus from './ManageStatus';
+import { removalWarning, rowForDevice } from './teamActivity';
 import { Capacitor } from '@capacitor/core';
 import {
     Loader2, UserPlus, Monitor, Smartphone, Trash2, KeyRound, ArrowLeft, Upload, Server,
-    Store, MapPin, Cloud, Wifi, ScanBarcode, ShieldCheck, RotateCw, ChevronRight, Pencil, UserX, UserCheck, Crown, CheckCircle2, Download, LogOut, QrCode, Sparkles, AlertTriangle, Clock as ClockIcon,
+    Store, MapPin, Cloud, Wifi, ScanBarcode, ShieldCheck, RotateCw, ChevronRight, Pencil, UserX, UserCheck, Crown, CheckCircle2, Download, LogOut, QrCode, Sparkles, Clock as ClockIcon,
 } from 'lucide-react';
 import { NUBE_BRAND } from './brand';
 import { isLanModeEnabled, getElectronUpdaterApi, triggerManualUpdateCheck } from '../lan/lanConfig';
@@ -623,11 +625,12 @@ export function MemberPickerScreen({ status, members, onPick, onManage, onSignOu
  * Panel del dueño: equipos (renombrar, expulsar), empleados (agregar, editar, cambiar PIN,
  * desactivar) y su propio PIN. Las acciones de los modales lanzan si fallan (el modal muestra el error).
  */
-const ACTION_BTN = 'inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 min-h-[40px] rounded-xl bg-slate-100/90 dark:bg-slate-800 hover:bg-slate-200/80 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 hover:text-brand text-xs font-bold cursor-pointer transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40';
+const ACTION_BTN = 'inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 min-h-[44px] rounded-xl bg-slate-100/90 dark:bg-slate-800 hover:bg-slate-200/80 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 hover:text-brand text-xs font-bold cursor-pointer transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40';
 
 export function ManagePanel({
     license, devices, members, summary, currentDeviceId, liveDeviceIds = null, onRename, onRevoke, onSaveMember, onSetOwnerPin,
     masterKeyStatus = null, onSaveMasterKey = null,
+    onRefresh, refreshing = false, updatedAt, stale = false, paused = false,
     onImport, importInfo, onOpenLanPairing, onChangeLanServer = null, isMasterDevice = false, onClose, busy, error,
 }) {
     const [modal, setModal] = useState(null);
@@ -635,10 +638,29 @@ export function ManagePanel({
     const done = (fn) => async (...args) => { await fn(...args); close(); };
     const cajas = devices.filter((d) => d.role === 'caja').length;
     const maxCajas = Math.max(1, Number(license?.max_cajas) || 1);
-    const licensePct = Math.min(100, Math.round((cajas / maxCajas) * 100));
+    const [section, setSection] = useState('resumen');
+    const [actionsFor, setActionsFor] = useState(null);
     const isTrial = license?.status === 'trial';
     const activeMembers = members.filter((m) => m.active !== false);
     const inactiveMembers = members.filter((m) => m.active === false);
+
+    const tabs = [
+        { id: 'resumen', label: 'Resumen' },
+        { id: 'equipos', label: 'Equipos', count: devices.length },
+        { id: 'empleados', label: 'Empleados', count: activeMembers.length },
+    ];
+    const handleTabKey = (event, index) => {
+        const next = {
+            ArrowRight: (index + 1) % tabs.length,
+            ArrowLeft: (index + tabs.length - 1) % tabs.length,
+            Home: 0,
+            End: tabs.length - 1,
+        }[event.key];
+        if (next === undefined) return;
+        event.preventDefault();
+        setSection(tabs[next].id);
+        event.currentTarget.parentElement.children[next].focus();
+    };
 
     const memberRow = (m) => {
         const inactive = m.active === false;
@@ -677,7 +699,7 @@ export function ManagePanel({
                 {m.role === 'dueno' ? (
                     onSetOwnerPin && (
                         <button type="button" disabled={busy} onClick={() => setModal({ kind: 'ownerpin' })} data-testid="nube-owner-pin"
-                            className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 min-h-[40px] rounded-xl bg-brand/10 hover:bg-brand/15 text-brand text-xs font-black cursor-pointer transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 shrink-0">
+                            className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 min-h-[44px] rounded-xl bg-brand/10 hover:bg-brand/15 text-brand text-xs font-black cursor-pointer transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 shrink-0">
                             <KeyRound size={14} />Mi PIN
                         </button>
                     )
@@ -697,13 +719,45 @@ export function ManagePanel({
                                 </button>
                             </>
                         )}
-                        <button type="button" disabled={busy}
-                            className={`inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 min-h-[40px] rounded-xl text-xs font-bold cursor-pointer transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 ${inactive ? 'bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 text-emerald-700 dark:text-emerald-300' : 'bg-rose-50/70 dark:bg-rose-950/30 hover:bg-rose-100 dark:hover:bg-rose-950/60 text-rose-700 dark:text-rose-300'}`}
-                            title={inactive ? 'Reactivar' : 'Desactivar'} aria-label={`${inactive ? 'Reactivar' : 'Desactivar'} a ${m.display_name}`}
-                            onClick={() => setModal({ kind: 'toggle', member: m })}>
-                            {inactive ? <UserCheck size={14} aria-hidden="true" /> : <UserX size={14} aria-hidden="true" />}
-                            <span>{inactive ? 'Reactivar' : 'Baja'}</span>
-                        </button>
+                        {inactive ? (
+                            <button type="button" disabled={busy}
+                                className="inline-flex items-center justify-center gap-1.5 px-3 min-h-[44px] rounded-xl text-xs font-bold disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-brand bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 text-emerald-700 dark:text-emerald-300"
+                                aria-label={`Reactivar a ${m.display_name}`}
+                                onClick={() => setModal({ kind: 'toggle', member: m })}>
+                                <UserCheck size={16} aria-hidden="true" /> Reactivar
+                            </button>
+                        ) : (
+                            <div className="relative"
+                                onBlur={(event) => {
+                                    if (!event.currentTarget.contains(event.relatedTarget)) setActionsFor(null);
+                                }}
+                                onKeyDown={(event) => {
+                                    if (event.key !== 'Escape' || actionsFor !== m.id) return;
+                                    event.stopPropagation();
+                                    setActionsFor(null);
+                                    event.currentTarget.firstElementChild.focus();
+                                }}>
+                                <button type="button" disabled={busy} className={`${ACTION_BTN} min-w-[44px]`}
+                                    aria-label={`Más opciones de ${m.display_name}`} aria-expanded={actionsFor === m.id}
+                                    onClick={(event) => {
+                                        event.currentTarget.focus();
+                                        setActionsFor(actionsFor === m.id ? null : m.id);
+                                    }}>
+                                    <span aria-hidden="true" className="tracking-widest">•••</span>
+                                </button>
+                                {actionsFor === m.id && (
+                                    <button type="button" disabled={busy} aria-label={`Desactivar a ${m.display_name}`}
+                                        className="absolute right-0 bottom-full mb-1 z-10 flex items-center gap-2 px-4 min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 shadow-lg bg-white dark:bg-slate-900 text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950 text-sm font-bold focus-visible:ring-2 focus-visible:ring-rose-400"
+                                        onMouseDown={(event) => event.preventDefault()}
+                                        onClick={() => {
+                                            setActionsFor(null);
+                                            setModal({ kind: 'toggle', member: m });
+                                        }}>
+                                        <UserX size={16} aria-hidden="true" />Desactivar
+                                    </button>
+                                )}
+                            </div>
+                        )}
                     </div>
                 )}
             </li>
@@ -712,286 +766,298 @@ export function ManagePanel({
 
     return (
         <NubeShell title="Equipos y empleados" onBack={onClose} wide>
-            {license && (
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/75 dark:border-slate-700/70 px-4 py-2.5 mb-5">
-                    <div className="flex items-center gap-3 min-w-0 flex-wrap">
-                        <p className="text-xs font-bold text-slate-600 dark:text-slate-300 tabular-nums">
-                            Licencia: <span className="font-black text-slate-900 dark:text-white">{cajas} de {license.max_cajas}</span> {maxCajas === 1 ? 'caja' : 'cajas'} en uso
-                        </p>
-                        <div className="hidden sm:block w-20 h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden" aria-hidden="true">
-                            <div
-                                className={`h-full rounded-full transition-all ${cajas >= maxCajas ? 'bg-amber-500' : 'bg-brand'}`}
-                                style={{ width: `${licensePct}%` }}
-                            />
-                        </div>
-                        {cajas >= maxCajas && (
-                            <span className="text-xs font-extrabold text-amber-800 dark:text-amber-300 bg-amber-500/15 border border-amber-500/25 px-2.5 py-0.5 rounded-full">
-                                Límite alcanzado
-                            </span>
-                        )}
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                        <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-black uppercase tracking-wider ${
-                            license.status === 'suspended'
-                                ? 'bg-rose-500/10 text-rose-700 dark:text-rose-300'
-                                : isTrial
-                                    ? 'bg-sky-500/10 text-sky-700 dark:text-sky-300'
-                                    : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                        }`}>
-                            {isTrial
-                                ? 'Prueba'
-                                : license.status === 'active'
-                                    ? (!license.expires_at ? 'Permanente' : 'Activa')
-                                    : license.status === 'suspended'
-                                        ? 'Suspendida'
-                                        : license.status}
-                        </span>
-                        {onOpenLanPairing && (
-                            <button
-                                type="button"
-                                disabled={busy}
-                                data-testid="lan-open-license"
-                                onClick={() => onOpenLanPairing('licencia')}
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded-xl bg-brand hover:bg-brand-dark text-white text-xs font-black shadow-xs cursor-pointer transition-colors disabled:opacity-50"
-                            >
-                                <KeyRound size={13} aria-hidden="true" />
-                                {isTrial ? 'Activar licencia' : 'Licencia'}
-                            </button>
-                        )}
-                    </div>
-                </div>
-            )}
-
             <NubeError message={error} />
-            <DaySummary rows={summary} devices={devices} liveDeviceIds={liveDeviceIds} currentDeviceId={currentDeviceId} />
 
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start mb-5">
-            <section className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/55 dark:bg-slate-950/40 p-4">
-                <div className="flex items-center justify-between gap-2 mb-3">
-                    <div className="flex items-center gap-2">
-                        <h2 className="text-xs font-black uppercase tracking-wider text-slate-600 dark:text-slate-300">Equipos</h2>
-                        <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-slate-200/80 dark:bg-slate-800 text-[11px] font-black text-slate-600 dark:text-slate-300 tabular-nums">
-                            {devices.length}
+            <div role="tablist" aria-label="Administración" className="grid grid-cols-[auto_auto_auto] sm:grid-cols-3 my-4 rounded-xl bg-slate-100 dark:bg-slate-950 p-1">
+                {tabs.map(({ id, label, count }, index) => (
+                    <button key={id} type="button" role="tab" data-testid={`manage-${id}`} id={`manage-tab-${id}`}
+                        aria-selected={section === id} aria-controls={`manage-panel-${id}`}
+                        tabIndex={section === id ? 0 : -1} onKeyDown={(event) => handleTabKey(event, index)}
+                        onClick={() => setSection(id)}
+                        className={`inline-flex flex-wrap items-center justify-center gap-1 sm:gap-2 min-h-[44px] px-1 rounded-lg text-xs sm:text-sm font-bold transition-colors focus-visible:ring-2 focus-visible:ring-brand ${section === id
+                            ? 'bg-white dark:bg-slate-800 text-brand shadow-sm'
+                            : 'text-slate-600 dark:text-slate-300 hover:text-brand'}`}>
+                        {label}
+                        {count !== undefined && <span className="rounded-full bg-slate-500/10 px-1.5 text-xs tabular-nums">{count}</span>}
+                    </button>
+                ))}
+            </div>
+
+            <ManageStatus paused={paused || busy || Boolean(modal)} devices={devices} summary={summary} liveDeviceIds={liveDeviceIds}
+                currentDeviceId={currentDeviceId} onRefresh={onRefresh} refreshing={refreshing}
+                updatedAt={updatedAt} stale={stale} section={section} onReview={() => setSection('equipos')} />
+
+            {license && (section === 'equipos' || license.status === 'suspended') && (
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mb-4 px-1 text-sm text-slate-600 dark:text-slate-300">
+                    <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <span className="font-bold text-slate-900 dark:text-white tabular-nums">
+                            {cajas} de {maxCajas} {maxCajas === 1 ? 'caja' : 'cajas'} en uso
                         </span>
-                    </div>
+                        <span className={license.status === 'suspended' ? 'font-bold text-rose-700 dark:text-rose-300' : ''}>
+                            {isTrial ? 'Prueba' : license.status === 'active'
+                                ? (license.expires_at ? 'Licencia activa' : 'Licencia permanente')
+                                : license.status === 'suspended' ? 'Licencia suspendida' : license.status}
+                        </span>
+                    </p>
                     {onOpenLanPairing && (
-                        <button type="button" disabled={busy || license?.status === 'suspended'} onClick={onOpenLanPairing} data-testid="lan-open-pairing"
-                            title={license?.status === 'suspended' ? 'Licencia suspendida · Reactívala para conectar nuevas cajas' : undefined}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded-xl bg-brand/10 hover:bg-brand/15 text-brand text-xs font-black cursor-pointer transition-colors disabled:opacity-45 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40">
-                            <QrCode size={14} />Conectar caja
+                        <button type="button" disabled={busy} data-testid="lan-open-license"
+                            onClick={() => onOpenLanPairing('licencia')}
+                            className="ml-auto inline-flex items-center gap-1.5 px-3 min-h-[44px] rounded-xl text-brand bg-brand/10 hover:bg-brand/15 text-xs font-bold focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-50">
+                            <KeyRound size={15} aria-hidden="true" />
+                            {isTrial ? 'Activar licencia' : 'Ver licencia'}
                         </button>
                     )}
-                </div>
-                {devices.length === 0 ? (
-                    <p className="text-xs text-slate-500 dark:text-slate-400 text-center py-4">
-                        Aún no hay equipos vinculados. Usa «Conectar caja» para enlazar otro dispositivo.
-                    </p>
-                ) : (
-                    <ul className="space-y-2">
-                        {devices.map((d) => {
-                            const isThis = d.id === currentDeviceId;
-                            const dayRow = Array.isArray(summary)
-                                ? summary.find((r) => (r.device_id && r.device_id === d.id) || (d.caja_letter && r.caja_letter === d.caja_letter))
-                                : null;
-                            const isOpen = Boolean(dayRow?.caja_abierta);
-                            const customLabel = String(d.label || '').trim();
-                            const displayTitle = customLabel || (d.caja_letter ? `Caja ${d.caja_letter}` : 'Equipo de consulta');
-                            const receiptLabel = d.role === 'caja' && d.caja_letter ? `Recibos #${d.caja_letter}` : null;
-                            const roleStatus = d.role === 'caja'
-                                ? (dayRow ? (isOpen ? 'Caja de ventas · Turno abierto' : 'Caja de ventas · Cerrada') : 'Caja de ventas')
-                                : 'Equipo de consulta';
-                            return (
-                                <li key={d.id} className="flex flex-col sm:flex-row sm:items-center gap-3 rounded-xl border border-slate-200/75 dark:border-slate-800 bg-white dark:bg-slate-900 px-3.5 py-3 shadow-xs hover:border-slate-300 dark:hover:border-slate-700 transition-colors">
-                                    <div className="flex items-start gap-3 flex-1 min-w-0">
-                                        <div className="w-10 h-10 rounded-xl bg-brand/10 text-brand flex items-center justify-center shrink-0">
-                                            {d.role === 'caja' ? <Monitor size={18} /> : <Smartphone size={18} />}
-                                        </div>
-                                        <div className="flex-1 min-w-0">
-                                            <div className="flex items-center gap-1.5 flex-wrap">
-                                                <p className="text-sm font-black text-slate-800 dark:text-white break-words">
-                                                    {displayTitle}
-                                                </p>
-                                                {isThis && (
-                                                    <span className="inline-flex items-center rounded-full bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 text-xs font-extrabold text-emerald-700 dark:text-emerald-300">
-                                                        Este equipo
-                                                    </span>
-                                                )}
-                                                {isThis && isMasterDevice && (
-                                                    <span
-                                                        data-testid="device-master-badge"
-                                                        className="inline-flex items-center gap-1 rounded-full bg-brand/10 border border-brand/25 px-2 py-0.5 text-xs font-extrabold text-brand dark:text-brand"
-                                                    >
-                                                        <Server size={11} strokeWidth={2.5} aria-hidden="true" />
-                                                        Caja Principal
-                                                    </span>
-                                                )}
-                                                {Array.isArray(liveDeviceIds) && (() => {
-                                                    const online = isThis || liveDeviceIds.includes(d.id);
-                                                    return (
-                                                        <span
-                                                            data-testid={`device-live-${d.id}`}
-                                                            className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-extrabold ${
-                                                                online
-                                                                    ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300'
-                                                                    : 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300'
-                                                            }`}
-                                                        >
-                                                            <span className={`w-1.5 h-1.5 rounded-full ${online ? 'bg-emerald-500' : 'bg-amber-500'}`} aria-hidden="true" />
-                                                            {online ? 'En línea' : 'Sin señal'}
-                                                        </span>
-                                                    );
-                                                })()}
-                                            </div>
-                                            <div className="text-xs text-slate-600 dark:text-slate-300 font-medium mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                                                <span className="inline-flex items-center gap-1.5">
-                                                    {d.role === 'caja' && dayRow && (
-                                                        <span className={`w-2 h-2 rounded-full shrink-0 ${isOpen ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-600'}`} aria-hidden="true" />
-                                                    )}
-                                                    <span>{roleStatus}</span>
-                                                </span>
-                                                {receiptLabel && (
-                                                    <span className="inline-flex items-center rounded-md bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-xs font-bold text-slate-700 dark:text-slate-200">
-                                                        {receiptLabel}
-                                                    </span>
-                                                )}
-                                            </div>
-                                        </div>
-                                    </div>
-                                    <div className="flex items-center flex-wrap gap-1.5 shrink-0">
-                                        <button type="button" disabled={busy} onClick={() => setModal({ kind: 'rename', device: d })}
-                                            className="px-3 py-1.5 min-h-[40px] rounded-xl bg-slate-100 hover:bg-slate-200/80 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40">
-                                            Renombrar
-                                        </button>
-                                        {!isThis && (
-                                            <button type="button" disabled={busy} aria-label={`Expulsar a ${displayTitle}`} title="Expulsar equipo" onClick={() => setModal({ kind: 'revoke', device: d })}
-                                                className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 min-h-[40px] rounded-xl bg-rose-50/80 dark:bg-rose-950/30 hover:bg-rose-100 dark:hover:bg-rose-950/60 text-rose-700 dark:text-rose-300 text-xs font-bold cursor-pointer transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400/40">
-                                                <Trash2 size={14} aria-hidden="true" />
-                                                <span>Expulsar</span>
-                                            </button>
-                                        )}
-                                    </div>
-                                </li>
-                            );
-                        })}
-                    </ul>
-                )}
-            </section>
-
-            <section className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/55 dark:bg-slate-950/40 p-4">
-                <div className="flex items-center justify-between gap-2 mb-3">
-                    <div className="flex items-center gap-2">
-                        <h2 className="text-xs font-black uppercase tracking-wider text-slate-600 dark:text-slate-300">Empleados</h2>
-                        <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-slate-200/80 dark:bg-slate-800 text-[11px] font-black text-slate-600 dark:text-slate-300 tabular-nums">
-                            {activeMembers.length}
-                        </span>
-                    </div>
-                    <button type="button" disabled={busy || license?.status === 'suspended'} onClick={() => setModal({ kind: 'create' })} data-testid="nube-manage-add"
-                        title={license?.status === 'suspended' ? 'Licencia suspendida · Reactívala para agregar empleados' : undefined}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded-xl bg-brand hover:bg-brand-dark text-white text-xs font-black shadow-sm shadow-brand/20 cursor-pointer transition-colors disabled:opacity-45 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40">
-                        <UserPlus size={14} />Agregar
-                    </button>
-                </div>
-                <ul className="space-y-2">{activeMembers.map(memberRow)}</ul>
-                {inactiveMembers.length > 0 && (
-                    <>
-                        <p className="text-[11px] font-black uppercase tracking-wider text-slate-400 mt-4 mb-2">Desactivados</p>
-                        <ul className="space-y-2">{inactiveMembers.map(memberRow)}</ul>
-                    </>
-                )}
-            </section>
-            </div>
-
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
-            {onSaveMasterKey && (
-                <div className="rounded-2xl border border-amber-200/90 dark:border-amber-800/60 bg-gradient-to-br from-amber-50/90 to-orange-50/40 dark:from-amber-950/30 dark:to-slate-900 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5" data-testid="lan-manage-master-key">
-                    <div className="flex items-start gap-3 min-w-0">
-                        <div className="w-10 h-10 rounded-xl bg-amber-500/15 text-amber-700 dark:text-amber-400 flex items-center justify-center shrink-0">
-                            <ShieldCheck size={18} />
-                        </div>
-                        <div className="min-w-0">
-                            <div className="flex items-center gap-2 flex-wrap">
-                                <p className="text-xs font-black text-slate-800 dark:text-white">Clave Maestra de Emergencia</p>
-                                <span className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md ${masterKeyStatus?.isCustom ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'}`}>
-                                    {masterKeyStatus?.isCustom ? 'Personalizada' : 'Clave inicial'}
-                                </span>
-                            </div>
-                            <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 leading-relaxed">
-                                Permite entrar como dueño o cambiar tu PIN desde la pantalla de inicio si lo olvidas.
-                            </p>
-                        </div>
-                    </div>
-                    <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => setModal({ kind: 'masterkey' })}
-                        data-testid="lan-manage-master-key-btn"
-                        className="shrink-0 px-4 py-2 min-h-[40px] rounded-xl bg-white dark:bg-slate-800 border border-amber-300/80 dark:border-amber-700/70 hover:bg-amber-50 dark:hover:bg-amber-950/50 text-amber-900 dark:text-amber-200 text-xs font-black shadow-xs cursor-pointer transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50"
-                    >
-                        {masterKeyStatus?.isCustom ? 'Cambiar' : 'Configurar'}
-                    </button>
+                    {cajas >= maxCajas && onOpenLanPairing && license.status !== 'suspended' && (
+                        <p className="basis-full text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                            Límite de cajas alcanzado. Puedes reconectar una caja existente o vincular un equipo de consulta.
+                        </p>
+                    )}
                 </div>
             )}
 
-            {onChangeLanServer && (
-                <div className="rounded-2xl border border-rose-200/80 dark:border-rose-900/50 bg-rose-50/40 dark:bg-rose-950/20 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5" data-testid="lan-change-role-card">
-                    <div className="flex items-start gap-3 min-w-0">
-                        <div className="w-10 h-10 rounded-xl bg-rose-500/10 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
-                            <Server size={18} />
-                        </div>
-                        <div className="min-w-0">
-                            <p className="text-xs font-black text-slate-800 dark:text-white">
-                                Rol de este equipo en la red local
-                            </p>
-                            <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 leading-relaxed">
-                                {isMasterDevice
-                                    ? 'Ahora funciona como Caja Principal (servidor). Puedes volver a elegir si será Principal o Caja adicional sin borrar tus datos.'
-                                    : 'Ahora está conectado a una Caja Principal. Puedes cambiar de servidor o volver a elegir el rol de este equipo.'}
-                            </p>
-                        </div>
-                    </div>
-                    <button
-                        type="button"
-                        disabled={busy}
-                        data-testid="lan-change-role-btn"
-                        onClick={() => setModal({ kind: 'changeLanServer' })}
-                        className="shrink-0 px-4 py-2 min-h-[40px] rounded-xl bg-white dark:bg-slate-800 border border-rose-300/80 dark:border-rose-800/70 hover:bg-rose-600 hover:text-white hover:border-rose-600 text-rose-700 dark:text-rose-300 text-xs font-black shadow-xs cursor-pointer transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400/50"
-                    >
-                        {isMasterDevice ? 'Cambiar rol de esta PC' : 'Cambiar Caja Principal'}
-                    </button>
-                </div>
-            )}
-
-            {onImport && (
-                <div className="lg:col-span-2">
-                    {importInfo && <p className="text-sm font-bold text-brand bg-brand-light rounded-xl px-3.5 py-2.5 mb-3" role="status">{importInfo}</p>}
-                    <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
-                        <div className="flex items-start gap-3 min-w-0">
-                            <div className="w-10 h-10 rounded-xl bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center shrink-0">
-                                <Upload size={18} />
-                            </div>
-                            <div className="min-w-0">
-                                <h2 className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-200">Traer datos de Precios al Día (fusionar catálogo)</h2>
-                                <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 leading-relaxed">
-                                    Sube el archivo de «Exportar respaldo» para <strong>fusionar y actualizar</strong> productos, clientes, proveedores, métodos de pago y categorías (no duplica los que ya existen ni borra ventas ni empleados). <strong>Atención:</strong> el stock actual se ajusta al del archivo y se cargan las deudas/saldos iniciales. Antes de aplicar verás un resumen para confirmar.
-                                </p>
+            {tabs.map(({ id }) => (
+                <div key={id} role="tabpanel" aria-labelledby={`manage-tab-${id}`} id={`manage-panel-${id}`}
+                    tabIndex={0} hidden={section !== id} className="focus-visible:ring-2 focus-visible:ring-brand rounded-xl">
+                    {section === id && id === 'resumen' && (
+                        <DaySummary rows={summary} devices={devices} liveDeviceIds={liveDeviceIds}
+                            currentDeviceId={currentDeviceId} stale={stale} updatedAt={updatedAt} />
+                    )}
+                    {section === id && id === 'equipos' && (
+                        <section className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/55 dark:bg-slate-950/40 p-4">
+                            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                                <div className="flex items-center gap-2">
+                                    <h2 className="text-xs font-black uppercase tracking-wider text-slate-600 dark:text-slate-300">Equipos</h2>
+                                    <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-slate-200/80 dark:bg-slate-800 text-[11px] font-black text-slate-600 dark:text-slate-300 tabular-nums">
+                                        {devices.length}
+                                    </span>
+                                </div>
                                 {onOpenLanPairing && (
-                                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
-                                        ¿Quieres reemplazar por completo la base de la Caja Principal (incluyendo ventas y equipo)? Usa <strong>Red Local → Respaldos</strong>.
-                                    </p>
+                                    <button type="button" disabled={busy || license?.status === 'suspended'} onClick={onOpenLanPairing} data-testid="lan-open-pairing"
+                                        title={license?.status === 'suspended' ? 'Licencia suspendida · Reactívala para conectar nuevas cajas' : undefined}
+                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[44px] rounded-xl bg-brand/10 hover:bg-brand/15 text-brand text-xs font-black cursor-pointer transition-colors disabled:opacity-45 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40">
+                                        <QrCode size={14} />Conectar caja
+                                    </button>
                                 )}
                             </div>
-                        </div>
-                        <label className="shrink-0 inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[42px] rounded-xl bg-white dark:bg-slate-800 hover:bg-brand hover:text-white border border-slate-200 dark:border-slate-700 hover:border-brand text-slate-700 dark:text-slate-200 text-xs font-black shadow-xs cursor-pointer transition-colors">
-                            <Upload size={15} />Elegir archivo de respaldo
-                            <input type="file" accept=".json,application/json" className="hidden" disabled={busy}
-                                onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) onImport(f); }} />
-                        </label>
-                    </div>
+                            {devices.length === 0 ? (
+                                <p className="text-xs text-slate-500 dark:text-slate-400 text-center py-4">
+                                    Aún no hay equipos vinculados. Usa «Conectar caja» para enlazar otro dispositivo.
+                                </p>
+                            ) : (
+                                <ul className="space-y-2">
+                                    {devices.map((d) => {
+                                        const isThis = d.id === currentDeviceId;
+                                        const dayRow = stale ? null : rowForDevice(summary, d);
+                                        const isOpen = Boolean(dayRow?.caja_abierta);
+                                        const shiftDay = isOpen && dayKeyInTz(dayRow.apertura_turno);
+                                        const prior = shiftDay && shiftDay < dayKeyInTz(new Date());
+                                        const customLabel = String(d.label || '').trim();
+                                        const displayTitle = customLabel || (d.caja_letter ? `Caja ${d.caja_letter}` : 'Equipo de consulta');
+                                        const receiptLabel = d.role === 'caja' && d.caja_letter ? `Recibos #${d.caja_letter}` : null;
+                                        const roleStatus = d.role === 'caja'
+                                            ? (dayRow ? (isOpen ? (prior ? 'Turno abierto desde otro día' : 'Caja de ventas · Turno abierto') : 'Caja de ventas · Cerrada') : 'Caja de ventas')
+                                            : 'Equipo de consulta';
+                                        return (
+                                            <li key={d.id} className="flex flex-col sm:flex-row sm:items-center gap-3 rounded-xl border border-slate-200/75 dark:border-slate-800 bg-white dark:bg-slate-900 px-3.5 py-3 shadow-xs hover:border-slate-300 dark:hover:border-slate-700 transition-colors">
+                                                <div className="flex items-start gap-3 flex-1 min-w-0">
+                                                    <div className="w-10 h-10 rounded-xl bg-brand/10 text-brand flex items-center justify-center shrink-0">
+                                                        {d.role === 'caja' ? <Monitor size={18} /> : <Smartphone size={18} />}
+                                                    </div>
+                                                    <div className="flex-1 min-w-0">
+                                                        <div className="flex items-center gap-1.5 flex-wrap">
+                                                            <p className="text-sm font-black text-slate-800 dark:text-white break-words">
+                                                                {displayTitle}
+                                                            </p>
+                                                            {isThis && (
+                                                                <span className="inline-flex items-center rounded-full bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 text-xs font-extrabold text-emerald-700 dark:text-emerald-300">
+                                                                    Este equipo
+                                                                </span>
+                                                            )}
+                                                            {isThis && isMasterDevice && (
+                                                                <span
+                                                                    data-testid="device-master-badge"
+                                                                    className="inline-flex items-center gap-1 rounded-full bg-brand/10 border border-brand/25 px-2 py-0.5 text-xs font-extrabold text-brand dark:text-brand"
+                                                                >
+                                                                    <Server size={11} strokeWidth={2.5} aria-hidden="true" />
+                                                                    Caja Principal
+                                                                </span>
+                                                            )}
+                                                            {stale || !Array.isArray(liveDeviceIds) ? (
+                                                                <span data-testid={`device-live-${d.id}`}
+                                                                    className="inline-flex items-center rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 px-2 py-0.5 text-xs font-bold">
+                                                                    Sin verificar
+                                                                </span>
+                                                            ) : (() => {
+                                                                const online = isThis || liveDeviceIds.includes(d.id);
+                                                                return (
+                                                                    <span
+                                                                        data-testid={`device-live-${d.id}`}
+                                                                        className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-extrabold ${
+                                                                            online
+                                                                                ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300'
+                                                                                : 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300'
+                                                                        }`}
+                                                                    >
+                                                                        <span className={`w-1.5 h-1.5 rounded-full ${online ? 'bg-emerald-500' : 'bg-amber-500'}`} aria-hidden="true" />
+                                                                        {online ? 'En línea' : 'Sin señal'}
+                                                                    </span>
+                                                                );
+                                                            })()}
+                                                        </div>
+                                                        <div className="text-xs text-slate-600 dark:text-slate-300 font-medium mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                                                            <span>{roleStatus}</span>
+                                                            {receiptLabel && (
+                                                                <span className="inline-flex items-center rounded-md bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-xs font-bold text-slate-700 dark:text-slate-200">
+                                                                    {receiptLabel}
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                                <div className="flex items-center flex-wrap gap-1.5 shrink-0">
+                                                    <button type="button" disabled={busy} onClick={() => setModal({ kind: 'rename', device: d })}
+                                                        className="px-3 py-1.5 min-h-[44px] rounded-xl bg-slate-100 hover:bg-slate-200/80 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40">
+                                                        Renombrar
+                                                    </button>
+                                                    {!isThis && (
+                                                        <button type="button" disabled={busy || refreshing} aria-label={`Expulsar a ${displayTitle}`} title="Expulsar equipo" onClick={async () => {
+                                                            const snapshot = onRefresh ? await onRefresh() : { summary, liveDeviceIds, stale };
+                                                            const warning = removalWarning(d, snapshot);
+                                                            setModal({ kind: warning ? 'reviewRemoval' : 'revoke', device: d, warning });
+                                                        }}
+                                                            className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 min-h-[44px] rounded-xl bg-rose-50/80 dark:bg-rose-950/30 hover:bg-rose-100 dark:hover:bg-rose-950/60 text-rose-700 dark:text-rose-300 text-xs font-bold cursor-pointer transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400/40">
+                                                            <Trash2 size={14} aria-hidden="true" />
+                                                            <span>Expulsar</span>
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            </li>
+                                        );
+                                    })}
+                                </ul>
+                            )}
+                        </section>
+                    )}
+                    {section === id && id === 'empleados' && (
+                        <section className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/55 dark:bg-slate-950/40 p-4">
+                            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                                <div className="flex items-center gap-2">
+                                    <h2 className="text-xs font-black uppercase tracking-wider text-slate-600 dark:text-slate-300">Empleados</h2>
+                                    <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-slate-200/80 dark:bg-slate-800 text-[11px] font-black text-slate-600 dark:text-slate-300 tabular-nums">
+                                        {activeMembers.length}
+                                    </span>
+                                </div>
+                                <button type="button" disabled={busy || license?.status === 'suspended'} onClick={() => setModal({ kind: 'create' })} data-testid="nube-manage-add"
+                                    title={license?.status === 'suspended' ? 'Licencia suspendida · Reactívala para agregar empleados' : undefined}
+                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[44px] rounded-xl bg-brand hover:bg-brand-dark text-white text-xs font-black shadow-sm shadow-brand/20 cursor-pointer transition-colors disabled:opacity-45 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40">
+                                    <UserPlus size={14} />Agregar
+                                </button>
+                            </div>
+                            <ul className="space-y-2">{activeMembers.map(memberRow)}</ul>
+                            {inactiveMembers.length > 0 && (
+                                <>
+                                    <p className="text-[11px] font-black uppercase tracking-wider text-slate-400 mt-4 mb-2">Desactivados</p>
+                                    <ul className="space-y-2">{inactiveMembers.map(memberRow)}</ul>
+                                </>
+                            )}
+                        </section>
+                    )}
                 </div>
-            )}
-            </div>
+            ))}
 
-            <SeasonalThemeSelector />
+            {section === 'resumen' && <>
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch mt-5">
+                {onSaveMasterKey && (
+                    <div className="rounded-2xl border border-amber-200/90 dark:border-amber-800/60 bg-gradient-to-br from-amber-50/90 to-orange-50/40 dark:from-amber-950/30 dark:to-slate-900 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5" data-testid="lan-manage-master-key">
+                        <div className="flex items-start gap-3 min-w-0">
+                            <div className="w-10 h-10 rounded-xl bg-amber-500/15 text-amber-700 dark:text-amber-400 flex items-center justify-center shrink-0">
+                                <ShieldCheck size={18} />
+                            </div>
+                            <div className="min-w-0">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                    <p className="text-xs font-black text-slate-800 dark:text-white">Clave Maestra de Emergencia</p>
+                                    <span className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md ${masterKeyStatus?.isCustom ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'}`}>
+                                        {masterKeyStatus?.isCustom ? 'Personalizada' : 'Clave inicial'}
+                                    </span>
+                                </div>
+                                <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 leading-relaxed">
+                                    Permite entrar como dueño o cambiar tu PIN desde la pantalla de inicio si lo olvidas.
+                                </p>
+                            </div>
+                        </div>
+                        <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => setModal({ kind: 'masterkey' })}
+                            data-testid="lan-manage-master-key-btn"
+                            className="shrink-0 px-4 py-2 min-h-[44px] rounded-xl bg-white dark:bg-slate-800 border border-amber-300/80 dark:border-amber-700/70 hover:bg-amber-50 dark:hover:bg-amber-950/50 text-amber-900 dark:text-amber-200 text-xs font-black shadow-xs cursor-pointer transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50"
+                        >
+                            {masterKeyStatus?.isCustom ? 'Cambiar' : 'Configurar'}
+                        </button>
+                    </div>
+                )}
+
+                {onChangeLanServer && (
+                    <div className="rounded-2xl border border-rose-200/80 dark:border-rose-900/50 bg-rose-50/40 dark:bg-rose-950/20 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5" data-testid="lan-change-role-card">
+                        <div className="flex items-start gap-3 min-w-0">
+                            <div className="w-10 h-10 rounded-xl bg-rose-500/10 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+                                <Server size={18} />
+                            </div>
+                            <div className="min-w-0">
+                                <p className="text-xs font-black text-slate-800 dark:text-white">
+                                    Rol de este equipo en la red local
+                                </p>
+                                <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 leading-relaxed">
+                                    {isMasterDevice
+                                        ? 'Ahora funciona como Caja Principal (servidor). Puedes volver a elegir si será Principal o Caja adicional sin borrar tus datos.'
+                                        : 'Ahora está conectado a una Caja Principal. Puedes cambiar de servidor o volver a elegir el rol de este equipo.'}
+                                </p>
+                            </div>
+                        </div>
+                        <button
+                            type="button"
+                            disabled={busy}
+                            data-testid="lan-change-role-btn"
+                            onClick={() => setModal({ kind: 'changeLanServer' })}
+                            className="shrink-0 px-4 py-2 min-h-[44px] rounded-xl bg-white dark:bg-slate-800 border border-rose-300/80 dark:border-rose-800/70 hover:bg-rose-600 hover:text-white hover:border-rose-600 text-rose-700 dark:text-rose-300 text-xs font-black shadow-xs cursor-pointer transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400/50"
+                        >
+                            {isMasterDevice ? 'Cambiar rol de esta PC' : 'Cambiar Caja Principal'}
+                        </button>
+                    </div>
+                )}
+
+                {onImport && (
+                    <div className="lg:col-span-2">
+                        {importInfo && <p className="text-sm font-bold text-brand bg-brand-light rounded-xl px-3.5 py-2.5 mb-3" role="status">{importInfo}</p>}
+                        <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
+                            <div className="flex items-start gap-3 min-w-0">
+                                <div className="w-10 h-10 rounded-xl bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center shrink-0">
+                                    <Upload size={18} />
+                                </div>
+                                <div className="min-w-0">
+                                    <h2 className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-200">Traer datos de Precios al Día (fusionar catálogo)</h2>
+                                    <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 leading-relaxed">
+                                        Sube el archivo de «Exportar respaldo» para <strong>fusionar y actualizar</strong> productos, clientes, proveedores, métodos de pago y categorías (no duplica los que ya existen ni borra ventas ni empleados). <strong>Atención:</strong> el stock actual se ajusta al del archivo y se cargan las deudas/saldos iniciales. Antes de aplicar verás un resumen para confirmar.
+                                    </p>
+                                    {onOpenLanPairing && (
+                                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
+                                            ¿Quieres reemplazar por completo la base de la Caja Principal (incluyendo ventas y equipo)? Usa <strong>Red Local → Respaldos</strong>.
+                                        </p>
+                                    )}
+                                </div>
+                            </div>
+                            <label className="focus-within:ring-2 focus-within:ring-brand shrink-0 inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] rounded-xl bg-white dark:bg-slate-800 hover:bg-brand hover:text-white border border-slate-200 dark:border-slate-700 hover:border-brand text-slate-700 dark:text-slate-200 text-xs font-black shadow-xs cursor-pointer transition-colors">
+                                <Upload size={15} />Elegir archivo de respaldo
+                                <input type="file" accept=".json,application/json" className="sr-only" disabled={busy}
+                                    onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) onImport(f); }} />
+                            </label>
+                        </div>
+                    </div>
+                )}
+                </div>
+
+                <SeasonalThemeSelector />
+            </>}
 
             {modal?.kind === 'create' && (
                 <MemberFormModal roles={['cajero', 'inventario', 'administrador']} onClose={close} onSubmit={done(onSaveMember)} />
@@ -1029,9 +1095,18 @@ export function ManagePanel({
                 <TextPromptModal title="Renombrar equipo" label="Nombre del equipo" initial={modal.device.label} onClose={close}
                     onSubmit={done((label) => onRename(modal.device.id, label))} />
             )}
+            {modal?.kind === 'reviewRemoval' && (
+                <NubeModal title="Revisa el equipo antes de expulsarlo" onClose={close}>
+                    <p className="font-bold break-words">{modal.device.label} · {modal.warning}</p>
+                    <p className="my-3 text-sm">Reconecta el equipo y comprueba que se recibieron las ventas pendientes. Si tiene un turno abierto, ciérralo antes de continuar.</p>
+                    <button type="button" className={BTN} onClick={close}>Volver a equipos</button>
+                    <button type="button" className="min-h-[44px] mt-2 w-full text-sm font-bold text-rose-700 dark:text-rose-300"
+                        onClick={() => setModal({ ...modal, kind: 'revoke' })}>No puedo recuperarlo · continuar</button>
+                </NubeModal>
+            )}
             {modal?.kind === 'revoke' && (
-                <ConfirmModal danger title={`¿Expulsar «${modal.device.label}»?`} confirmLabel="Expulsar" onClose={close}
-                    message="Dejará de poder vender y liberará su caja. Para volver a usarlo habrá que registrarlo otra vez."
+                <ConfirmModal danger title={`¿Expulsar «${modal.device.label}»?`} confirmLabel={modal.warning ? 'Asumo el riesgo y autorizo la expulsión' : 'Expulsar'} onClose={close}
+                    message={`${modal.warning ? modal.warning + ' Los movimientos pendientes podrían quedar sin recibir. ' : ''}Perderá el acceso. Para volver a usarlo habrá que registrarlo otra vez.`}
                     onConfirm={done(() => onRevoke(modal.device.id))} />
             )}
             {modal?.kind === 'changeLanServer' && onChangeLanServer && (
@@ -1076,14 +1151,14 @@ function formatActivityStamp(ts, todayKey) {
 }
 
 /** F5: hoy en todas las cajas, por sede y en total (lo calcula el servidor). */
-export function DaySummary({ rows, devices = [], liveDeviceIds = null, currentDeviceId = null }) {
+export function DaySummary({ rows, devices = [], liveDeviceIds = null, currentDeviceId = null, stale = false, updatedAt }) {
     if (!Array.isArray(rows) || !rows.length) return null;
     const total = rows.reduce((t, r) => ({
-        ventas: t.ventas + (r.ventas || 0), ventas_usd: t.ventas_usd + Number(r.ventas_usd || 0),
+        ventas: t.ventas + Number(r.ventas || 0), ventas_usd: t.ventas_usd + Number(r.ventas_usd || 0),
         cobros_usd: t.cobros_usd + Number(r.cobros_usd || 0), egresos_usd: t.egresos_usd + Number(r.egresos_usd || 0),
     }), { ventas: 0, ventas_usd: 0, cobros_usd: 0, egresos_usd: 0 });
     const matchDevice = (r) => (Array.isArray(devices)
-        ? devices.find((d) => (r.device_id && d.id === r.device_id) || (r.caja_letter && d.caja_letter === r.caja_letter))
+        ? devices.find(d => r.device_id ? d.id === r.device_id : r.caja_letter && d.caja_letter === r.caja_letter)
         : null);
     const resolveCajaName = (r) => {
         const matched = matchDevice(r);
@@ -1091,59 +1166,50 @@ export function DaySummary({ rows, devices = [], liveDeviceIds = null, currentDe
         return lbl || (r.caja_letter ? `Caja ${r.caja_letter}` : '—');
     };
     const isRowOffline = (r) => {
-        if (!Array.isArray(liveDeviceIds)) return false;
+        if (stale || !Array.isArray(liveDeviceIds)) return false;
         const matched = matchDevice(r);
         const devId = r.device_id || matched?.id;
         if (!devId) return false;
         if (currentDeviceId && devId === currentDeviceId) return false;
         return !liveDeviceIds.includes(devId);
     };
-    const todayKey = dayKeyInTz(new Date());
+    const reportDate = new Date(updatedAt ?? Date.now());
+    const todayKey = dayKeyInTz(reportDate);
     const todayLabel = (() => {
         try {
-            return new Intl.DateTimeFormat('es-VE', { timeZone: DAY_TZ, day: '2-digit', month: 'short', year: 'numeric' }).format(new Date());
+            return new Intl.DateTimeFormat('es-VE', { timeZone: DAY_TZ, day: '2-digit', month: 'short', year: 'numeric' }).format(reportDate);
         } catch {
             return '';
         }
     })();
     const abiertas = rows.filter((r) => r.caja_abierta).map((r) => resolveCajaName(r));
-    const offlineNames = rows.filter(isRowOffline).map((r) => resolveCajaName(r));
-    const hasPartialTotal = offlineNames.length > 0;
-    const hasOpenFromPriorDay = rows.some((r) => {
-        if (!r.caja_abierta || !r.ultima_actividad || !todayKey) return false;
-        const k = dayKeyInTz(r.ultima_actividad);
-        return Boolean(k && k !== todayKey);
-    });
+    const hasPartialTotal = rows.some(isRowOffline);
+    const unverified = stale || !Array.isArray(liveDeviceIds) || rows.some(r => !r.device_id && !matchDevice(r)?.id);
+    const totalLabel = stale ? 'Último total recibido' : unverified ? 'Total sin verificar'
+        : hasPartialTotal ? 'Total parcial' : 'Total confirmado';
+    const previousShift = r => {
+        const opened = r.caja_abierta && r.apertura_turno && dayKeyInTz(r.apertura_turno);
+        return Boolean(opened && opened < todayKey);
+    };
+    const hasOpenFromPriorDay = rows.some(previousShift);
+    const connection = (r) => unverified ? 'Sin verificar' : isRowOffline(r) ? 'Sin señal' : 'En línea';
     return (
         <section className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/55 dark:bg-slate-950/40 p-4 mb-5" data-testid="nube-day-summary">
             <div className="flex flex-wrap items-start justify-between gap-2 mb-3">
                 <div>
-                    <h2 className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-200">Hoy en todas las cajas</h2>
+                    <h2 className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-200">{stale ? 'Último resumen recibido' : 'Hoy en todas las cajas'}</h2>
                     <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                         {todayLabel ? `${todayLabel} · Hora de Venezuela` : 'Fecha actual · Hora de Venezuela'}
                         {hasOpenFromPriorDay ? ' · Un turno abierto puede venir de un día anterior.' : ''}
                     </p>
                 </div>
                 {abiertas.length > 0 && (
-                    <span className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200/80 dark:border-emerald-800/50 px-2.5 py-1 text-xs font-bold text-emerald-700 dark:text-emerald-300">
-                        <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" aria-hidden="true" />
+                    <span className="inline-flex items-center gap-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 px-2.5 py-1 text-xs font-bold text-slate-800 dark:text-white">
+                        <ClockIcon size={14} aria-hidden="true" />
                         Siguen abiertas: {abiertas.join(', ')}
                     </span>
                 )}
             </div>
-            {hasPartialTotal && (
-                <div
-                    role="status"
-                    data-testid="day-summary-partial-warning"
-                    className="mb-3 rounded-xl border border-amber-300/80 dark:border-amber-800/70 bg-amber-50/90 dark:bg-amber-950/35 px-3 py-2 text-xs text-amber-900 dark:text-amber-200 flex items-start gap-2"
-                >
-                    <AlertTriangle size={15} className="shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" aria-hidden="true" />
-                    <span>
-                        <strong>Total posiblemente parcial:</strong> {offlineNames.join(', ')}{' '}
-                        {offlineNames.length === 1 ? 'está «Sin señal»' : 'están «Sin señal»'}. Sus ceros reflejan solo lo recibido hasta su última conexión; si registraron ventas sin red, se sumarán al reconectarse.
-                    </span>
-                </div>
-            )}
             {/* Móvil (< sm): tarjetas apiladas sin scroll horizontal */}
             {(() => {
                 const showSedeCol = new Set(rows.map((r) => r.sede_name).filter(Boolean)).size > 1;
@@ -1155,27 +1221,28 @@ export function DaySummary({ rows, devices = [], liveDeviceIds = null, currentDe
                     const matched = matchDevice(r);
                     const lastTs = r.ultima_actividad || matched?.last_seen_at || null;
                     const lastLabel = formatActivityStamp(lastTs, todayKey);
-                    const priorDayOpen = Boolean(r.caja_abierta && r.ultima_actividad && todayKey && dayKeyInTz(r.ultima_actividad) !== todayKey);
+                    const priorDayOpen = previousShift(r);
                     return (
                     <div key={r.device_id || r.caja_letter || idx} className={`rounded-xl border bg-white dark:bg-slate-900 p-3 space-y-2 ${offline ? 'border-amber-200 dark:border-amber-800/60' : 'border-slate-200/75 dark:border-slate-800'}`}>
                         <div className="flex items-start justify-between gap-2 min-w-0">
                             <div className="min-w-0">
                                 <span className="inline-flex items-center gap-2 font-black text-xs text-slate-800 dark:text-white min-w-0">
-                                    <span className={`w-2 h-2 rounded-full shrink-0 ${r.caja_abierta ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-600'}`} aria-hidden="true" />
-                                    <span className="truncate">{resolveCajaName(r)}{showSedeCol && r.sede_name ? ` · ${r.sede_name}` : ''}</span>
+                                    <span className={`w-2 h-2 rounded-full shrink-0 ${unverified ? 'bg-slate-400' : offline ? 'bg-amber-500' : 'bg-emerald-500'}`} aria-hidden="true" />
+                                    <span className="break-words">{resolveCajaName(r)}{showSedeCol && r.sede_name ? ` · ${r.sede_name}` : ''}</span>
                                 </span>
                                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 flex items-center gap-1">
                                     <ClockIcon size={11} aria-hidden="true" />
-                                    <span>Últ. act.: {lastLabel}</span>
+                                    <span>Última actividad: {lastLabel}</span>
                                 </p>
                             </div>
-                            <div className="flex items-center gap-1 flex-wrap justify-end shrink-0">
+                            <div className="flex items-center gap-1 flex-wrap justify-end max-w-[48%]">
+                                {!offline && <span className="text-xs font-semibold">{connection(r)}</span>}
                                 {offline && (
                                     <span className="text-xs font-extrabold px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300">
                                         Sin señal
                                     </span>
                                 )}
-                                <span className={`text-xs font-black px-2 py-0.5 rounded-full ${r.caja_abierta ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}`}>
+                                <span className={`text-xs font-black px-2 py-0.5 rounded-full ${r.caja_abierta ? 'bg-sky-50 dark:bg-sky-950 text-sky-800 dark:text-sky-200' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}`}>
                                     {r.caja_abierta ? (priorDayOpen ? 'Turno abierto (día ant.)' : 'Turno abierto') : 'Cerrada'}
                                 </span>
                             </div>
@@ -1201,14 +1268,15 @@ export function DaySummary({ rows, devices = [], liveDeviceIds = null, currentDe
                     </div>
                     );
                 })}
-                {rows.length > 1 && (
-                    <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-100/80 dark:bg-slate-800/70 p-3 flex items-center justify-between gap-2 text-xs font-black tabular-nums">
-                        <span className="text-slate-700 dark:text-slate-200">
-                            {hasPartialTotal ? 'Total parcial' : 'Total'} ({total.ventas} vtas)
-                        </span>
-                        <span className="text-brand">{usd(total.ventas_usd)}</span>
-                    </div>
-                )}
+                <div className="rounded-xl bg-slate-100 dark:bg-slate-800 p-3 space-y-2 text-sm font-bold tabular-nums">
+                    <strong>{totalLabel}</strong>
+                    {['Ventas', 'Vendido', 'Cobros', 'Egresos'].map((label, i) => (
+                        <div key={label} className="flex flex-wrap justify-between gap-1">
+                            <span>{label}</span>
+                            <span>{[total.ventas, usd(total.ventas_usd), usd(total.cobros_usd), usd(total.egresos_usd)][i]}</span>
+                        </div>
+                    ))}
+                </div>
             </div>
 
             {/* Escritorio (sm+): tabla comparativa completa */}
@@ -1229,14 +1297,15 @@ export function DaySummary({ rows, devices = [], liveDeviceIds = null, currentDe
                             const matched = matchDevice(r);
                             const lastTs = r.ultima_actividad || matched?.last_seen_at || null;
                             const lastLabel = formatActivityStamp(lastTs, todayKey);
-                            const priorDayOpen = Boolean(r.caja_abierta && r.ultima_actividad && todayKey && dayKeyInTz(r.ultima_actividad) !== todayKey);
+                            const priorDayOpen = previousShift(r);
                             return (
                             <tr key={r.device_id || r.caja_letter || idx} className={`border-t border-slate-100 dark:border-slate-800 text-slate-700 dark:text-slate-200 transition-colors ${offline ? 'bg-amber-50/40 dark:bg-amber-950/15 hover:bg-amber-50/70 dark:hover:bg-amber-950/25' : 'hover:bg-slate-50/80 dark:hover:bg-slate-800/40'}`}>
                                 <td className="px-3 py-2.5">
                                     <div className="flex items-center gap-2 flex-wrap font-bold">
-                                        <span className={`w-2 h-2 rounded-full shrink-0 ${r.caja_abierta ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-600'}`} aria-hidden="true" />
+                                        <span className={`w-2 h-2 rounded-full shrink-0 ${unverified ? 'bg-slate-400' : offline ? 'bg-amber-500' : 'bg-emerald-500'}`} aria-hidden="true" />
                                         <span>{resolveCajaName(r)}</span>
                                         {showSedeCol && r.sede_name && <span className="text-slate-400 font-medium">· {r.sede_name}</span>}
+                                        {!offline && <span className="text-xs font-semibold">{connection(r)}</span>}
                                         {offline && (
                                             <span className="inline-flex items-center rounded-full bg-amber-100 dark:bg-amber-950/60 border border-amber-300/70 dark:border-amber-800 px-2 py-0.5 text-xs font-extrabold text-amber-800 dark:text-amber-300">
                                                 Sin señal
@@ -1244,10 +1313,8 @@ export function DaySummary({ rows, devices = [], liveDeviceIds = null, currentDe
                                         )}
                                     </div>
                                     <div className="text-xs text-slate-500 dark:text-slate-400 font-medium mt-0.5 flex items-center gap-2 flex-wrap">
-                                        <span>Últ. act.: {lastLabel}</span>
-                                        {priorDayOpen && (
-                                            <span className="text-emerald-700 dark:text-emerald-400 font-semibold">· Turno abierto (día anterior)</span>
-                                        )}
+                                        <span>Última actividad: {lastLabel}</span>
+                                        <span className="font-semibold">{!r.caja_abierta ? 'Cerrada' : priorDayOpen ? 'Turno abierto (día anterior)' : 'Turno abierto'}</span>
                                     </div>
                                 </td>
                                 <td className={`px-3 py-2.5 text-center font-semibold ${offline ? 'text-amber-800 dark:text-amber-300' : ''}`}>
@@ -1264,7 +1331,7 @@ export function DaySummary({ rows, devices = [], liveDeviceIds = null, currentDe
                         })}
                         <tr className="bg-slate-50/80 dark:bg-slate-800/50 border-t border-slate-200 dark:border-slate-700 font-black text-slate-900 dark:text-white">
                             <td className="px-3 py-2.5">
-                                {hasPartialTotal ? 'Total (parcial)' : 'Total'}
+                                {totalLabel}
                             </td>
                             <td className="px-3 py-2.5 text-center">{total.ventas}</td>
                             <td className="px-3 py-2.5 text-right text-brand">{usd(total.ventas_usd)}</td>

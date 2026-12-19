@@ -38,6 +38,7 @@ Un caso es un trabajo grande (varios archivos, visible para el usuario, o que to
 | [CASO-021](CASO-021-super-buscador-hibrido-fotos.md) | Super-Buscador Híbrido de Fotos (Tiendas VE + Barcode + Cloudflare + Supervisor) | 2026-12-07 | Verificado | Motor único `imageSearchCore.mjs` con Farmatodo/Locatel/InstaMarket/TuttoFarma/OpenFoodFacts/DuckDuckGo/Bing, búsqueda por código de barras, reintento simplificado, `/api/search-image` en `worker.js`, `Auto-foto` activo en Supervisor móvil y Vista Compacta en Turquesa ≥44px. |
 | [CASO-022](CASO-022-correcciones-android-pwa-pruebas.md) | Actualización Android, icono de Apple y pruebas de caja | 2026-12-16 | Aplicado | Reintento y aviso de errores en Android, icono web sin internet y recorridos independientes. |
 | [CASO-023](CASO-023-paquetes-y-renovacion-soporte.md) | Paquetes comerciales y renovación de Servicio Técnico (1 año) | 2026-12-18 | Verificado | Planes Bodega/Comercial/Dueño Total, migración `012` aplicada, doble semáforo en Estación, renovación +1 año, puertas suaves de Nube/Supervisor/IA y candados amables en POS. |
+| [CASO-024](CASO-024-equipos-empleados.md) | Equipos y empleados | 2026-12-19 | Aplicado | Resumen actualizado, turnos y protección de acciones. |
 
 ## Antes de la ley
 

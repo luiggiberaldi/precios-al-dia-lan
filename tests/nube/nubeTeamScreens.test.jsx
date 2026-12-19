@@ -205,6 +205,7 @@ describe('F1b · pantallas del equipo', () => {
         const onSaveMember = vi.fn().mockResolvedValue(undefined);
         await render(<ManagePanel license={null} devices={[]} members={TEAM} summary={[]} onSaveMember={onSaveMember}
             onSetOwnerPin={vi.fn()} onRename={vi.fn()} onRevoke={vi.fn()} onClose={() => {}} />);
+        await click($('[data-testid="manage-empleados"]'));
         await click($('button[aria-label="Cambiar PIN de Luis"]'));
         expect(promptSpy).not.toHaveBeenCalled();
         await type($('[data-testid="nube-pin-new"]'), '12');

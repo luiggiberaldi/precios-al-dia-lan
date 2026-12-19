@@ -121,7 +121,7 @@ describe('NubeGate (F1)', () => {
         ]);
         await render();
         expect(container.textContent).toContain('¿Quién está operando?');
-        expect(container.textContent).toContain('Caja A');
+        expect(container.textContent).toContain('Caja frente');
         expect(container.textContent).toContain('María');
         expect(container.querySelector('[data-testid="app"]')).toBeNull();
     });
@@ -152,6 +152,7 @@ describe('NubeGate (F1)', () => {
         await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
         expect(mocks.loginWithPin).toHaveBeenCalledWith(mocks.deviceClient, 'm1', '482913');
         expect(mocks.listOwnerDevices).toHaveBeenCalledWith(mocks.deviceClient);
+        await act(async () => { container.querySelector('[data-testid="manage-equipos"]').click(); });
         expect(container.textContent).toContain('Caja frente');
         expect(container.textContent).not.toContain('¿Quién está operando?');
         // La sesión del panel no abre la app como el dueño.

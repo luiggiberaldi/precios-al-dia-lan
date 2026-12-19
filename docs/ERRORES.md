@@ -66,6 +66,8 @@ Cada error encontrado va aquí, con su solución. Reglas en [LEY-DOCUMENTACION.m
 | ERR-058 | La prueba sin internet esperaba una caja abierta en la pantalla de conexión | 2026-12-16 | Resuelto | — |
 | ERR-059 | Importar respaldo en Caja Principal fallaba con `function public.device_status() does not exist` | 2026-12-18 | Resuelto | — |
 | ERR-060 | Botón «Entregar realista» en confirmación de vuelto móvil llamaba a `deliverAllUsdChange` (dólares con centavos) | 2026-12-18 | Resuelto | — |
+| ERR-061 | Enter repetido enviaba dos veces el formulario de empleado | 2026-12-19 | Resuelto | CASO-024 |
+| ERR-062 | Total aparentemente completo sin lectura de conexión | 2026-12-19 | Resuelto | CASO-024 |
 
 ERR-004 a ERR-006 se reconstruyeron desde informes ya existentes; el detalle completo está en esos informes. ERR-001 a ERR-003 se arreglaron y guardaron el 2026-11-13 (commit «fix(caja): …», ver CASO-002).
 
@@ -681,3 +683,19 @@ ERR-004 a ERR-006 se reconstruyeron desde informes ya existentes; el detalle com
 - **Síntoma:** el botón decía «Entregar realista: \$X + Bs Y», pero al tocarlo cargaba todo el vuelto en `changeUsdGiven` con centavos imposibles de entregar físicamente y dejaba `changeBsGiven` en vacío.
 - **Causa raíz:** `CheckoutModal.jsx` pasaba `onDeliverAllUsd={deliverAllUsdChange}` en lugar de `deliverRealisticChange`.
 - **Solución:** se conectó `deliverRealisticChange`, se agregó candado `submittingRef` contra doble toque y se ajustó el botón `Todo` de «Cambio en \$» en `MobileChangeAllocation.jsx` para entregar solo billetes enteros.
+
+## ERR-061 — Envío repetido de empleado
+
+**Estado:** Resuelto · 2026-12-19 · CASO-024
+
+Al repetir Enter durante el guardado se emitían dos solicitudes porque el teclado ignoraba el estado del botón.
+
+**Solución:** NubeTeamUI ahora bloquea de inmediato el envío por ambas vías y permite reintentar al fallar. Diez pulsaciones dieron una solicitud en la prueba aislada.
+
+## ERR-062 — Total sin verificar
+
+**Estado:** Resuelto · 2026-12-19 · CASO-024
+
+Cuando fallaba la consulta de conexión, el resumen omitía el aviso parcial.
+
+**Solución:** Ahora distingue estado desconocido, parcial y confirmado según las respuestas disponibles. Si falla el resumen, señala el último dato recibido o permite reintentar sin inventar ceros.
