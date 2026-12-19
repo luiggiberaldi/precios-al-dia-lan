@@ -5,7 +5,7 @@ import {
     SlidersHorizontal,
     ChevronRight,
 } from 'lucide-react';
-import { formatBs } from '../../utils/calculatorUtils';
+import { formatRate } from '../../utils/calculatorUtils';
 import { useRateContext } from '../../context/RateContext';
 import { showToast } from '../Toast';
 import AjusteRapidoTasaModal from './AjusteRapidoTasaModal';
@@ -118,8 +118,8 @@ export default function TasaOficialCard({
 
                     {/* Main Rate Value */}
                     <div className="mt-1">
-                        <div className="text-2xl font-outfit font-black text-slate-800 dark:text-white leading-none">
-                            {formatBs(activeRate)} <span className="text-xs font-bold text-slate-400">Bs/$</span>
+                        <div className="text-2xl font-black text-slate-800 dark:text-white leading-none tabular-nums">
+                            {formatRate(activeRate)} <span className="text-xs font-bold text-slate-500 dark:text-slate-400">Bs/$</span>
                         </div>
                         <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-1 flex items-center gap-1">
                             <span>

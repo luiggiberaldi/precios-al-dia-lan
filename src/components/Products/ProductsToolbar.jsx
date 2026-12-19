@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { DUPLICATE_CODE_FILTER, findDuplicateCodeIndex } from '../../utils/barcodeAssign';
 import { INVENTORY_STOCK_FILTERS } from '../../utils/inventoryStockStatus';
-import { Store, Plus, Trash2, Pencil, Search, Percent, CheckSquare, Boxes, TrendingUp, DollarSign, PieChart, ChevronDown, ChevronUp, AlertTriangle, X, Wrench, GitMerge, ArrowUpDown, LayoutGrid, List, History, Sparkles, ClipboardCheck, ScanBarcode } from 'lucide-react';
+import { Store, Plus, Trash2, Pencil, Search, Percent, CheckSquare, Boxes, TrendingUp, DollarSign, PieChart, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, Grid, AlertTriangle, X, Wrench, GitMerge, ArrowUpDown, LayoutGrid, List, History, Sparkles, ClipboardCheck, ScanBarcode } from 'lucide-react';
 import BarcodeCameraModal from './BarcodeCameraModal';
 import { CATEGORY_COLORS } from '../../config/categories';
 import { useProductContext } from '../../context/ProductContext';
@@ -49,6 +49,8 @@ const ProductsToolbar = ({
     onSelectAllToast,
 }) => {
     const [showLeftFade, setShowLeftFade] = useState(false);
+    const [showRightFade, setShowRightFade] = useState(false);
+    const [isCategoriesExpanded, setIsCategoriesExpanded] = useState(false);
     const { inventoryFinancials, effectiveRate, copEnabled, tasaCop } = useProductContext();
     const [showFinancials, setShowFinancials] = useState(false);
     const [showMobileAlerts, setShowMobileAlerts] = useState(false);
@@ -114,23 +116,43 @@ const ProductsToolbar = ({
         markupPct = 0
     } = inventoryFinancials || {};
 
-    const handleScroll = (e) => {
-        setShowLeftFade(e.target.scrollLeft > 4);
+    const updateCategoryScrollIndicators = () => {
+        const el = categoryScrollRef?.current;
+        if (!el) return;
+        setShowLeftFade(el.scrollLeft > 4);
+        setShowRightFade(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
+    };
+
+    const handleScroll = () => {
+        updateCategoryScrollIndicators();
+    };
+
+    const scrollCategoriesBy = (amount) => {
+        const el = categoryScrollRef?.current;
+        if (!el) return;
+        el.scrollBy({ left: amount, behavior: 'smooth' });
+        setTimeout(updateCategoryScrollIndicators, 220);
     };
 
     // Wheel → scroll horizontal en el carril de categorías sin advertencia de evento pasivo
     useEffect(() => {
         const el = categoryScrollRef?.current;
         if (!el) return;
+        updateCategoryScrollIndicators();
         const handler = (e) => {
             if (e.deltaY !== 0) {
                 e.preventDefault();
                 el.scrollLeft += e.deltaY;
+                updateCategoryScrollIndicators();
             }
         };
         el.addEventListener('wheel', handler, { passive: false });
-        return () => el.removeEventListener('wheel', handler);
-    }, [categoryScrollRef]);
+        window.addEventListener('resize', updateCategoryScrollIndicators);
+        return () => {
+            el.removeEventListener('wheel', handler);
+            window.removeEventListener('resize', updateCategoryScrollIndicators);
+        };
+    }, [categoryScrollRef, categories.length, isCategoriesExpanded]);
 
     // Helper to get count of products in a category
     const getCategoryProductCount = (catId) => {
@@ -279,7 +301,7 @@ const ProductsToolbar = ({
                     </div>
 
                     <div className="flex items-center gap-1.5 min-w-0">
-                        <h2 className="text-[15px] sm:text-lg font-black text-slate-800 dark:text-white tracking-tight truncate">
+                        <h2 className="text-lg sm:text-2xl font-black text-slate-800 dark:text-white tracking-tight truncate">
                             Inventario
                         </h2>
                         <span className="text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 px-1.5 sm:px-2 py-0.5 rounded-full shrink-0">
@@ -630,7 +652,7 @@ const ProductsToolbar = ({
                 <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-3 sm:p-4 shadow-sm my-2 grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3 animate-in fade-in slide-in-from-top-2 duration-200">
                     <div className="bg-slate-50 dark:bg-slate-800/50 p-2.5 rounded-xl border border-slate-100 dark:border-slate-800">
                         <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider block">Valor Total (PVP)</span>
-                        <p className="text-base sm:text-lg font-outfit font-bold text-slate-800 dark:text-white mt-0.5">
+                        <p className="text-base sm:text-lg font-bold text-slate-800 dark:text-white mt-0.5">
                             ${totalRetailUsd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </p>
                         {copEnabled && tasaCop > 0 ? (
@@ -642,7 +664,7 @@ const ProductsToolbar = ({
 
                     <div className="bg-slate-50 dark:bg-slate-800/50 p-2.5 rounded-xl border border-slate-100 dark:border-slate-800">
                         <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider block">Inversión (Costo)</span>
-                        <p className="text-base sm:text-lg font-outfit font-bold text-slate-700 dark:text-slate-200 mt-0.5">
+                        <p className="text-base sm:text-lg font-bold text-slate-700 dark:text-slate-200 mt-0.5">
                             ${totalCostUsd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </p>
                         {copEnabled && tasaCop > 0 ? (
@@ -654,7 +676,7 @@ const ProductsToolbar = ({
 
                     <div className="bg-emerald-50/60 dark:bg-emerald-950/20 p-2.5 rounded-xl border border-emerald-100/80 dark:border-emerald-900/30">
                         <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider block">Ganancia Proyectada</span>
-                        <p className="text-base sm:text-lg font-outfit font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
+                        <p className="text-base sm:text-lg font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
                             +${totalProfitUsd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </p>
                         {copEnabled && tasaCop > 0 ? (
@@ -666,7 +688,7 @@ const ProductsToolbar = ({
 
                     <div className="bg-cyan-50/60 dark:bg-cyan-950/20 p-2.5 rounded-xl border border-cyan-100/80 dark:border-cyan-900/30">
                         <span className="text-[10px] font-bold text-cyan-600 dark:text-cyan-400 uppercase tracking-wider block">Margen de Ganancia</span>
-                        <p className="text-base sm:text-lg font-outfit font-bold text-cyan-600 dark:text-cyan-400 mt-0.5">
+                        <p className="text-base sm:text-lg font-bold text-cyan-600 dark:text-cyan-400 mt-0.5">
                             {marginPct.toFixed(1)}% <span className="text-xs font-bold text-slate-400">Margen</span>
                         </p>
                         <p className="text-[9.5px] font-semibold text-cyan-500/80 truncate">{markupPct.toFixed(1)}% Ganancia sobre costo</p>
@@ -839,10 +861,27 @@ const ProductsToolbar = ({
                 <div className="hidden sm:block h-6 w-px bg-slate-200/80 dark:bg-slate-800 shrink-0 mx-0.5" />
 
                 {/* Carrusel Horizontal de Categorías */}
-                <div className="relative flex-1 min-w-0">
+                <div className="relative flex-1 min-w-0 flex items-center gap-1">
+                    {showLeftFade && !isCategoriesExpanded && (
+                        <button
+                            type="button"
+                            onClick={() => { triggerHaptic && triggerHaptic(); scrollCategoriesBy(-240); }}
+                            className="hidden md:flex shrink-0 items-center justify-center w-8 h-8 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-sm text-slate-600 dark:text-slate-300 hover:text-brand hover:border-brand transition-all active:scale-95 z-10"
+                            title="Desplazar categorías a la izquierda"
+                            aria-label="Desplazar categorías a la izquierda"
+                        >
+                            <ChevronLeft size={15} />
+                        </button>
+                    )}
+
+                    <div className="relative flex-1 min-w-0">
                     <div
                         ref={categoryScrollRef}
-                        className="flex items-center gap-1.5 overflow-x-auto py-1 pl-0.5 pr-4 scrollbar-hide scroll-smooth"
+                        className={`flex items-center gap-1.5 py-1 pl-0.5 pr-4 ${
+                            isCategoriesExpanded
+                                ? 'flex-wrap max-h-40 overflow-y-auto'
+                                : 'overflow-x-auto scrollbar-hide scroll-smooth flex-nowrap'
+                        }`}
                         onScroll={handleScroll}
                     >
                         {/* Pestaña 'Todos' */}
@@ -913,12 +952,57 @@ const ProductsToolbar = ({
                     </div>
 
                     {/* Desvanecimiento izquierdo si hay scroll */}
-                    {showLeftFade && (
+                    {showLeftFade && !isCategoriesExpanded && (
                         <div className="pointer-events-none absolute left-0 top-0 bottom-0 w-6 bg-gradient-to-r from-surface-50 dark:from-surface-950 to-transparent z-10 animate-in fade-in duration-200" />
                     )}
 
                     {/* Desvanecimiento derecho */}
-                    <div className="pointer-events-none absolute right-0 top-0 bottom-0 w-6 bg-gradient-to-l from-surface-50 dark:from-surface-950 to-transparent z-10" />
+                    {showRightFade && !isCategoriesExpanded && (
+                        <div className="pointer-events-none absolute right-0 top-0 bottom-0 w-6 bg-gradient-to-l from-surface-50 dark:from-surface-950 to-transparent z-10" />
+                    )}
+                    </div>
+
+                    {showRightFade && !isCategoriesExpanded && (
+                        <button
+                            type="button"
+                            onClick={() => { triggerHaptic && triggerHaptic(); scrollCategoriesBy(240); }}
+                            className="hidden md:flex shrink-0 items-center justify-center w-8 h-8 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-sm text-slate-600 dark:text-slate-300 hover:text-brand hover:border-brand transition-all active:scale-95 z-10"
+                            title="Desplazar categorías a la derecha"
+                            aria-label="Desplazar categorías a la derecha"
+                        >
+                            <ChevronRight size={15} />
+                        </button>
+                    )}
+
+                    {categories.length > 5 && (
+                        <button
+                            type="button"
+                            data-testid="inventory-toggle-all-categories"
+                            onClick={() => { setIsCategoriesExpanded((v) => !v); triggerHaptic && triggerHaptic(); }}
+                            className="hidden md:flex shrink-0 items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700 transition-all active:scale-95"
+                            title={isCategoriesExpanded ? 'Plegar categorías' : 'Ver todas las categorías'}
+                        >
+                            {isCategoriesExpanded ? <ChevronUp size={13} /> : <Grid size={13} />}
+                            <span>{isCategoriesExpanded ? 'Plegar' : 'Ver todas'}</span>
+                        </button>
+                    )}
+
+                    {(activeCategory !== 'todos' || Boolean(searchTerm?.trim())) && (
+                        <button
+                            type="button"
+                            data-testid="inventory-clear-filters"
+                            onClick={() => {
+                                triggerHaptic && triggerHaptic();
+                                handleSetActiveCategory('todos');
+                                if (searchTerm?.trim()) handleSetSearchTerm('');
+                            }}
+                            className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-brand/10 text-brand-dark dark:text-brand border border-brand/25 hover:bg-brand/20 transition-all active:scale-95"
+                            title="Limpiar categoría y búsqueda activas"
+                        >
+                            <X size={12} />
+                            <span>Limpiar</span>
+                        </button>
+                    )}
                 </div>
             </div>
         </div>

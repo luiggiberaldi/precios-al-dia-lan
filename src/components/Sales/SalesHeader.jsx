@@ -5,8 +5,7 @@ import SoundToggleButton from '../SoundToggleButton';
 import { pushLocalSync } from '../../hooks/useCloudSync';
 import { useAuthStore } from '../../hooks/store/useAuthStore';
 import { usePermissions, PERMISSIONS } from '../../hooks/usePermissions';
-
-const formatBs = (n) => new Intl.NumberFormat('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n);
+import { formatRate } from '../../utils/calculatorUtils';
 
 export default function SalesHeader({
     effectiveRate,
@@ -114,7 +113,7 @@ export default function SalesHeader({
                             <RefreshCw size={12} className={showRateConfig ? (isCopMode ? "text-amber-500" : "text-emerald-500") : "text-slate-400"} />
                             {isCopMode
                                 ? <strong className="text-xs text-amber-600 dark:text-amber-400">{Math.round(tasaCop).toLocaleString('es-CO')}</strong>
-                                : <strong className="text-xs text-emerald-600 dark:text-emerald-400">{formatBs(effectiveRate)}</strong>
+                                : <strong className="text-xs text-emerald-600 dark:text-emerald-400 tabular-nums">{formatRate(effectiveRate)}</strong>
                             }
                             {!isAuto && <span className="text-[8px] bg-brand-light dark:bg-surface-800/30 text-brand-dark dark:text-brand px-1 rounded font-bold">MAN</span>}
                         </button>
@@ -221,10 +220,10 @@ export default function SalesHeader({
                                 
                                 <div className="bg-slate-100 dark:bg-slate-900 p-1 rounded-xl flex gap-1 w-full border border-slate-200/50 dark:border-slate-800/50">
                                     {[
-                                        { id: 'bcv', label: 'BCV', val: rates?.bcv?.price ? `${formatBs(rates.bcv.price)}` : '...' },
-                                        { id: 'euro', label: 'Euro', val: rates?.euro?.price ? `${formatBs(rates.euro.price)}` : 'No disp.' },
-                                        { id: 'usdt', label: 'USDT', val: rates?.usdt?.price ? `${formatBs(rates.usdt.price)}` : 'No disp.' },
-                                        { id: 'manual', label: 'Manual', val: customRate && parseFloat(customRate) > 0 ? `${formatBs(parseFloat(customRate))}` : 'Manual' },
+                                        { id: 'bcv', label: 'BCV', val: rates?.bcv?.price ? `${formatRate(rates.bcv.price)}` : '...' },
+                                        { id: 'euro', label: 'Euro', val: rates?.euro?.price ? `${formatRate(rates.euro.price)}` : 'No disp.' },
+                                        { id: 'usdt', label: 'USDT', val: rates?.usdt?.price ? `${formatRate(rates.usdt.price)}` : 'No disp.' },
+                                        { id: 'manual', label: 'Manual', val: customRate && parseFloat(customRate) > 0 ? `${formatRate(parseFloat(customRate))}` : 'Manual' },
                                     ].map((opt) => {
                                         const isActive = localRateMode === opt.id;
                                         return (

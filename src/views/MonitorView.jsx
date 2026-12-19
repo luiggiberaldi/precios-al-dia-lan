@@ -56,7 +56,7 @@ export default function MonitorView({ rates: propRates, loading, isOffline, onRe
         return (
             <div className="fixed inset-0 z-[100] bg-slate-50 flex flex-col justify-between items-center p-6 animate-pulse overflow-hidden">
                 <style>{`
-                  .font-outfit { font-family: 'Outfit', sans-serif; }
+                  .{ font-family: 'Outfit', sans-serif; }
                 `}</style>
                 
                 {/* Glow de fondo suave */}
@@ -110,11 +110,6 @@ export default function MonitorView({ rates: propRates, loading, isOffline, onRe
             ref={kioskRef}
             className="fixed inset-0 z-[100] bg-slate-50 text-slate-900 flex flex-col justify-between items-center p-6 animate-in zoom-in duration-300 overflow-hidden"
         >
-            <style>{`
-              .font-outfit { font-family: 'Outfit', sans-serif; }
-              .font-dm-mono { font-family: 'DM Mono', monospace; }
-            `}</style>
-            
             {/* Glow de fondo suave */}
             <div className="bg-gradient-to-tr from-emerald-100/60 via-transparent to-teal-50/80 blur-[120px] pointer-events-none absolute inset-0"></div>
 
@@ -136,18 +131,18 @@ export default function MonitorView({ rates: propRates, loading, isOffline, onRe
                         src={brandLogoSrc}
                         alt="PreciosAlDía"
                         className="h-20 w-auto object-contain drop-shadow-sm"
-                        fallback={<span className="block h-20 leading-[5rem] text-4xl font-black text-slate-800 font-outfit">Precios Al Día</span>}
+                        fallback={<span className="block h-20 leading-[5rem] text-4xl font-black text-slate-800">Precios Al Día</span>}
                     />
                 </button>
-                <p className="text-slate-700 text-sm font-medium -mt-2 font-outfit">Actualizado donde vayas</p>
+                <p className="text-slate-700 text-sm font-medium -mt-2">Actualizado donde vayas</p>
                 <div className="bg-white/80 px-4 py-1.5 rounded-full border border-slate-200 backdrop-blur-md shadow-sm mt-2">
-                    <p className="text-[10px] font-bold text-slate-500 tracking-[0.25em] uppercase font-outfit">MONITOR EN TIEMPO REAL</p>
+                    <p className="text-[10px] font-bold text-slate-500 tracking-[0.25em] uppercase">MONITOR EN TIEMPO REAL</p>
                 </div>
             </div>
 
             {/* PRECIO GIGANTE */}
             <div className="flex flex-col items-center justify-center -mt-8 relative z-10">
-                <div className="flex items-baseline font-dm-mono select-none">
+                <div className="flex items-baseline font-mono tabular-nums select-none">
                     <span className="text-4xl sm:text-5xl text-slate-400 font-bold self-start mt-2 mr-3">$</span>
                     <h1 className="text-[16vw] sm:text-[9rem] font-bold leading-none tracking-tighter text-slate-900">
                         {integers}
@@ -157,7 +152,7 @@ export default function MonitorView({ rates: propRates, loading, isOffline, onRe
                     </span>
                     <span className="text-2xl sm:text-3xl font-bold text-slate-400 ml-4">Bs</span>
                 </div>
-                <p className="text-xs sm:text-sm text-slate-500 font-dm-mono tracking-widest mt-4 uppercase">Valor del Dólar BCV Oficial</p>
+                <p className="text-xs sm:text-sm text-slate-500 font-mono tracking-widest mt-4 uppercase">Valor del Dólar BCV Oficial</p>
             </div>
 
             {/* Tarjetas Informativas */}
@@ -166,28 +161,28 @@ export default function MonitorView({ rates: propRates, loading, isOffline, onRe
                 style={{ background: 'rgba(255,255,255,0.85)', backdropFilter: 'blur(10px)' }}
             >
                 <div className="text-center w-full border-r border-slate-200/80 pr-1 sm:pr-2">
-                    <p className="text-[10px] sm:text-xs font-bold uppercase text-slate-500 tracking-wider mb-2 font-outfit truncate">BCV DÓLAR</p>
-                    <p className="text-lg sm:text-xl md:text-2xl font-dm-mono font-bold text-slate-900 truncate">{formatExactRate(rates.bcv.price)}</p>
+                    <p className="text-[10px] sm:text-xs font-bold uppercase text-slate-500 tracking-wider mb-2 truncate">BCV DÓLAR</p>
+                    <p className="text-lg sm:text-xl md:text-2xl font-mono tabular-nums font-bold text-slate-900 truncate">{formatExactRate(rates.bcv.price)}</p>
                 </div>
                 <div className={`text-center w-full px-1 sm:px-2 ${rates.usdt.price > 0 ? 'border-r border-slate-200/80' : ''}`}>
-                    <p className="text-[10px] sm:text-xs font-bold uppercase text-slate-500 tracking-wider mb-2 font-outfit truncate">BCV EURO</p>
-                    <p className="text-lg sm:text-xl md:text-2xl font-dm-mono font-bold text-slate-900 truncate">{formatExactRate(rates.euro.price)}</p>
+                    <p className="text-[10px] sm:text-xs font-bold uppercase text-slate-500 tracking-wider mb-2 truncate">BCV EURO</p>
+                    <p className="text-lg sm:text-xl md:text-2xl font-mono tabular-nums font-bold text-slate-900 truncate">{formatExactRate(rates.euro.price)}</p>
                 </div>
                 {rates.usdt.price > 0 && (
                     <div className="text-center w-full pl-1 sm:pl-2">
-                        <p className="text-[10px] sm:text-xs font-bold uppercase text-amber-600 tracking-wider mb-2 font-outfit truncate">USDT</p>
-                        <p className="text-lg sm:text-xl md:text-2xl font-dm-mono font-bold text-slate-900 truncate">{formatExactRate(rates.usdt.price)}</p>
+                        <p className="text-[10px] sm:text-xs font-bold uppercase text-amber-600 tracking-wider mb-2 truncate">USDT</p>
+                        <p className="text-lg sm:text-xl md:text-2xl font-mono tabular-nums font-bold text-slate-900 truncate">{formatExactRate(rates.usdt.price)}</p>
                     </div>
                 )}
             </div>
 
             {/* Pie de página + Botón Actualizar */}
-            <div className="flex flex-col items-center gap-6 mb-8 w-full relative z-10 font-outfit">
+            <div className="flex flex-col items-center gap-6 mb-8 w-full relative z-10">
                 <div className="text-center">
                     <p className="text-lg font-bold text-emerald-600">
                         {rates.lastUpdate ? new Date(rates.lastUpdate).toLocaleDateString('es-VE', { day: 'numeric', month: 'long', year: 'numeric' }) : '---'}
                     </p>
-                    <p className="text-sm font-dm-mono text-slate-500 mt-1">
+                    <p className="text-sm font-mono tabular-nums text-slate-500 mt-1">
                         Actualizado: {rates.lastUpdate ? new Date(rates.lastUpdate).toLocaleTimeString('es-VE', { hour: '2-digit', minute: '2-digit', hour12: true }) : '--:--'}
                     </p>
                 </div>

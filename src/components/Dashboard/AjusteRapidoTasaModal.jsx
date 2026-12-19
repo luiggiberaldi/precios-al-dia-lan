@@ -137,7 +137,7 @@ export default function AjusteRapidoTasaModal({
                             <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
                                 Sincronización Oficial BCV
                             </span>
-                            <span className="text-xl font-black text-slate-800 dark:text-white font-outfit">
+                            <span className="text-xl font-black text-slate-800 dark:text-white">
                                 {formatBs(rates?.bcv?.price || 0)} <span className="text-xs font-bold text-slate-400">Bs/$</span>
                             </span>
                             <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">
@@ -204,7 +204,7 @@ export default function AjusteRapidoTasaModal({
                                             </span>
                                             {isSelected && <Check size={14} className="text-brand" />}
                                         </div>
-                                        <span className="text-sm font-black font-outfit block">
+                                        <span className="text-sm font-black block">
                                             {opt.val}
                                         </span>
                                     </button>

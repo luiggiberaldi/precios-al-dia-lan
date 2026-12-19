@@ -123,7 +123,7 @@ export default function DashboardExecutiveSection({
                                         {inventoryMetrics.marginPct.toFixed(1)}% Margen
                                     </span>
                                 </div>
-                                <p className="text-2xl font-outfit font-black text-slate-800 dark:text-white tabular-nums">
+                                <p className="text-2xl font-black text-slate-800 dark:text-white tabular-nums">
                                     ${inventoryMetrics.totalRetailUsd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                 </p>
                                 <p className="text-[11px] text-slate-400 mt-0.5 tabular-nums">

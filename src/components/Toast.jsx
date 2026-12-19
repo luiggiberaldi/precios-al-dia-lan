@@ -98,7 +98,7 @@ export function ToastProvider({ children }) {
                 role="status" 
                 aria-live="polite" 
                 aria-atomic="true"
-                className="fixed top-2.5 sm:top-4 left-1/2 -translate-x-1/2 z-[9999] flex flex-col items-center gap-1.5 w-[92vw] max-w-[340px] sm:max-w-sm pointer-events-none"
+                className="fixed top-2.5 sm:top-4 left-1/2 -translate-x-1/2 z-[9999] flex flex-col items-center gap-1.5 w-[92vw] max-w-[360px] sm:max-w-md pointer-events-none"
             >
                 {toasts.map((toast) => {
                     const colors = COLORS[toast.type] || COLORS.info;
@@ -106,10 +106,10 @@ export function ToastProvider({ children }) {
                     return (
                         <div
                             key={toast.id}
-                            className={`pointer-events-auto flex items-center gap-2 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl border backdrop-blur-xl shadow-xl shadow-black/30 animate-in slide-in-from-top-2 fade-in duration-200 max-w-full ${colors.bg}`}
+                            className={`pointer-events-auto flex items-center gap-2 px-3 py-2 sm:px-3.5 sm:py-2.5 rounded-xl border backdrop-blur-xl shadow-xl shadow-black/30 animate-in slide-in-from-top-2 fade-in duration-200 max-w-full ${colors.bg}`}
                         >
                             <IconComp size={16} className={`${colors.icon} shrink-0`} />
-                            <p className="text-xs sm:text-sm text-white/95 font-medium flex-1 leading-snug line-clamp-2">{toast.message}</p>
+                            <p className="text-xs sm:text-sm text-white/95 font-medium flex-1 leading-snug break-words">{toast.message}</p>
                             <button
                                 onClick={() => removeToast(toast.id)}
                                 aria-label="Cerrar notificación"

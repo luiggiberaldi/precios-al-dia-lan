@@ -14,8 +14,8 @@ import { findOpenCashShift, isRecordInOpenCashShift, isShiftCashMovement } from 
  * FIN-013: weekData ya NO excluye VENTA_FIADA (criterio unificado con todayTotalUsd).
  * FIN-019: totalDeudas y topProducts usan sumR/mulR en vez de reduce/multiplicación raw.
  */
-export function useDashboardMetrics(sales, customers, products, bcvRate) {
-    const today = getLocalISODate();
+export function useDashboardMetrics(sales, customers, products, bcvRate, todayOverride = null) {
+    const today = todayOverride || getLocalISODate();
 
     // Memoize sales with pre-calculated local dates to avoid parsing new Date inside nested loops
     const salesWithLocalDate = useMemo(() => {

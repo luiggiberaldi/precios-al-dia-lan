@@ -230,7 +230,7 @@ export default function WalletView({ rates }) {
             {/* CABECERA */}
             <div className="flex justify-between items-center mb-4 px-2">
                 <div>
-                    <h2 className="text-2xl font-black text-slate-800 dark:text-white tracking-tight">Mis Cuentas</h2>
+                    <h2 className="text-lg sm:text-2xl font-black text-slate-800 dark:text-white tracking-tight">Mis Cuentas</h2>
                     <p className="text-xs font-medium text-slate-400">Guarda y comparte tus datos de pago</p>
                 </div>
                 <button onClick={openCreateModal} className="p-3 bg-brand hover:bg-brand-dark text-slate-900 rounded-xl shadow-lg shadow-brand/20 active:scale-95 transition-all">

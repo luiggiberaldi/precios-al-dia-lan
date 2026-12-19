@@ -15,7 +15,7 @@ export const PACKAGE_TIERS = Object.freeze({
         label: 'Plan Bodega',
         shortLabel: 'Bodega',
         defaultCajas: 1,
-        priceUsd: 100,
+        priceUsd: 120,
         renewalUsd: 35,
     }),
     comercial: Object.freeze({
@@ -23,7 +23,7 @@ export const PACKAGE_TIERS = Object.freeze({
         label: 'Plan Comercial',
         shortLabel: 'Comercial',
         defaultCajas: 3,
-        priceUsd: 200,
+        priceUsd: 220,
         renewalUsd: 60,
     }),
     pro: Object.freeze({

@@ -344,6 +344,23 @@ export default function CategoryBar({
             <div className="shrink-0 ml-auto flex items-center gap-2 relative flex-wrap">
                 {/* Izquierda: acciones de venta */}
                 <div className="flex items-center gap-2 flex-wrap">
+                    {(selectedCategory !== 'todos' || showHotOnly || hideOutOfStock) && (
+                        <button
+                            type="button"
+                            data-testid="pos-clear-filters"
+                            onClick={() => {
+                                triggerHaptic && triggerHaptic();
+                                setShowHotOnly(false);
+                                setSelectedCategory('todos');
+                                if (hideOutOfStock) toggleHideOutOfStock();
+                            }}
+                            className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-brand/30 bg-brand/10 text-brand-dark dark:text-brand text-[11px] font-bold hover:bg-brand/20 transition-all active:scale-95"
+                            title="Quitar categoría, filtros y volver a mostrar todo el catálogo"
+                        >
+                            <X size={12} />
+                            <span>Limpiar filtros ({searchFilteredProducts.length})</span>
+                        </button>
+                    )}
                     {outOfStockCount > 0 && !allowNegativeStock && (
                         <button
                             type="button"
@@ -484,7 +501,7 @@ export default function CategoryBar({
                                 >
                                     {/* Stock Badge flotante en la esquina superior derecha */}
                                     {(canViewStock || (isOut && !allowNegativeStock)) && (
-                                        <span className={`absolute top-2.5 right-2.5 text-[8.5px] sm:text-[9px] lg:text-[10.5px] font-extrabold px-1.5 sm:px-2 py-0.5 rounded-full z-10 border shadow-2xs ${
+                                        <span className={`absolute top-2.5 right-2.5 text-[10px] sm:text-[10.5px] lg:text-[11px] font-extrabold px-2 py-0.5 rounded-full z-10 border shadow-2xs ${
                                             isOut
                                                 ? 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300 border-rose-200'
                                                 : isLow
@@ -505,14 +522,14 @@ export default function CategoryBar({
 
                                     {/* Imagen: recuadro de alto fijo en TODAS las fichas, para que las filas queden parejas.
                                         Sin foto (o si la foto no carga) salen las iniciales del producto. */}
-                                    <div className="mt-6 mb-1.5 h-[76px] short:h-16 w-full rounded-2xl bg-slate-50 dark:bg-slate-800/40 flex items-center justify-center overflow-hidden relative">
+                                    <div className="mt-6 mb-1.5 h-[76px] short:h-16 w-full rounded-2xl bg-slate-100/80 dark:bg-slate-800/60 flex items-center justify-center overflow-hidden relative">
                                         <SmartImage
                                             src={p.image}
                                             product={p}
                                             alt={p.name}
                                             className="h-full w-full object-contain p-1"
                                             fallbackIcon={
-                                                <span aria-hidden="true" className="text-xl font-black tracking-wide text-slate-300 dark:text-slate-600 select-none">
+                                                <span aria-hidden="true" className="text-xl font-black tracking-wide text-slate-500 dark:text-slate-300 select-none">
                                                     {productInitials(p.name)}
                                                 </span>
                                             }
@@ -574,7 +591,7 @@ export default function CategoryBar({
                                                                 : 'No alcanza la mercancía disponible para esta presentación')
                                                             : `Agregar 1 ${lvl.name} (${factor} ${factor === 1 ? 'unidad' : 'unidades'}) al carrito`}
                                                     >
-                                                        <span className={`text-[8px] sm:text-[8.5px] font-black uppercase leading-none truncate max-w-[65%] ${
+                                                        <span className={`text-[10.5px] sm:text-[11px] font-black uppercase leading-none truncate max-w-[65%] ${
                                                             btnDisabled
                                                                 ? 'text-slate-400 dark:text-slate-500'
                                                                 : isBase
@@ -604,8 +621,8 @@ export default function CategoryBar({
 
                                             {/* Referencia Bs /ud al pie */}
                                             <div className="text-center pt-0.5 leading-none">
-                                                <span className="text-[9px] sm:text-[10px] font-bold text-teal-600 dark:text-teal-400 truncate block tabular-nums">
-                                                    Bs {formatBs(unitBs)} <span className="text-[7.5px] sm:text-[8px] text-slate-400 font-normal">/ud</span>
+                                                <span className="text-[11px] font-bold text-teal-700 dark:text-teal-400 truncate block tabular-nums">
+                                                    Bs {formatBs(unitBs)} <span className="text-[9.5px] text-slate-500 dark:text-slate-400 font-semibold">/ud</span>
                                                 </span>
                                             </div>
                                         </div>
@@ -635,7 +652,7 @@ export default function CategoryBar({
                                                     ? `No alcanza la mercancía disponible (quedan ${stockNum} uds)`
                                                     : `Agregar 1 ${upperLvl.name} (${upperLvl.factorToBase} unidades) al carrito`}
                                             >
-                                                <span className={`text-[8px] sm:text-[8.5px] font-black px-1.5 py-0.5 rounded uppercase leading-none shadow-2xs truncate max-w-[68%] ${
+                                                <span className={`text-[10.5px] sm:text-[11px] font-black px-1.5 py-0.5 rounded uppercase leading-none shadow-2xs truncate max-w-[68%] ${
                                                     isDisabled || upperUnavailable
                                                         ? 'text-slate-400 bg-white/70 dark:bg-slate-900/60'
                                                         : 'text-teal-950 bg-white'
@@ -664,7 +681,7 @@ export default function CategoryBar({
                                                 className="w-full flex items-center justify-between gap-1 px-1.5 sm:px-2 py-1 lg:py-2 min-h-[38px] bg-emerald-50 hover:bg-emerald-100/90 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/60 text-emerald-950 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/60 rounded-xl active:scale-95 transition-all shadow-2xs cursor-pointer"
                                                 title={`Agregar 1 ${lowerLvl.name} al carrito`}
                                             >
-                                                <span className="text-[8px] sm:text-[8.5px] font-black text-emerald-700 dark:text-emerald-400 uppercase leading-none truncate max-w-[65%]">
+                                                <span className="text-[10.5px] sm:text-[11px] font-black text-emerald-800 dark:text-emerald-300 uppercase leading-none truncate max-w-[65%]">
                                                     {lowerLvl.name}
                                                 </span>
                                                 <span className="text-[11px] sm:text-xs font-black leading-none text-emerald-800 dark:text-emerald-300 shrink-0 tabular-nums">
@@ -676,8 +693,8 @@ export default function CategoryBar({
 
                                             {/* Referencia Bs /ud al pie */}
                                             <div className="text-center pt-0.5 leading-none">
-                                                <span className="text-[9px] sm:text-[10px] font-bold text-teal-600 dark:text-teal-400 truncate block tabular-nums">
-                                                    Bs {formatBs(unitBs)} <span className="text-[7.5px] sm:text-[8px] text-slate-400 font-normal">/ud</span>
+                                                <span className="text-[11px] font-bold text-teal-700 dark:text-teal-400 truncate block tabular-nums">
+                                                    Bs {formatBs(unitBs)} <span className="text-[9.5px] text-slate-500 dark:text-slate-400 font-semibold">/ud</span>
                                                 </span>
                                             </div>
                                         </div>

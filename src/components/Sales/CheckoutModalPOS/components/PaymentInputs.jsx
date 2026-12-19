@@ -64,7 +64,7 @@ const InputPago = React.memo(React.forwardRef(({
     return (
         <div className="relative group">
             <div className="flex justify-between items-center mb-1 ml-0.5">
-                <label className={`text-[10px] font-bold uppercase tracking-wider transition-colors ${isActive ? brand.text : 'text-slate-400'}`}>
+                <label className={`text-xs font-extrabold uppercase tracking-wide transition-colors ${isActive || isSelected ? brand.text : 'text-slate-600 dark:text-slate-300'}`}>
                     {label}
                 </label>
                 <div className="flex items-center gap-2 min-w-0">
@@ -161,22 +161,31 @@ const InputPago = React.memo(React.forwardRef(({
                     {/* La moneda ya la dice la tarjeta (Divisas / Bolívares / COP); se quitó la etiqueta interna para que quepan montos en Bs. */}
                 </div>
 
-                {/* «Completar»: muestra el monto exacto que falta en la moneda de esta fila; se atenúa cuando ya está cubierto. */}
+                {/* «Exacto»: muestra etiqueta explícita y el monto exacto que falta en la moneda de esta fila; se atenúa cuando ya está cubierto. */}
                 <button
                     type="button"
                     onClick={onAutoFill}
                     disabled={!hasRemaining}
-                    className={`shrink-0 h-14 min-w-[6.25rem] px-2.5 rounded-xl border-2 inline-flex items-center justify-center gap-1 text-xs font-black tabular-nums whitespace-nowrap transition-all
+                    className={`shrink-0 h-14 min-w-[6.75rem] px-3 rounded-xl border-2 inline-flex flex-col items-center justify-center leading-tight whitespace-nowrap transition-all
                         ${hasRemaining
-                            ? `active:scale-95 ${brand.border} ${brand.text} bg-white dark:bg-slate-900 hover:brightness-95`
+                            ? `active:scale-95 ${brand.border} ${brand.text} bg-white dark:bg-slate-900 hover:brightness-95 shadow-2xs`
                             : 'border-slate-200 dark:border-slate-800 text-slate-400 dark:text-slate-600 bg-slate-50/70 dark:bg-slate-900/40 opacity-45 cursor-default'
                         }`}
-                    title={hasRemaining ? `Llenar saldo restante (${fillAmountLabel})` : 'Saldo ya cubierto'}
-                    aria-label={`Completar lo que falta con ${label}`}
+                    title={hasRemaining ? `Llenar importe exacto restante (${fillAmountLabel})` : 'Saldo ya cubierto'}
+                    aria-label={`Completar importe exacto con ${label}`}
                     tabIndex={-1}
                 >
-                    {hasRemaining && <Zap size={13} fill="currentColor" className="shrink-0" />}
-                    <span>{fillAmountLabel}</span>
+                    {hasRemaining ? (
+                        <>
+                            <span className="inline-flex items-center gap-0.5 text-[10px] font-extrabold uppercase tracking-wide opacity-85">
+                                <Zap size={11} fill="currentColor" className="shrink-0" />
+                                Exacto
+                            </span>
+                            <span className="text-xs font-black tabular-nums">{fillAmountLabel}</span>
+                        </>
+                    ) : (
+                        <span className="text-xs font-black">{fillAmountLabel}</span>
+                    )}
                 </button>
                 </div>
 

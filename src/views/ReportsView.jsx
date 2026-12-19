@@ -376,7 +376,7 @@ export default function ReportsView({ rates, triggerHaptic, onNavigate, isActive
         <div className="flex-1 min-h-0 overflow-y-auto scroll-pane-stable p-3 sm:p-4 md:p-6 space-y-4 md:space-y-5 pb-32 lg:pb-8">
             {/* Header con min-h-[48px] fijo para que las pestañas no salten al ocultar el botón PDF en Gastos/Compras */}
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 min-h-[48px]">
-                <h2 className="display text-2xl md:text-3xl text-slate-800 dark:text-white flex items-center gap-2">
+                <h2 className="text-lg sm:text-2xl font-black text-slate-800 dark:text-white tracking-tight flex items-center gap-2">
                     <div className="bg-brand text-white p-1.5 md:p-2 rounded-xl shadow-primary-tone">
                         <BarChart3 size={20} aria-hidden="true" />
                     </div>

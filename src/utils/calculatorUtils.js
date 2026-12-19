@@ -15,6 +15,9 @@ import { round2, mulR, divR } from './dinero.js';
 
 // Formateadores
 export const formatBs = (val) => new Intl.NumberFormat('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(val || 0);
+// H-02: las tasas BCV oficiales se publican y calculan con hasta 4 decimales;
+// mostrar mínimo 2 y máximo 4 evita discrepancias aparentes al multiplicar en caja.
+export const formatRate = (val) => new Intl.NumberFormat('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 4 }).format(val || 0);
 export const formatUsd = (val) => new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(val || 0);
 // COP es entero por convención; usamos parseInt sobre round2 (sin Math.round, prohibido en utils/).
 export const formatCop = (val) => parseInt(round2(val || 0), 10).toLocaleString('es-CO');

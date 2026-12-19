@@ -24,7 +24,7 @@ export const LogoMark = ({
     progressTitle = 1,
     progressSub = 1,
     progressPulse = 0,
-    fontFamily = "'Outfit', 'Plus Jakarta Sans', system-ui, sans-serif",
+    fontFamily = "'Work Sans', system-ui, sans-serif",
 }) => {
     const rawId = useId();
     // Sombra del color de marca (acepta #rrggbb).

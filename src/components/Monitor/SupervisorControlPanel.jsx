@@ -86,7 +86,7 @@ function Kpi({ label, value, tone, hint, testid }) {
     return <div data-testid={testid} className="rounded-3xl border border-slate-200/70 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-5">
         <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">{label}</p>
         <div className="mt-2 flex items-end justify-between gap-2">
-            <strong className={`font-outfit text-2xl font-black leading-none ${tone}`}>{value}</strong>
+            <strong className={`text-2xl font-black leading-none ${tone}`}>{value}</strong>
             <span className="text-right text-[10px] font-bold text-slate-400">{hint}</span>
         </div>
     </div>;

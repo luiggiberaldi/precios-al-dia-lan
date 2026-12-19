@@ -226,7 +226,7 @@ export default function SettingsView({ onClose, theme, toggleTheme, triggerHapti
                             <ArrowLeft size={20} className="text-surface-600 dark:text-surface-300" aria-hidden="true" />
                         </button>
                     )}
-                    <h1 className="text-lg font-black text-surface-700 dark:text-white tracking-tight">Ajustes</h1>
+                    <h1 className="text-lg sm:text-2xl font-black text-surface-700 dark:text-white tracking-tight">Ajustes</h1>
                 </div>
 
                 {/* Pestañas: en todos los tamaños (antes en PC había un menú lateral «Opciones» que, sumado a la

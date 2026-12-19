@@ -86,6 +86,7 @@ import { uploadProductImage, migrateCatalogImagesOnce } from '../utils/imageUplo
 // useAuthStore removed - single-user app
 import { useAudit } from '../hooks/useAudit';
 import { flushNubeStockNow, isNubeSyncActive, submitNubeStockCount, submitNubeStockMovement } from '../nube/localWriteHook';
+import { readMemberSession } from '../nube/memberSession';
 
 export const ProductsView = ({ rates, triggerHaptic, onNavigate }) => {
     // v1.2.0: reveal-on-scroll para banners y secciones de cabecera (NO en grid paginado para evitar re-trigger).
@@ -1967,63 +1968,102 @@ export const ProductsView = ({ rates, triggerHaptic, onNavigate }) => {
 
             {/* Modal de Confirmación Borrado Total */}
             <Modal isOpen={isDeleteAllModalOpen} onClose={() => { setIsDeleteAllModalOpen(false); setDeleteAllConfirmText(''); }} title="⚠️ Borrado de Inventario">
-                <div className="p-4 flex flex-col items-center text-center">
-                    <div className="w-16 h-16 bg-red-100 dark:bg-red-900/40 text-red-500 rounded-full flex items-center justify-center mb-4">
-                        <Trash2 size={32} aria-hidden="true" />
-                    </div>
-                    {/* v1.2.0: text tokens surface-* en vez de slate-* */}
-                    <h3 className="text-xl font-black text-surface-700 dark:text-white mb-2">¿Estás absolutamente seguro?</h3>
-                    <p className="text-sm text-surface-500 dark:text-surface-400 mb-4 px-2">
-                        Esta acción borrará <strong className="text-red-500">{products.length} productos</strong> y no se puede deshacer. (No afectará tu historial de ventas).
-                    </p>
-                    <div className="w-full bg-surface-100 dark:bg-surface-800 p-4 rounded-xl border border-surface-200 dark:border-surface-700 mb-6">
-                        <p className="text-xs font-bold text-surface-700 dark:text-surface-300 mb-2 uppercase tracking-wide">Para confirmar, escribe "BORRAR":</p>
-                        <input
-                            type="text"
-                            value={deleteAllConfirmText}
-                            onChange={(e) => setDeleteAllConfirmText(e.target.value)}
-                            placeholder="BORRAR"
-                            className="w-full form-input bg-surface dark:bg-surface-900 border border-surface-300 dark:border-surface-600 rounded-xl px-4 py-3 min-h-[48px] text-center font-black text-red-500 uppercase tracking-widest focus:ring-2 focus:ring-red-500 focus:border-red-500 transition-all outline-none"
-                        />
-                    </div>
-                </div>
-                <div className="p-4 border-t border-surface-100 dark:border-surface-800 bg-surface-100 dark:bg-surface-800/50 flex gap-3">
-                    {/* v1.2.0: touch targets ≥ 48px + surface tokens */}
-                    <button
-                        onClick={() => {
-                            triggerHaptic && triggerHaptic();
-                            setIsDeleteAllModalOpen(false);
-                            setDeleteAllConfirmText('');
-                        }}
-                        className="flex-1 py-3.5 min-h-[48px] bg-surface dark:bg-surface-800 border-2 border-surface-200 dark:border-surface-700 text-surface-700 dark:text-white font-bold rounded-xl active:scale-[0.98] transition-all"
-                    >
-                        Cancelar
-                    </button>
-                    <button
-                        onClick={() => {
-                            triggerHaptic && triggerHaptic();
-                            if (deleteAllConfirmText.trim().toUpperCase() === 'BORRAR') {
-                                if (isNubeSyncActive()) {
-                                    showToast('Con la sincronización multi-caja activa, usa Ajustes → Reiniciar cuenta para vaciar el inventario en todas las cajas.', 'warning');
-                                    setIsDeleteAllModalOpen(false);
-                                    setDeleteAllConfirmText('');
-                                    return;
-                                }
-                                localStorage.setItem('confirm_bulk_delete_catalog_flag', 'true');
-                                setProducts([]);
-                                // Cierre §4: el borrado masivo también se turna por el candado.
-                                withLock('pos_write_lock', () => storageService.removeItem('bodega_products_v1'))
-                                    .catch(err => console.error('[ProductsView] No se pudo vaciar el catálogo:', err));
-                                setIsDeleteAllModalOpen(false);
-                                setDeleteAllConfirmText('');
-                            }
-                        }}
-                        disabled={deleteAllConfirmText.trim().toUpperCase() !== 'BORRAR'}
-                        className="flex-1 py-3.5 min-h-[48px] bg-red-500 disabled:bg-surface-300 dark:disabled:bg-surface-700 text-white font-bold rounded-xl active:scale-[0.98] transition-all flex justify-center items-center gap-2"
-                    >
-                        <Trash2 size={18} aria-hidden="true" /> Borrar Todo
-                    </button>
-                </div>
+                {(() => {
+                    const syncActive = isNubeSyncActive();
+                    const canBulkDeleteInSync = !syncActive || ['dueno', 'administrador'].includes(readMemberSession()?.role);
+                    return (
+                        <>
+                            <div className="p-4 flex flex-col items-center text-center">
+                                <div className="w-16 h-16 bg-red-100 dark:bg-red-900/40 text-red-500 rounded-full flex items-center justify-center mb-4">
+                                    <Trash2 size={32} aria-hidden="true" />
+                                </div>
+                                {/* v1.2.0: text tokens surface-* en vez de slate-* */}
+                                <h3 className="text-xl font-black text-surface-700 dark:text-white mb-2">¿Estás absolutamente seguro?</h3>
+                                <p className="text-sm text-surface-500 dark:text-surface-400 mb-4 px-2">
+                                    {syncActive ? (
+                                        <>
+                                            Esta acción borrará <strong className="text-red-500">{products.length} productos</strong> en <strong>todas las cajas conectadas</strong> y no se puede deshacer. (No afectará tus ventas, clientes ni cierres de caja).
+                                        </>
+                                    ) : (
+                                        <>
+                                            Esta acción borrará <strong className="text-red-500">{products.length} productos</strong> y no se puede deshacer. (No afectará tu historial de ventas).
+                                        </>
+                                    )}
+                                </p>
+                                {!canBulkDeleteInSync ? (
+                                    <div className="w-full bg-amber-50 dark:bg-amber-900/20 p-4 rounded-xl border border-amber-200 dark:border-amber-800/40 mb-6">
+                                        <p className="text-xs font-bold text-amber-800 dark:text-amber-300">
+                                            Solo el dueño o un administrador puede vaciar todo el inventario cuando la sincronización multi-caja está activa.
+                                        </p>
+                                    </div>
+                                ) : (
+                                    <div className="w-full bg-surface-100 dark:bg-surface-800 p-4 rounded-xl border border-surface-200 dark:border-surface-700 mb-6">
+                                        <p className="text-xs font-bold text-surface-700 dark:text-surface-300 mb-2 uppercase tracking-wide">Para confirmar, escribe "BORRAR":</p>
+                                        <input
+                                            type="text"
+                                            value={deleteAllConfirmText}
+                                            onChange={(e) => setDeleteAllConfirmText(e.target.value)}
+                                            placeholder="BORRAR"
+                                            className="w-full form-input bg-surface dark:bg-surface-900 border border-surface-300 dark:border-surface-600 rounded-xl px-4 py-3 min-h-[48px] text-center font-black text-red-500 uppercase tracking-widest focus:ring-2 focus:ring-red-500 focus:border-red-500 transition-all outline-none"
+                                        />
+                                    </div>
+                                )}
+                            </div>
+                            <div className="p-4 border-t border-surface-100 dark:border-surface-800 bg-surface-100 dark:bg-surface-800/50 flex gap-3">
+                                {/* v1.2.0: touch targets ≥ 48px + surface tokens */}
+                                <button
+                                    onClick={() => {
+                                        triggerHaptic && triggerHaptic();
+                                        setIsDeleteAllModalOpen(false);
+                                        setDeleteAllConfirmText('');
+                                    }}
+                                    className="flex-1 py-3.5 min-h-[48px] bg-surface dark:bg-surface-800 border-2 border-surface-200 dark:border-surface-700 text-surface-700 dark:text-white font-bold rounded-xl active:scale-[0.98] transition-all"
+                                >
+                                    Cancelar
+                                </button>
+                                <button
+                                    onClick={async () => {
+                                        triggerHaptic && triggerHaptic();
+                                        if (!canBulkDeleteInSync) return;
+                                        if (deleteAllConfirmText.trim().toUpperCase() === 'BORRAR') {
+                                            const deletedCount = products.length;
+                                            setIsDeleteAllModalOpen(false);
+                                            setDeleteAllConfirmText('');
+                                            localStorage.setItem('confirm_bulk_delete_catalog_flag', 'true');
+                                            if (syncActive) {
+                                                // En multi-caja: escribir [] pasando por storageService para crear copia
+                                                // de sombra y encolar las bajas en recordSync hacia todas las cajas.
+                                                try {
+                                                    await withLock('pos_write_lock', () => storageService.setItem('bodega_products_v1', []));
+                                                    setProducts([]);
+                                                    auditLog('INVENTARIO', 'CATALOGO_VACIADO', `Se eliminaron ${deletedCount} productos del inventario (multi-caja)`);
+                                                    showToast(`Se eliminaron ${deletedCount} productos. Sincronizando con las demás cajas…`, 'success', 4500);
+                                                } catch (err) {
+                                                    localStorage.removeItem('confirm_bulk_delete_catalog_flag');
+                                                    console.error('[ProductsView] No se pudo vaciar el catálogo:', err);
+                                                    showToast('No se pudo vaciar el inventario. Intenta de nuevo.', 'error', 4500);
+                                                }
+                                            } else {
+                                                setProducts([]);
+                                                // Cierre §4: el borrado masivo también se turna por el candado.
+                                                withLock('pos_write_lock', () => storageService.removeItem('bodega_products_v1'))
+                                                    .then(() => {
+                                                        auditLog('INVENTARIO', 'CATALOGO_VACIADO', `Se eliminaron ${deletedCount} productos del inventario`);
+                                                        showToast(`Se eliminaron ${deletedCount} productos del inventario.`, 'success');
+                                                    })
+                                                    .catch(err => console.error('[ProductsView] No se pudo vaciar el catálogo:', err));
+                                            }
+                                        }
+                                    }}
+                                    disabled={!canBulkDeleteInSync || deleteAllConfirmText.trim().toUpperCase() !== 'BORRAR'}
+                                    className="flex-1 py-3.5 min-h-[48px] bg-red-500 disabled:bg-surface-300 dark:disabled:bg-surface-700 text-white font-bold rounded-xl active:scale-[0.98] transition-all flex justify-center items-center gap-2"
+                                >
+                                    <Trash2 size={18} aria-hidden="true" /> Borrar Todo
+                                </button>
+                            </div>
+                        </>
+                    );
+                })()}
             </Modal>
 
 

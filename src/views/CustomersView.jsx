@@ -563,7 +563,7 @@ export default function CustomersView({ triggerHaptic, isActive }) {
                 {/* Header Clientes */}
             <div className="reveal shrink-0 mb-4 flex justify-between items-start gap-3">
                 <div>
-                    <h2 className="text-2xl font-black text-surface-700 dark:text-white tracking-tight flex items-center gap-2">
+                    <h2 className="text-lg sm:text-2xl font-black text-surface-700 dark:text-white tracking-tight flex items-center gap-2">
                         <Users size={26} className="text-brand" aria-hidden="true" /> Clientes
                     </h2>
                     <p className="text-sm text-surface-400 font-medium ml-1">

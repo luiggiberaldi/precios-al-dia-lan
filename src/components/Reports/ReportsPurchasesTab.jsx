@@ -272,18 +272,18 @@ export default function ReportsPurchasesTab({
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                 <div className="col-span-2 bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-sm">
                     <p className="text-[10px] font-bold text-slate-500 uppercase">Total gastado en mercancía</p>
-                    <p data-testid="purchases-total" className="text-3xl font-outfit font-black text-rose-600 dark:text-rose-400 mt-0.5">${formatUsd(summary.totalUsd)}</p>
+                    <p data-testid="purchases-total" className="text-3xl font-black text-rose-600 dark:text-rose-400 mt-0.5 tabular-nums">${formatUsd(summary.totalUsd)}</p>
                     <p className="text-xs font-bold text-slate-500 mt-0.5">≈ {formatBs(summary.totalBs)} Bs · {rangeLabel(from, to)}</p>
                 </div>
                 <div className="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-sm">
                     <p className="text-[10px] font-bold text-slate-500 uppercase">Facturas</p>
-                    <p className="text-2xl font-outfit font-black text-slate-900 dark:text-white mt-0.5">{summary.count}</p>
+                    <p className="text-2xl font-black text-slate-900 dark:text-white mt-0.5 tabular-nums">{summary.count}</p>
                     <p className="text-xs font-bold text-slate-500 mt-0.5">Promedio ${formatUsd(summary.avgPerDay)} por día</p>
                 </div>
                 {salesUsd !== null && (
                     <div className="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-sm">
                         <p className="text-[10px] font-bold text-slate-500 uppercase flex items-center gap-1"><TrendingUp size={12} /> Ventas del período</p>
-                        <p className="text-2xl font-outfit font-black text-emerald-600 dark:text-emerald-400 mt-0.5">${formatUsd(salesUsd)}</p>
+                        <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-0.5 tabular-nums">${formatUsd(salesUsd)}</p>
                         <p className="text-xs font-bold text-slate-500 mt-0.5">Para comparar con lo comprado</p>
                     </div>
                 )}

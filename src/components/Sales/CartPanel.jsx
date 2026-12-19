@@ -607,7 +607,7 @@ export default function CartPanel({
                                             >
                                                 {item._productMissing && <span className="rounded bg-red-50 px-1 font-black text-red-600 dark:bg-red-900/30 dark:text-red-400">Ya no existe</span>}
                                                 {isDual && <span title={`Si el cliente paga en Bs, este artículo se cobra a $${formatUsd(item.priceBsUsdRef)}`} className="rounded bg-purple-50 px-1 font-black text-purple-600 dark:bg-purple-900/30 dark:text-purple-400">Precio Bs aparte</span>}
-                                                {presentation && <span className="font-black text-brand">{presentation}</span>}
+                                                {presentation && <span className="rounded bg-brand/10 px-1.5 py-0.5 text-[11px] font-black text-brand">{presentation}</span>}
                                                 {/* Con 2 o más (o granel): precio por unidad en gris y luego el total de la línea */}
                                                 {showLine && (
                                                     <span className="font-semibold text-slate-400 dark:text-slate-500" data-testid="cart-row-unit-price">
@@ -627,8 +627,8 @@ export default function CartPanel({
                                             <button type="button" aria-label="Quitar uno"
                                                 disabled={!canRemoveItems && (itemIsGranel ? item.qty <= 0.1 : item.qty <= 1)}
                                                 onClick={() => updateQty(item.id, itemIsGranel ? -0.1 : -1)}
-                                                className="flex h-10 w-10 lg:h-7 lg:w-7 items-center justify-center rounded-md text-slate-500 transition-colors hover:text-red-500 active:bg-slate-200 dark:active:bg-slate-700 disabled:opacity-30 disabled:cursor-not-allowed">
-                                                <Minus size={14} strokeWidth={2.5} />
+                                                className="flex h-10 w-10 lg:h-9 lg:w-9 items-center justify-center rounded-md text-slate-600 dark:text-slate-300 transition-colors hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/30 active:bg-slate-200 dark:active:bg-slate-700 disabled:opacity-30 disabled:cursor-not-allowed">
+                                                <Minus size={15} strokeWidth={2.5} />
                                             </button>
                                             {isEditing ? (
                                                 <input
@@ -636,30 +636,30 @@ export default function CartPanel({
                                                     onChange={e => setTempQty(e.target.value)} onFocus={e => e.target.select()}
                                                     onBlur={() => submitCustomQty(item)} onKeyDown={e => { if (e.key === 'Enter') submitCustomQty(item); }}
                                                     placeholder={itemIsGranel && granelUnitMode === 'gr_ml' ? String(Math.round((item.qty || 0) * 1000)) : String(item.qty ?? 1)}
-                                                    className="h-9 lg:h-7 w-14 rounded-md border border-emerald-500 bg-white px-1 text-center text-xs font-black text-slate-700 outline-none dark:bg-slate-900 dark:text-white"
+                                                    className="h-9 w-14 rounded-md border border-emerald-500 bg-white px-1 text-center text-xs font-black text-slate-700 outline-none dark:bg-slate-900 dark:text-white"
                                                     inputMode={itemIsGranel ? 'decimal' : 'numeric'}
                                                 />
                                             ) : (
                                                 <span aria-label={`Cantidad de ${item.name}`} onClick={() => handleQtyClick(item)}
-                                                    className="min-w-[2rem] cursor-pointer whitespace-nowrap px-1 text-center text-xs font-black text-slate-800 transition-colors hover:text-emerald-500 dark:text-white">
+                                                    className="min-w-[2.25rem] cursor-pointer whitespace-nowrap px-1.5 text-center text-xs font-black text-slate-800 transition-colors hover:text-emerald-500 dark:text-white">
                                                     {qtyDisplay}
                                                 </span>
                                             )}
                                             <button type="button" aria-label="Agregar uno" onClick={() => updateQty(item.id, itemIsGranel ? 0.1 : 1)}
-                                                className="flex h-10 w-10 lg:h-7 lg:w-7 items-center justify-center rounded-md text-slate-500 transition-colors hover:text-emerald-500 active:bg-slate-200 dark:active:bg-slate-700">
-                                                <Plus size={14} strokeWidth={2.5} />
+                                                className="flex h-10 w-10 lg:h-9 lg:w-9 items-center justify-center rounded-md text-slate-600 dark:text-slate-300 transition-colors hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 active:bg-slate-200 dark:active:bg-slate-700">
+                                                <Plus size={15} strokeWidth={2.5} />
                                             </button>
                                         </div>
                                         {canRemoveItems && (
                                             <button type="button" aria-label="Eliminar del carrito"
                                                 title={removeRequiresAuth ? 'Eliminar artículo (requiere Carnet/PIN)' : 'Eliminar del carrito'}
                                                 onClick={() => handleRemoveItem(item, idx)}
-                                                className={`ml-1.5 flex h-10 w-10 lg:h-7 lg:w-7 shrink-0 items-center justify-center rounded-[10px] transition-colors ${
+                                                className={`ml-2 flex h-10 w-10 lg:h-9 lg:w-9 shrink-0 items-center justify-center rounded-[10px] transition-colors ${
                                                     removeRequiresAuth
                                                         ? 'bg-amber-50 text-amber-600 hover:bg-amber-100 dark:bg-amber-950/30 dark:text-amber-400 dark:hover:bg-amber-900/50'
                                                         : 'bg-rose-50 text-rose-500 hover:bg-rose-100 dark:bg-rose-950/30 dark:hover:bg-rose-900/50'
                                                 }`}>
-                                                {removeRequiresAuth ? <Lock size={13} /> : <X size={14} />}
+                                                {removeRequiresAuth ? <Lock size={14} /> : <X size={15} />}
                                             </button>
                                         )}
                                     </div>
@@ -707,8 +707,8 @@ export default function CartPanel({
                                             <p className="text-xs font-bold text-slate-800 dark:text-slate-100 leading-tight mb-0.5 break-words">{item.name}</p>
                                             {/* BULTOS-001: badge de presentación — distingue bulto de unidad suelta */}
                                             {!isCashAdvance && formatPresentationLabel(item) && (
-                                                <p className="flex items-center gap-1 text-[9px] font-black text-brand dark:text-brand leading-none mb-0.5">
-                                                    <Package size={9} /> {formatPresentationLabel(item)}
+                                                <p className="inline-flex items-center gap-1 text-[11px] font-black text-brand dark:text-brand bg-brand/10 px-1.5 py-0.5 rounded leading-none mb-1">
+                                                    <Package size={10} /> {formatPresentationLabel(item)}
                                                 </p>
                                             )}
                                             <div className="flex items-center flex-wrap gap-1">
@@ -756,8 +756,8 @@ export default function CartPanel({
                                                         )
                                                     ) : (
                                                         <>
-                                                            <p className="text-[10px] font-black text-emerald-600 bg-emerald-50 dark:bg-emerald-900/30 px-1.5 py-0.5 rounded">${formatUsd(item.priceUsd)}</p>
-                                                            <p className="text-[10px] font-bold text-brand dark:text-brand">
+                                                            <p className="text-[11px] font-black text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-900/30 px-1.5 py-0.5 rounded">${formatUsd(item.priceUsd)}</p>
+                                                            <p className="text-[11px] font-bold text-brand dark:text-brand">
                                                                 {item.pricingMode === 'dual_usd' && parseFloat(item.priceBsUsdRef) > 0
                                                                     ? `Bs ${formatBs(mulR(item.priceBsUsdRef, effectiveRate))}`
                                                                     : `Bs ${item.exactBs != null ? formatBs(item.exactBs) : formatBs(mulR(item.priceUsd, effectiveRate))}`
@@ -782,9 +782,9 @@ export default function CartPanel({
                                                         aria-label="Quitar uno" 
                                                         disabled={!canRemoveItems && (itemIsGranel ? item.qty <= 0.1 : item.qty <= 1)}
                                                         onClick={() => updateQty(item.id, itemIsGranel ? -0.1 : -1)} 
-                                                        className="w-7 h-7 min-h-[36px] min-w-[36px] lg:min-h-[28px] lg:min-w-[28px] lg:w-7 lg:h-7 flex items-center justify-center text-slate-500 hover:text-red-500 transition-colors rounded-md active:bg-slate-200 dark:active:bg-slate-700 disabled:opacity-30 disabled:cursor-not-allowed"
+                                                        className="w-9 h-9 min-h-[36px] min-w-[36px] flex items-center justify-center text-slate-600 dark:text-slate-300 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors rounded-md active:bg-slate-200 dark:active:bg-slate-700 disabled:opacity-30 disabled:cursor-not-allowed"
                                                     >
-                                                        <Minus size={13} strokeWidth={2.5} />
+                                                        <Minus size={15} strokeWidth={2.5} />
                                                     </button>
                                                     
                                                     {isEditing ? (
@@ -797,14 +797,14 @@ export default function CartPanel({
                                                             onBlur={() => submitCustomQty(item)}
                                                             onKeyDown={e => { if (e.key === 'Enter') submitCustomQty(item) }}
                                                             placeholder={itemIsGranel && granelUnitMode === 'gr_ml' ? String(Math.round((item.qty || 0) * 1000)) : String(item.qty ?? 1)}
-                                                            className="min-w-[3rem] w-14 h-7 px-1 text-center font-black text-slate-700 bg-white dark:bg-slate-900 dark:text-white border border-emerald-500 rounded-md text-xs outline-none"
+                                                            className="min-w-[3rem] w-14 h-9 px-1 text-center font-black text-slate-700 bg-white dark:bg-slate-900 dark:text-white border border-emerald-500 rounded-md text-xs outline-none"
                                                             inputMode={itemIsGranel ? "decimal" : "numeric"}
                                                         />
                                                     ) : (
                                                         <span
                                                             aria-label={`Cantidad de ${item.name}`}
                                                             onClick={() => handleQtyClick(item)}
-                                                            className="min-w-[2rem] px-1 text-center font-black text-slate-800 dark:text-white text-xs cursor-pointer hover:text-emerald-500 transition-colors whitespace-nowrap"
+                                                            className="min-w-[2.25rem] px-1.5 text-center font-black text-slate-800 dark:text-white text-xs cursor-pointer hover:text-emerald-500 transition-colors whitespace-nowrap"
                                                         >
                                                             {qtyDisplay}
                                                         </span>
@@ -814,9 +814,9 @@ export default function CartPanel({
                                                         type="button"
                                                         aria-label="Agregar uno" 
                                                         onClick={() => updateQty(item.id, itemIsGranel ? 0.1 : 1)} 
-                                                        className="w-7 h-7 min-h-[36px] min-w-[36px] lg:min-h-[28px] lg:min-w-[28px] lg:w-7 lg:h-7 flex items-center justify-center text-slate-500 hover:text-emerald-500 transition-colors rounded-md active:bg-slate-200 dark:active:bg-slate-700"
+                                                        className="w-9 h-9 min-h-[36px] min-w-[36px] flex items-center justify-center text-slate-600 dark:text-slate-300 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 transition-colors rounded-md active:bg-slate-200 dark:active:bg-slate-700"
                                                     >
-                                                        <Plus size={13} strokeWidth={2.5} />
+                                                        <Plus size={15} strokeWidth={2.5} />
                                                     </button>
                                                 </div>
                                             )}
@@ -827,7 +827,7 @@ export default function CartPanel({
                                                     aria-label="Eliminar del carrito" 
                                                     title={removeRequiresAuth ? 'Eliminar artículo (requiere Carnet/PIN)' : 'Eliminar del carrito'}
                                                     onClick={() => handleRemoveItem(item, idx)} 
-                                                    className={`ml-0.5 w-7 h-7 min-w-[36px] min-h-[36px] lg:min-h-[28px] lg:min-w-[28px] lg:w-7 lg:h-7 flex items-center justify-center transition-colors rounded-lg shrink-0 ${
+                                                    className={`ml-1.5 w-9 h-9 min-w-[36px] min-h-[36px] flex items-center justify-center transition-colors rounded-lg shrink-0 ${
                                                         removeRequiresAuth
                                                             ? 'bg-amber-50 dark:bg-amber-950/30 text-amber-600 dark:text-amber-400 hover:bg-amber-100 dark:hover:bg-amber-900/50'
                                                             : 'bg-rose-50 dark:bg-rose-950/30 text-rose-500 hover:bg-rose-100 dark:hover:bg-rose-900/50'

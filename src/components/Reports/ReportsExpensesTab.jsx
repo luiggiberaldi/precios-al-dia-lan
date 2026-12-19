@@ -143,7 +143,7 @@ export default function ReportsExpensesTab({
                         <TrendingDown size={16} />
                     </div>
                     <p className="text-[10px] font-bold text-slate-600 dark:text-slate-400 uppercase">Total Egresos</p>
-                    <p className="text-xl md:text-2xl font-outfit font-semibold text-slate-900 dark:text-white mt-0.5">
+                    <p className="text-xl md:text-2xl font-semibold text-slate-900 dark:text-white mt-0.5 tabular-nums">
                         {copEnabled && copPrimary && tasaCop > 0 ? `${formatCop(totalExpensesCop)} COP` : `$${expensesUsd.toFixed(2)}`}
                     </p>
                     <p className="text-xs font-bold text-slate-600 dark:text-slate-400 mt-0.5">
@@ -158,7 +158,7 @@ export default function ReportsExpensesTab({
                         <Package size={16} />
                     </div>
                     <p className="text-[10px] font-bold text-slate-600 dark:text-slate-400 uppercase">Caja Chica</p>
-                    <p className="text-xl md:text-2xl font-outfit font-semibold text-slate-900 dark:text-white mt-0.5">
+                    <p className="text-xl md:text-2xl font-semibold text-slate-900 dark:text-white mt-0.5 tabular-nums">
                         {(() => {
                             const cajaChicaUsd = expensesList
                                 .filter(g => g.tipo === 'GASTO_INTERNO' && g.isAutoconsumo !== true)
@@ -174,7 +174,7 @@ export default function ReportsExpensesTab({
                         <Truck size={16} />
                     </div>
                     <p className="text-[10px] font-bold text-slate-600 dark:text-slate-400 uppercase">Proveedores</p>
-                    <p className="text-xl md:text-2xl font-outfit font-semibold text-slate-900 dark:text-white mt-0.5">
+                    <p className="text-xl md:text-2xl font-semibold text-slate-900 dark:text-white mt-0.5 tabular-nums">
                         {(() => {
                             const proveedoresUsd = expensesList.filter(g => g.tipo === 'PAGO_PROVEEDOR').reduce((sum, g) => sum + Math.abs(g.totalUsd || 0), 0);
                             return `$${proveedoresUsd.toFixed(2)}`;
@@ -188,7 +188,7 @@ export default function ReportsExpensesTab({
                         <ShoppingBag size={16} />
                     </div>
                     <p className="text-[10px] font-bold text-slate-600 dark:text-slate-400 uppercase">Retiros Mercancía</p>
-                    <p className="text-xl md:text-2xl font-outfit font-semibold text-slate-900 dark:text-white mt-0.5">
+                    <p className="text-xl md:text-2xl font-semibold text-slate-900 dark:text-white mt-0.5 tabular-nums">
                         {(() => {
                             const retirosUsd = expensesList
                                 .filter(g => g.tipo === 'GASTO_INTERNO' && g.isAutoconsumo === true)
@@ -403,7 +403,7 @@ export default function ReportsExpensesTab({
                                                 </div>
                                             </div>
                                         </div>
-                                        <span className="text-sm font-black text-rose-500 shrink-0 font-display pl-4">
+                                        <span className="text-sm font-black text-rose-500 shrink-0 tabular-nums pl-4">
                                             -{formattedAmount()}
                                         </span>
                                     </div>

@@ -5,7 +5,7 @@ import { useVoidImpact } from '../hooks/useVoidImpact';
 import { storageService } from '../utils/storageService';
 import { showToast } from '../components/Toast';
 import { BarChart3, TrendingUp, Package, AlertTriangle, ShoppingCart, Settings, Wallet, LockIcon } from 'lucide-react';
-import { formatBs, formatCop } from '../utils/calculatorUtils';
+import { formatBs, formatRate, formatCop } from '../utils/calculatorUtils';
 import DashboardStats from '../components/Dashboard/DashboardStats';
 import DashboardPaymentBreakdown from '../components/Dashboard/DashboardPaymentBreakdown';
 import DashboardCashControls from '../components/Dashboard/DashboardCashControls';
@@ -248,6 +248,8 @@ export default function DashboardView({ rates, triggerHaptic, onNavigate, theme,
     const dateString = currentTime.toLocaleDateString('es-VE', { weekday: 'long', day: 'numeric', month: 'long' });
     const formattedDate = dateString.charAt(0).toUpperCase() + dateString.slice(1);
 
+    const currentDateKey = getLocalISODate(currentTime);
+
     // Metrics
     const {
         today, todaySales, todayCashFlow, todayApertura,
@@ -256,15 +258,24 @@ export default function DashboardView({ rates, triggerHaptic, onNavigate, theme,
         getRecentSales, weekData, outOfStockProducts, lowStockProducts,
         totalDeudas, topProducts, paymentBreakdown, fondoBreakdown, todayTopProducts, inventoryMetrics,
         todayReceivables,
-    } = useDashboardMetrics(sales, customers, products, bcvRate);
+    } = useDashboardMetrics(sales, customers, products, bcvRate, currentDateKey);
 
-    // Nube: el dueño y el administrador ven en el Inicio lo de hoy SUMADO de todas las cajas
+    // Nube: el dueño y el administrador ven en el Inicio lo del turno activo SUMADO de todas las cajas
     // (y «Por caja»). El cajero sigue viendo solo su turno. Cerrar caja y el efectivo esperado
     // de los controles siguen siendo de esta caja. Fuera de la nube no cambia nada.
     const nubeSyncActive = useNubeSyncActive();
     const isNubeManager = nubeSyncActive && canViewAllCajas;
-    const allCajas = useAllCajasDashboard(isNubeManager, { localSales: sales, bcvRate, products, isActive });
+    const allCajas = useAllCajasDashboard(isNubeManager, { localSales: sales, bcvRate, products, isActive, todayOverride: currentDateKey });
     const cajasTotals = isNubeManager ? allCajas.summary?.totals ?? null : null;
+    const activeShiftOpening = useMemo(() => {
+        if (isNubeManager && Array.isArray(allCajas.summary?.cajas)) {
+            const openings = allCajas.summary.cajas.map((c) => c?.opening).filter(Boolean);
+            if (openings.length > 0) {
+                return openings.sort((a, b) => new Date(a.timestamp || 0) - new Date(b.timestamp || 0))[0];
+            }
+        }
+        return todayApertura || null;
+    }, [isNubeManager, allCajas.summary, todayApertura]);
     const effectiveWeekData = (isNubeManager && allCajas.weekData) ? allCajas.weekData : weekData;
     const effectiveTopProducts = (isNubeManager && allCajas.topProducts) ? allCajas.topProducts : topProducts;
     const effectiveTodayTopProducts = (isNubeManager && allCajas.todayTopProducts) ? allCajas.todayTopProducts : todayTopProducts;
@@ -847,7 +858,7 @@ export default function DashboardView({ rates, triggerHaptic, onNavigate, theme,
                                         Caja Activa · {usuarioActivo?.nombre || 'Cajero'}
                                     </h2>
                                     <p className="text-xs text-slate-500 dark:text-slate-400">
-                                        Tasa oficial: <span className="font-semibold text-slate-700 dark:text-slate-200">{formatBs(bcvRate)} Bs/$</span>
+                                        Tasa oficial: <span className="font-semibold text-slate-700 dark:text-slate-200 tabular-nums">{formatRate(bcvRate)} Bs/$</span>
                                     </p>
                                 </div>
                             </div>
@@ -888,14 +899,14 @@ export default function DashboardView({ rates, triggerHaptic, onNavigate, theme,
                                 <div className="w-9 h-9 bg-brand-light dark:bg-surface-800/30 rounded-xl flex items-center justify-center mb-2">
                                     <ShoppingCart size={18} className="text-brand" />
                                 </div>
-                                <p className="font-outfit text-3xl sm:text-4xl font-semibold text-surface-700 dark:text-surface-100 leading-none">{todaySales.length}</p>
+                                <p className="text-3xl sm:text-4xl font-semibold text-surface-700 dark:text-surface-100 leading-none">{todaySales.length}</p>
                                 <p className="text-[11px] font-medium text-surface-400 mt-1">{todaySales.length === 1 ? 'venta hoy' : 'ventas hoy'}</p>
                             </div>
                             <div className="card !p-4 !rounded-2xl relative overflow-hidden bg-white dark:bg-surface-900 border border-slate-200/70 dark:border-slate-800 shadow-sm">
                                 <div className="w-9 h-9 bg-emerald-50 dark:bg-emerald-900/30 rounded-xl flex items-center justify-center mb-2">
                                     <Package size={18} className="text-emerald-500" />
                                 </div>
-                                <p className="font-outfit text-3xl sm:text-4xl font-semibold text-surface-700 dark:text-surface-100 leading-none">{todayItemsSold}</p>
+                                <p className="text-3xl sm:text-4xl font-semibold text-surface-700 dark:text-surface-100 leading-none">{todayItemsSold}</p>
                                 <p className="text-[11px] font-medium text-surface-400 mt-1">{todayItemsSold === 1 ? 'artículo vendido' : 'artículos vendidos'}</p>
                             </div>
                         </div>
@@ -948,6 +959,8 @@ export default function DashboardView({ rates, triggerHaptic, onNavigate, theme,
                             canManageCash={canManageCash}
                             paymentBreakdown={paymentBreakdown}
                             fondoBreakdown={fondoBreakdown}
+                            activeShiftOpening={activeShiftOpening}
+                            todayDate={today}
                         />
 
                         {/* Zona 3 · Centro operativo (2 columnas limpias) */}
@@ -1002,6 +1015,7 @@ export default function DashboardView({ rates, triggerHaptic, onNavigate, theme,
                                         loadedAt={allCajas.loadedAt}
                                         error={allCajas.error}
                                         onRefresh={allCajas.refresh}
+                                        todayDate={today}
                                     />
                                 )}
                             </div>

@@ -14,9 +14,9 @@ import {
 } from './allCajasToday';
 import { getLocalISODate } from '../utils/dateHelpers';
 
-export function useAllCajasDashboard(enabled, { localSales = [], bcvRate = 1, products = [], client = null, load = loadDashboardCajas, isActive = true } = {}) {
+export function useAllCajasDashboard(enabled, { localSales = [], bcvRate = 1, products = [], client = null, load = loadDashboardCajas, isActive = true, todayOverride = null } = {}) {
     const remote = useAllCajasSales(enabled, { client, load });
-    const today = getLocalISODate();
+    const today = todayOverride || getLocalISODate();
 
     // Al volver a la pestaña Inicio (tras vender, cerrar turno o restaurar un respaldo),
     // refrescamos las demás cajas para que los totales no queden con datos viejos.

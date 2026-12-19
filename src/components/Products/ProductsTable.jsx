@@ -196,7 +196,7 @@ function ProductsTableRow({
                                 </span>
                             )}
                             {p.barcode && (
-                                <span className="text-[10px] font-mono text-slate-400 dark:text-slate-500">
+                                <span className="text-[11px] font-mono font-medium text-slate-600 dark:text-slate-400">
                                     {p.barcode}
                                 </span>
                             )}
@@ -226,15 +226,16 @@ function ProductsTableRow({
                     )}
                     {daysRemaining !== null && daysRemaining !== undefined && (
                         <span
-                            className={`inline-flex items-center gap-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded-md ${
+                            title={`Cobertura estimada: quedan aprox. ${daysRemaining} ${daysRemaining === 1 ? 'día' : 'días'} de existencia según ventas recientes`}
+                            className={`inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-md cursor-help ${
                                 daysRemaining <= 3
-                                    ? 'bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400'
+                                    ? 'bg-red-50 dark:bg-red-900/20 text-red-700 dark:text-red-400'
                                     : daysRemaining <= 7
-                                        ? 'bg-amber-50 dark:bg-amber-900/20 text-amber-600 dark:text-amber-400'
-                                        : 'bg-brand-light dark:bg-surface-800/40 text-brand'
+                                        ? 'bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-400'
+                                        : 'bg-brand-light dark:bg-surface-800/40 text-brand-dark dark:text-brand'
                             }`}
                         >
-                            <Clock size={9} /> ~{daysRemaining}d
+                            <Clock size={10} /> ~{daysRemaining} {daysRemaining === 1 ? 'día' : 'días'}
                         </span>
                     )}
                     {stockStatus === 'ok' && (daysRemaining === null || daysRemaining === undefined) && (
@@ -403,13 +404,13 @@ function ProductsTableRow({
                         </button>
                     )}
                     {!readOnly && onDelete && (
-                        <div className="ml-1.5 pl-1.5 border-l border-slate-200 dark:border-slate-700">
+                        <div className="ml-2 pl-2 border-l border-slate-200 dark:border-slate-700">
                             <button
                                 type="button"
                                 onClick={() => onDelete(p.id)}
-                                title="Eliminar producto"
+                                title="Eliminar producto del catálogo"
                                 aria-label={`Eliminar ${p.name}`}
-                                className="min-w-[36px] min-h-[36px] rounded-lg flex items-center justify-center text-slate-400 dark:text-slate-500 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors cursor-pointer"
+                                className="min-w-[36px] min-h-[36px] rounded-lg flex items-center justify-center text-rose-500/80 dark:text-rose-400/80 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors cursor-pointer"
                             >
                                 <Trash2 size={15} />
                             </button>

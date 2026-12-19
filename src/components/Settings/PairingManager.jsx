@@ -350,7 +350,7 @@ export default function PairingManager({ deviceId, triggerHaptic }) {
                             Código Manual
                             <span className="text-[8px] bg-slate-100 dark:bg-slate-800 text-slate-400 group-hover:bg-emerald-500/10 group-hover:text-emerald-500 px-1.5 py-0.5 rounded font-bold uppercase transition-all">Copiar</span>
                         </span>
-                        <div className="text-2xl font-black tracking-widest text-slate-800 dark:text-white font-outfit select-all group-hover:text-emerald-500 transition-colors">
+                        <div className="text-2xl font-black tracking-widest text-slate-800 dark:text-white select-all group-hover:text-emerald-500 transition-colors">
                             {token}
                         </div>
                     </button>

@@ -133,8 +133,24 @@ export default function PrinterHardwareManager({ paperWidth, setPaperWidth, show
         }
     };
 
+    const activePrinterSummary = lanEnabled && lanPrintOn
+        ? (selectedLanPrinter || 'Predeterminada de Caja Principal (LAN)')
+        : hasElectronPrinter && silentEnabled
+            ? (selectedPrinter || 'Predeterminada de Windows (Directa)')
+            : 'Diálogo de impresión de Windows';
+
     return (
         <div className="space-y-4">
+            {/* ── Resumen visible de impresora elegida ── */}
+            <div data-testid="printer-active-summary" className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-brand/5 dark:bg-brand/10 border border-brand/20 text-xs">
+                <span className="inline-flex items-center gap-2 font-bold text-slate-700 dark:text-slate-200">
+                    <Printer size={15} className="text-brand shrink-0" />
+                    <span>Impresora activa: <strong className="text-slate-900 dark:text-white">{activePrinterSummary}</strong></span>
+                </span>
+                <span className="px-2 py-0.5 rounded-full bg-white dark:bg-slate-900 border border-brand/20 text-[11px] font-black text-brand">
+                    Papel {paperWidth} mm
+                </span>
+            </div>
 
             {/* ── Selector de ancho de papel ── */}
             <div>
@@ -319,10 +335,10 @@ export default function PrinterHardwareManager({ paperWidth, setPaperWidth, show
             </div>
 
             {/* ── Instrucción contextual ── */}
-            <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400 flex items-start gap-2">
-                <HelpCircle size={15} className="text-blue-500 shrink-0 mt-0.5" />
+            <div className="p-3 rounded-xl bg-blue-50/70 dark:bg-blue-950/20 border border-blue-200/80 dark:border-blue-800/40 text-xs text-slate-700 dark:text-slate-200 flex items-start gap-2.5 leading-relaxed">
+                <HelpCircle size={16} className="text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
                 <span>
-                    <strong>¿Primera vez instalando?</strong> Conecta la impresora de recibos por USB, descarga y ejecuta el instalador seleccionando <em>POS-{paperWidth}</em> · puerto USB001. Luego pulsa <em>Imprimir Ticket de Prueba</em> para verificar márgenes.
+                    <strong className="text-slate-900 dark:text-white">¿Primera vez instalando?</strong> Conecta la impresora de recibos por USB, descarga y ejecuta el instalador seleccionando <em>POS-{paperWidth}</em> · puerto USB001. Luego pulsa <em>Imprimir Ticket de Prueba</em> para verificar márgenes.
                 </span>
             </div>
         </div>

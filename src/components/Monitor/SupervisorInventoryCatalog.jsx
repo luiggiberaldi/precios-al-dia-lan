@@ -217,7 +217,7 @@ export default function SupervisorInventoryCatalog({
                                         <span className="text-[8px] sm:text-[9px] text-slate-400 uppercase font-black block tracking-wider">
                                             Costo
                                         </span>
-                                        <span className="font-outfit text-xs font-black text-slate-500 tabular-nums truncate block">
+                                        <span className="text-xs font-black text-slate-500 tabular-nums truncate block">
                                             ${costUsdCanonical.toFixed(2)}
                                         </span>
                                     </div>
@@ -226,10 +226,10 @@ export default function SupervisorInventoryCatalog({
                                         <span className="text-[8px] sm:text-[9px] text-slate-400 uppercase font-black block tracking-wider truncate">
                                             Venta (USD/Bs)
                                         </span>
-                                        <span className="font-outfit text-xs font-black text-slate-800 dark:text-white tabular-nums block">
+                                        <span className="text-xs font-black text-slate-800 dark:text-white tabular-nums block">
                                             ${salePriceUsd.toFixed(2)}
                                         </span>
-                                        <span className="font-outfit text-[8px] sm:text-[9px] text-slate-400 block tabular-nums leading-none mt-0.5 truncate">
+                                        <span className="text-[8px] sm:text-[9px] text-slate-400 block tabular-nums leading-none mt-0.5 truncate">
                                             {bcvRate ? `${formatBs(salePriceUsd * bcvRate)} Bs` : 'N/D'}
                                         </span>
                                     </div>
@@ -238,7 +238,7 @@ export default function SupervisorInventoryCatalog({
                                         <span className="text-[8px] sm:text-[9px] text-slate-400 uppercase font-black block tracking-wider">
                                             Ganancia
                                         </span>
-                                        <span className="font-outfit text-xs font-black text-emerald-600 dark:text-emerald-400 tabular-nums block truncate">
+                                        <span className="text-xs font-black text-emerald-600 dark:text-emerald-400 tabular-nums block truncate">
                                             ${profitUsd.toFixed(2)}
                                         </span>
                                         <span className="text-[8px] sm:text-[9px] text-slate-400 block font-medium leading-none mt-0.5">
@@ -266,7 +266,7 @@ export default function SupervisorInventoryCatalog({
                                                 if (event.key === 'Escape') setStockEditProductId(null);
                                             }}
                                             aria-label={`Nuevo stock de ${p.name}`}
-                                            className="w-20 py-2 px-2.5 rounded-2xl border border-blue-400 bg-white text-center font-outfit text-xs font-black tabular-nums text-slate-800 outline-none focus:ring-2 focus:ring-blue-500/20 dark:border-blue-700 dark:bg-slate-950 dark:text-white"
+                                            className="w-20 py-2 px-2.5 rounded-2xl border border-blue-400 bg-white text-center text-xs font-black tabular-nums text-slate-800 outline-none focus:ring-2 focus:ring-blue-500/20 dark:border-blue-700 dark:bg-slate-950 dark:text-white"
                                         />
                                         <button
                                             type="button"
@@ -310,7 +310,7 @@ export default function SupervisorInventoryCatalog({
                                         <span className={`text-[8px] uppercase font-black block leading-none mb-0.5 ${pending ? 'text-blue-500 dark:text-blue-400' : 'text-slate-400'}`}>
                                             {pending ? 'Ajuste' : 'Stock'}
                                         </span>
-                                        <span className={`font-outfit text-xs sm:text-sm font-black tabular-nums leading-none ${stockProvisional ? 'animate-pulse' : ''}`}>
+                                        <span className={`text-xs sm:text-sm font-black tabular-nums leading-none ${stockProvisional ? 'animate-pulse' : ''}`}>
                                             {formatStockValue(p, effectiveDisplayStock)}
                                         </span>
                                     </button>
@@ -434,14 +434,14 @@ export default function SupervisorInventoryCatalog({
                                 {/* Micro-ficha financiera */}
                                 <div className="min-w-0">
                                     <div className="flex items-baseline gap-1.5">
-                                        <span className="font-outfit text-sm font-black text-emerald-600 dark:text-emerald-400 tabular-nums">
+                                        <span className="text-sm font-black text-emerald-600 dark:text-emerald-400 tabular-nums">
                                             ${salePriceUsd.toFixed(2)}
                                         </span>
                                         <span className="text-[10px] font-black text-emerald-600/80 dark:text-emerald-400/80 tabular-nums">
                                             +{profitPct}%
                                         </span>
                                     </div>
-                                    <span className="font-outfit text-[10px] text-slate-400 font-medium block tabular-nums leading-none truncate mt-0.5">
+                                    <span className="text-[10px] text-slate-400 font-medium block tabular-nums leading-none truncate mt-0.5">
                                         {bcvRate ? `${formatBs(salePriceUsd * bcvRate)} Bs` : 'N/D'}
                                     </span>
                                 </div>
@@ -466,7 +466,7 @@ export default function SupervisorInventoryCatalog({
                                                     if (event.key === 'Escape') setStockEditProductId(null);
                                                 }}
                                                 aria-label={`Nuevo stock de ${p.name}`}
-                                                className="w-16 py-1 px-1.5 rounded-xl border border-blue-400 bg-white text-center font-outfit text-xs font-black tabular-nums text-slate-800 outline-none focus:ring-2 focus:ring-blue-500/20 dark:border-blue-700 dark:bg-slate-950 dark:text-white"
+                                                className="w-16 py-1 px-1.5 rounded-xl border border-blue-400 bg-white text-center text-xs font-black tabular-nums text-slate-800 outline-none focus:ring-2 focus:ring-blue-500/20 dark:border-blue-700 dark:bg-slate-950 dark:text-white"
                                             />
                                             <button
                                                 type="button"
@@ -527,7 +527,7 @@ export default function SupervisorInventoryCatalog({
                                                 <span className={`text-[7px] uppercase font-black leading-none ${pending ? 'text-blue-500 dark:text-blue-400' : 'text-slate-400'}`}>
                                                     {pending ? 'Ajuste' : 'Stock'}
                                                 </span>
-                                                <span className="font-outfit text-xs font-black tabular-nums leading-none">
+                                                <span className="text-xs font-black tabular-nums leading-none">
                                                     {formatStockValue(p, effectiveDisplayStock)}
                                                 </span>
                                             </button>

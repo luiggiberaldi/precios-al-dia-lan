@@ -28,7 +28,7 @@ function SalesChart({ weekData, onDayClick, selectedDate, copEnabled, copPrimary
                     <h3 className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest flex items-center gap-1.5">
                         <BarChart3 size={13} className="text-brand" /> Actividad Semanal
                     </h3>
-                    <p className="text-sm font-outfit font-bold text-slate-700 dark:text-slate-200 mt-0.5">
+                    <p className="text-sm font-bold text-slate-700 dark:text-slate-200 mt-0.5">
                         Ventas de los últimos 7 días
                     </p>
                 </div>
@@ -121,7 +121,7 @@ function SalesChart({ weekData, onDayClick, selectedDate, copEnabled, copPrimary
                     )}
                 </div>
                 <div className="text-right">
-                    <span className={`text-base font-outfit font-bold ${copEnabled && copPrimary ? 'text-amber-600 dark:text-amber-400' : 'text-slate-800 dark:text-white'}`}>
+                    <span className={`text-base font-bold ${copEnabled && copPrimary ? 'text-amber-600 dark:text-amber-400' : 'text-slate-800 dark:text-white'}`}>
                         {copEnabled && copPrimary
                             ? `${formatCop(weekTotal * tasaCop)} COP`
                             : `$${weekTotal.toFixed(2)}`}

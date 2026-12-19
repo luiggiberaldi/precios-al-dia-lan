@@ -1220,21 +1220,21 @@ export default function GastosInternosModal({
                 ════════════════════════════════════════ */
                 <div className="space-y-4">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                        <div className="flex justify-between items-center bg-slate-50/90 dark:bg-slate-800/50 px-4 py-3 rounded-2xl border border-slate-200/60 dark:border-slate-700 font-display">
+                        <div className="flex justify-between items-center bg-slate-50/90 dark:bg-slate-800/50 px-4 py-3 rounded-2xl border border-slate-200/60 dark:border-slate-700">
                             <div>
                                 <span className="text-xs font-bold text-slate-600 dark:text-slate-300 block">Salidas de dinero hoy</span>
                                 <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Caja y bancos</span>
                             </div>
-                            <span className="text-base font-black text-red-600 dark:text-red-400">
+                            <span className="text-base font-black text-red-600 dark:text-red-400 tabular-nums">
                                 $ {todayCashExpensesUsd.toFixed(2)}
                             </span>
                         </div>
-                        <div className="flex justify-between items-center bg-violet-50/60 dark:bg-violet-950/20 px-4 py-3 rounded-2xl border border-violet-200/60 dark:border-violet-900/40 font-display">
+                        <div className="flex justify-between items-center bg-violet-50/60 dark:bg-violet-950/20 px-4 py-3 rounded-2xl border border-violet-200/60 dark:border-violet-900/40">
                             <div>
                                 <span className="text-xs font-bold text-violet-800 dark:text-violet-200 block">Retiros de mercancía</span>
                                 <span className="text-[11px] font-medium text-violet-600 dark:text-violet-400">Solo inventario</span>
                             </div>
-                            <span className="text-base font-black text-violet-700 dark:text-violet-300">
+                            <span className="text-base font-black text-violet-700 dark:text-violet-300 tabular-nums">
                                 $ {todayAutoconsumoUsd.toFixed(2)}
                             </span>
                         </div>
@@ -1345,7 +1345,7 @@ export default function GastosInternosModal({
                                         </div>
 
                                         <div className="flex items-center gap-1.5 shrink-0">
-                                            <span className={`text-xs font-black font-display shrink-0 ${isVoided ? 'text-slate-400' : isAutoconsumoRecord ? 'text-violet-600 dark:text-violet-400' : 'text-red-600 dark:text-red-400'}`}>
+                                            <span className={`text-xs font-black tabular-nums shrink-0 ${isVoided ? 'text-slate-400' : isAutoconsumoRecord ? 'text-violet-600 dark:text-violet-400' : 'text-red-600 dark:text-red-400'}`}>
                                                 -{formattedAmount()}
                                             </span>
 

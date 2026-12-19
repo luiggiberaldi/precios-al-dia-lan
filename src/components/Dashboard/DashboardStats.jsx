@@ -1,6 +1,7 @@
 import React from 'react';
-import { TrendingUp, Package, ShoppingBag, Key } from 'lucide-react';
+import { TrendingUp, Package, ShoppingBag, Key, Clock } from 'lucide-react';
 import { formatBs, formatCop } from '../../utils/calculatorUtils';
+import { getLocalISODate } from '../../utils/dateHelpers';
 import AnimatedCounter from '../AnimatedCounter';
 import EfectivoEsperadoCard from './EfectivoEsperadoCard';
 
@@ -23,11 +24,27 @@ export default function DashboardStats({
     canManageCash = false,
     paymentBreakdown,
     fondoBreakdown,
+    activeShiftOpening = null,
+    todayDate = null,
 }) {
     const hasExpenses = todayExpensesUsd > 0.001;
     const resolvedProfitUsd = (todayProfitUsd != null && Number.isFinite(Number(todayProfitUsd)))
         ? Number(todayProfitUsd)
         : (bcvRate > 0 ? todayProfit / bcvRate : 0);
+
+    const hasOpenShift = Boolean(activeShiftOpening);
+    const currentDayKey = todayDate || getLocalISODate();
+    const openingDateObj = activeShiftOpening?.timestamp ? new Date(activeShiftOpening.timestamp) : null;
+    const openingValid = Boolean(openingDateObj && !Number.isNaN(openingDateObj.getTime()));
+    const openingDayKey = openingValid ? getLocalISODate(openingDateObj) : null;
+    const isShiftFromPreviousDay = Boolean(hasOpenShift && openingDayKey && openingDayKey !== currentDayKey);
+    const openingShortDate = openingValid
+        ? openingDateObj.toLocaleDateString('es-VE', { day: 'numeric', month: 'short' })
+        : '';
+    const openingShortTime = openingValid
+        ? openingDateObj.toLocaleTimeString('es-VE', { hour: '2-digit', minute: '2-digit', hour12: true })
+        : '';
+    const periodNoun = hasOpenShift ? 'del turno' : 'hoy';
 
     return (
         <div className="space-y-3 mb-4" data-testid="dashboard-kpi-strip">
@@ -40,7 +57,7 @@ export default function DashboardStats({
                         </div>
                         <div className="min-w-0">
                             <h3 className="text-[11px] font-bold text-brand dark:text-brand-light uppercase tracking-wider leading-tight">Licencia de prueba</h3>
-                            <p className="text-lg font-outfit font-semibold text-slate-800 dark:text-white mt-0.5">{demoTimeLeft}</p>
+                            <p className="text-lg font-semibold text-slate-800 dark:text-white mt-0.5">{demoTimeLeft}</p>
                         </div>
                     </div>
                     <button
@@ -53,11 +70,26 @@ export default function DashboardStats({
                 </div>
             )}
 
+            {isShiftFromPreviousDay && (
+                <div
+                    data-testid="dashboard-shift-previous-day-banner"
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 dark:border-amber-800/50 bg-amber-50/90 dark:bg-amber-950/30 px-3.5 py-2 text-xs text-amber-900 dark:text-amber-200"
+                >
+                    <span className="inline-flex items-center gap-1.5 font-bold">
+                        <Clock size={14} className="text-amber-600 dark:text-amber-400 shrink-0" />
+                        Turno abierto desde el {openingShortDate}{openingShortTime ? ` (${openingShortTime})` : ''}
+                    </span>
+                    <span className="text-[11px] font-medium text-amber-800/90 dark:text-amber-300/90">
+                        Las cifras de abajo corresponden al turno activo, no solo al día calendario de hoy.
+                    </span>
+                </div>
+            )}
+
             <div className={`grid grid-cols-1 sm:grid-cols-2 ${canViewProfit ? 'xl:grid-cols-4' : 'xl:grid-cols-3'} gap-3 items-stretch`}>
-                {/* KPI 1: Ventas Hoy (con tickets y artículos integrados) */}
+                {/* KPI 1: Ventas del turno / Ventas hoy (con tickets y artículos integrados) */}
                 <div className="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200/70 dark:border-slate-800 shadow-sm flex flex-col justify-between">
                     <div className="flex items-center justify-between mb-2.5">
-                        <span className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Ventas hoy</span>
+                        <span className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Ventas {periodNoun}</span>
                         <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-900/30 px-2 py-0.5 rounded-full">
                             {todaySales.length} {todaySales.length === 1 ? 'venta' : 'ventas'}
                         </span>
@@ -65,7 +97,7 @@ export default function DashboardStats({
                     <div>
                         {copEnabled && copPrimary && tasaCop > 0 ? (
                             <>
-                                <p className="text-3xl font-outfit font-bold text-amber-600 dark:text-amber-400 tracking-tight tabular-nums leading-tight">
+                                <p className="text-3xl font-bold text-amber-600 dark:text-amber-400 tracking-tight tabular-nums leading-tight">
                                     {formatCop(todayTotalCop || Math.round(todayTotalUsd * tasaCop))} <span className="text-sm font-bold">COP</span>
                                 </p>
                                 <p className="text-xs font-semibold text-slate-400 dark:text-slate-500 mt-1 tabular-nums">
@@ -74,7 +106,7 @@ export default function DashboardStats({
                             </>
                         ) : (
                             <>
-                                <p className="text-3xl font-outfit font-bold text-slate-900 dark:text-white tracking-tight tabular-nums leading-tight">
+                                <p className="text-3xl font-bold text-slate-900 dark:text-white tracking-tight tabular-nums leading-tight">
                                     $<AnimatedCounter value={todayTotalUsd} />
                                 </p>
                                 <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 mt-1 tabular-nums">
@@ -109,7 +141,7 @@ export default function DashboardStats({
                             </div>
                         </div>
                         <div>
-                            <p className="text-3xl font-outfit font-bold text-slate-900 dark:text-white tabular-nums leading-tight">
+                            <p className="text-3xl font-bold text-slate-900 dark:text-white tabular-nums leading-tight">
                                 <AnimatedCounter value={todaySales.length} />
                             </p>
                             <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 mt-1">
@@ -126,7 +158,7 @@ export default function DashboardStats({
                 {canViewProfit && (
                     <div className="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200/70 dark:border-slate-800 shadow-sm flex flex-col justify-between">
                         <div className="flex items-center justify-between mb-2.5">
-                            <span className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Ganancia hoy</span>
+                            <span className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Ganancia {periodNoun}</span>
                             <div className="w-8 h-8 bg-emerald-50 dark:bg-emerald-900/30 rounded-xl flex items-center justify-center">
                                 <TrendingUp size={16} className="text-emerald-600 dark:text-emerald-400" strokeWidth={2.5} />
                             </div>
@@ -134,7 +166,7 @@ export default function DashboardStats({
                         <div>
                             {copEnabled && copPrimary && tasaCop > 0 ? (
                                 <>
-                                    <p className={`text-3xl font-outfit font-bold tracking-tight tabular-nums leading-tight ${resolvedProfitUsd >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500'}`}>
+                                    <p className={`text-3xl font-bold tracking-tight tabular-nums leading-tight ${resolvedProfitUsd >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500'}`}>
                                         {resolvedProfitUsd >= 0 ? '+' : ''}{formatCop(resolvedProfitUsd * tasaCop)} <span className="text-sm font-bold">COP</span>
                                     </p>
                                     <p className="text-xs font-semibold text-slate-400 mt-1 tabular-nums">
@@ -143,7 +175,7 @@ export default function DashboardStats({
                                 </>
                             ) : (
                                 <>
-                                    <p className={`text-3xl font-outfit font-bold tracking-tight tabular-nums leading-tight ${resolvedProfitUsd >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500'}`}>
+                                    <p className={`text-3xl font-bold tracking-tight tabular-nums leading-tight ${resolvedProfitUsd >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500'}`}>
                                         {resolvedProfitUsd >= 0 ? '+' : ''}${resolvedProfitUsd.toFixed(2)}
                                     </p>
                                     <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 mt-1 tabular-nums">
@@ -167,7 +199,7 @@ export default function DashboardStats({
                         : 'border-slate-200/70 dark:border-slate-800'
                 }`}>
                     <div className="flex items-center justify-between mb-2.5">
-                        <span className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Egresos hoy</span>
+                        <span className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Egresos {periodNoun}</span>
                         <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap ${
                             hasExpenses
                                 ? 'text-orange-700 dark:text-orange-400 bg-orange-50 dark:bg-orange-900/30'
@@ -179,7 +211,7 @@ export default function DashboardStats({
                     <div>
                         {copEnabled && copPrimary && tasaCop > 0 ? (
                             <>
-                                <p className={`text-3xl font-outfit font-bold tracking-tight tabular-nums leading-tight ${hasExpenses ? 'text-orange-600 dark:text-orange-400' : 'text-slate-800 dark:text-slate-200'}`}>
+                                <p className={`text-3xl font-bold tracking-tight tabular-nums leading-tight ${hasExpenses ? 'text-orange-600 dark:text-orange-400' : 'text-slate-800 dark:text-slate-200'}`}>
                                     {hasExpenses ? '-' : ''}{formatCop(todayExpensesUsd * tasaCop)} <span className="text-sm font-bold">COP</span>
                                 </p>
                                 <p className="text-xs font-semibold text-slate-400 mt-1 tabular-nums">
@@ -188,7 +220,7 @@ export default function DashboardStats({
                             </>
                         ) : (
                             <>
-                                <p className={`text-3xl font-outfit font-bold tracking-tight tabular-nums leading-tight ${hasExpenses ? 'text-orange-600 dark:text-orange-400' : 'text-slate-800 dark:text-slate-200'}`}>
+                                <p className={`text-3xl font-bold tracking-tight tabular-nums leading-tight ${hasExpenses ? 'text-orange-600 dark:text-orange-400' : 'text-slate-800 dark:text-slate-200'}`}>
                                     {hasExpenses ? '-' : ''}$<AnimatedCounter value={todayExpensesUsd} />
                                 </p>
                                 <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 mt-1 tabular-nums">

@@ -37,7 +37,7 @@ function StatCard({ icon: Icon, label, value, sub, extra, color }) {
                 <Icon size={16} />
             </div>
             <p className="text-[10px] font-bold text-slate-600 dark:text-slate-400 uppercase">{label}</p>
-            <p className="text-xl md:text-2xl font-outfit font-semibold text-slate-900 dark:text-white mt-0.5">{value}</p>
+            <p className="text-xl md:text-2xl font-semibold text-slate-900 dark:text-white mt-0.5 tabular-nums">{value}</p>
             {sub && <p className="text-xs font-bold text-slate-600 dark:text-slate-400 mt-0.5">{sub}</p>}
             {extra && <p className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 mt-1">{extra}</p>}
         </div>
@@ -456,29 +456,67 @@ export default function ReportsMetricsTab({
 
             {/* Mini bar chart per day (o por mes si el rango supera 45 días) */}
             {!onlyHistory && chartSeries.items.length > 1 && (
-                <div className="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-100 dark:border-slate-800 shadow-sm mt-4">
-                    <h3 className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase mb-3 flex items-center gap-1">
-                        <Calendar size={12} /> {chartSeries.mode === 'month' ? 'Ventas por Mes' : 'Ventas por Día'}
-                    </h3>
-                    <div className="flex items-end gap-1.5 h-24 md:h-32">
-                        {chartSeries.items.map((day) => {
-                            const pct = (day.total / chartSeries.max) * 100;
-                            const dayLabel = chartSeries.mode === 'month'
-                                ? new Date(day.date + 'T12:00:00').toLocaleDateString('es-VE', { month: 'short', year: '2-digit' })
-                                : new Date(day.date + 'T12:00:00').toLocaleDateString('es-VE', { day: 'numeric', month: 'short' });
-                            return (
-                                <div key={day.monthKey || day.date} className="flex-1 flex flex-col items-center gap-0.5">
-                                    <span className="text-[8px] font-bold text-slate-500 dark:text-slate-400">{copEnabled && copPrimary && tasaCop > 0 ? `${Math.round(day.total * tasaCop / 1000)}k` : `$${day.total.toFixed(0)}`}</span>
-                                    <div className="w-full flex justify-center">
-                                        <div
-                                            className="w-full max-w-[24px] rounded-t-md bg-gradient-to-t from-brand to-brand-dark transition-all duration-500"
-                                            style={{ height: `${Math.max(pct, 6)}%`, minHeight: '3px' }}
-                                        />
+                <div data-testid="reports-sales-chart" className="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-100 dark:border-slate-800 shadow-sm mt-4">
+                    <div className="flex items-center justify-between gap-2 mb-3">
+                        <h3 className="text-xs font-bold text-slate-600 dark:text-slate-300 uppercase flex items-center gap-1.5">
+                            <Calendar size={13} className="text-brand" /> {chartSeries.mode === 'month' ? 'Ventas por Mes' : 'Ventas por Día'}
+                        </h3>
+                        <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                            {copEnabled && copPrimary && tasaCop > 0 ? 'Montos en COP' : 'Montos en USD'}
+                        </span>
+                    </div>
+                    <div className="relative h-36 md:h-44 pt-2 pb-1">
+                        {/* Líneas guía horizontales */}
+                        <div className="pointer-events-none absolute inset-x-0 top-6 bottom-6 flex flex-col justify-between">
+                            <div className="w-full border-t border-dashed border-slate-100 dark:border-slate-800/70" />
+                            <div className="w-full border-t border-dashed border-slate-100 dark:border-slate-800/70" />
+                            <div className="w-full border-b border-slate-200/80 dark:border-slate-800" />
+                        </div>
+                        <div className="relative z-10 flex items-end gap-2 h-full overflow-x-auto scrollbar-hide">
+                            {chartSeries.items.map((day) => {
+                                const hasSales = (Number(day.total) || 0) > 0;
+                                const pct = chartSeries.max > 0 ? (day.total / chartSeries.max) * 100 : 0;
+                                const dayLabel = chartSeries.mode === 'month'
+                                    ? new Date(day.date + 'T12:00:00').toLocaleDateString('es-VE', { month: 'short', year: '2-digit' })
+                                    : new Date(day.date + 'T12:00:00').toLocaleDateString('es-VE', { day: 'numeric', month: 'short' });
+                                const valueLabel = copEnabled && copPrimary && tasaCop > 0
+                                    ? `${Math.round(day.total * tasaCop / 1000)}k`
+                                    : (day.total > 0 && day.total < 10 ? `$${day.total.toFixed(2)}` : `$${day.total.toFixed(0)}`);
+                                const tooltipText = copEnabled && copPrimary && tasaCop > 0
+                                    ? `${dayLabel}: ${formatCop(day.total * tasaCop)} COP`
+                                    : `${dayLabel}: $${formatUsd(day.total)}`;
+                                return (
+                                    <div
+                                        key={day.monthKey || day.date}
+                                        title={tooltipText}
+                                        className="flex-1 min-w-[34px] h-full flex flex-col items-center justify-end gap-1"
+                                    >
+                                        <span className={`text-[10px] sm:text-[11px] font-bold tabular-nums leading-none whitespace-nowrap ${
+                                            hasSales ? 'text-slate-700 dark:text-slate-200' : 'text-slate-400 dark:text-slate-500'
+                                        }`}>
+                                            {valueLabel}
+                                        </span>
+                                        <div className="w-full flex-1 flex items-end justify-center min-h-0">
+                                            <div
+                                                data-testid="reports-chart-bar"
+                                                className={`w-full max-w-[32px] rounded-t-lg transition-all duration-500 ${
+                                                    hasSales
+                                                        ? 'bg-gradient-to-t from-brand to-brand-dark shadow-xs'
+                                                        : 'bg-slate-200 dark:bg-slate-700/60'
+                                                }`}
+                                                style={{
+                                                    height: hasSales ? `${Math.max(pct, 10)}%` : '3px',
+                                                    minHeight: hasSales ? '8px' : '3px',
+                                                }}
+                                            />
+                                        </div>
+                                        <span className="text-[10px] sm:text-[11px] text-slate-600 dark:text-slate-400 font-semibold leading-none whitespace-nowrap">
+                                            {dayLabel}
+                                        </span>
                                     </div>
-                                    <span className="text-[8px] text-slate-500 dark:text-slate-400 font-medium leading-none">{dayLabel}</span>
-                                </div>
-                            );
-                        })}
+                                );
+                            })}
+                        </div>
                     </div>
                 </div>
             )}

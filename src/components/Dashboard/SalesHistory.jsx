@@ -349,13 +349,13 @@ export default function SalesHistory({
             )}
 
             {isDaySales && (
-                <div data-testid="history-dia-status" className="flex items-center justify-between gap-2 mb-3 px-1 text-[11px] text-slate-500">
+                <div data-testid="history-dia-status" className="flex items-center justify-between gap-2 mb-3 px-1 text-xs text-slate-600 dark:text-slate-400">
                     <span>
                         {daySalesStatus?.loading && !daySalesStatus?.loadedAt && (!daySales || daySales.length === 0)
                             ? 'Leyendo las ventas de todas las cajas…'
                             : daySalesStatus?.error
                                 ? `No se pudo leer las otras cajas: ${daySalesStatus.error}`
-                                : 'Ventas de hoy de todas las cajas · las de otras cajas son solo lectura'}
+                                : 'Ventas del día calendario de hoy (todas las cajas) · las de otras cajas son solo lectura'}
                     </span>
                     {daySalesStatus?.refresh && (
                         <button
@@ -630,11 +630,11 @@ export default function SalesHistory({
                                         {!isDaySales && historyTab !== 'general' && s._caja && <span data-testid="caja-badge" className="text-[9px] bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 px-1.5 py-0.5 rounded uppercase font-black">Caja {s._caja}</span>}
                                         {s.remoteSale && <span data-testid="remote-sale-badge" title="Vendida desde el Supervisor" className="text-[9px] bg-sky-100 dark:bg-sky-900/40 text-sky-700 dark:text-sky-300 px-1.5 py-0.5 rounded uppercase font-black truncate max-w-[45%]">Remota · {s.remoteSale.sellerName}</span>}
                                     </p>
-                                    <p className="text-[11px] text-slate-500 flex flex-wrap items-center gap-x-1">
+                                    <p className="text-xs text-slate-600 dark:text-slate-400 flex flex-wrap items-center gap-x-1">
                                         {saleCode && (
                                             <span
                                                 data-testid={nubeNumber ? 'nube-number' : 'sale-number'}
-                                                className="font-black text-slate-400"
+                                                className="font-black text-slate-500 dark:text-slate-300"
                                             >
                                                 {saleCode}
                                             </span>

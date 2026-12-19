@@ -69,7 +69,7 @@ export default function DashboardSummary({
                     {showBcvLabel && (
                         <span className="text-[9px] font-extrabold uppercase text-slate-400 dark:text-slate-500 hidden min-[400px]:inline">BCV</span>
                     )}
-                    <span className="text-[11px] min-[400px]:text-xs font-black text-emerald-600 dark:text-emerald-400 font-outfit whitespace-nowrap">
+                    <span className="text-[11px] min-[400px]:text-xs font-black text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
                         {formatBs(bcvRate)}
                     </span>
                     {canEditRate && <SlidersHorizontal size={11} className="text-slate-400 shrink-0" />}
@@ -134,7 +134,7 @@ export default function DashboardSummary({
                                 BCV
                             </span>
                         )}
-                        <span className="text-xs lg:text-sm font-black text-emerald-600 dark:text-emerald-400 font-outfit whitespace-nowrap">
+                        <span className="text-xs lg:text-sm font-black text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
                             {formatBs(bcvRate)} Bs
                         </span>
                         {copEnabled && tasaCop > 0 && (
@@ -143,7 +143,7 @@ export default function DashboardSummary({
                                 <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 dark:text-slate-500">
                                     COP
                                 </span>
-                                <span className="text-xs lg:text-sm font-black text-amber-600 dark:text-amber-400 font-outfit whitespace-nowrap">
+                                <span className="text-xs lg:text-sm font-black text-amber-600 dark:text-amber-400 whitespace-nowrap">
                                     {Math.round(tasaCop).toLocaleString('es-CO')}
                                 </span>
                             </div>
