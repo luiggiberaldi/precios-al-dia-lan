@@ -1036,7 +1036,7 @@ export default function CartPanel({
                             <>
                                 <CheckCircle size={18} className="opacity-80" />
                                 COBRAR
-                                {showShortcuts && <kbd className="bg-white/20 px-1.5 py-0.5 rounded text-[9px] font-mono leading-none">F9</kbd>}
+                                {showShortcuts && <kbd className="hidden lg:inline bg-white/20 px-1.5 py-0.5 rounded text-[9px] font-mono leading-none">F9</kbd>}
                             </>
                         )}
                     </button>

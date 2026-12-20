@@ -508,17 +508,11 @@ export default function App() {
           requireLogin={requireLogin}
           usuarioActivo={usuarioActivo}
           logout={logout}
+          onLogoClick={handleLogoClick}
         />
         {/* En PC el contenido deja el ancho de la barra lateral (--sbw) y se centra hasta 1600px.
             Cada vista administra su propio scroll vertical interno para no crear/quitar barra en <main>. */}
         <main style={{ '--sbw': effectiveSidebarCollapsed ? '5rem' : '14rem' }} className={`flex-1 min-h-0 w-full max-w-full px-0 ${activeTab === 'ventas' ? 'lg:px-4 xl:px-5 2xl:px-8' : 'lg:pl-[max(1.5rem,calc((100vw-var(--sbw)-1600px)/2))] lg:pr-[max(1.5rem,calc((100vw-var(--sbw)-1600px)/2))]'} mx-auto relative ${isKeyboardOpen ? 'pb-2' : 'pb-[4.75rem] lg:pb-1'} flex flex-col overflow-hidden ${shouldAnimateLayout ? 'transition-[margin,padding] duration-200' : ''} lg:w-auto lg:mr-0 ${effectiveSidebarCollapsed ? 'lg:ml-20' : 'lg:ml-56'}`}>
-
-          {/* Hidden Admin Trigger Area */}
-        <div
-          className="absolute top-0 left-0 w-20 h-20 z-50 cursor-pointer opacity-0"
-          onClick={handleLogoClick}
-          title="Ssshh..."
-        ></div>
 
         <LicenseExpiryBanner />
 
@@ -545,7 +539,7 @@ export default function App() {
 
         <div className={`flex-1 min-h-0 flex flex-col overflow-hidden ${activeTab === 'inicio' ? '' : 'hidden'}`}>
           <ErrorBoundary>
-            <DashboardView rates={rates} triggerHaptic={triggerHaptic} onNavigate={goTo} theme={theme} toggleTheme={toggleTheme} isActive={activeTab === 'inicio'} isDemo={isDemo} demoTimeLeft={demoTimeLeft} />
+            <DashboardView rates={rates} triggerHaptic={triggerHaptic} onNavigate={goTo} theme={theme} toggleTheme={toggleTheme} isActive={activeTab === 'inicio'} isDemo={isDemo} demoTimeLeft={demoTimeLeft} onLogoClick={handleLogoClick} />
           </ErrorBoundary>
         </div>
 

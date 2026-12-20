@@ -24,7 +24,7 @@ function BrandLogo({ src, box, img, isCustom }) {
 }
 
 export default function DashboardSummary({
-    isScrolled, logoSrc, logoIsCustom, triggerHaptic, onOpenRateModal, canEditRate = false, bcvRate, rateMode = 'bcv', onNavigate,
+    isScrolled, logoSrc, logoIsCustom, triggerHaptic, onLogoClick, onOpenRateModal, canEditRate = false, bcvRate, rateMode = 'bcv', onNavigate,
     requireLogin, usuarioActivo, logout, timeString, formattedDate, copEnabled, tasaCop
 }) {
     const showBcvLabel = rateMode === 'bcv' || rateMode === 'euro';
@@ -52,7 +52,7 @@ export default function DashboardSummary({
 
             {/* ─── Teléfono (< 768px): una sola fila, sin desbordar ─── */}
             <div className="flex md:hidden items-center justify-between gap-1.5 sm:gap-2 w-full min-w-0">
-                <div className="flex items-center shrink min-w-0">
+                <div className="flex items-center shrink min-w-0 cursor-pointer" onClick={onLogoClick}>
                     {/* En el teléfono el logo ancho no cabe junto a la tasa y los botones: va el ícono «D». */}
                     <SafeImg src={APP_ICON_SRC} alt="Precios Al Día" className="h-9 w-9 sm:h-10 sm:w-10 rounded-xl object-contain shrink-0" />
                 </div>

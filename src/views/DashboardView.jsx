@@ -97,7 +97,7 @@ const extractAdvancesFromSales = (salesArray) => {
     return list;
 };
 
-export default function DashboardView({ rates, triggerHaptic, onNavigate, theme, toggleTheme, isActive, isDemo, demoTimeLeft }) {
+export default function DashboardView({ rates, triggerHaptic, onNavigate, theme, toggleTheme, isActive, isDemo, demoTimeLeft, onLogoClick }) {
     const [selectedPaymentFilter, setSelectedPaymentFilter] = useState(null);
     // Logo del negocio (Ajustes › Negocio) o, si no hay, el de fábrica claro/oscuro.
     const { logoSrc, isCustom: logoIsCustom } = useBrandLogo({ dark: theme === 'dark' });
@@ -838,7 +838,7 @@ export default function DashboardView({ rates, triggerHaptic, onNavigate, theme,
         <div className="flex-1 min-h-0 flex flex-col overflow-hidden bg-surface-50 dark:bg-surface-950">
             {/* Encabezado persistente fuera del scroll: 0 fugas arriba del header, techo visual limpio (NN/g). */}
             <DashboardSummary {...{
-                isScrolled, logoSrc, logoIsCustom, triggerHaptic,
+                isScrolled, logoSrc, logoIsCustom, triggerHaptic, onLogoClick,
                 onOpenRateModal: canEditRate
                     ? () => {
                         if (needsRateApproval) {

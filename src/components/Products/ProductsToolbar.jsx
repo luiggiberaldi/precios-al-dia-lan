@@ -293,7 +293,7 @@ const ProductsToolbar = ({
             {/* ═══════════════════════════════════════════════════════════════════
                 NIVEL 1A: CABECERA MAESTRA (Título + Valoración a la izq | Acciones a la der)
             ═══════════════════════════════════════════════════════════════════ */}
-            <div className="flex flex-nowrap sm:flex-wrap items-center justify-between gap-1.5 sm:gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-2 sm:gap-3">
                 {/* LADO IZQUIERDO: Tienda + Título + Conteo + Valoración */}
                 <div className="flex items-center gap-1.5 sm:gap-2.5 sm:flex-wrap min-w-0">
                     <div className="hidden sm:flex w-9 h-9 rounded-xl bg-brand/10 dark:bg-brand/20 items-center justify-center text-brand shrink-0 shadow-2xs">
@@ -301,7 +301,7 @@ const ProductsToolbar = ({
                     </div>
 
                     <div className="flex items-center gap-1.5 min-w-0">
-                        <h2 className="text-lg sm:text-2xl font-black text-slate-800 dark:text-white tracking-tight truncate">
+                        <h2 className="text-lg sm:text-2xl font-black text-slate-800 dark:text-white tracking-tight whitespace-nowrap shrink-0">
                             Inventario
                         </h2>
                         <span className="text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 px-1.5 sm:px-2 py-0.5 rounded-full shrink-0">

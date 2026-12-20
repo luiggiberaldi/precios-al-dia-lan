@@ -441,7 +441,7 @@ export default function CategoryBar({
                                     className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-amber-200 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-950/20 text-amber-700 dark:text-amber-400 text-[10px] font-black uppercase tracking-wide hover:bg-amber-100 transition-all active:scale-95"
                                     title="Estacionar venta en espera (Atajo: F7)"
                                 >
-                                    <Clock size={11} /> Estacionar <span className="bg-amber-100 dark:bg-amber-950 text-amber-700 px-1 rounded text-[8px] font-black ml-0.5">F7</span>
+                                    <Clock size={11} /> Estacionar {showShortcuts && <span className="hidden lg:inline bg-amber-100 dark:bg-amber-950 text-amber-700 px-1 rounded text-[8px] font-black ml-0.5">F7</span>}
                                 </button>
                             )}
                         </div>
@@ -454,7 +454,7 @@ export default function CategoryBar({
                         onClick={onClearCart}
                         className="lg:hidden ml-auto flex items-center gap-1 text-[10px] font-bold text-slate-400 hover:text-red-500 transition-colors"
                     >
-                        <Trash2 size={12} /> VACIAR CESTA {showShortcuts && <span className="bg-slate-100 dark:bg-slate-800 text-slate-400 px-1 rounded text-[8px] font-black">F4</span>}
+                        <Trash2 size={12} /> VACIAR CESTA
                     </button>
                 )}
             </div>
@@ -758,7 +758,7 @@ export default function CategoryBar({
                 )}
             {/* ── FOOTER DE ATAJOS DE TECLADO (anclado abajo en PC) ── */}
             {showGrid && showShortcuts && (
-                <div className="shrink-0 mt-2 flex items-center justify-center gap-4 flex-wrap py-2 border-t border-slate-200/70 dark:border-slate-800/80">
+                <div className="hidden lg:flex shrink-0 mt-2 items-center justify-center gap-4 flex-wrap py-2 border-t border-slate-200/70 dark:border-slate-800/80">
                     {[
                         { key: 'F2', label: 'Buscar' },
                         { key: '*', label: 'Ciclar unidad' },

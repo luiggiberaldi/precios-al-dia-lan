@@ -77,7 +77,7 @@ function useConnectionBadge() {
   };
 }
 
-export default function SideNav({ tabs, activeTab, setActiveTab, triggerHaptic, collapsed, onToggle, animateTransition = false, requireLogin, usuarioActivo, logout }) {
+export default function SideNav({ tabs, activeTab, setActiveTab, triggerHaptic, collapsed, onToggle, animateTransition = false, requireLogin, usuarioActivo, logout, onLogoClick }) {
   const { cart } = useCart();
   const { effectiveRate } = useRateContext();
   // Cuenta artículos distintos de la cesta, no cantidades (igual que la barra inferior).
@@ -156,7 +156,10 @@ export default function SideNav({ tabs, activeTab, setActiveTab, triggerHaptic, 
         aria-label="Navegación principal"
       >
         <div className={collapsed ? 'flex flex-col items-center gap-1.5 px-1.5 pt-2.5 pb-1' : 'flex items-center justify-between gap-2 px-3 pt-3 pb-1.5'}>
-          <div className="flex items-center gap-2.5 min-w-0">
+          <div
+            className="flex items-center gap-2.5 min-w-0 cursor-pointer"
+            onClick={onLogoClick}
+          >
             {/* Ícono vectorial SVG de Precios al Día (nitidez perfecta en cualquier escala/DPI). Ruta relativa para Electron. */}
             <SafeImg src="./brand-mark.svg" alt="Precios al Día" className="w-9 h-9 p-1 bg-white rounded-xl border border-slate-200/70 dark:border-white/10 shrink-0 object-contain" />
             {!collapsed && (

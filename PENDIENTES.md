@@ -35,6 +35,7 @@
 | P-025 | Unificar el icono de Apple y verificarlo sin red | ERR-057 | Pendiente |
 | P-026 | Aviso previo suave en Caja Principal (`LicenseExpiryBanner.jsx`) 15 días antes de vencer el soporte anual (solo dueño, descartable) | Auditoría de planes, 2026-12-18 | Hecho (2026-12-18) · bitácora |
 | P-027 | Mini comparativa visual de los 3 paquetes (Bodega \$100, Comercial \$200, Dueño Total \$350) dentro de *Ajustes › Licencia* | Auditoría de planes, 2026-12-18 | Hecho (2026-12-18) · bitácora |
+| P-028 | Corregir los toques bloqueados en Clientes desde Nómina | ERR-063 | Pendiente |
 
 ---
 
@@ -120,3 +121,7 @@ El arreglo local pasó las pruebas simuladas. Comprobar en un teléfono que desp
 ## P-025 · Icono de Apple
 
 Comprobar que la ruta que pide la página abre con el servidor apagado y que la prueba revisa el archivo de inicio. Ver ERR-057.
+
+## P-028 · Acceso a Clientes en móvil
+
+Reproducir ERR-063 y corregir la interferencia. Verificar que desde Nómina se abra Clientes al tocar al 25 %, 50 % y 75 % del ancho del botón, tanto a 360 como a 390 px. Comprobar también el funcionamiento de la capa original. Ver la [auditoría móvil](docs/auditorias/AUDITORIA-MOVIL-2026-12-20.md).

@@ -68,6 +68,7 @@ Cada error encontrado va aquí, con su solución. Reglas en [LEY-DOCUMENTACION.m
 | ERR-060 | Botón «Entregar realista» en confirmación de vuelto móvil llamaba a `deliverAllUsdChange` (dólares con centavos) | 2026-12-18 | Resuelto | — |
 | ERR-061 | Enter repetido enviaba dos veces el formulario de empleado | 2026-12-19 | Resuelto | CASO-024 |
 | ERR-062 | Total aparentemente completo sin lectura de conexión | 2026-12-19 | Resuelto | CASO-024 |
+| ERR-063 | El toque central en Clientes queda bloqueado al volver de Nómina en móvil | 2026-12-20 | Resuelto | v2.3.72 |
 
 ERR-004 a ERR-006 se reconstruyeron desde informes ya existentes; el detalle completo está en esos informes. ERR-001 a ERR-003 se arreglaron y guardaron el 2026-11-13 (commit «fix(caja): …», ver CASO-002).
 
@@ -699,3 +700,11 @@ Al repetir Enter durante el guardado se emitían dos solicitudes porque el tecla
 Cuando fallaba la consulta de conexión, el resumen omitía el aviso parcial.
 
 **Solución:** Ahora distingue estado desconocido, parcial y confirmado según las respuestas disponibles. Si falla el resumen, señala el último dato recibido o permite reintentar sin inventar ceros.
+
+## ERR-063 — Clientes no responde al toque central en móvil
+
+**Estado:** Resuelto · 2026-12-20 · `v2.3.72`
+
+En Gestión, abrir Nómina e intentar volver a Clientes. En Chromium táctil a 360 y 390 px de ancho, una capa invisible de 80 × 80 px interceptó los toques al 25 % y al 50 % del ancho del botón. Al 75 % sí respondió.
+
+**Solución:** Se eliminó el `div` invisible de `w-20 h-20` en `src/App.jsx` y se movió `handleLogoClick` directamente al logotipo en `SideNav.jsx` (escritorio) y `DashboardSummary.jsx` (móvil). Ver la [auditoría móvil](auditorias/AUDITORIA-MOVIL-2026-12-20.md).

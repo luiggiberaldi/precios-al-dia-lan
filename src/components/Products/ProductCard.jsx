@@ -612,16 +612,17 @@ export default function ProductCard({
                     </button>
                 )}
                 {!readOnly && (
-                    <button
-                        type="button"
-                        onClick={() => onDelete(p.id)}
-                        className={`${isListMobile ? 'flex-1 min-h-[42px] gap-1 sm:flex-none sm:w-11 sm:ml-1.5 sm:border-l sm:border-slate-200 sm:dark:border-slate-700' : 'flex-1 sm:flex-none sm:w-11 shrink-0 min-h-[44px] sm:ml-1.5 sm:border-l sm:border-slate-200 sm:dark:border-slate-700'} flex items-center justify-center text-rose-500/80 dark:text-rose-400/80 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors cursor-pointer`}
-                        title="Eliminar producto"
-                        aria-label={`Eliminar ${p.name}`}
-                    >
-                        <Trash2 size={15} />
-                        {isListMobile && <span className="sm:hidden text-[10px] font-bold leading-none">Borrar</span>}
-                    </button>
+                    <div className="ml-2 pl-2 border-l border-slate-200 dark:border-slate-700 flex items-center shrink-0">
+                        <button
+                            type="button"
+                            onClick={() => onDelete(p.id)}
+                            className="w-11 shrink-0 min-h-[44px] flex items-center justify-center text-rose-500/80 dark:text-rose-400/80 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 rounded-lg transition-colors cursor-pointer"
+                            title="Eliminar producto"
+                            aria-label={`Eliminar ${p.name}`}
+                        >
+                            <Trash2 size={15} />
+                        </button>
+                    </div>
                 )}
             </div>
         </div >

@@ -2258,3 +2258,14 @@ Verificación local con las 7 pruebas del Supervisor web, incluida la comprobaci
 - `android/app/src/main/java/com/preciosaldia/lan/VoiceSearchPlugin.java`: agregado `EXTRA_CALLING_PACKAGE`, idioma `es-419` con reintento automático en idioma por defecto si devuelve error 12/13, espera a `onReadyForSpeech` antes de `stopListening()` y entrega de `lastPartial` en error `CLIENT`/`NO_MATCH`.
 - `src/hooks/useVoiceSearch.js`: usa `es-419` y muestra mensajes específicos (incluido el código de diagnóstico si vuelve a fallar).
 - `android/app/src/main/java/com/preciosaldia/lan/MainActivity.java`: agregados `FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS` y limpieza de `FLAG_TRANSLUCENT_STATUS` para forzar barra superior blanca en Xiaomi/HyperOS.
+
+## 2026-12-20 · Auditoría móvil de Caja y Supervisor
+
+Se documentaron [30 propuestas y 15 recorridos](docs/auditorias/AUDITORIA-MOVIL-2026-12-20.md) con 40 capturas. Queda pendiente el bloqueo de Clientes desde Nómina (ERR-063, P-028). Sin cambios de aplicación.
+
+## 2026-12-20 — Correcciones rápidas de auditoría móvil en v2.3.72 (ERR-063, atajos móvil, Inventario)
+- **Qué cambió:**
+  - **ERR-063 (Clientes bloqueado en móvil):** Se eliminó el `div` invisible `w-20 h-20` en `src/App.jsx` que interceptaba toques en la esquina superior izquierda, y se movió `handleLogoClick` al logotipo real en `src/app/SideNav.jsx` y `src/views/dashboard/DashboardSummary.jsx`.
+  - **Atajos de teclado ocultos en móvil (#6):** Se ocultaron las insignias `F4`, `F7`, `F9` y el pie de atajos en pantallas táctiles (`< lg`) en `src/components/Sales/CategoryBar.jsx` y `src/components/Sales/CartPanel.jsx`, manteniéndolos intactos en escritorio.
+  - **Inventario móvil (#10 y #12):** Se permitió `flex-wrap` en la cabecera de `src/components/Products/ProductsToolbar.jsx` para que «Inventario» nunca se corte en 360/390 px, y se separó visual y espacialmente el botón de eliminar con divisor y ancho fijo en `src/components/Products/ProductCard.jsx`.
+- **Verificación:** ESLint en todos los archivos tocados, `bun run docs:check` y suite E2E de checkout móvil (`pre-push`).
