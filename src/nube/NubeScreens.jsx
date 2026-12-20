@@ -8,7 +8,7 @@ import ManageStatus from './ManageStatus';
 import { removalWarning, rowForDevice } from './teamActivity';
 import { Capacitor } from '@capacitor/core';
 import {
-    Loader2, UserPlus, Monitor, Smartphone, Trash2, KeyRound, ArrowLeft, Upload, Server,
+    Loader2, UserPlus, Monitor, Smartphone, Trash2, KeyRound, ArrowLeft, Server,
     Store, MapPin, Cloud, Wifi, ScanBarcode, ShieldCheck, RotateCw, ChevronRight, Pencil, UserX, UserCheck, Crown, CheckCircle2, Download, LogOut, QrCode, Sparkles, Clock as ClockIcon,
 } from 'lucide-react';
 import { NUBE_BRAND } from './brand';
@@ -631,7 +631,7 @@ export function ManagePanel({
     license, devices, members, summary, currentDeviceId, liveDeviceIds = null, onRename, onRevoke, onSaveMember, onSetOwnerPin,
     masterKeyStatus = null, onSaveMasterKey = null,
     onRefresh, refreshing = false, updatedAt, stale = false, paused = false,
-    onImport, importInfo, onOpenLanPairing, onChangeLanServer = null, isMasterDevice = false, onClose, busy, error,
+    onOpenLanPairing, onChangeLanServer = null, isMasterDevice = false, onClose, busy, error,
 }) {
     const [modal, setModal] = useState(null);
     const close = () => setModal(null);
@@ -1023,35 +1023,6 @@ export function ManagePanel({
                         >
                             {isMasterDevice ? 'Cambiar rol de esta PC' : 'Cambiar Caja Principal'}
                         </button>
-                    </div>
-                )}
-
-                {onImport && (
-                    <div className="lg:col-span-2">
-                        {importInfo && <p className="text-sm font-bold text-brand bg-brand-light rounded-xl px-3.5 py-2.5 mb-3" role="status">{importInfo}</p>}
-                        <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
-                            <div className="flex items-start gap-3 min-w-0">
-                                <div className="w-10 h-10 rounded-xl bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center shrink-0">
-                                    <Upload size={18} />
-                                </div>
-                                <div className="min-w-0">
-                                    <h2 className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-200">Traer datos de Precios al Día (fusionar catálogo)</h2>
-                                    <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 leading-relaxed">
-                                        Sube el archivo de «Exportar respaldo» para <strong>fusionar y actualizar</strong> productos, clientes, proveedores, métodos de pago y categorías (no duplica los que ya existen ni borra ventas ni empleados). <strong>Atención:</strong> el stock actual se ajusta al del archivo y se cargan las deudas/saldos iniciales. Antes de aplicar verás un resumen para confirmar.
-                                    </p>
-                                    {onOpenLanPairing && (
-                                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
-                                            ¿Quieres reemplazar por completo la base de la Caja Principal (incluyendo ventas y equipo)? Usa <strong>Red Local → Respaldos</strong>.
-                                        </p>
-                                    )}
-                                </div>
-                            </div>
-                            <label className="focus-within:ring-2 focus-within:ring-brand shrink-0 inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] rounded-xl bg-white dark:bg-slate-800 hover:bg-brand hover:text-white border border-slate-200 dark:border-slate-700 hover:border-brand text-slate-700 dark:text-slate-200 text-xs font-black shadow-xs cursor-pointer transition-colors">
-                                <Upload size={15} />Elegir archivo de respaldo
-                                <input type="file" accept=".json,application/json" className="sr-only" disabled={busy}
-                                    onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) onImport(f); }} />
-                            </label>
-                        </div>
                     </div>
                 )}
                 </div>

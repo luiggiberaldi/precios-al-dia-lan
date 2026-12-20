@@ -4,6 +4,7 @@
  * Las usan Ajustes → Usuarios (NubeTeamSettings) y el panel del dueño (ManagePanel).
  */
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { X, Loader2, KeyRound, UserPlus, Save, Eye, EyeOff, ShieldCheck, AlertTriangle } from 'lucide-react';
 import { validatePin, validateMemberName, onlyPinDigits, roleLabel, roleDescription, pinHint } from './teamRules';
 import { isLanModeEnabled } from '../lan/lanConfig';
@@ -38,7 +39,7 @@ export function NubeModal({ title, subtitle, onClose, children, testId }) {
         window.addEventListener('keydown', onKey);
         return () => window.removeEventListener('keydown', onKey);
     }, [onClose]);
-    return (
+    const content = (
         <div className="fixed inset-0 z-[400] flex items-center justify-center p-3 sm:p-4" data-testid={testId}>
             <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm" onClick={onClose} />
             <div role="dialog" aria-modal="true" aria-label={title}
@@ -56,6 +57,7 @@ export function NubeModal({ title, subtitle, onClose, children, testId }) {
             </div>
         </div>
     );
+    return typeof document !== 'undefined' ? createPortal(content, document.body) : content;
 }
 
 function FormError({ message }) {

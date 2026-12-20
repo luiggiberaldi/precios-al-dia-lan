@@ -179,19 +179,22 @@ export default function CheckoutModalPOS({
     }, [metodoActivo, pagos, handleInputChange, handleVueltoDistChange, distVueltoUSD, distVueltoBS, triggerHaptic, activeInputType, referencias, handleRefChange]);
 
     // COBRO fase 6: F9 cobra y F10 cobra e imprime dentro del cobro (en PC cierra directo a nueva venta).
+    const cobrarConTecladoRef = useRef(cobrarConTeclado);
+    cobrarConTecladoRef.current = cobrarConTeclado;
     useEffect(() => {
         const onKey = (e) => {
+            if (e.repeat || e.ctrlKey || e.altKey || e.metaKey) return;
             if (e.key === 'F9') {
                 e.preventDefault();
-                cobrarConTeclado(false);
+                cobrarConTecladoRef.current(false);
             } else if (e.key === 'F10') {
                 e.preventDefault();
-                cobrarConTeclado(true);
+                cobrarConTecladoRef.current(true);
             }
         };
         window.addEventListener('keydown', onKey);
         return () => window.removeEventListener('keydown', onKey);
-    });
+    }, []);
 
     const deudaCliente = modo === 'credito' ? faltaPorPagar : 0;
     // TIP: si el cliente dona el vuelto, no hay nada que repartir → siempre válido.

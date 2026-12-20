@@ -67,7 +67,7 @@ it('bloquea Enter repetido mientras se guarda el empleado', () => {
     const view = render(<ManagePanel {...props} onSaveMember={save} />);
     fireEvent.click(view.getByTestId('manage-empleados'));
     fireEvent.click(view.getByTestId('nube-manage-add'));
-    fireEvent.change(view.container.querySelector('#nube-member-name'), {target:{value:'Ejemplo'}});
+    fireEvent.change(view.baseElement.querySelector('#nube-member-name'), {target:{value:'Ejemplo'}});
     const confirm = view.getByTestId('nube-member-pin2');
     for (const input of [view.getByTestId('nube-member-pin'), confirm]) fireEvent.change(input, {target:{value:'4826'}});
     for (let i=0; i<10; i++) fireEvent.keyDown(confirm, {key:'Enter'});

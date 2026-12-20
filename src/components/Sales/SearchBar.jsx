@@ -237,6 +237,7 @@ const SearchBar = forwardRef(function SearchBar({
                                             src={p.image}
                                             product={p}
                                             alt={p.name}
+                                            className="w-full h-full object-contain p-0.5 bg-white"
                                             fallbackIcon={
                                                 CatIcon
                                                     ? <CatIcon size={20} className="text-slate-400" />

@@ -252,7 +252,7 @@ export default function ProductCard({
                     product={p}
                     alt={p.name}
                     onLoadStateChange={setPhotoReady}
-                    className="w-full h-full object-contain p-1"
+                    className="w-full h-full object-contain p-1 bg-white"
                     fallbackIcon={
                         <div className="hidden sm:flex w-full h-full items-center justify-center text-slate-300 dark:text-slate-600">
                             <Tag size={24} />

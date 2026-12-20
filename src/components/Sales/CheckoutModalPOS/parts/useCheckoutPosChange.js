@@ -279,7 +279,12 @@ export function useCheckoutPosChange({
     // limpia y deja los campos para repartir a mano. No cambia ninguna cuenta:
     // solo fija los mismos estados que ya usaban los botones anteriores.
     // COBRO fase 5: propuesta realista ($ en billetes + resto en Bs) con los ajustes de Caja & Vuelto.
-    const sugerido = calcularSugerido({ cambioUsd: cambioUSD, tasa: tasaSegura, floatUsd: currentFloatUsd });
+    // Si el fondo USD registrado está en 0, igual mostramos la sugerencia (AvisoFondoGaveta avisa abajo si falta efectivo).
+    const sugerido = calcularSugerido({
+        cambioUsd: cambioUSD,
+        tasa: tasaSegura,
+        floatUsd: Number(currentFloatUsd) > 0 ? currentFloatUsd : null,
+    });
 
     const elegirVuelto = (opcion) => {
         const full = round2(cambioUSD);

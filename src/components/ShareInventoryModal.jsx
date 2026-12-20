@@ -135,6 +135,7 @@ export default function ShareInventoryModal({
     const [importSourceLabel, setImportSourceLabel] = useState('');
     const [includeStock, setIncludeStock] = useState(true);
     const [importIncludeStock, setImportIncludeStock] = useState(true);
+    const [importIncludeBalances, setImportIncludeBalances] = useState(true);
 
     const [selected, setSelected] = useState({ inventory: true, customers: true, sales: true, config: true });
     const [counts, setCounts] = useState(null);
@@ -154,6 +155,7 @@ export default function ShareInventoryModal({
         setImportPayload(null);
         setImportSourceLabel('');
         setImportIncludeStock(true);
+        setImportIncludeBalances(true);
         setCounts(null);
         busyRef.current = false;
 
@@ -350,6 +352,7 @@ export default function ShareInventoryModal({
             const parsed = await fetchSharedPayloadByCode(importCode, { deviceId });
             setImportPayload(parsed);
             setImportIncludeStock(parsed?.includeStock !== false);
+            setImportIncludeBalances(true);
             setImportSourceLabel(`Código ${importCode}`);
         } catch (err) {
             setError(friendlyTransferError(err, 'No se encontró ese código.'));
@@ -375,6 +378,7 @@ export default function ShareInventoryModal({
             const parsed = await readSharedFileToJson(file);
             setImportPayload(parsed);
             setImportIncludeStock(parsed?.includeStock !== false);
+            setImportIncludeBalances(true);
         } catch (err) {
             setError(friendlyTransferError(err, 'No se pudo leer el archivo seleccionado.'));
         } finally {
@@ -394,9 +398,22 @@ export default function ShareInventoryModal({
         try {
             const rawIdb = importPayload.data?.idb || {};
             const ls = importPayload.data?.ls || {};
-            const idb = (!importIncludeStock && Array.isArray(rawIdb.bodega_products_v1))
-                ? { ...rawIdb, bodega_products_v1: rawIdb.bodega_products_v1.map((p) => ({ ...p, stock: 0 })) }
-                : rawIdb;
+            const idb = { ...rawIdb };
+            if (!importIncludeStock && Array.isArray(rawIdb.bodega_products_v1)) {
+                idb.bodega_products_v1 = rawIdb.bodega_products_v1.map((p) => ({ ...p, stock: 0 }));
+            }
+            if (!importIncludeBalances && Array.isArray(rawIdb.bodega_customers_v1)) {
+                idb.bodega_customers_v1 = rawIdb.bodega_customers_v1.map((c) => ({
+                    ...c,
+                    deuda: 0,
+                    favor: 0,
+                    saldo: 0,
+                    balance: 0,
+                    creditBalance: 0,
+                    casheaDeuda: 0,
+                }));
+                delete idb.bodega_customer_ledger_v1;
+            }
             const effectivePayload = {
                 ...importPayload,
                 includeStock: importIncludeStock,
@@ -440,7 +457,7 @@ export default function ShareInventoryModal({
                     });
                 }
 
-                if (Array.isArray(idb.bodega_customers_v1) && idb.bodega_customers_v1.length > 0 && !backupHasLedger(effectivePayload)) {
+                if (importIncludeBalances && Array.isArray(idb.bodega_customers_v1) && idb.bodega_customers_v1.length > 0 && !backupHasLedger(effectivePayload)) {
                     setProgressMsg('Cargando saldos de clientes…');
                     await importInitialBalances(device, effectivePayload, {
                         accountId,
@@ -912,7 +929,10 @@ export default function ShareInventoryModal({
                                     {importSummary?.customerCount > 0 && (
                                         <div className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300">
                                             <Users size={13} className="text-brand shrink-0" />
-                                            <span><strong>{importSummary.customerCount}</strong> clientes</span>
+                                            <span>
+                                                <strong>{importSummary.customerCount}</strong> clientes
+                                                {importIncludeBalances ? ' (con deudas y saldos)' : ' (sin modificar deudas ni saldos)'}
+                                            </span>
                                         </div>
                                     )}
                                     {importSummary?.supplierCount > 0 && (
@@ -950,6 +970,25 @@ export default function ShareInventoryModal({
                                         </span>
                                         <span className="text-xs font-bold text-slate-700 dark:text-slate-200 leading-snug">
                                             Cargar también las cantidades del archivo
+                                        </span>
+                                    </button>
+                                )}
+
+                                {importSummary?.customerCount > 0 && (
+                                    <button
+                                        type="button"
+                                        role="checkbox"
+                                        aria-checked={importIncludeBalances}
+                                        disabled={loading}
+                                        onClick={() => setImportIncludeBalances((v) => !v)}
+                                        data-testid="share-import-include-balances-toggle"
+                                        className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/60 text-left cursor-pointer transition-colors hover:bg-slate-100/80 dark:hover:bg-slate-800 disabled:opacity-60"
+                                    >
+                                        <span className={`w-5 h-5 rounded-md border-2 flex items-center justify-center shrink-0 transition-all ${importIncludeBalances ? 'bg-brand border-brand' : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-600'}`}>
+                                            {importIncludeBalances && <Check size={12} className="text-white" strokeWidth={3} />}
+                                        </span>
+                                        <span className="text-xs font-bold text-slate-700 dark:text-slate-200 leading-snug">
+                                            Cargar también las deudas y saldos de clientes
                                         </span>
                                     </button>
                                 )}

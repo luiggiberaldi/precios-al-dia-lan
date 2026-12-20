@@ -20,19 +20,19 @@ import { readOfflinePassport } from '../lan/offlinePassport';
 import { isBadgeCode } from '../security/badgeToken';
 import { can as canPerm } from '../security/permissions';
 import {
-    authPromptLockedFor, registerAuthPromptResult, identifyBadge, identifyPinOffline, hasOfflinePinVerifier,
+    authPromptLockedFor, registerAuthPromptResult, identifyBadge, identifyPinOffline, hasOfflinePinVerifier, refreshBadgeVerifiers,
 } from './badgeAuth';
 
 async function loadMembers(client, deps) {
     const listTeam = deps.listTeam ?? ((c) => svc.listTeam(c));
     try {
         const team = await listTeam(client);
-        if (Array.isArray(team) && team.length) return team;
+        if (Array.isArray(team) && team.length) return { members: team, online: true };
     } catch {
         /* sin conexión: pasaporte */
     }
     const passport = (deps.readPassport ?? (() => readOfflinePassport()))();
-    return Array.isArray(passport?.members) ? passport.members : [];
+    return { members: Array.isArray(passport?.members) ? passport.members : [], online: false };
 }
 
 function summary(m) {
@@ -50,7 +50,8 @@ export async function authorizeNube(rawValue, requiredPermission, { client, keep
         return { ok: false, error: wait ? `${error}. Demasiados intentos: espera ${wait} segundos.` : error };
     };
 
-    const members = (await loadMembers(client, deps)).filter((m) => m && m.active !== false);
+    const loaded = await loadMembers(client, deps);
+    const members = loaded.members.filter((m) => m && m.active !== false);
     const eligible = members.filter((m) => canPerm(summary(m), requiredPermission, { requireLogin: true }));
     if (!eligible.length) return { ok: false, error: 'No hay usuarios activos con permiso para autorizar esta acción' };
 
@@ -59,6 +60,9 @@ export async function authorizeNube(rawValue, requiredPermission, { client, keep
 
     // 1) Carnet
     if (isBadgeCode(value)) {
+        if (loaded.online && client) {
+            await refreshBadgeVerifiers(client, { storage }).catch(() => null);
+        }
         const found = await identifyBadge(value, { storage });
         if (!found) return fail('Carnet no reconocido o revocado');
         const who = eligible.find((m) => String(m.id) === found.memberId);
@@ -66,7 +70,7 @@ export async function authorizeNube(rawValue, requiredPermission, { client, keep
             const known = members.find((m) => String(m.id) === found.memberId);
             return fail(known ? `${known.display_name} no tiene permiso para ${requiredPermission}` : 'Ese carnet no es de un empleado activo');
         }
-        if (keepCredential && found.legacy) {
+        if (found.legacy) {
             return { ok: false, error: 'Este carnet es de la versión anterior. Pide al dueño que lo vuelva a generar en Equipo.' };
         }
         registerAuthPromptResult(true, Date.now(), storage);

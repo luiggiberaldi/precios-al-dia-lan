@@ -8,7 +8,7 @@ const SHORTCUT_GROUPS = [
             { keys: ['F2', 'Enter'], action: 'Enfocar buscador', desc: 'Buscar o agregar producto' },
             { keys: ['F3'], action: 'Monto libre', desc: 'Agregar importe manual' },
             { keys: ['F9'], action: 'Procesar cobro', desc: 'Abre pago / confirma cobro' },
-            { keys: ['F10'], action: 'Último ticket', desc: 'Reimprimir o ver vuelto' },
+            { keys: ['F10'], action: 'Último ticket', desc: 'Reimprimir · En cobro: cobra e imprime' },
         ],
     },
     {
@@ -73,7 +73,7 @@ export default function KeyboardHelpModal({ isOpen, onClose }) {
                         type="button"
                         onClick={onClose}
                         aria-label="Cerrar atajos"
-                        className="p-1.5 hover:bg-slate-200 dark:hover:bg-slate-800 rounded-full text-slate-400 hover:text-slate-600 dark:hover:text-white transition-colors"
+                        className="min-w-[44px] min-h-[44px] -mr-2 flex items-center justify-center hover:bg-slate-200 dark:hover:bg-slate-800 rounded-full text-slate-400 hover:text-slate-600 dark:hover:text-white transition-colors cursor-pointer"
                     >
                         <X size={18} />
                     </button>
@@ -132,7 +132,7 @@ export default function KeyboardHelpModal({ isOpen, onClose }) {
                     <button
                         type="button"
                         onClick={onClose}
-                        className="px-4 py-1.5 bg-brand-light hover:bg-brand-light/80 dark:bg-brand/15 dark:hover:bg-brand/25 text-brand-dark dark:text-brand font-bold text-xs rounded-xl transition-colors"
+                        className="px-4 py-2 min-h-[44px] bg-brand-light hover:bg-brand-light/80 dark:bg-brand/15 dark:hover:bg-brand/25 text-brand-dark dark:text-brand font-bold text-xs rounded-xl transition-colors cursor-pointer"
                     >
                         Entendido
                     </button>

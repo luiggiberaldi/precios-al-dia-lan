@@ -196,5 +196,13 @@ describe('ShareInventoryModal híbrido (código y archivo)', () => {
         });
         expect(screen.getByTestId('share-import-preview').textContent).toContain('cantidades en 0');
         expect(screen.getByTestId('share-import-preview').textContent).not.toContain('stock en 0');
+
+        const balancesToggle = screen.getByTestId('share-import-include-balances-toggle');
+        expect(balancesToggle.getAttribute('aria-checked')).toBe('true');
+        expect(screen.getByTestId('share-import-preview').textContent).toContain('con deudas y saldos');
+
+        fireEvent.click(balancesToggle);
+        expect(balancesToggle.getAttribute('aria-checked')).toBe('false');
+        expect(screen.getByTestId('share-import-preview').textContent).toContain('sin modificar deudas ni saldos');
     });
 });

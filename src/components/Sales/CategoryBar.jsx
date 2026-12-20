@@ -530,7 +530,7 @@ export default function CategoryBar({
                                             src={p.image}
                                             product={p}
                                             alt={p.name}
-                                            className="h-full w-full object-contain p-1"
+                                            className="h-full w-full object-contain p-1 bg-white"
                                             fallbackIcon={
                                                 <span aria-hidden="true" className="text-xl font-black tracking-wide text-slate-500 dark:text-slate-300 select-none">
                                                     {productInitials(p.name)}

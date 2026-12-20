@@ -519,6 +519,10 @@ export function useNubeSync({ client, accountId, sedeId, deviceId, enabled, onAc
                 (payload) => {
                     const c = payload?.new?.collection;
                     if (c === 'reset') { onResetRef.current?.(); return; }
+                    if (c === 'badges') {
+                        refreshBadgeVerifiers(client).catch(() => {});
+                        return;
+                    }
                     if (c === 'cash_voids') {
                         syncRemoteCashVoids();
                         ledger.pull();
@@ -540,6 +544,7 @@ export function useNubeSync({ client, accountId, sedeId, deviceId, enabled, onAc
                 onUp: ({ reconnected }) => {
                     if (reconnected) {
                         engine.pull().then(ensureRateReady);
+                        refreshBadgeVerifiers(client).catch(() => {});
                         syncRemoteCashVoids();
                         emitRemoteCashUpdate('reconnect');
                     }

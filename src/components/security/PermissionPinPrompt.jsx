@@ -161,7 +161,7 @@ export default function PermissionPinPrompt({
                 <form onSubmit={handleSubmit} className="space-y-3">
                     <div>
                         <label className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 block mb-1.5">
-                            PIN de Encargado / Dueño (o código de carnet)
+                            PIN de Encargado / Dueño (o pasa tu carnet por el lector)
                         </label>
                         <div className="relative">
                             <KeyRound size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />

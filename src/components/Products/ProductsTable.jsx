@@ -170,7 +170,7 @@ function ProductsTableRow({
                             src={p.image}
                             product={p}
                             alt={p.name}
-                            className="w-full h-full object-contain p-0.5"
+                            className="w-full h-full object-contain p-0.5 bg-white"
                             fallbackIcon={<Tag size={15} className="text-slate-300 dark:text-slate-600" />}
                         />
                     </div>

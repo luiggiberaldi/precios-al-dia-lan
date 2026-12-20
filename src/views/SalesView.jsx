@@ -1169,6 +1169,7 @@ export default function SalesView({ triggerHaptic, isActive }) {
         showClearCartConfirm, showCustomAmountModal, showRateConfig, showKeyboardHelp,
         showDiscountModal, showHoldsModal, showCashAdvanceModal, showEmployeeGoodsModal,
         showQuickCreateModal: quickCreateQuery !== null,
+        hasBlockingModal: Boolean(pendingActionAuth) || isAddGastoOpen || isAporteOpen || Boolean(holdAlertData) || showCameraScanner,
         searchInputRef, setCartSelectedIndex,
         setShowClearCartConfirm: (open) => { if (open) handleRequestClearCart(); else setShowClearCartConfirm(false); },
         cartRef, setShowCheckout: canSell ? setShowCheckout : () => {}, cartSelectedIndex, updateQty, removeFromCart,

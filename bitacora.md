@@ -2111,3 +2111,48 @@ Verificación local con las 7 pruebas del Supervisor web, incluida la comprobaci
 ## 2026-12-19 — Equipos y empleados
 
 [CASO-024](docs/casos/CASO-024-equipos-empleados.md). Se aplicaron los diez puntos de la auditoría. El dueño puede revisar el último resumen recibido, distinguir turnos de conexiones, comprobar los totales en celular y administrar equipos y empleados por separado. Se protegieron los envíos repetidos y la expulsión con datos pendientes. Pruebas locales con datos ficticios. Sin publicación ni cambios en la tienda.
+
+
+## 2026-12-19 — Auditoría y endurecimiento de seguridad del Carnet de Acceso (`#1` a `#6`)
+
+**Contexto:** el dueño pidió auditar la seguridad del *Carnet de Acceso* (`/auditar-pestana`) y aprobó aplicar los 6 puntos detectados.
+**Cambios:**
+- `src/components/Settings/EmployeeBadgeModal.jsx`: enmascarado el código en pantalla/impresión (`ID ••••XXXX`), escapado HTML en `handlePrint` + cierre automático `onafterprint`, aviso si el popup es bloqueado, descarga directa **Guardar PNG**, bloqueo de cierre accidental por clic fuera con carnet visible, candado `busyRef` en Generar/Revocar, texto honesto sobre cajas sin red y scroll interno `max-h-[90dvh] overflow-y-auto`.
+- `src/components/security/PermissionPinPrompt.jsx`: ajustada etiqueta del campo para invitar al lector en lugar de teclear el código.
+- `desktop/server/lanDb.mjs` y `src/nube/useNubeSync.js`: emisión en vivo del evento `account_sync_state` (`collection: 'badges'`) al crear/revocar carnets o desactivar empleados, y refresco inmediato de verificadores en cajas conectadas y al reconectar.
+- `src/nube/nubeAuthorize.js` y `src/components/security/LockScreen.jsx`: refresco en línea antes de autorizar con carnet, rechazo de carnets `legacy` en cualquier autorización y exigencia de PIN tras escanear en `LockScreen`.
+- Pruebas y documentación: `tests/nube/carnetSecurity.test.jsx` y `docs/auditorias/AUDITORIA-CARNET-ACCESO-2026-12-19.md`.
+
+
+## 2026-12-19 — Auditoría y unificación de «Fusionar catálogo» (Opción A)
+
+**Contexto:** el dueño pidió auditar la tarjeta *Traer datos de Precios al Día (fusionar catálogo)* en *Equipos y empleados › Resumen* (`/auditar-pestana`) y aprobó aplicar la **Opción A**: retirar el bloque duplicado y dejar la fusión opcional centralizada en *Ajustes › Sistema › Respaldar o pasar datos*.
+**Cambios:**
+- `src/nube/NubeScreens.jsx` y `src/nube/NubeGate.jsx`: retirada la tarjeta legada *Traer datos de Precios al Día (fusionar catálogo)*, su `ConfirmModal` y la ruta de subida que podía duplicar ventas (`bodega_sales_v1`) o pisar cantidades/saldos sin preguntar.
+- `src/components/ShareInventoryModal.jsx`: agregada la casilla opcional **«Cargar también las deudas y saldos de clientes»** (`importIncludeBalances`) en la vista previa de importación (omite `importInitialBalances` en modo LAN/Nube y limpia saldos/libro en modo local cuando está apagada), acompañando el interruptor de cantidades ya existente.
+- Pruebas y documentación: `tests/shareTransferHybrid.test.jsx`, `docs/auditorias/AUDITORIA-FUSIONAR-CATALOGO-2026-12-19.md` y `docs/ESTADO-ACTUAL.md`.
+
+
+## 2026-12-19 — Fondo blanco puro en recuadros de fotos de productos (Caja e Inventario)
+
+**Contexto:** el dueño notó el efecto de recuadro blanco pegado sobre el fondo crema en las tarjetas de Caja cuando el producto tiene foto y pidió aplicar fondo blanco puro solo cuando hay foto.
+**Cambios:**
+- `src/components/Sales/CategoryBar.jsx`, `src/components/Sales/SearchBar.jsx`, `src/components/Products/ProductCard.jsx` y `src/components/Products/ProductsTable.jsx`: agregado `bg-white` al `SmartImage` cargado; cuando el producto no tiene foto (o falla la carga), se conserva el fondo neutro suave con iniciales/ícono.
+
+
+## 2026-12-19 — Auditoría y blindaje de atajos de teclado en Caja (`#1` a `#5`)
+
+**Contexto:** el dueño pidió auditar los atajos de teclado de Caja (`/auditar-pestana`) y aprobó aplicar los 5 hallazgos.
+**Cambios:**
+- `src/hooks/useSalesKeyboard.js` y `src/views/SalesView.jsx`: ignoradas combinaciones `Ctrl`/`Alt`/`Meta` y `e.repeat`, agregado `hasBlockingModal` para los 5 modales faltantes (PIN/Carnet, Gasto, Aporte, Alerta de espera y Escáner), retirado `Backspace` como borrado de cesta (solo `Supr`), permitido cerrar la ayuda con `?`, y evitado interceptar `Enter` sobre botones.
+- `src/components/Sales/KeyboardHelpModal.jsx`: aclarada descripción de `F10` en cobro y subidos botones `X` y `Entendido` a `min-h-[44px]`.
+- `src/components/Sales/CheckoutModalPOS/index.jsx`: oyente `F9`/`F10` estabilizado con `useRef` (sin re-registrar en cada tecla) ignorando `e.repeat` y modificadores.
+- Pruebas y documentación: `tests/salesKeyboard.test.jsx` y `docs/auditorias/AUDITORIA-ATAJOS-CAJA-2026-12-19.md`.
+
+
+## 2026-12-19 — Vuelto sugerido visible con gaveta USD en $0 y publicación `v2.3.67`
+
+**Contexto:** el dueño notó que en Cobro el botón «Sugerido: $X + Bs Y» se ocultaba cuando la gaveta tenía $0 registrados y pidió mostrarlo siempre (manteniendo el aviso de fondo de gaveta) y publicar el release `v2.3.67` (Windows + Android).
+**Cambios:**
+- `src/components/Sales/CheckoutModalPOS/parts/useCheckoutPosChange.js`: cuando `currentFloatUsd <= 0`, se calcula el vuelto sugerido sin ocultar el botón (si falta efectivo registrado, `AvisoFondoGaveta` sigue alertando abajo).
+- Versión subida a `v2.3.67` (`package.json`, `desktop/package.json`, `android/app/build.gradle` `versionCode 15`, `docs/ESTADO-ACTUAL.md`, `AGENT.md`).

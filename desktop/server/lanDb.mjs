@@ -1001,6 +1001,30 @@ export async function createLanDb({
             }
         }
 
+        const isBadgeRpc = safeFn === 'set_member_badge'
+            || safeFn === 'revoke_member_badge'
+            || safeFn === 'set_member_active';
+        if (isBadgeRpc) {
+            const targetMemberId = args?.p_member_id || args?.p_id || null;
+            const accRow = targetMemberId
+                ? (await db.query('select account_id from public.account_members where id = $1 limit 1', [targetMemberId])).rows[0]
+                : null;
+            const badgeAccountId = accRow?.account_id
+                || (await db.query('select id from public.accounts order by created_at asc limit 1')).rows[0]?.id
+                || null;
+            if (badgeAccountId) {
+                events.push({
+                    table: 'account_sync_state',
+                    account_id: badgeAccountId,
+                    new: {
+                        account_id: badgeAccountId,
+                        collection: 'badges',
+                        changed_at: new Date().toISOString(),
+                    },
+                });
+            }
+        }
+
         const stockRows = (
             await db.query(
                 'select account_id, sede_id, product_id, qty, updated_at from public.stock_levels where updated_at >= $1',

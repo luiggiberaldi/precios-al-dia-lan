@@ -5,8 +5,8 @@ import { renderHook } from '@testing-library/react';
 import { useSalesKeyboard } from '../src/hooks/useSalesKeyboard';
 import KeyboardHelpModal from '../src/components/Sales/KeyboardHelpModal';
 
-const press = (key) => {
-    window.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+const press = (key, opts = {}) => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...opts }));
 };
 
 describe('useSalesKeyboard › mapa completo F2–F10 + ?', () => {
@@ -87,13 +87,50 @@ describe('useSalesKeyboard › mapa completo F2–F10 + ?', () => {
         hook.unmount();
     });
 
-    it('cierra el modal de ayuda con Esc cuando showKeyboardHelp está activo', () => {
+    it('cierra el modal de ayuda con Esc o ? cuando showKeyboardHelp está activo', () => {
         const { callbacks, hook } = setup({ showKeyboardHelp: true });
         press('Escape');
         expect(callbacks.onToggleKeyboardHelp).toHaveBeenCalledWith(false);
+        press('?');
+        expect(callbacks.onToggleKeyboardHelp).toHaveBeenCalledTimes(2);
+        expect(callbacks.onToggleKeyboardHelp).toHaveBeenLastCalledWith(false);
         // Mientras está abierto, otros atajos quedan bloqueados
         press('F9');
         expect(callbacks.setShowCheckout).not.toHaveBeenCalled();
+        hook.unmount();
+    });
+
+    it('ignora combinaciones con Ctrl/Alt/Meta (zoom Ctrl +/- y Alt+F4) y bloquea cuando hasBlockingModal está activo', () => {
+        const { callbacks, hook } = setup();
+        press('+', { ctrlKey: true });
+        press('-', { ctrlKey: true });
+        press('F4', { altKey: true });
+        expect(callbacks.updateQty).not.toHaveBeenCalled();
+        expect(callbacks.setShowClearCartConfirm).not.toHaveBeenCalled();
+        hook.unmount();
+
+        const blocked = setup({ hasBlockingModal: true });
+        press('F9');
+        press('F7');
+        expect(blocked.callbacks.setShowCheckout).not.toHaveBeenCalled();
+        expect(blocked.callbacks.onHoldCart).not.toHaveBeenCalled();
+        blocked.hook.unmount();
+    });
+
+    it('solo Delete (Supr) elimina de la cesta; Backspace no borra por accidente y Enter en un botón no roba foco', () => {
+        const { callbacks, searchInput, hook } = setup();
+        press('Backspace');
+        expect(callbacks.removeFromCart).not.toHaveBeenCalled();
+
+        press('Delete');
+        expect(callbacks.removeFromCart).toHaveBeenCalledWith('p1');
+
+        const btn = document.createElement('button');
+        document.body.appendChild(btn);
+        btn.focus();
+        const focusSpy = vi.spyOn(searchInput, 'focus');
+        press('Enter');
+        expect(focusSpy).not.toHaveBeenCalled();
         hook.unmount();
     });
 
