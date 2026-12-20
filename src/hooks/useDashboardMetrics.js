@@ -93,6 +93,34 @@ export function useDashboardMetrics(sales, customers, products, bcvRate, todayOv
         [todaySales, bcvRate, products]
     );
 
+    // Comparación rápida contra ayer (día calendario anterior) para dar contexto en los 4 KPIs
+    const yesterdayComparison = useMemo(() => {
+        const [y, m, d] = String(today || '').split('-').map(Number);
+        const base = (y && m && d) ? new Date(y, m - 1, d) : new Date();
+        base.setDate(base.getDate() - 1);
+        const yesterdayKey = getLocalISODate(base);
+
+        const ySales = salesWithLocalDate.filter((s) => (
+            s.status !== 'ANULADA'
+            && (s.tipo === 'VENTA' || s.tipo === 'VENTA_FIADA' || s.tipo === 'VENTA_CASHEA')
+            && s.localDate === yesterdayKey
+        ));
+        const yExpenses = salesWithLocalDate.filter((s) => (
+            s.status !== 'ANULADA'
+            && (s.tipo === 'PAGO_PROVEEDOR' || s.tipo === 'GASTO_INTERNO')
+            && s.afectaCaja !== false
+            && s.localDate === yesterdayKey
+        ));
+
+        return {
+            date: yesterdayKey,
+            salesUsd: sumR(ySales.map((s) => s.totalUsd || 0)),
+            salesCount: ySales.length,
+            profitUsd: FinancialEngine.calculateAggregateProfitUsd(ySales, bcvRate, products),
+            expensesUsd: sumR(yExpenses.map((s) => Math.abs(s.totalUsd || 0))),
+        };
+    }, [salesWithLocalDate, today, bcvRate, products]);
+
     // Últimas ventas (por defecto todas ordenadas por fecha más reciente, o filtradas por el día seleccionado en la gráfica)
     const getRecentSales = useCallback((selectedChartDate) => {
         const filteredSales = salesWithLocalDate.filter(s => s.tipo === 'VENTA' || s.tipo === 'VENTA_FIADA' || s.tipo === 'VENTA_CASHEA');
@@ -230,6 +258,7 @@ export function useDashboardMetrics(sales, customers, products, bcvRate, todayOv
         todayGastosUsd,
         todayProfit,
         todayProfitUsd,
+        yesterdayComparison,
         getRecentSales,
         weekData,
         outOfStockProducts,

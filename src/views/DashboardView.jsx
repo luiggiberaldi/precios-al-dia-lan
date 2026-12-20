@@ -10,7 +10,10 @@ import DashboardStats from '../components/Dashboard/DashboardStats';
 import DashboardPaymentBreakdown from '../components/Dashboard/DashboardPaymentBreakdown';
 import DashboardCashControls from '../components/Dashboard/DashboardCashControls';
 import DashboardActionAlerts from '../components/Dashboard/DashboardActionAlerts';
+import DashboardTopTodayCard from '../components/Dashboard/DashboardTopTodayCard';
 import DashboardExecutiveSection from '../components/Dashboard/DashboardExecutiveSection';
+import { FinancialEngine } from '../core/FinancialEngine';
+import { sumR } from '../utils/dinero';
 import AjusteRapidoTasaModal from '../components/Dashboard/AjusteRapidoTasaModal';
 import SalesHistory from '../components/Dashboard/SalesHistory';
 import ConfirmModal from '../components/ConfirmModal';
@@ -183,6 +186,8 @@ export default function DashboardView({ rates, triggerHaptic, onNavigate, theme,
     const [isRefreshing, setIsRefreshing] = useState(false);
     const [selectedChartDate, setSelectedChartDate] = useState(null);
     const [showTopDeudas, setShowTopDeudas] = useState(false);
+    const [isExportingWeekly, setIsExportingWeekly] = useState(false);
+    const weeklyExportBusyRef = useRef(false);
     const [isScrolled, setIsScrolled] = useState(false);
 
     const [showCierreSummary, setShowCierreSummary] = useState(false);
@@ -255,6 +260,7 @@ export default function DashboardView({ rates, triggerHaptic, onNavigate, theme,
         today, todaySales, todayCashFlow, todayApertura,
         todayTotalBs, todayTotalUsd, todayTotalCop, todayItemsSold,
         todayExpenses, todayExpensesUsd, todayGastos, todayGastosUsd, todayProfit, todayProfitUsd,
+        yesterdayComparison,
         getRecentSales, weekData, outOfStockProducts, lowStockProducts,
         totalDeudas, topProducts, paymentBreakdown, fondoBreakdown, todayTopProducts, inventoryMetrics,
         todayReceivables,
@@ -511,6 +517,64 @@ export default function DashboardView({ rates, triggerHaptic, onNavigate, theme,
         setTicketClientPhone('');
         setTicketClientDocument('');
         handleShareWhatsApp(updatedSale);
+    };
+
+    // Handler: Descarga rápida de Reporte Semanal (últimos 7 días en 1 toque, solo dueño/admin)
+    const handleDownloadWeeklyReport = async () => {
+        if (weeklyExportBusyRef.current) return;
+        weeklyExportBusyRef.current = true;
+        setIsExportingWeekly(true);
+        try {
+            const [y, m, d] = String(today || '').split('-').map(Number);
+            const endDate = (y && m && d) ? new Date(y, m - 1, d) : new Date();
+            const startDate = new Date(endDate);
+            startDate.setDate(startDate.getDate() - 6);
+            const fromKey = getLocalISODate(startDate);
+            const toKey = getLocalISODate(endDate);
+
+            const sourceRecords = (isNubeManager && Array.isArray(allCajas.consolidatedSales) && allCajas.consolidatedSales.length > 0)
+                ? allCajas.consolidatedSales
+                : sales;
+            const inRange = sourceRecords.filter((s) => {
+                if (s.status === 'ANULADA') return false;
+                const key = s.timestamp ? getLocalISODate(new Date(s.timestamp)) : today;
+                return key >= fromKey && key <= toKey;
+            });
+            const weekSalesOnly = inRange.filter((s) => s.tipo === 'VENTA' || s.tipo === 'VENTA_FIADA' || s.tipo === 'VENTA_CASHEA');
+            if (weekSalesOnly.length === 0) {
+                showToast('No hay ventas en los últimos 7 días para generar el reporte.', 'info');
+                return;
+            }
+            const totalUsd = sumR(weekSalesOnly.map((s) => s.totalUsd || 0));
+            const totalBs = sumR(weekSalesOnly.map((s) => s.totalBs || 0));
+            const totalItems = weekSalesOnly.reduce((acc, s) => acc + (Array.isArray(s.items) ? s.items.reduce((a, i) => a + (Number(i.qty) || 0), 0) : 0), 0);
+            const profitBs = FinancialEngine.calculateAggregateProfit(weekSalesOnly, bcvRate, products);
+            const breakdown = FinancialEngine.calculatePaymentBreakdown(inRange);
+
+            await generateDailyClosePDF({
+                sales: inRange,
+                allSales: weekSalesOnly,
+                bcvRate,
+                paymentBreakdown: breakdown,
+                topProducts: effectiveTopProducts,
+                todayTotalUsd: totalUsd,
+                todayTotalBs: totalBs,
+                todayProfit: profitBs,
+                todayItemsSold: totalItems,
+                carteraUsd: totalDeudas?.totalUsd ?? null,
+                from: fromKey,
+                to: toKey,
+                timeFilterLabel: 'Últimos 7 días',
+                action: 'download',
+            });
+            showToast('Reporte semanal descargado en PDF.', 'success');
+        } catch (err) {
+            console.error('Error generando reporte semanal:', err);
+            showToast('No se pudo generar el reporte semanal.', 'error');
+        } finally {
+            weeklyExportBusyRef.current = false;
+            setIsExportingWeekly(false);
+        }
     };
 
     // Handler: Cierre de Caja
@@ -932,6 +996,8 @@ export default function DashboardView({ rates, triggerHaptic, onNavigate, theme,
                             onDailyClose={handleDailyClose}
                             onOpenGasto={canRegisterExpenses ? () => setIsAddGastoOpen(true) : null}
                             onOpenAporte={canManageCash && todayApertura ? () => setIsAporteOpen(true) : null}
+                            onDownloadWeeklyReport={isAdmin ? handleDownloadWeeklyReport : null}
+                            isExportingWeekly={isExportingWeekly}
                             triggerHaptic={triggerHaptic}
                         />
 
@@ -961,6 +1027,7 @@ export default function DashboardView({ rates, triggerHaptic, onNavigate, theme,
                             fondoBreakdown={fondoBreakdown}
                             activeShiftOpening={activeShiftOpening}
                             todayDate={today}
+                            yesterdayComparison={yesterdayComparison}
                         />
 
                         {/* Zona 3 · Centro operativo (2 columnas limpias) */}
@@ -1004,6 +1071,15 @@ export default function DashboardView({ rates, triggerHaptic, onNavigate, theme,
                                         onNavigate?.('clientes');
                                         window.dispatchEvent(new CustomEvent('gestion:open-tab', { detail: 'proveedores' }));
                                     }}
+                                    triggerHaptic={triggerHaptic}
+                                />
+
+                                <DashboardTopTodayCard
+                                    topProducts={effectiveTodayTopProducts}
+                                    copEnabled={copEnabled}
+                                    copPrimary={copPrimary}
+                                    tasaCop={tasaCop}
+                                    onViewAll={onNavigate ? () => onNavigate('reportes') : null}
                                     triggerHaptic={triggerHaptic}
                                 />
 

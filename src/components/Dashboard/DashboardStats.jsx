@@ -1,9 +1,57 @@
 import React from 'react';
-import { TrendingUp, Package, ShoppingBag, Key, Clock } from 'lucide-react';
-import { formatBs, formatCop } from '../../utils/calculatorUtils';
+import { TrendingUp, TrendingDown, Package, ShoppingBag, Key, Clock } from 'lucide-react';
+import { formatBs, formatCop, formatUsd } from '../../utils/calculatorUtils';
 import { getLocalISODate } from '../../utils/dateHelpers';
+import { divR, mulR, round2, subR } from '../../utils/dinero';
 import AnimatedCounter from '../AnimatedCounter';
 import EfectivoEsperadoCard from './EfectivoEsperadoCard';
+
+/**
+ * Chip compacto de variación porcentual + monto real contra ayer (ej: "↗ +14% · vs. ayer ($120.00)").
+ * `invert = true` para Egresos (gastar menos que ayer es positivo).
+ */
+function YesterdayDelta({ current, previous, invert = false, isCount = false, testId }) {
+    const curr = Number(current) || 0;
+    const prev = Number(previous) || 0;
+    if (curr <= 0.005 && prev <= 0.005) return null;
+
+    const prevLabel = isCount ? String(Math.round(prev)) : `$${formatUsd(prev)}`;
+    if (prev <= 0.005 && curr > 0.005) {
+        const tone = invert
+            ? 'text-amber-700 dark:text-amber-400'
+            : 'text-emerald-700 dark:text-emerald-400';
+        return (
+            <p data-testid={testId} className="mt-1.5 flex items-center gap-1.5 text-[11px] tabular-nums flex-wrap">
+                <span className={`inline-flex items-center gap-0.5 font-extrabold ${tone}`}>
+                    <TrendingUp size={11} className="shrink-0" />
+                    Nuevo
+                </span>
+                <span className="text-slate-400 dark:text-slate-500 font-medium">vs. ayer ({prevLabel})</span>
+            </p>
+        );
+    }
+
+    const diff = subR(curr, prev);
+    const pct = round2(mulR(divR(diff, Math.abs(prev)), 100));
+    const isUp = diff >= 0;
+    const isGood = invert ? diff <= 0 : diff >= 0;
+    const tone = Math.abs(pct) < 0.1
+        ? 'text-slate-500 dark:text-slate-400'
+        : isGood
+            ? 'text-emerald-700 dark:text-emerald-400'
+            : 'text-rose-600 dark:text-rose-400';
+    const absPctLabel = Math.abs(pct) >= 100 ? `${Math.round(Math.abs(pct))}%` : `${Math.abs(pct).toFixed(1).replace(/\.0$/, '')}%`;
+
+    return (
+        <p data-testid={testId} className="mt-1.5 flex items-center gap-1.5 text-[11px] tabular-nums flex-wrap">
+            <span className={`inline-flex items-center gap-0.5 font-extrabold ${tone}`}>
+                {isUp ? <TrendingUp size={11} className="shrink-0" /> : <TrendingDown size={11} className="shrink-0" />}
+                {isUp ? '+' : '-'}{absPctLabel}
+            </span>
+            <span className="text-slate-400 dark:text-slate-500 font-medium">vs. ayer ({prevLabel})</span>
+        </p>
+    );
+}
 
 /**
  * DashboardStats — Franja de 4 KPIs del día (Regla de los 5 Segundos).
@@ -26,6 +74,7 @@ export default function DashboardStats({
     fondoBreakdown,
     activeShiftOpening = null,
     todayDate = null,
+    yesterdayComparison = null,
 }) {
     const hasExpenses = todayExpensesUsd > 0.001;
     const resolvedProfitUsd = (todayProfitUsd != null && Number.isFinite(Number(todayProfitUsd)))
@@ -86,11 +135,11 @@ export default function DashboardStats({
             )}
 
             <div className={`grid grid-cols-1 sm:grid-cols-2 ${canViewProfit ? 'xl:grid-cols-4' : 'xl:grid-cols-3'} gap-3 items-stretch`}>
-                {/* KPI 1: Ventas del turno / Ventas hoy (con tickets y artículos integrados) */}
-                <div className="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200/70 dark:border-slate-800 shadow-sm flex flex-col justify-between">
+                {/* KPI 1: Ventas del turno / Ventas hoy (acento suave de marca Turquesa) */}
+                <div className="bg-gradient-to-br from-brand/[0.08] via-white to-white dark:from-brand/15 dark:via-slate-900 dark:to-slate-900 rounded-2xl p-4 border border-brand/25 dark:border-brand/30 shadow-sm flex flex-col justify-between">
                     <div className="flex items-center justify-between mb-2.5">
-                        <span className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Ventas {periodNoun}</span>
-                        <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-900/30 px-2 py-0.5 rounded-full">
+                        <span className="text-xs font-bold text-brand-dark dark:text-brand uppercase tracking-wider">Ventas {periodNoun}</span>
+                        <span className="text-[10px] font-extrabold text-brand-dark dark:text-brand bg-brand/10 dark:bg-brand/20 px-2 py-0.5 rounded-full">
                             {todaySales.length} {todaySales.length === 1 ? 'venta' : 'ventas'}
                         </span>
                     </div>
@@ -115,6 +164,13 @@ export default function DashboardStats({
                                         : `${formatBs(todayTotalBs)} Bs`}
                                 </p>
                             </>
+                        )}
+                        {yesterdayComparison && (
+                            <YesterdayDelta
+                                current={todayTotalUsd}
+                                previous={yesterdayComparison.salesUsd}
+                                testId="kpi-sales-vs-yesterday"
+                            />
                         )}
                     </div>
                     <p className="text-[11px] font-medium text-slate-400 mt-2.5 pt-2 border-t border-slate-100 dark:border-slate-800/80">
@@ -147,6 +203,14 @@ export default function DashboardStats({
                             <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 mt-1">
                                 {todaySales.length === 1 ? 'ticket emitido' : 'tickets emitidos'}
                             </p>
+                            {yesterdayComparison && (
+                                <YesterdayDelta
+                                    current={todaySales.length}
+                                    previous={yesterdayComparison.salesCount}
+                                    isCount
+                                    testId="kpi-count-vs-yesterday"
+                                />
+                            )}
                         </div>
                         <p className="text-[11px] font-medium text-slate-400 mt-2.5 pt-2 border-t border-slate-100 dark:border-slate-800/80">
                             <AnimatedCounter value={todayItemsSold} /> {todayItemsSold === 1 ? 'artículo' : 'artículos'}
@@ -154,13 +218,17 @@ export default function DashboardStats({
                     </div>
                 )}
 
-                {/* KPI 3: Ganancia Estimada */}
+                {/* KPI 3: Ganancia Estimada (tinte esmeralda suave si es positiva, coral suave si es negativa) */}
                 {canViewProfit && (
-                    <div className="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200/70 dark:border-slate-800 shadow-sm flex flex-col justify-between">
+                    <div className={`rounded-2xl p-4 border shadow-sm flex flex-col justify-between ${
+                        resolvedProfitUsd >= 0
+                            ? 'bg-gradient-to-br from-emerald-50/85 via-white to-white dark:from-emerald-950/30 dark:via-slate-900 dark:to-slate-900 border-emerald-200/80 dark:border-emerald-800/40'
+                            : 'bg-gradient-to-br from-rose-50/85 via-white to-white dark:from-rose-950/30 dark:via-slate-900 dark:to-slate-900 border-rose-200/80 dark:border-rose-800/40'
+                    }`}>
                         <div className="flex items-center justify-between mb-2.5">
-                            <span className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Ganancia {periodNoun}</span>
-                            <div className="w-8 h-8 bg-emerald-50 dark:bg-emerald-900/30 rounded-xl flex items-center justify-center">
-                                <TrendingUp size={16} className="text-emerald-600 dark:text-emerald-400" strokeWidth={2.5} />
+                            <span className={`text-xs font-bold uppercase tracking-wider ${resolvedProfitUsd >= 0 ? 'text-emerald-800 dark:text-emerald-300' : 'text-rose-700 dark:text-rose-300'}`}>Ganancia {periodNoun}</span>
+                            <div className={`w-8 h-8 rounded-xl flex items-center justify-center ${resolvedProfitUsd >= 0 ? 'bg-emerald-100/80 dark:bg-emerald-900/40' : 'bg-rose-100/80 dark:bg-rose-900/40'}`}>
+                                <TrendingUp size={16} className={resolvedProfitUsd >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'} strokeWidth={2.5} />
                             </div>
                         </div>
                         <div>
@@ -185,6 +253,13 @@ export default function DashboardStats({
                                     </p>
                                 </>
                             )}
+                            {yesterdayComparison && (
+                                <YesterdayDelta
+                                    current={resolvedProfitUsd}
+                                    previous={yesterdayComparison.profitUsd}
+                                    testId="kpi-profit-vs-yesterday"
+                                />
+                            )}
                         </div>
                         <p className="text-[11px] font-medium text-slate-400 mt-2.5 pt-2 border-t border-slate-100 dark:border-slate-800/80">
                             Margen neto estimado
@@ -192,11 +267,11 @@ export default function DashboardStats({
                     </div>
                 )}
 
-                {/* KPI 4: Egresos del Día (color neutro cuando es $0 — color solo con intención) */}
-                <div className={`bg-white dark:bg-slate-900 rounded-2xl p-4 border shadow-sm flex flex-col justify-between ${
+                {/* KPI 4: Egresos del Día (color neutro cuando es $0 — acento cálido solo cuando hay egresos) */}
+                <div className={`rounded-2xl p-4 border shadow-sm flex flex-col justify-between ${
                     hasExpenses
-                        ? 'border-orange-200 dark:border-orange-800/40'
-                        : 'border-slate-200/70 dark:border-slate-800'
+                        ? 'bg-gradient-to-br from-orange-50/75 via-white to-white dark:from-orange-950/25 dark:via-slate-900 dark:to-slate-900 border-orange-200/80 dark:border-orange-800/40'
+                        : 'bg-white dark:bg-slate-900 border-slate-200/70 dark:border-slate-800'
                 }`}>
                     <div className="flex items-center justify-between mb-2.5">
                         <span className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Egresos {periodNoun}</span>
@@ -228,6 +303,14 @@ export default function DashboardStats({
                                     {copEnabled && tasaCop > 0 ? ` · ${formatCop(todayExpensesUsd * tasaCop)} COP` : ''}
                                 </p>
                             </>
+                        )}
+                        {yesterdayComparison && (
+                            <YesterdayDelta
+                                current={todayExpensesUsd}
+                                previous={yesterdayComparison.expensesUsd}
+                                invert
+                                testId="kpi-expenses-vs-yesterday"
+                            />
                         )}
                     </div>
                     <div className="text-[11px] font-medium text-slate-400 mt-2.5 pt-2 border-t border-slate-100 dark:border-slate-800/80 flex items-center gap-2 truncate">

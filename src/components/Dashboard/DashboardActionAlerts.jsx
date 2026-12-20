@@ -66,11 +66,18 @@ export default function DashboardActionAlerts({
         return `${parts.join(', ')}${extra}`;
     };
 
+    const hasCriticalAlert = outCount > 0 || (supplierDueAlerts?.overdueCount || 0) > 0;
+    const accentBorder = !hasAlerts
+        ? 'border-l-emerald-500'
+        : hasCriticalAlert
+            ? 'border-l-rose-500'
+            : 'border-l-amber-500';
+
     return (
         <section
             aria-label="Atención requerida"
             data-testid="dashboard-action-alerts"
-            className="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200/70 dark:border-slate-800 shadow-sm mb-4"
+            className={`bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200/70 dark:border-slate-800 border-l-4 ${accentBorder} shadow-sm mb-4`}
         >
             <div className="flex items-center justify-between mb-3">
                 <h3 className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
@@ -184,9 +191,9 @@ export default function DashboardActionAlerts({
                                 </button>
                             </div>
 
-                            {showTopDeudas && Array.isArray(totalDeudas.top5) && totalDeudas.top5.length > 0 && (
-                                <div className="mt-2.5 pt-2.5 border-t border-slate-200/70 dark:border-slate-700/70 space-y-1.5">
-                                    {totalDeudas.top5.map((c, i) => {
+                            {Array.isArray(totalDeudas.top5) && totalDeudas.top5.length > 0 && (
+                                <div className="mt-2.5 pt-2.5 border-t border-slate-200/70 dark:border-slate-700/70 space-y-1.5" data-testid="dashboard-top-receivables">
+                                    {(showTopDeudas ? totalDeudas.top5 : totalDeudas.top5.slice(0, 3)).map((c, i) => {
                                         const debtTotal = (c.deuda || 0) + (c.casheaDeuda || 0);
                                         return (
                                             <div key={c.id} className="flex items-center justify-between text-xs gap-2">
@@ -196,11 +203,23 @@ export default function DashboardActionAlerts({
                                                     {c.casheaDeuda > 0 && <CasheaIcon size={10} />}
                                                 </div>
                                                 <span className="font-black text-red-500 tabular-nums shrink-0">
-                                                    ${debtTotal.toFixed(2)}
+                                                    ${formatUsd(debtTotal)}
                                                 </span>
                                             </div>
                                         );
                                     })}
+                                    {!showTopDeudas && totalDeudas.count > 3 && (
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setShowTopDeudas?.(true);
+                                                triggerHaptic?.();
+                                            }}
+                                            className="text-[10px] font-bold text-slate-500 hover:text-brand pt-0.5 cursor-pointer"
+                                        >
+                                            +{totalDeudas.count - 3} clientes más…
+                                        </button>
+                                    )}
                                 </div>
                             )}
                         </div>
@@ -277,9 +296,9 @@ export default function DashboardActionAlerts({
                                 </button>
                             </div>
 
-                            {showSupplierAlerts && Array.isArray(supplierDueAlerts.items) && supplierDueAlerts.items.length > 0 && (
-                                <div className="mt-2.5 pt-2.5 border-t border-slate-200/70 dark:border-slate-700/70 space-y-1.5">
-                                    {supplierDueAlerts.items.slice(0, 5).map((inv) => {
+                            {Array.isArray(supplierDueAlerts.items) && supplierDueAlerts.items.length > 0 && (
+                                <div className="mt-2.5 pt-2.5 border-t border-slate-200/70 dark:border-slate-700/70 space-y-1.5" data-testid="dashboard-top-payables">
+                                    {(showSupplierAlerts ? supplierDueAlerts.items.slice(0, 5) : supplierDueAlerts.items.slice(0, 3)).map((inv) => {
                                         const dueLabel = inv.daysUntilDue < 0
                                             ? `Vencida hace ${Math.abs(inv.daysUntilDue)}d`
                                             : inv.daysUntilDue === 0
@@ -301,7 +320,19 @@ export default function DashboardActionAlerts({
                                             </div>
                                         );
                                     })}
-                                    {supplierDueAlerts.items.length > 5 && (
+                                    {!showSupplierAlerts && supplierDueAlerts.items.length > 3 && (
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setShowSupplierAlerts(true);
+                                                triggerHaptic?.();
+                                            }}
+                                            className="text-[10px] font-bold text-slate-500 hover:text-brand pt-0.5 cursor-pointer"
+                                        >
+                                            +{supplierDueAlerts.items.length - 3} facturas más…
+                                        </button>
+                                    )}
+                                    {showSupplierAlerts && supplierDueAlerts.items.length > 5 && (
                                         <p className="text-[10px] font-bold text-slate-400 pt-0.5">
                                             +{supplierDueAlerts.items.length - 5} facturas más en Proveedores
                                         </p>

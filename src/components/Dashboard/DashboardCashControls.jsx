@@ -1,5 +1,5 @@
 import React from 'react';
-import { CheckCircle2, LockIcon, Plus, Wallet, Banknote } from 'lucide-react';
+import { CheckCircle2, FileDown, Loader2, LockIcon, Plus, Wallet, Banknote } from 'lucide-react';
 import { formatCop } from '../../utils/calculatorUtils';
 
 /**
@@ -25,6 +25,8 @@ export default function DashboardCashControls({
     onOpenGasto,
     onOpenAporte,
     onGoVentas,
+    onDownloadWeeklyReport = null,
+    isExportingWeekly = false,
     triggerHaptic,
 }) {
     const hasMovements = todayCashFlow.length > 0 || todaySales.length > 0;
@@ -63,6 +65,19 @@ export default function DashboardCashControls({
 
             {/* Acciones operativas de 1 clic */}
             <div className="flex flex-wrap items-center gap-2">
+                {isAdmin && onDownloadWeeklyReport && (
+                    <button
+                        type="button"
+                        disabled={isExportingWeekly}
+                        data-testid="dashboard-weekly-report-btn"
+                        onClick={() => { triggerHaptic && triggerHaptic(); onDownloadWeeklyReport(); }}
+                        className="h-10 px-3.5 rounded-xl bg-brand hover:bg-brand-dark text-white text-xs font-extrabold flex items-center gap-1.5 shadow-sm shadow-brand/20 transition-all active:scale-95 disabled:opacity-50 cursor-pointer"
+                    >
+                        {isExportingWeekly ? <Loader2 size={15} className="animate-spin" /> : <FileDown size={15} />}
+                        <span>{isExportingWeekly ? 'Generando…' : 'Reporte semanal'}</span>
+                    </button>
+                )}
+
                 {canRegisterExpenses && onOpenGasto && (
                     <button
                         type="button"

@@ -2156,3 +2156,23 @@ Verificación local con las 7 pruebas del Supervisor web, incluida la comprobaci
 **Cambios:**
 - `src/components/Sales/CheckoutModalPOS/parts/useCheckoutPosChange.js`: cuando `currentFloatUsd <= 0`, se calcula el vuelto sugerido sin ocultar el botón (si falta efectivo registrado, `AvisoFondoGaveta` sigue alertando abajo).
 - Versión subida a `v2.3.67` (`package.json`, `desktop/package.json`, `android/app/build.gradle` `versionCode 15`, `docs/ESTADO-ACTUAL.md`, `AGENT.md`).
+
+
+## 2026-12-19 — Mejoras del Inicio inspiradas en comparativa Fina Partner (`#1` a `#4`)
+
+**Contexto:** el dueño pidió auditar el Inicio de *Fina Partner* contra el nuestro (`/auditar-pestana`) y aprobó aplicar el pack completo de 4 mejoras para la próxima versión.
+**Cambios:**
+- `src/hooks/useDashboardMetrics.js` y `src/components/Dashboard/DashboardStats.jsx`: indicador contextual `% + monto real vs. ayer` en Ventas, Ganancia, Egresos y Actividad (aritmética en `dinero.js`).
+- `src/components/Dashboard/DashboardTopTodayCard.jsx` y `src/views/DashboardView.jsx`: lista numerada **Más vendidos hoy (Top 3)** visible en la columna derecha con enlace `Ver todo >` y estado vacío tranquilo.
+- `src/components/Dashboard/DashboardActionAlerts.jsx`: top 3 de clientes por cobrar y top 3 de facturas de proveedores vencidas/por vencer visibles sin necesidad de desplegar primero.
+- `src/components/Dashboard/DashboardCashControls.jsx` y `src/views/DashboardView.jsx`: botón compacto **Reporte semanal** (PDF de últimos 7 días en 1 toque, solo dueño/admin, con freno contra doble toque).
+- Pruebas y documentación: `tests/dashboardFinaImprovements.test.jsx` y `docs/auditorias/AUDITORIA-INICIO-FINA-PARTNER-2026-12-19.md`.
+
+
+## 2026-12-19 — Acentos de color de marca en el Inicio (Turquesa + Esmeralda + Franjas laterales)
+
+**Contexto:** el dueño pidió darle más vida visual al Inicio tomando la dosificación de color de la comparativa con Fina Partner, manteniendo la marca oficial Turquesa `#01696f` + Crema.
+**Cambios:**
+- `src/components/Dashboard/DashboardStats.jsx`: tinte pastel suave Turquesa en *Ventas*, Esmeralda (o coral si negativo) en *Ganancia* y naranja cálido en *Egresos* solo cuando hay egresos.
+- `src/components/Dashboard/DashboardActionAlerts.jsx` y `src/components/Dashboard/DashboardTopTodayCard.jsx`: franja lateral `border-l-4` con color semántico (esmeralda/ámbar/coral en alertas, turquesa en *Más vendidos hoy* + insignia `#1` en turquesa sólido).
+- `src/components/Dashboard/DashboardCashControls.jsx`: botón *Reporte semanal* en Turquesa sólido (`bg-brand text-white`).
