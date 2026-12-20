@@ -2249,3 +2249,12 @@ Verificación local con las 7 pruebas del Supervisor web, incluida la comprobaci
 **Cambios:**
 - `src/App.jsx` (`BottomNav` / `TabButton`): fondo blanco limpio (`bg-white/95`, oscuro en `dark:`), pestaña activa en píldora Turquesa suave (`bg-brand/15 text-brand`) con texto Turquesa en negrita y badge con borde blanco.
 - `android/app/src/main/res/values/styles.xml` y `MainActivity.java`: fijados `statusBarColor` y `navigationBarColor` en `#FFFFFF` con íconos oscuros (`LightStatusBars = true` y `LightNavigationBars = true`).
+
+
+## 2026-12-20 — Fix SpeechRecognizer en Android/Xiaomi (`EXTRA_CALLING_PACKAGE`, `es-419`, `onReadyForSpeech`) y barra superior blanca HyperOS
+
+**Contexto:** el dueño probó `v2.3.71` en Xiaomi y el micrófono devolvía «Error al procesar el audio» (faltaba `EXTRA_CALLING_PACKAGE`, `es-VE` no siempre está instalado en Google Speech y soltar rápido antes de `onReadyForSpeech` lanzaba `ERROR_CLIENT`).
+**Cambios:**
+- `android/app/src/main/java/com/preciosaldia/lan/VoiceSearchPlugin.java`: agregado `EXTRA_CALLING_PACKAGE`, idioma `es-419` con reintento automático en idioma por defecto si devuelve error 12/13, espera a `onReadyForSpeech` antes de `stopListening()` y entrega de `lastPartial` en error `CLIENT`/`NO_MATCH`.
+- `src/hooks/useVoiceSearch.js`: usa `es-419` y muestra mensajes específicos (incluido el código de diagnóstico si vuelve a fallar).
+- `android/app/src/main/java/com/preciosaldia/lan/MainActivity.java`: agregados `FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS` y limpieza de `FLAG_TRANSLUCENT_STATUS` para forzar barra superior blanca en Xiaomi/HyperOS.

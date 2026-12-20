@@ -3,6 +3,8 @@ package com.preciosaldia.lan;
 import android.Manifest;
 import android.content.Intent;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
@@ -19,9 +21,10 @@ import java.util.ArrayList;
 /**
  * Plugin nativo de búsqueda por voz "Mantener Pulsado" (Push-to-Talk) en Android.
  * Usa android.speech.SpeechRecognizer sin ventana emergente:
- *  - startListening: empieza a escuchar mientras el usuario mantiene pulsado el botón.
- *  - stopListening: al soltar el botón, finaliza la captura y entrega el texto dicho
- *    por el evento "voiceResult".
+ *  - Incluye EXTRA_CALLING_PACKAGE (obligatorio en Android 11+ / Xiaomi HyperOS).
+ *  - Usa idioma español estándar ("es-419") con reintento automático en idioma del sistema
+ *    si el motor devuelve ERROR_LANGUAGE_NOT_SUPPORTED (12) o UNAVAILABLE (13).
+ *  - Espera onReadyForSpeech antes de ejecutar stopListening() para evitar ERROR_CLIENT (5).
  */
 @CapacitorPlugin(
     name = "VoiceSearch",
@@ -30,9 +33,13 @@ import java.util.ArrayList;
     }
 )
 public class VoiceSearchPlugin extends Plugin {
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private SpeechRecognizer recognizer;
     private String lastPartial = "";
     private boolean deliveredResult = false;
+    private boolean readyForSpeech = false;
+    private boolean pendingStop = false;
+    private boolean retriedDefaultLang = false;
 
     @PluginMethod
     public void startListening(PluginCall call) {
@@ -40,14 +47,13 @@ public class VoiceSearchPlugin extends Plugin {
             requestPermissionForAlias("microphone", call, "micPermissionCallback");
             return;
         }
-        beginListeningOnMainThread(call);
+        String lang = call.getString("language", "es-419");
+        beginListeningOnMainThread(call, lang, false);
     }
 
     @PermissionCallback
     private void micPermissionCallback(PluginCall call) {
         if (getPermissionState("microphone") == PermissionState.GRANTED) {
-            // Al conceder el permiso por primera vez el usuario ya soltó el dedo para tocar "Permitir";
-            // resolvemos indicando permissionJustGranted para que vuelva a pulsar y hablar.
             JSObject out = new JSObject();
             out.put("started", false);
             out.put("permissionJustGranted", true);
@@ -57,26 +63,40 @@ public class VoiceSearchPlugin extends Plugin {
         }
     }
 
-    private void beginListeningOnMainThread(PluginCall call) {
-        String lang = call.getString("language", "es-VE");
+    private void beginListeningOnMainThread(PluginCall call, String lang, boolean isRetry) {
         if (getActivity() == null) {
-            call.reject("NO_ACTIVITY");
+            if (call != null) call.reject("NO_ACTIVITY");
             return;
         }
         getActivity().runOnUiThread(() -> {
             try {
                 if (!SpeechRecognizer.isRecognitionAvailable(getContext())) {
-                    call.reject("NO_SPEECH_SERVICE");
+                    if (call != null) call.reject("NO_SPEECH_SERVICE");
                     return;
                 }
                 destroyRecognizerLocked();
                 lastPartial = "";
                 deliveredResult = false;
+                readyForSpeech = false;
+                pendingStop = false;
+                retriedDefaultLang = isRetry;
 
                 recognizer = SpeechRecognizer.createSpeechRecognizer(getContext());
                 recognizer.setRecognitionListener(new RecognitionListener() {
                     @Override
-                    public void onReadyForSpeech(Bundle params) {}
+                    public void onReadyForSpeech(Bundle params) {
+                        readyForSpeech = true;
+                        if (pendingStop && recognizer != null) {
+                            // Dar un breve margen (350 ms) para capturar el final de la palabra
+                            mainHandler.postDelayed(() -> {
+                                try {
+                                    if (recognizer != null && !deliveredResult) {
+                                        recognizer.stopListening();
+                                    }
+                                } catch (Exception ignored) {}
+                            }, 350);
+                        }
+                    }
 
                     @Override
                     public void onBeginningOfSpeech() {}
@@ -120,15 +140,21 @@ public class VoiceSearchPlugin extends Plugin {
 
                     @Override
                     public void onError(int error) {
-                        // Si ya captamos un texto parcial antes de soltar y Android devolvió NO_MATCH,
-                        // entregar ese texto parcial para no perder palabras cortas.
+                        // Si ya captamos texto parcial antes de soltar, entregarlo en lugar de fallar
                         if (!deliveredResult && lastPartial != null && !lastPartial.isEmpty()
-                            && (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT)) {
+                            && (error == SpeechRecognizer.ERROR_NO_MATCH
+                                || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
+                                || error == SpeechRecognizer.ERROR_CLIENT)) {
                             deliveredResult = true;
                             JSObject payload = new JSObject();
                             payload.put("text", lastPartial);
                             notifyListeners("voiceResult", payload);
                             notifyListeners("voiceEnd", new JSObject());
+                            return;
+                        }
+                        // Si el idioma no está soportado (12/13), reintentar 1 vez con idioma por defecto del teléfono
+                        if (!retriedDefaultLang && (error == 12 || error == 13)) {
+                            beginListeningOnMainThread(null, null, true);
                             return;
                         }
                         JSObject payload = new JSObject();
@@ -144,18 +170,23 @@ public class VoiceSearchPlugin extends Plugin {
 
                 Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
                 intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-                intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang);
-                intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, lang);
+                intent.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, getContext().getPackageName());
+                if (lang != null && !lang.trim().isEmpty()) {
+                    intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang);
+                    intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, lang);
+                }
                 intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
                 intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
 
                 recognizer.startListening(intent);
-                JSObject out = new JSObject();
-                out.put("started", true);
-                out.put("permissionJustGranted", false);
-                call.resolve(out);
+                if (call != null) {
+                    JSObject out = new JSObject();
+                    out.put("started", true);
+                    out.put("permissionJustGranted", false);
+                    call.resolve(out);
+                }
             } catch (Exception err) {
-                call.reject("SPEECH_ERROR");
+                if (call != null) call.reject("SPEECH_ERROR");
             }
         });
     }
@@ -167,8 +198,9 @@ public class VoiceSearchPlugin extends Plugin {
             return;
         }
         getActivity().runOnUiThread(() -> {
+            pendingStop = true;
             try {
-                if (recognizer != null) {
+                if (recognizer != null && readyForSpeech) {
                     recognizer.stopListening();
                 }
             } catch (Exception ignored) {}
@@ -189,6 +221,9 @@ public class VoiceSearchPlugin extends Plugin {
     }
 
     private void destroyRecognizerLocked() {
+        mainHandler.removeCallbacksAndMessages(null);
+        readyForSpeech = false;
+        pendingStop = false;
         if (recognizer != null) {
             try {
                 recognizer.cancel();
@@ -210,6 +245,8 @@ public class VoiceSearchPlugin extends Plugin {
         if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) return "not-allowed";
         if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) return "no-speech";
         if (error == SpeechRecognizer.ERROR_NETWORK || error == SpeechRecognizer.ERROR_NETWORK_TIMEOUT) return "network";
+        if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) return "busy";
+        if (error == 12 || error == 13) return "language";
         return "error";
     }
 }

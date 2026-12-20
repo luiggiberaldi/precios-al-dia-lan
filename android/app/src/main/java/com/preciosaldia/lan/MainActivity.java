@@ -3,6 +3,7 @@ package com.preciosaldia.lan;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.view.View;
+import android.view.WindowManager;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
@@ -19,7 +20,10 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(VoiceSearchPlugin.class);
         super.onCreate(savedInstanceState);
 
-        // Barras superior e inferior blancas con íconos oscuros (se funden con encabezado y BottomNav)
+        // Barras superior e inferior blancas con íconos oscuros (incluye flags obligatorios en Xiaomi/HyperOS)
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS);
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
         getWindow().setStatusBarColor(Color.WHITE);
         getWindow().setNavigationBarColor(Color.WHITE);
         getWindow().getDecorView().setBackgroundColor(Color.WHITE);

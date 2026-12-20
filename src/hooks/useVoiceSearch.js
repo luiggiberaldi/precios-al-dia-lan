@@ -40,7 +40,7 @@ export function useVoiceSearch({ onResult, triggerHaptic }) {
                         showToast('No se detectó voz. Intenta de nuevo.', 'warning');
                     }
                 });
-                const h2 = await NativeVoiceSearch.addListener('voiceError', ({ reason }) => {
+                const h2 = await NativeVoiceSearch.addListener('voiceError', ({ reason, code }) => {
                     if (!active) return;
                     nativeListeningRef.current = false;
                     nativeHoldingRef.current = false;
@@ -52,8 +52,12 @@ export function useVoiceSearch({ onResult, triggerHaptic }) {
                         showToast('Permiso de micrófono denegado. Actívalo en Ajustes del teléfono.', 'warning');
                     } else if (reason === 'network') {
                         showToast('El dictado por voz necesita conexión o idioma sin conexión en Google.', 'warning');
+                    } else if (reason === 'busy') {
+                        showToast('El micrófono está ocupado. Espera un segundo e intenta de nuevo.', 'warning');
+                    } else if (reason === 'language') {
+                        showToast('Activa el idioma español en el dictado por voz de Google en tu teléfono.', 'warning');
                     } else {
-                        showToast('Error al procesar el audio. Inténtalo de nuevo.', 'error');
+                        showToast(`No se pudo procesar el audio${code ? ` (código ${code})` : ''}. Inténtalo de nuevo.`, 'error');
                     }
                 });
                 const h3 = await NativeVoiceSearch.addListener('voiceEnd', () => {
@@ -94,7 +98,7 @@ export function useVoiceSearch({ onResult, triggerHaptic }) {
             setIsProcessingAudio(false);
             triggerHapticRef.current && triggerHapticRef.current();
             try {
-                const res = await NativeVoiceSearch.startListening({ language: 'es-VE' });
+                const res = await NativeVoiceSearch.startListening({ language: 'es-419' });
                 if (res?.permissionJustGranted) {
                     nativeHoldingRef.current = false;
                     nativeListeningRef.current = false;
