@@ -716,8 +716,8 @@ export default function SettingsTabSistema({
                                                 </p>
                                                 <p className="text-[11px] font-medium text-emerald-800/80 dark:text-emerald-300/80">
                                                     {desktopUpdatePostponed
-                                                        ? 'La dejaste para más tarde. Se instalará al cerrar la app o cuando pulses Instalar ahorita.'
-                                                        : 'Ya se descargó completa. Elige si quieres reiniciar ahorita o continuar trabajando.'}
+                                                        ? 'La dejaste para más tarde. Se instalará al cerrar la app o cuando pulses Actualizar ahora.'
+                                                        : 'Ya se descargó completa. Tus ventas y datos quedan intactos al reiniciar.'}
                                                 </p>
                                             </div>
                                         </div>
@@ -743,7 +743,7 @@ export default function SettingsTabSistema({
                                                 className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[44px] rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-black uppercase tracking-wider shadow-xs cursor-pointer"
                                             >
                                                 <Download size={12} className="shrink-0" />
-                                                {installingDesktopUpdate ? 'Reiniciando…' : 'Instalar ahorita (reiniciar)'}
+                                                {installingDesktopUpdate ? 'Actualizando…' : 'Actualizar ahora'}
                                             </button>
                                         </div>
                                     </div>

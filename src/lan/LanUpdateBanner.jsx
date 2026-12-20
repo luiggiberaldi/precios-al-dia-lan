@@ -26,6 +26,49 @@ function formatCheckedAt(iso) {
     return d.toLocaleTimeString('es-VE', { hour: '2-digit', minute: '2-digit' });
 }
 
+/**
+ * Limpia notas crudas de GitHub Releases / commits técnicos para mostrar viñetas
+ * entendibles por el dueño (sin prefijos "release: vX.Y.Z —" ni cortes "...\n...").
+ */
+export function formatFriendlyReleaseNotes(raw) {
+    if (!raw) return [];
+    let text = String(raw)
+        // GitHub envuelve títulos largos de commit en 2 líneas con "...\n..."
+        .replace(/\.{3}\s*\r?\n\s*\.{3}\s*/g, ' ')
+        .replace(/<\s*br\s*\/?\s*>/gi, '\n')
+        .replace(/<\/\s*(li|p|div|h[1-6])\s*>/gi, '\n')
+        .replace(/<[^>]+>/g, '');
+
+    const rawLines = text
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter(Boolean)
+        .map((l) => l
+            .replace(/^[-*•✓✔]\s+/, '')
+            .replace(/^release:\s*v?\d+(?:\.\d+)*\s*[—–\-:]\s*/i, '')
+            .replace(/^(?:feat|fix|chore|refactor|perf|docs|style)(?:\([^)]*\))?:\s*/i, '')
+            .trim())
+        .filter(Boolean);
+
+    // Si vino un único resumen separado por comas / " y ", lo partimos en viñetas legibles
+    const items = [];
+    for (const line of rawLines) {
+        if (rawLines.length === 1 && line.includes(',')) {
+            const parts = line
+                .split(/,\s*|\s+y\s+(?=[A-ZÁÉÍÓÚÑ0-9])/)
+                .map((p) => p.trim().replace(/\.$/, ''))
+                .filter(Boolean);
+            if (parts.length >= 2) {
+                items.push(...parts);
+                continue;
+            }
+        }
+        items.push(line);
+    }
+
+    return items.slice(0, 6).map((item) => item.charAt(0).toUpperCase() + item.slice(1));
+}
+
 export default function LanUpdateBanner() {
     const updater = getElectronUpdaterApi();
     const [state, setState] = useState(null);
@@ -75,10 +118,7 @@ export default function LanUpdateBanner() {
 
     // 1. Interfaz modal principal cuando hay una actualización descargada y lista para instalar
     if (state.status === 'downloaded' && !laterMinimized) {
-        const notesLines = String(state.releaseNotes || '')
-            .split(/\r?\n/)
-            .map((l) => l.trim())
-            .filter(Boolean);
+        const notesLines = formatFriendlyReleaseNotes(state.releaseNotes);
 
         return (
             <div
@@ -115,24 +155,27 @@ export default function LanUpdateBanner() {
                                 Qué incluye esta versión
                             </p>
                             {notesLines.length > 0 ? (
-                                <ul className="text-xs text-slate-600 dark:text-slate-300 space-y-1 max-h-36 overflow-y-auto leading-relaxed">
+                                <ul className="text-xs text-slate-700 dark:text-slate-200 space-y-1.5 max-h-40 overflow-y-auto leading-relaxed">
                                     {notesLines.map((line, idx) => (
-                                        <li key={idx}>{line}</li>
+                                        <li key={idx} className="flex items-start gap-2">
+                                            <CheckCircle2 size={14} className="text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                                            <span>{line}</span>
+                                        </li>
                                     ))}
                                 </ul>
                             ) : (
                                 <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                                    Mejoras de estabilidad, interfaz más clara y sincronización optimizada para todas tus cajas en red local.
+                                    Mejoras de estabilidad, interfaz más clara y sincronización optimizada para todas tus cajas.
                                 </p>
                             )}
                         </div>
 
-                        <p className="text-[11px] text-slate-500 dark:text-slate-400 flex items-start gap-1.5 leading-snug">
-                            <ShieldCheck size={14} className="text-emerald-600 shrink-0 mt-0.5" />
+                        <p className="text-[11px] text-slate-600 dark:text-slate-300 flex items-start gap-1.5 leading-snug">
+                            <ShieldCheck size={15} className="text-emerald-600 shrink-0 mt-0.5" />
                             <span>
                                 {isAndroid
-                                    ? 'Android abrirá el instalador. También puedes posponer la actualización y seguir cobrando.'
-                                    : 'Al instalar, la app se reiniciará. Puedes seguir cobrando y aplicar la actualización más tarde o al cerrar el programa.'}
+                                    ? 'Tus ventas, productos y clientes quedan intactos. Android abrirá el instalador; también puedes actualizar más tarde.'
+                                    : 'Tus ventas, productos y clientes quedan intactos. Solo tarda unos segundos en reiniciar; también puedes seguir cobrando y actualizar más tarde.'}
                             </span>
                         </p>
 
@@ -153,17 +196,17 @@ export default function LanUpdateBanner() {
                                         setInstalling(false);
                                     }
                                 }}
-                                className="flex-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-black py-3 px-4 flex items-center justify-center gap-2 shadow-lg shadow-emerald-600/20"
+                                className="flex-1 min-h-[44px] rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-black py-3 px-4 flex items-center justify-center gap-2 shadow-lg shadow-emerald-600/20 cursor-pointer"
                             >
                                 {installing ? <Loader2 size={15} className="animate-spin" /> : <RefreshCw size={15} />}
-                                {state.needsDownload ? 'Descargar de nuevo' : isAndroid ? 'Abrir instalador' : 'Instalar ahorita (reiniciar)'}
+                                {state.needsDownload ? 'Descargar de nuevo' : isAndroid ? 'Abrir instalador' : 'Actualizar ahora'}
                             </button>
                             <button
                                 type="button"
                                 disabled={installing}
                                 data-testid="lan-update-later-btn"
                                 onClick={() => setLaterMinimized(true)}
-                                className="rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-200 text-xs font-bold py-3 px-4 flex items-center justify-center gap-1.5"
+                                className="min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-200 text-xs font-bold py-3 px-4 flex items-center justify-center gap-1.5 cursor-pointer"
                             >
                                 <Clock size={14} /> Más tarde
                             </button>

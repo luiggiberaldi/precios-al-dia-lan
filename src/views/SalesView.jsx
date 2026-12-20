@@ -63,7 +63,7 @@ import { buildReceiptWhatsAppUrl } from '../components/Sales/ReceiptShareHelper'
 import { useSalesData } from '../hooks/useSalesData';
 import { useCheckoutFlow } from '../hooks/useCheckoutFlow';
 import { formatRateStamp } from '../utils/rateStamp';
-import { formatRate } from '../utils/calculatorUtils';
+import FormattedRate from '../components/FormattedRate';
 import { sortProductsBySalesAndName, topSellingProducts } from '../utils/hotProducts';
 import { useInventoryVelocity } from '../hooks/useInventoryVelocity';
 import { withLock } from '../utils/withLock';
@@ -1439,7 +1439,7 @@ export default function SalesView({ triggerHaptic, isActive }) {
                                     <span className="text-base font-black text-brand leading-none tabular-nums">
                                         {copEnabled && copPrimary
                                             ? Math.round(tasaCop).toLocaleString('es-CO')
-                                            : formatRate(effectiveRate)}
+                                            : <FormattedRate value={effectiveRate} />}
                                     </span>
                                     {!useAutoRate && <span className="text-[8px] bg-brand-light dark:bg-surface-800/30 text-brand-dark dark:text-brand px-1 rounded font-bold">MAN</span>}
                                     {useAutoRate && formatRateStamp(rates?.lastUpdate) && (

@@ -2,7 +2,7 @@
 // Diferencias con Farmacia: usa el logo de Bodega (claro/oscuro) y todavía no tiene la campana
 // de avisos (ver docs/plans/2026-11-13-plan-inicio-estilo-farmacia.md). El logo propio del negocio
 // (Ajustes › Negocio) reemplaza al logo ancho; en el teléfono sigue el ícono «D».
-import { formatBs } from '../../utils/calculatorUtils';
+import FormattedRate from '../../components/FormattedRate';
 import { ShoppingCart, LogOut, SlidersHorizontal } from 'lucide-react';
 import SyncStatus from '../../components/SyncStatus';
 import SafeImg, { APP_ICON_SRC } from '../../components/SafeImg';
@@ -69,8 +69,8 @@ export default function DashboardSummary({
                     {showBcvLabel && (
                         <span className="text-[9px] font-extrabold uppercase text-slate-400 dark:text-slate-500 hidden min-[400px]:inline">BCV</span>
                     )}
-                    <span className="text-[11px] min-[400px]:text-xs font-black text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
-                        {formatBs(bcvRate)}
+                    <span className="text-[11px] min-[400px]:text-xs font-black text-emerald-600 dark:text-emerald-400 whitespace-nowrap tabular-nums">
+                        <FormattedRate value={bcvRate} />
                     </span>
                     {canEditRate && <SlidersHorizontal size={11} className="text-slate-400 shrink-0" />}
                 </button>
@@ -134,8 +134,8 @@ export default function DashboardSummary({
                                 BCV
                             </span>
                         )}
-                        <span className="text-xs lg:text-sm font-black text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
-                            {formatBs(bcvRate)} Bs
+                        <span className="text-xs lg:text-sm font-black text-emerald-600 dark:text-emerald-400 whitespace-nowrap tabular-nums">
+                            <FormattedRate value={bcvRate} /> Bs
                         </span>
                         {copEnabled && tasaCop > 0 && (
                             <div className="hidden xl:flex items-center gap-1.5">

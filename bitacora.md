@@ -2176,3 +2176,26 @@ Verificación local con las 7 pruebas del Supervisor web, incluida la comprobaci
 - `src/components/Dashboard/DashboardStats.jsx`: tinte pastel suave Turquesa en *Ventas*, Esmeralda (o coral si negativo) en *Ganancia* y naranja cálido en *Egresos* solo cuando hay egresos.
 - `src/components/Dashboard/DashboardActionAlerts.jsx` y `src/components/Dashboard/DashboardTopTodayCard.jsx`: franja lateral `border-l-4` con color semántico (esmeralda/ámbar/coral en alertas, turquesa en *Más vendidos hoy* + insignia `#1` en turquesa sólido).
 - `src/components/Dashboard/DashboardCashControls.jsx`: botón *Reporte semanal* en Turquesa sólido (`bg-brand text-white`).
+
+
+## 2026-12-19 — Ventana de actualización lista en español claro de mostrador
+
+**Contexto:** el dueño notó que las notas de actualización mostraban el título crudo del commit (`release: v2.3.68 — ...`) partido con puntos suspensivos y pidió hacerlo claro para cualquier dueño de negocio.
+**Cambios:**
+- `src/lan/LanUpdateBanner.jsx`: nueva función `formatFriendlyReleaseNotes` que limpia prefijos técnicos (`release: vX.Y.Z —`, `feat:`, `fix:`), une líneas partidas con `...\n...` de GitHub y las presenta como viñetas con check verde (`✓`), además de asegurar explícitamente *"Tus ventas, productos y clientes quedan intactos"* y renombrar el botón a **Actualizar ahora**.
+- `src/components/Settings/tabs/SettingsTabSistema.jsx`: textos alineados con **Actualizar ahora** y tranquilidad sobre datos intactos.
+
+
+## 2026-12-19 — Tasa BCV en estilo casa de cambio (2 decimales grandes + 2 pequeños)
+
+**Contexto:** el dueño pidió mantener los 4 decimales exactos para el cálculo del BCV pero mostrarlos en estilo casa de cambio (`947,40` grande + `28` pequeño y suave) para lectura instantánea en caja.
+**Cambios:**
+- Nuevo `src/components/FormattedRate.jsx`: muestra los 2 primeros decimales en tamaño principal y los decimales 3 y 4 más pequeños y suaves, manteniendo el texto completo `947,4028` para accesibilidad y exactitud.
+- Aplicado en `src/views/SalesView.jsx` (píldora `TASA BCV`), `src/views/dashboard/DashboardSummary.jsx` (encabezado móvil y escritorio) y `src/components/Dashboard/TasaOficialCard.jsx`.
+
+
+## 2026-12-19 — Modo enfocado «En $ y Bs» y fila compacta en vuelto de Cobro
+
+**Contexto:** el dueño notó que al pulsar *En $ y Bs* los botones grandes de *Sugerido* y *Todo en Bs* empujaban los campos hacia abajo y los cortaban en `1366×768`.
+**Cambios:**
+- `src/components/Sales/CheckoutModalPOS/components/ChangeCard.jsx`: al abrir *En $ y Bs*, se ocultan las filas de botones grandes y los campos *En dólares* y *En bolívares* suben arriba con foco automático en dólares y botón **← Otras opciones** para volver en 1 toque; en vista normal, *Sugerido* y *Todo en Bs* se muestran lado a lado en 1 fila en PC.

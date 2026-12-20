@@ -1,5 +1,5 @@
-import { memo, useState } from 'react';
-import { AlertTriangle, CheckCircle, DollarSign, Banknote, Shuffle, HandCoins, Wallet, Zap, Sparkles } from 'lucide-react';
+import { memo, useEffect, useRef, useState } from 'react';
+import { AlertTriangle, ArrowLeft, CheckCircle, DollarSign, Banknote, Shuffle, HandCoins, Wallet, Zap, Sparkles } from 'lucide-react';
 import { round2 } from '../../../../utils/dinero';
 import AvisoFondoGaveta from '../../AvisoFondoGaveta';
 
@@ -24,6 +24,7 @@ function ChangeCard({
     isTouch = false, onFocusField, activeField = null,
 }) {
     const [mixtoAbierto, setMixtoAbierto] = useState(false);
+    const usdInputRef = useRef(null);
     const usd = Math.max(0, parseFloat(distVueltoUSD) || 0);
     const bs = Math.max(0, parseFloat(distVueltoBS) || 0);
     const full = round2(cambioUSD);
@@ -41,9 +42,22 @@ function ChangeCard({
     else if (usd > 0 || bs > 0 || isTipDonated || isChangeCredited) elegida = 'mixto';
     const verCampos = elegida === 'mixto';
 
+    // Al abrir «En $ y Bs» en PC, enfocar directo el campo de dólares para escribir sin un segundo clic.
+    useEffect(() => {
+        if (verCampos && !isTouch) {
+            usdInputRef.current?.focus();
+            usdInputRef.current?.select?.();
+        }
+    }, [verCampos, isTouch]);
+
     const elegir = (op) => {
         setMixtoAbierto(op === 'mixto');
         elegirVuelto(op);
+    };
+
+    const volverAOpciones = () => {
+        setMixtoAbierto(false);
+        elegirVuelto('mixto');
     };
 
     const sinCliente = !clienteSeleccionado;
@@ -102,6 +116,7 @@ function ChangeCard({
                         {esUsd ? '$' : 'Bs'}
                     </span>
                     <input
+                        ref={esUsd ? usdInputRef : undefined}
                         type="text"
                         inputMode={isTouch ? 'none' : 'decimal'}
                         value={esUsd ? distVueltoUSD : distVueltoBS}
@@ -130,19 +145,30 @@ function ChangeCard({
                         <span className="text-xl font-black text-emerald-700 dark:text-emerald-400">${full.toFixed(2)}</span>
                         <span className="text-xs font-bold text-emerald-600">Bs {fmtBs(full * tasaSegura)}</span>
                     </div>
-                    <p className="text-sm font-black text-emerald-900 dark:text-emerald-200">¿Cómo entregas el vuelto?</p>
+                    <p className="text-sm font-black text-emerald-900 dark:text-emerald-200">
+                        {verCampos ? 'Repartir vuelto en $ y Bs' : '¿Cómo entregas el vuelto?'}
+                    </p>
                 </div>
-                {elegida && elegida !== 'mixto' && (
+                {verCampos ? (
+                    <button
+                        type="button"
+                        onClick={volverAOpciones}
+                        data-testid="pos-change-back-options"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 min-h-[36px] rounded-xl bg-white dark:bg-slate-900 border border-emerald-300/80 dark:border-emerald-700 text-xs font-extrabold text-emerald-800 dark:text-emerald-200 hover:bg-emerald-100/60 dark:hover:bg-emerald-950/60 active:scale-95 transition-colors cursor-pointer shrink-0"
+                    >
+                        <ArrowLeft size={13} /> Otras opciones
+                    </button>
+                ) : elegida && elegida !== 'mixto' && (
                     <span className="inline-flex items-center gap-1 text-xs font-black text-emerald-700 dark:text-emerald-300">
                         <CheckCircle size={16} /> Listo
                     </span>
                 )}
             </div>
 
-            {/* Opciones de un toque con jerarquía en 2 niveles:
-                Principal (90% de las ventas): Sugerido + Todo en Bs (y Todo en $ solo si es entero).
-                Secundario (compacto): En $ y Bs · Lo deja (propina) · Billetera. */}
-            {(() => {
+            {/* Opciones de un toque (se ocultan al entrar a «En $ y Bs» para que los campos nunca se corten abajo):
+                Principal: Sugerido + Todo en Bs lado a lado en 1 fila (y Todo en $ solo si es entero).
+                Secundario: En $ y Bs · Lo deja (propina) · Billetera. */}
+            {!verCampos && (() => {
                 const boton = ({ id, label, sublabel, Icon, tone, tier }) => {
                     const on = elegida === id;
                     const isSecondary = tier === 'secondary';
@@ -153,9 +179,9 @@ function ChangeCard({
                             type="button"
                             onClick={() => elegir(id)}
                             aria-pressed={on}
-                            className={`rounded-[12px] border-2 inline-flex items-center justify-center text-center leading-tight transition-all active:scale-95
+                            className={`rounded-[12px] border-2 inline-flex items-center justify-center text-center leading-tight transition-all active:scale-95 cursor-pointer
                                 ${isHero
-                                    ? 'min-h-[50px] px-3 py-2 text-[13px] xl:text-sm font-black gap-2'
+                                    ? 'min-h-[48px] px-2.5 xl:px-3 py-1.5 text-[12px] xl:text-[13px] font-black gap-1.5'
                                     : isSecondary
                                         ? 'min-h-[40px] px-2 py-1.5 text-[11px] font-bold gap-1'
                                         : 'min-h-[48px] px-2.5 xl:px-3 py-1.5 text-[12px] xl:text-[13px] font-black gap-1.5 xl:gap-2'
@@ -177,13 +203,23 @@ function ChangeCard({
                 const sug = opciones.find(o => o.tier === 'hero');
                 const primarias = opciones.filter(o => o.tier === 'primary');
                 const secundarias = opciones.filter(o => o.tier === 'secondary');
+                const pairSugAndPrimary = Boolean(sug && primarias.length === 1);
                 return (
                     <div className="mt-2.5 space-y-2">
-                        {sug && <div className="grid grid-cols-1">{boton(sug)}</div>}
-                        {primarias.length > 0 && (
-                            <div className={`grid gap-2 ${primarias.length > 1 ? 'grid-cols-2' : 'grid-cols-1'}`}>
-                                {primarias.map(boton)}
+                        {pairSugAndPrimary ? (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                {boton(sug)}
+                                {boton(primarias[0])}
                             </div>
+                        ) : (
+                            <>
+                                {sug && <div className="grid grid-cols-1">{boton(sug)}</div>}
+                                {primarias.length > 0 && (
+                                    <div className={`grid gap-2 ${primarias.length > 1 ? 'grid-cols-2' : 'grid-cols-1'}`}>
+                                        {primarias.map(boton)}
+                                    </div>
+                                )}
+                            </>
                         )}
                         <div className="pt-1 border-t border-emerald-200/60 dark:border-emerald-800/40 grid grid-cols-3 gap-1.5">
                             {secundarias.map(boton)}
@@ -215,7 +251,7 @@ function ChangeCard({
 
             {/* Reparto a mano: solo con «En $ y Bs» */}
             {verCampos && (
-                <div className="mt-3 pt-2 border-t border-emerald-200/70 dark:border-emerald-800/40">
+                <div className="mt-2.5">
                     <div className="grid grid-cols-2 gap-2">
                         {campo('usd')}
                         {campo('bs')}
