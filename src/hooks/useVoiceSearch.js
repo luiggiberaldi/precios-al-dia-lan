@@ -1,5 +1,8 @@
 import { useState, useRef, useEffect } from 'react';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { showToast } from '../components/Toast';
+
+const NativeVoiceSearch = registerPlugin('VoiceSearch');
 
 export function useVoiceSearch({ onResult, triggerHaptic }) {
     const [isRecording, setIsRecording] = useState(false);
@@ -22,10 +25,43 @@ export function useVoiceSearch({ onResult, triggerHaptic }) {
         };
     }, []);
 
-    const startRecording = () => {
-        if (isRecording) return;
+    const startRecording = async () => {
+        if (isRecording || isProcessingAudio) return;
 
-        // Web Speech API (nativa del navegador, sin necesidad de API key)
+        // En Android nativo (APK Capacitor), usamos el plugin nativo VoiceSearch
+        // (pide permiso RECORD_AUDIO y abre el reconocedor de voz de Android).
+        if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android') {
+            setIsRecording(true);
+            setIsProcessingAudio(true);
+            triggerHapticRef.current && triggerHapticRef.current();
+            try {
+                const res = await NativeVoiceSearch.listen({
+                    language: 'es-VE',
+                    prompt: 'Di el nombre del producto…',
+                });
+                const cleanText = String(res?.text || '').replace(/[.,!?]$/, '').trim();
+                if (cleanText) {
+                    onResultRef.current(cleanText);
+                } else if (!res?.cancelled) {
+                    showToast('No se detectó voz. Intenta de nuevo.', 'warning');
+                }
+            } catch (err) {
+                const msg = String(err?.message || '').toUpperCase();
+                if (msg.includes('PERMISSION_DENIED')) {
+                    showToast('Permiso de micrófono denegado. Actívalo en Ajustes del teléfono.', 'warning');
+                } else if (msg.includes('NO_SPEECH_SERVICE')) {
+                    showToast('Activa o instala Google Voz en tu teléfono para buscar por micrófono.', 'warning');
+                } else {
+                    showToast('No se pudo iniciar el reconocimiento de voz.', 'error');
+                }
+            } finally {
+                setIsRecording(false);
+                setIsProcessingAudio(false);
+            }
+            return;
+        }
+
+        // Web Speech API (nativa del navegador en PC/Web, sin necesidad de API key)
         const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
         if (!SpeechRecognition) {
             showToast('Tu navegador no soporta búsqueda por voz.', 'warning');

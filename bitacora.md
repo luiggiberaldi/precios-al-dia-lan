@@ -2199,3 +2199,20 @@ Verificación local con las 7 pruebas del Supervisor web, incluida la comprobaci
 **Contexto:** el dueño notó que al pulsar *En $ y Bs* los botones grandes de *Sugerido* y *Todo en Bs* empujaban los campos hacia abajo y los cortaban en `1366×768`.
 **Cambios:**
 - `src/components/Sales/CheckoutModalPOS/components/ChangeCard.jsx`: al abrir *En $ y Bs*, se ocultan las filas de botones grandes y los campos *En dólares* y *En bolívares* suben arriba con foco automático en dólares y botón **← Otras opciones** para volver en 1 toque; en vista normal, *Sugerido* y *Todo en Bs* se muestran lado a lado en 1 fila en PC.
+
+
+## 2026-12-19 — Permiso de micrófono y búsqueda por voz nativa en Android
+
+**Contexto:** el dueño reportó que al tocar el micrófono en la app Android salía «Permiso de micrófono denegado» porque `AndroidManifest.xml` no declaraba `RECORD_AUDIO` y el WebView rechazaba `webkitSpeechRecognition`.
+**Cambios:**
+- `android/app/src/main/AndroidManifest.xml`: agregado `<uses-permission android:name="android.permission.RECORD_AUDIO" />` y `<queries>` para `RecognitionService` / `ACTION_RECOGNIZE_SPEECH`.
+- `android/app/src/main/java/com/preciosaldia/lan/VoiceSearchPlugin.java` y `MainActivity.java`: nuevo plugin nativo `VoiceSearch` que pide el permiso de micrófono en tiempo de ejecución y abre el reconocedor de voz nativo de Android (`es-VE`).
+- `src/hooks/useVoiceSearch.js`: usa `VoiceSearch` nativo en Android APK y conserva Web Speech API en PC/Web.
+
+
+## 2026-12-19 — Escáner de códigos por cámara de alta precisión (consenso + checksum GS1 + BarcodeDetector nativo)
+
+**Contexto:** el dueño reportó que el lector de código de barras por cámara móvil leía códigos equivocados y pidió auditarlo y volverlo exacto.
+**Cambios:**
+- Nuevo `src/utils/barcodeCameraValidation.js` y `tests/barcodeCameraValidation.test.js`: validación matemática GS1 módulo 10 para `EAN-13`, `UPC-A` y `EAN-8`, más consenso obligatorio de 2 lecturas idénticas dentro de 900 ms.
+- `src/components/Products/BarcodeCameraModal.jsx`: activado motor nativo `BarcodeDetector` de Android/Chrome (`useBarCodeDetectorIfSupported: true`), retirados formatos ruidosos `ITF`/`CODE_39`, cámara trasera en HD (`1280×720`) con enfoque continuo, recuadro horizontal dinámico, botón de linterna (flash), vista previa del código leído y `useRef` para `onScan`/`onClose` (sin reinicios accidentales de cámara).

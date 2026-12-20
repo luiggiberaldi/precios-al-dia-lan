@@ -16,6 +16,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(LanDiscoveryPlugin.class);
         registerPlugin(AppUpdaterPlugin.class);
         registerPlugin(BiometricAuthPlugin.class);
+        registerPlugin(VoiceSearchPlugin.class);
         super.onCreate(savedInstanceState);
 
         // Android 15/16 Edge-to-Edge: respetar barra de estado, notch y barra de navegación
