@@ -2216,3 +2216,36 @@ Verificación local con las 7 pruebas del Supervisor web, incluida la comprobaci
 **Cambios:**
 - Nuevo `src/utils/barcodeCameraValidation.js` y `tests/barcodeCameraValidation.test.js`: validación matemática GS1 módulo 10 para `EAN-13`, `UPC-A` y `EAN-8`, más consenso obligatorio de 2 lecturas idénticas dentro de 900 ms.
 - `src/components/Products/BarcodeCameraModal.jsx`: activado motor nativo `BarcodeDetector` de Android/Chrome (`useBarCodeDetectorIfSupported: true`), retirados formatos ruidosos `ITF`/`CODE_39`, cámara trasera en HD (`1280×720`) con enfoque continuo, recuadro horizontal dinámico, botón de linterna (flash), vista previa del código leído y `useRef` para `onScan`/`onClose` (sin reinicios accidentales de cámara).
+
+
+## 2026-12-19 — Micrófono modo «Mantener pulsado para hablar» (Push-to-Talk sin popup)
+
+**Contexto:** el dueño pidió que el botón de micrófono escuche solo mientras se mantiene presionado y escriba lo dicho al soltar (estilo nota de voz de WhatsApp, sin popup encima).
+**Cambios:**
+- `android/app/src/main/java/com/preciosaldia/lan/VoiceSearchPlugin.java`: migrado de `RecognizerIntent` (popup) a `android.speech.SpeechRecognizer` en segundo plano con `startListening` / `stopListening` / `cancelListening` y respaldo de texto parcial para palabras cortas.
+- `src/hooks/useVoiceSearch.js`: escucha mientras está pulsado y solo escribe el texto reconocido al soltar (tanto en Android nativo como en PC/Web), mostrando el micrófono rojo pulsando al hablar y spinner breve al soltar.
+- `src/components/Sales/SearchBar.jsx`: agregado `touch-none`, `setPointerCapture` y `onPointerCancel` para que mantener pulsado en pantalla táctil no se corte al mover el dedo.
+
+
+## 2026-12-19 — Intérprete inteligente de voz en Caja (Modo A: cantidades + fonética venezolana)
+
+**Contexto:** el dueño pidió que el dictado por voz no tome literal lo dicho, sino que entienda frases cotidianas de mostrador (cantidades, muletillas y errores de dictado) agregando directo cuando hay certeza o filtrando el buscador si hay varias opciones.
+**Cambios:**
+- Nuevo `src/utils/voiceCommandMatcher.js` y `tests/voiceCommandMatcher.test.js`: extrae cantidades habladas (`dos`, `3`, `medio`), limpia muletillas (`dame`, `ponme`, `por favor`), aplica tolerancia fonética (`b/v`, `s/c/z`, `ll/y`, `h`, plurales y 1 letra) y decide entre `add` (ganador claro) y `search` (varias opciones empatadas).
+- `src/views/SalesView.jsx`: conectado `matchVoiceToProducts` al callback `onResult` de `useVoiceSearch`.
+
+
+## 2026-12-19 — Auto-Foto en Android sin miniaturas rotas ni texto gigante
+
+**Contexto:** el dueño mostró una captura en Android donde las miniaturas de *Auto-Foto* (Locatel/Tuttofarma) aparecían rotas con el texto `alt` gigante desbordando el recuadro por bloqueo de contenido mixto HTTP dentro de HTTPS en Android WebView.
+**Cambios:**
+- `src/services/productImageSearchService.js`: cuando la app corre sobre `https:` (Android APK) y el servidor LAN es `http://`, enruta las miniaturas y la descarga externa por el proxy HTTPS oficial (`https://app.preciosaldia.com/api/image-proxy`) evitando el bloqueo de contenido mixto.
+- `src/components/Products/form/AutoPhotoGallery.jsx`: quitado `alt` redundante que desbordaba al fallar, agregado skeleton con carga suave (`loadedUrls` + `opacity-0 → opacity-100`) sobre recuadro blanco `w-20 h-20`, ocultando automáticamente cualquier miniatura que falle ambos intentos.
+
+
+## 2026-12-19 — Barra inferior móvil blanca con píldora Turquesa y barras de sistema Android en blanco
+
+**Contexto:** el dueño pidió quitar la barra inferior negra de pestañas en móvil y las franjas negra/gris de arriba y abajo en Android para armonizar con el diseño claro de Precios al Día.
+**Cambios:**
+- `src/App.jsx` (`BottomNav` / `TabButton`): fondo blanco limpio (`bg-white/95`, oscuro en `dark:`), pestaña activa en píldora Turquesa suave (`bg-brand/15 text-brand`) con texto Turquesa en negrita y badge con borde blanco.
+- `android/app/src/main/res/values/styles.xml` y `MainActivity.java`: fijados `statusBarColor` y `navigationBarColor` en `#FFFFFF` con íconos oscuros (`LightStatusBars = true` y `LightNavigationBars = true`).

@@ -1,26 +1,27 @@
 package com.preciosaldia.lan;
 
 import android.Manifest;
-import android.app.Activity;
-import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.os.Bundle;
+import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
-import androidx.activity.result.ActivityResult;
+import android.speech.SpeechRecognizer;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
-import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
 import java.util.ArrayList;
 
 /**
- * Plugin nativo de búsqueda por voz en Android (RecognizerIntent + permiso RECORD_AUDIO).
- * Evita los fallos de webkitSpeechRecognition dentro de WebView y pide el permiso nativo
- * de micrófono automáticamente en Android 9–16.
+ * Plugin nativo de búsqueda por voz "Mantener Pulsado" (Push-to-Talk) en Android.
+ * Usa android.speech.SpeechRecognizer sin ventana emergente:
+ *  - startListening: empieza a escuchar mientras el usuario mantiene pulsado el botón.
+ *  - stopListening: al soltar el botón, finaliza la captura y entrega el texto dicho
+ *    por el evento "voiceResult".
  */
 @CapacitorPlugin(
     name = "VoiceSearch",
@@ -29,61 +30,186 @@ import java.util.ArrayList;
     }
 )
 public class VoiceSearchPlugin extends Plugin {
+    private SpeechRecognizer recognizer;
+    private String lastPartial = "";
+    private boolean deliveredResult = false;
 
     @PluginMethod
-    public void listen(PluginCall call) {
+    public void startListening(PluginCall call) {
         if (getPermissionState("microphone") != PermissionState.GRANTED) {
             requestPermissionForAlias("microphone", call, "micPermissionCallback");
             return;
         }
-        launchRecognizer(call);
+        beginListeningOnMainThread(call);
     }
 
     @PermissionCallback
     private void micPermissionCallback(PluginCall call) {
         if (getPermissionState("microphone") == PermissionState.GRANTED) {
-            launchRecognizer(call);
+            // Al conceder el permiso por primera vez el usuario ya soltó el dedo para tocar "Permitir";
+            // resolvemos indicando permissionJustGranted para que vuelva a pulsar y hablar.
+            JSObject out = new JSObject();
+            out.put("started", false);
+            out.put("permissionJustGranted", true);
+            call.resolve(out);
         } else {
             call.reject("PERMISSION_DENIED");
         }
     }
 
-    private void launchRecognizer(PluginCall call) {
+    private void beginListeningOnMainThread(PluginCall call) {
         String lang = call.getString("language", "es-VE");
-        String prompt = call.getString("prompt", "Di el nombre del producto…");
+        if (getActivity() == null) {
+            call.reject("NO_ACTIVITY");
+            return;
+        }
+        getActivity().runOnUiThread(() -> {
+            try {
+                if (!SpeechRecognizer.isRecognitionAvailable(getContext())) {
+                    call.reject("NO_SPEECH_SERVICE");
+                    return;
+                }
+                destroyRecognizerLocked();
+                lastPartial = "";
+                deliveredResult = false;
 
-        Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
-        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang);
-        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, lang);
-        intent.putExtra(RecognizerIntent.EXTRA_PROMPT, prompt);
-        intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+                recognizer = SpeechRecognizer.createSpeechRecognizer(getContext());
+                recognizer.setRecognitionListener(new RecognitionListener() {
+                    @Override
+                    public void onReadyForSpeech(Bundle params) {}
 
-        try {
-            startActivityForResult(call, intent, "onSpeechResult");
-        } catch (ActivityNotFoundException err) {
-            call.reject("NO_SPEECH_SERVICE");
-        } catch (Exception err) {
-            call.reject("SPEECH_ERROR");
+                    @Override
+                    public void onBeginningOfSpeech() {}
+
+                    @Override
+                    public void onRmsChanged(float rmsdB) {}
+
+                    @Override
+                    public void onBufferReceived(byte[] buffer) {}
+
+                    @Override
+                    public void onEndOfSpeech() {}
+
+                    @Override
+                    public void onPartialResults(Bundle partialResults) {
+                        ArrayList<String> list = partialResults != null
+                            ? partialResults.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                            : null;
+                        if (list != null && !list.isEmpty() && list.get(0) != null) {
+                            String txt = list.get(0).trim();
+                            if (!txt.isEmpty()) {
+                                lastPartial = txt;
+                            }
+                        }
+                    }
+
+                    @Override
+                    public void onResults(Bundle results) {
+                        ArrayList<String> list = results != null
+                            ? results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                            : null;
+                        String text = (list != null && !list.isEmpty() && list.get(0) != null)
+                            ? list.get(0).trim()
+                            : lastPartial;
+                        deliveredResult = true;
+                        JSObject payload = new JSObject();
+                        payload.put("text", text != null ? text : "");
+                        notifyListeners("voiceResult", payload);
+                        notifyListeners("voiceEnd", new JSObject());
+                    }
+
+                    @Override
+                    public void onError(int error) {
+                        // Si ya captamos un texto parcial antes de soltar y Android devolvió NO_MATCH,
+                        // entregar ese texto parcial para no perder palabras cortas.
+                        if (!deliveredResult && lastPartial != null && !lastPartial.isEmpty()
+                            && (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT)) {
+                            deliveredResult = true;
+                            JSObject payload = new JSObject();
+                            payload.put("text", lastPartial);
+                            notifyListeners("voiceResult", payload);
+                            notifyListeners("voiceEnd", new JSObject());
+                            return;
+                        }
+                        JSObject payload = new JSObject();
+                        payload.put("code", error);
+                        payload.put("reason", mapErrorReason(error));
+                        notifyListeners("voiceError", payload);
+                        notifyListeners("voiceEnd", new JSObject());
+                    }
+
+                    @Override
+                    public void onEvent(int eventType, Bundle params) {}
+                });
+
+                Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+                intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+                intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang);
+                intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, lang);
+                intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+                intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+
+                recognizer.startListening(intent);
+                JSObject out = new JSObject();
+                out.put("started", true);
+                out.put("permissionJustGranted", false);
+                call.resolve(out);
+            } catch (Exception err) {
+                call.reject("SPEECH_ERROR");
+            }
+        });
+    }
+
+    @PluginMethod
+    public void stopListening(PluginCall call) {
+        if (getActivity() == null) {
+            call.resolve();
+            return;
+        }
+        getActivity().runOnUiThread(() -> {
+            try {
+                if (recognizer != null) {
+                    recognizer.stopListening();
+                }
+            } catch (Exception ignored) {}
+            call.resolve();
+        });
+    }
+
+    @PluginMethod
+    public void cancelListening(PluginCall call) {
+        if (getActivity() == null) {
+            call.resolve();
+            return;
+        }
+        getActivity().runOnUiThread(() -> {
+            destroyRecognizerLocked();
+            call.resolve();
+        });
+    }
+
+    private void destroyRecognizerLocked() {
+        if (recognizer != null) {
+            try {
+                recognizer.cancel();
+                recognizer.destroy();
+            } catch (Exception ignored) {}
+            recognizer = null;
         }
     }
 
-    @ActivityCallback
-    private void onSpeechResult(PluginCall call, ActivityResult result) {
-        if (call == null) return;
-        JSObject out = new JSObject();
-        if (result.getResultCode() == Activity.RESULT_OK && result.getData() != null) {
-            ArrayList<String> matches = result.getData().getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
-            String best = (matches != null && !matches.isEmpty() && matches.get(0) != null)
-                ? matches.get(0).trim()
-                : "";
-            out.put("text", best);
-            out.put("cancelled", false);
-            call.resolve(out);
-            return;
+    @Override
+    protected void handleOnDestroy() {
+        if (getActivity() != null) {
+            getActivity().runOnUiThread(this::destroyRecognizerLocked);
         }
-        out.put("text", "");
-        out.put("cancelled", true);
-        call.resolve(out);
+        super.handleOnDestroy();
+    }
+
+    private String mapErrorReason(int error) {
+        if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) return "not-allowed";
+        if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) return "no-speech";
+        if (error == SpeechRecognizer.ERROR_NETWORK || error == SpeechRecognizer.ERROR_NETWORK_TIMEOUT) return "network";
+        return "error";
     }
 }

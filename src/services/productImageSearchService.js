@@ -55,8 +55,17 @@ function isSameOriginOrStorageUrl(rawUrl) {
     return false;
 }
 
+const HTTPS_IMAGE_PROXY_BASE = 'https://app.preciosaldia.com';
+
+function isHttpsPageWithHttpApi(apiBase) {
+    return typeof window !== 'undefined'
+        && window.location?.protocol === 'https:'
+        && /^http:\/\//i.test(String(apiBase || ''));
+}
+
 /**
- * Construye la URL segura para previsualizar miniaturas en la galería sin errores CORS.
+ * Construye la URL segura para previsualizar miniaturas en la galería sin errores CORS
+ * ni bloqueo de Contenido Mixto (HTTP dentro de HTTPS en Android Capacitor WebView).
  */
 export function buildMatchPreviewUrl(rawUri) {
     if (!rawUri || typeof rawUri !== 'string') return '';
@@ -67,7 +76,8 @@ export function buildMatchPreviewUrl(rawUri) {
         return rawUri;
     }
     const apiBase = resolveImageApiBaseUrl();
-    return `${apiBase}/api/image-proxy?url=${encodeURIComponent(rawUri)}`;
+    const effectiveBase = isHttpsPageWithHttpApi(apiBase) ? HTTPS_IMAGE_PROXY_BASE : apiBase;
+    return `${effectiveBase}/api/image-proxy?url=${encodeURIComponent(rawUri)}`;
 }
 
 async function loadBrowserLocalCatalog(fetchImpl = globalThis.fetch) {
@@ -238,17 +248,22 @@ export async function resolveImageChoiceToDataUri(rawUrlOrDataUri, { fetchImpl =
         return compressImageSourceToWebp(resolvedLocal);
     }
 
-    // 3. URL externa (supermercado web / enlace pegado): descargar por proxy anti-CORS con respaldo directo
+    // 3. URL externa (supermercado web / enlace pegado): descargar por proxy anti-CORS con respaldo HTTPS y directo
     const apiBase = resolveImageApiBaseUrl();
-    const proxyUrl = `${apiBase}/api/image-proxy?url=${encodeURIComponent(src)}&format=json`;
-    try {
-        const res = await fetchImpl(proxyUrl);
-        const data = await res.json().catch(() => null);
-        if (res.ok && data?.success && data?.dataUri) {
-            return await compressImageSourceToWebp(data.dataUri);
+    const proxyBases = isHttpsPageWithHttpApi(apiBase)
+        ? [HTTPS_IMAGE_PROXY_BASE, apiBase]
+        : [apiBase];
+    for (const base of proxyBases) {
+        const proxyUrl = `${base}/api/image-proxy?url=${encodeURIComponent(src)}&format=json`;
+        try {
+            const res = await fetchImpl(proxyUrl);
+            const data = await res.json().catch(() => null);
+            if (res.ok && data?.success && data?.dataUri) {
+                return await compressImageSourceToWebp(data.dataUri);
+            }
+        } catch {
+            /* Probar siguiente proxy o descarga directa */
         }
-    } catch {
-        /* Caer a descarga directa si el proxy LAN no responde en Android WebView */
     }
     try {
         const directRes = await fetchImpl(src);

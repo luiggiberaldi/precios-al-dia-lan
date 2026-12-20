@@ -729,7 +729,7 @@ function BottomNav({
   // Solo teléfono y tablet: en PC la navegación vive en la barra lateral (SideNav).
   return (
     <div className="lg:hidden fixed bottom-0 left-0 right-0 z-30 pointer-events-none animate-in slide-in-from-bottom-4 duration-300">
-      <div className="relative bg-slate-900/95 dark:bg-slate-950/95 backdrop-blur-2xl rounded-t-2xl px-1 sm:px-4 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] flex justify-between items-center shadow-2xl shadow-black/40 border-t border-white/10 pointer-events-auto sm:max-w-xl sm:mx-auto">
+      <div className="relative bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl rounded-t-2xl px-1 sm:px-4 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] flex justify-between items-center shadow-[0_-4px_20px_-6px_rgba(15,23,42,0.10)] dark:shadow-black/40 border-t border-slate-200/80 dark:border-slate-800 pointer-events-auto sm:max-w-xl sm:mx-auto">
         {tabs.map(tab => {
           const isVender = tab.id === 'ventas';
           const isActive = activeTab === tab.id;
@@ -780,20 +780,20 @@ function TabButton({ id, icon, label, isActive, badgeCount, onClick, 'data-tour'
       onClick={onClick}
       className="flex-1 min-w-0 flex flex-col items-center justify-center gap-0.5 py-1 min-h-[44px] group relative transition-all duration-200 active:scale-95 px-0.5 overflow-visible"
     >
-      <div className={`relative flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-full transition-all duration-300 shrink-0 ${
-        isActive 
-          ? 'bg-brand text-white shadow-lg shadow-brand/35 ring-2 ring-brand/35 scale-105' 
-          : 'bg-white/10 text-slate-200 hover:text-white hover:bg-white/15'
+      <div className={`relative flex items-center justify-center w-11 h-8 sm:w-12 sm:h-9 rounded-full transition-all duration-200 shrink-0 ${
+        isActive
+          ? 'bg-brand/15 dark:bg-brand/25 text-brand dark:text-brand'
+          : 'text-slate-500 dark:text-slate-400 group-hover:text-slate-800 dark:group-hover:text-white group-hover:bg-slate-100/80 dark:group-hover:bg-slate-800/70'
       }`}>
         {icon}
         {badgeCount > 0 && (
-          <span className="absolute -top-1 -right-1 bg-rose-500 text-white font-black text-[10px] min-w-[18px] h-[18px] px-1 rounded-full flex items-center justify-center border-2 border-slate-900 shadow-md animate-bounce">
+          <span className="absolute -top-1 -right-0.5 bg-rose-500 text-white font-black text-[10px] min-w-[18px] h-[18px] px-1 rounded-full flex items-center justify-center border-2 border-white dark:border-slate-900 shadow-sm">
             {badgeCount > 99 ? '99+' : badgeCount}
           </span>
         )}
       </div>
       <span className={`w-full max-w-full truncate text-center text-[10px] sm:text-xs tracking-tight xs:tracking-normal leading-tight transition-colors duration-200 ${
-        isActive ? 'text-white font-bold' : 'text-slate-300 group-hover:text-white font-semibold'
+        isActive ? 'text-brand dark:text-brand font-extrabold' : 'text-slate-500 dark:text-slate-400 group-hover:text-slate-800 dark:group-hover:text-white font-semibold'
       }`}>
         {label}
       </span>

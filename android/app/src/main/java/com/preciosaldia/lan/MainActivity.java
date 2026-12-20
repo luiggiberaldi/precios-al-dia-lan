@@ -19,13 +19,14 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(VoiceSearchPlugin.class);
         super.onCreate(savedInstanceState);
 
-        // Android 15/16 Edge-to-Edge: respetar barra de estado, notch y barra de navegación
-        // para que ninguna cabecera o botón quede debajo del reloj o la batería.
-        getWindow().getDecorView().setBackgroundColor(Color.parseColor("#FBFAF7"));
+        // Barras superior e inferior blancas con íconos oscuros (se funden con encabezado y BottomNav)
+        getWindow().setStatusBarColor(Color.WHITE);
+        getWindow().setNavigationBarColor(Color.WHITE);
+        getWindow().getDecorView().setBackgroundColor(Color.WHITE);
         WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
         if (controller != null) {
             controller.setAppearanceLightStatusBars(true);
-            controller.setAppearanceLightNavigationBars(false);
+            controller.setAppearanceLightNavigationBars(true);
         }
 
         View content = findViewById(android.R.id.content);

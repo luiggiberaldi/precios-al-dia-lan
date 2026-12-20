@@ -65,6 +65,7 @@ import { useCheckoutFlow } from '../hooks/useCheckoutFlow';
 import { formatRateStamp } from '../utils/rateStamp';
 import FormattedRate from '../components/FormattedRate';
 import { sortProductsBySalesAndName, topSellingProducts } from '../utils/hotProducts';
+import { matchVoiceToProducts } from '../utils/voiceCommandMatcher';
 import { useInventoryVelocity } from '../hooks/useInventoryVelocity';
 import { withLock } from '../utils/withLock';
 
@@ -484,26 +485,27 @@ export default function SalesView({ triggerHaptic, isActive }) {
         }
     };
 
-    // Voice
+    // Voice (Modo A: interpreta cantidades, muletillas y fonética venezolana)
     const handleSetSearchTerm = (text) => { setSearchTerm(text); setSelectedIndex(0); };
     const { isRecording, isProcessingAudio, startRecording, stopRecording } = useVoiceSearch({
         onResult: (text) => {
             if (!text) return;
-            const normalizedTerm = text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-            const bestMatches = products.filter(p => {
-                const normalizedName = p.name.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-                return normalizedName.includes(normalizedTerm);
-            });
+            const match = matchVoiceToProducts(text, products);
 
-            if (bestMatches.length > 0) {
-                // Auto-agregar la primera (mejor) coincidencia
-                addToCart(bestMatches[0]);
+            if (match.action === 'add' && match.product) {
+                const qtyToAdd = match.qty > 0 ? match.qty : 1;
+                addToCart(match.product, qtyToAdd);
                 handleSetSearchTerm('');
+                const qtyLabel = Number.isInteger(qtyToAdd) ? qtyToAdd : qtyToAdd.toFixed(2).replace(/\.?0+$/, '');
+                showToast(`Agregado: ${qtyLabel} × ${match.product.name}`, 'success');
+            } else if (match.action === 'search') {
+                handleSetSearchTerm(match.query);
+                showToast(`Varias opciones para "${match.query}" — elige una`, 'info');
+                searchInputRef.current?.focus();
             } else {
                 playError();
-                showToast(`No encontré ningún producto parecido a "${text}"`, 'warning');
-                // Al menos dejamos el texto en el buscador por si el usuario quiere corregirlo manualmente
-                handleSetSearchTerm(text);
+                showToast(`No encontré nada parecido a "${match.query || text}"`, 'warning');
+                handleSetSearchTerm(match.query || text);
                 searchInputRef.current?.focus();
             }
         },

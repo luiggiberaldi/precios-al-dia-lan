@@ -21,11 +21,13 @@ export default function AutoPhotoGallery({
 }) {
     const [customQuery, setCustomQuery] = useState(productName);
     const [brokenUrls, setBrokenUrls] = useState(() => new Set());
+    const [loadedUrls, setLoadedUrls] = useState(() => new Set());
     const [directFallbackUrls, setDirectFallbackUrls] = useState(() => new Set());
     const [lastForcedWeb, setLastForcedWeb] = useState(false);
 
     useEffect(() => {
         setBrokenUrls((prev) => (prev.size === 0 ? prev : new Set()));
+        setLoadedUrls((prev) => (prev.size === 0 ? prev : new Set()));
         setDirectFallbackUrls((prev) => (prev.size === 0 ? prev : new Set()));
     }, [matches]);
 
@@ -141,15 +143,31 @@ export default function AutoPhotoGallery({
                                         {badgeLabel}
                                     </span>
                                 </div>
-                                <div className="w-16 h-16 rounded-lg overflow-hidden bg-surface-50 dark:bg-surface-800 flex items-center justify-center shrink-0 relative">
+                                <div className="w-20 h-20 rounded-xl overflow-hidden bg-white border border-slate-100 dark:border-slate-800 flex items-center justify-center shrink-0 relative">
+                                    {!loadedUrls.has(previewKey) && (
+                                        <div className="absolute inset-0 bg-slate-100/80 dark:bg-slate-800/70 animate-pulse flex items-center justify-center">
+                                            <Loader2 size={16} className="animate-spin text-slate-400" />
+                                        </div>
+                                    )}
                                     <img
                                         src={directFallbackUrls.has(previewKey) ? m.dataUri : previewKey}
                                         referrerPolicy="no-referrer"
-                                        className="w-full h-full object-contain"
-                                        alt={m.title || 'Opción'}
+                                        className={`w-full h-full object-contain p-1 bg-white transition-opacity duration-150 ${loadedUrls.has(previewKey) ? 'opacity-100' : 'opacity-0'}`}
+                                        style={{ color: 'transparent' }}
+                                        alt=""
                                         loading="eager"
+                                        onLoad={(e) => {
+                                            if (e.currentTarget.naturalWidth > 0) {
+                                                setLoadedUrls((prev) => {
+                                                    if (prev.has(previewKey)) return prev;
+                                                    const next = new Set(prev);
+                                                    next.add(previewKey);
+                                                    return next;
+                                                });
+                                            }
+                                        }}
                                         onError={() => {
-                                            // Si falla el proxy LAN en Android WebView, intentar la URL directa HTTPS antes de ocultar la opción
+                                            // Si falla el proxy, intentar la URL directa HTTPS antes de ocultar la opción
                                             if (
                                                 !directFallbackUrls.has(previewKey)
                                                 && m.dataUri

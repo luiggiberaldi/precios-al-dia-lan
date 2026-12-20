@@ -177,20 +177,26 @@ const SearchBar = forwardRef(function SearchBar({
                 {/* Sin startRecording (p. ej. Supervisor › Vender) no hay dictado por voz. */}
                 {startRecording && (
                 <button
-                    onPointerDown={(e) => { e.preventDefault(); startRecording(); }}
+                    type="button"
+                    onPointerDown={(e) => {
+                        e.preventDefault();
+                        e.currentTarget.setPointerCapture?.(e.pointerId);
+                        startRecording();
+                    }}
                     onPointerUp={(e) => { e.preventDefault(); stopRecording(); }}
-                    onPointerLeave={(e) => { if (isRecording) stopRecording(); }}
+                    onPointerCancel={() => { if (isRecording) stopRecording(); }}
                     // Prevenir el menú contextual en móvil al mantener presionado
                     onContextMenu={(e) => e.preventDefault()}
-                    className={`p-[13px] -m-[7px] rounded-full transition-all flex items-center justify-center select-none ${isRecording
+                    className={`p-[13px] -m-[7px] rounded-full transition-all flex items-center justify-center select-none touch-none ${isRecording
                         ? 'bg-red-100 text-red-500 shadow-inner animate-pulse scale-110'
                         : isProcessingAudio
                             ? 'bg-amber-100 text-amber-500'
                             : 'text-slate-400 hover:text-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-900/30'
                         }`}
-                    title={isRecording ? "Mantén presionado y habla" : "Mantén presionado para hablar"}
+                    title={isRecording ? "Suelta para buscar lo dicho" : "Mantén presionado para hablar"}
+                    aria-label={isRecording ? "Suelta para buscar lo dicho" : "Mantén presionado para hablar"}
                 >
-                    {isProcessingAudio ? (
+                    {isProcessingAudio && !isRecording ? (
                         <div className="w-[18px] h-[18px] border-2 border-amber-500 border-t-transparent rounded-full animate-spin" />
                     ) : (
                         <Mic size={18} className={isRecording ? 'animate-bounce' : ''} />
