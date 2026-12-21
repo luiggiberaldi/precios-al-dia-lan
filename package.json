@@ -1,7 +1,7 @@
 {
   "name": "preciosaldia-lan",
   "private": true,
-  "version": "2.3.73",
+  "version": "2.3.74",
   "type": "module",
   "packageManager": "bun@1.1.0",
   "scripts": {

@@ -22,6 +22,7 @@ import { SEASONAL_THEMES_ENABLED, useSeasonalTheme } from '../theme/seasonalThem
 import { toAppRole } from './accountService';
 import { describeDeviceLocation, roleLabel } from './teamRules';
 import NubeLogo from './NubeLogo';
+import CartLoader from '../components/common/CartLoader';
 import CustomSelect from '../components/CustomSelect';
 import { MemberFormModal, PinChangeModal, ConfirmModal, TextPromptModal, NubeModal, MasterKeyConfigModal } from './NubeTeamUI';
 
@@ -80,10 +81,10 @@ export function NubeError({ message }) {
 
 export function NubeLoading({ text = 'Conectando con tu cuenta…' }) {
     return (
-        <div className="relative min-h-[100dvh] flex flex-col items-center justify-center bg-slate-50 dark:bg-slate-950 gap-6">
+        <div className="relative min-h-[100dvh] flex flex-col items-center justify-center bg-slate-50 dark:bg-slate-950 gap-4">
             <Glow />
             <div className="relative z-10"><NubeLogo className="h-12 sm:h-14" /></div>
-            <div className="relative z-10 flex items-center gap-2 text-sm font-bold text-slate-500"><Loader2 className="animate-spin text-brand" size={20} />{text}</div>
+            <div className="relative z-10"><CartLoader label={text} /></div>
         </div>
     );
 }

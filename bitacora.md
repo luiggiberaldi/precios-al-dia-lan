@@ -2279,3 +2279,11 @@ Se documentaron [30 propuestas y 15 recorridos](docs/auditorias/AUDITORIA-MOVIL-
   - `src/components/Dashboard/ArqueoRapidoModal.jsx`: Se agregó cierre con tecla `Escape` para la previsualización de Arqueo Rápido.
   - `src/components/Products/ProductsTable.jsx`: Se homologó el tope `Dura +90 días (est.)` con la vista de tarjetas.
   - Pulido móvil adicional (`ProductCard.jsx` y `ReportsView.jsx`): eliminada doble línea vertical entre Editar y Borrar, y agregado relleno horizontal `px-3 shrink-0` a las subpestañas de Reportes en móvil.
+
+
+## 2026-12-21 — v2.3.74 · Animación de carga con carrito de supermercado y puntero personalizado de escritorio
+- **Qué cambió:**
+  - `src/components/common/CartLoader.jsx` y `CartLoader.css`: nuevo componente reutilizable de carga animado con 5 productos de supermercado (leche, pan, manzana, queso y botella) cayendo en el carrito, adaptado a modo claro/oscuro y respeto a `prefers-reduced-motion`.
+  - Integrado en la pantalla de arranque/conexión (`src/nube/NubeScreens.jsx`), en la carga de Caja/Vender (`src/views/SalesView.jsx`) y en la carga del Modo Monitor (`src/App.jsx`).
+  - `src/styles/cursor.css` (importado en `src/index.css`): nuevo puntero sobrio de escritorio (flecha negra redondeada + mano negra redondeada sobre botones y enlaces, con contorno blanco fino para visibilidad en modo claro y oscuro), activo solo en equipos con mouse sin afectar pantallas táctiles.
+- **Verificación:** ESLint sin errores en archivos tocados, compilación CSS Tailwind y `bun run build` (incluyendo Service Worker PWA) exitosos, más `bun run docs:check`.

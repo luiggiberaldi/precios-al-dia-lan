@@ -32,6 +32,7 @@ import CheckoutModalPOS from '../components/Sales/CheckoutModalPOS';
 import CustomAmountModal from '../components/Sales/CustomAmountModal';
 import QuickStockRescueModal from '../components/Sales/QuickStockRescueModal';
 import QuickCreateProductModal from '../components/Sales/QuickCreateProductModal';
+import CartLoader from '../components/common/CartLoader';
 import { useAudit } from '../hooks/useAudit';
 import { flushNubeStockNow, isNubeSyncActive, submitNubeStockMovement } from '../nube/localWriteHook';
 import KeyboardHelpModal from '../components/Sales/KeyboardHelpModal';
@@ -1187,7 +1188,7 @@ export default function SalesView({ triggerHaptic, isActive }) {
     if (isLoading) {
         return (
             <div className="flex-1 flex flex-col items-center justify-center">
-                <div className="w-8 h-8 rounded-full border-4 border-slate-200 dark:border-slate-800 border-t-emerald-500 animate-spin" />
+                <CartLoader label="Preparando caja" />
             </div>
         );
     }

@@ -43,6 +43,7 @@ import { purgeOldEntries } from './services/auditService';
 import { showToast } from './components/Toast';
 import { maybeRunPackagingFixMigration } from './utils/packagingFixMigration';
 import { UpdateBanner } from './components/UpdateBanner';
+import CartLoader from './components/common/CartLoader';
 import { useCloudSync } from './hooks/useCloudSync';
 import { ImagePrecacheRunner } from './hooks/useImagePrecache';
 import {
@@ -358,7 +359,7 @@ export default function App() {
         <RateProvider rates={rates} rateDiscrepancyWarning={rateDiscrepancyWarning} updateData={updateData} ratesLoading={ratesLoading}>
           <ProductProvider rates={rates} rateDiscrepancyWarning={rateDiscrepancyWarning}>
             <ImagePrecacheRunner />
-            <Suspense fallback={<div className="flex-1 flex items-center justify-center p-6 text-slate-500 font-bold">Cargando monitor...</div>}>
+            <Suspense fallback={<div className="min-h-[100dvh] flex-1 flex items-center justify-center p-6 bg-slate-50 dark:bg-slate-950"><CartLoader label="Cargando monitor" /></div>}>
               <OwnerMonitorView theme={theme} toggleTheme={toggleTheme} triggerHaptic={triggerHaptic} rates={rates} />
             </Suspense>
           </ProductProvider>

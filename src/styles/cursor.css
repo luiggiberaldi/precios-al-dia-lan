@@ -1,0 +1,59 @@
+/**
+ * cursor.css — Puntero personalizado sobrio y profesional para Precios al Día (escritorio/Electron).
+ *
+ * Solo activo en dispositivos con mouse preciso (@media (hover: hover) and (pointer: fine))
+ * para no interferir con pantallas táctiles (Android APK / tablets).
+ * Respeta cursores nativos de texto (inputs), deshabilitado y arrastre.
+ */
+
+@media (hover: hover) and (pointer: fine) {
+  :root {
+    --pad-cursor-default: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='26' viewBox='0 0 26 26'%3E%3Cpath d='M4 2.5 L4 20.5 L8.6 16.2 L12 23.2 L14.6 22 L11.2 15 L17.6 14.8 Z' fill='%23000000' stroke='%23ffffff' stroke-width='1.7' stroke-linejoin='round'/%3E%3C/svg%3E") 4 2, auto;
+    --pad-cursor-pointer: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 32 32'%3E%3Cpath d='M11.8 16.8 V5.5 A2.4 2.4 0 0 1 16.6 5.5 V12.2 C17.5 11.1 19.6 11.2 20.2 12.6 C21.2 11.8 23.2 12.1 23.8 13.6 C25.0 13.1 26.8 14.0 26.8 16.0 V19.2 C26.8 24.8 22.8 28.4 17.0 28.4 C12.4 28.4 9.6 26.2 7.6 22.6 L5.6 19.4 C4.5 17.7 5.2 15.6 7.0 15.0 C8.6 14.5 10.4 15.2 11.8 16.8 Z' fill='%23000000' stroke='%23ffffff' stroke-width='1.8' stroke-linejoin='round'/%3E%3C/svg%3E") 12 3, pointer;
+  }
+
+  html,
+  body {
+    cursor: var(--pad-cursor-default);
+  }
+
+  body a,
+  body button,
+  body summary,
+  body select,
+  body label[for],
+  body [role='button'],
+  body [role='tab'],
+  body [role='menuitem'],
+  body input[type='button'],
+  body input[type='submit'],
+  body input[type='reset'],
+  body input[type='checkbox'],
+  body input[type='radio'],
+  body input[type='range'],
+  body .cursor-pointer {
+    cursor: var(--pad-cursor-pointer);
+  }
+
+  /* Respetar cursores semánticos en campos de texto y controles deshabilitados */
+  body input[type='text'],
+  body input[type='search'],
+  body input[type='number'],
+  body input[type='email'],
+  body input[type='password'],
+  body input[type='tel'],
+  body input[type='url'],
+  body textarea,
+  body [contenteditable='true'] {
+    cursor: text;
+  }
+
+  body button:disabled,
+  body input:disabled,
+  body select:disabled,
+  body textarea:disabled,
+  body [aria-disabled='true'],
+  body .cursor-not-allowed {
+    cursor: not-allowed;
+  }
+}
