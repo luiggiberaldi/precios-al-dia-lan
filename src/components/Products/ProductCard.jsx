@@ -611,7 +611,7 @@ export default function ProductCard({
                     <button
                         type="button"
                         onClick={() => onEdit(p)}
-                        className={`flex-1 ${isListMobile ? 'min-h-[42px] gap-1' : 'min-h-[44px]'} py-1 flex ${isListMobile ? 'flex-row sm:flex-col' : 'flex-col'} items-center justify-center sm:gap-0.5 text-slate-600 dark:text-slate-300 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/30 transition-colors border-r border-slate-100 dark:border-slate-800 sm:border-r-0 cursor-pointer`}
+                        className={`flex-1 ${isListMobile ? 'min-h-[42px] gap-1' : 'min-h-[44px]'} py-1 flex ${isListMobile ? 'flex-row sm:flex-col' : 'flex-col'} items-center justify-center sm:gap-0.5 text-slate-600 dark:text-slate-300 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/30 transition-colors cursor-pointer`}
                         title="Editar producto"
                         aria-label={`Editar ${p.name}`}
                     >

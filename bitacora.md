@@ -2278,3 +2278,4 @@ Se documentaron [30 propuestas y 15 recorridos](docs/auditorias/AUDITORIA-MOVIL-
 - **Verificación:** ESLint en archivos editados y `bun run docs:check`.
   - `src/components/Dashboard/ArqueoRapidoModal.jsx`: Se agregó cierre con tecla `Escape` para la previsualización de Arqueo Rápido.
   - `src/components/Products/ProductsTable.jsx`: Se homologó el tope `Dura +90 días (est.)` con la vista de tarjetas.
+  - Pulido móvil adicional (`ProductCard.jsx` y `ReportsView.jsx`): eliminada doble línea vertical entre Editar y Borrar, y agregado relleno horizontal `px-3 shrink-0` a las subpestañas de Reportes en móvil.

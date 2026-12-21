@@ -448,31 +448,31 @@ export default function ReportsView({ rates, triggerHaptic, onNavigate, isActive
             <div className="flex bg-slate-200 dark:bg-surface-800 p-1 rounded-xl gap-1 overflow-x-auto scrollbar-hide">
                 <button
                     onClick={() => { triggerHaptic && triggerHaptic(); setActiveTab('metrics'); }}
-                    className={`flex-1 py-2.5 min-h-[44px] text-xs font-bold rounded-lg transition-colors duration-150 flex items-center justify-center gap-1 whitespace-nowrap ${activeTab === 'metrics' ? 'bg-white dark:bg-surface-900 text-brand-dark dark:text-brand shadow-tone-sm' : 'text-slate-600 hover:text-slate-800 dark:text-surface-400'}`}
+                    className={`flex-1 shrink-0 sm:shrink px-3 py-2.5 min-h-[44px] text-xs font-bold rounded-lg transition-colors duration-150 flex items-center justify-center gap-1.5 whitespace-nowrap ${activeTab === 'metrics' ? 'bg-white dark:bg-surface-900 text-brand-dark dark:text-brand shadow-tone-sm' : 'text-slate-600 hover:text-slate-800 dark:text-surface-400'}`}
                 >
                     <BarChart3 size={14} aria-hidden="true"/> Métricas
                 </button>
                 <button
                     onClick={() => { triggerHaptic && triggerHaptic(); setActiveTab('sales_history'); }}
-                    className={`flex-1 py-2.5 min-h-[44px] text-xs font-bold rounded-lg transition-colors duration-150 flex items-center justify-center gap-1 whitespace-nowrap ${activeTab === 'sales_history' ? 'bg-white dark:bg-surface-900 text-brand-dark dark:text-brand shadow-tone-sm' : 'text-slate-600 hover:text-slate-800 dark:text-surface-400'}`}
+                    className={`flex-1 shrink-0 sm:shrink px-3 py-2.5 min-h-[44px] text-xs font-bold rounded-lg transition-colors duration-150 flex items-center justify-center gap-1.5 whitespace-nowrap ${activeTab === 'sales_history' ? 'bg-white dark:bg-surface-900 text-brand-dark dark:text-brand shadow-tone-sm' : 'text-slate-600 hover:text-slate-800 dark:text-surface-400'}`}
                 >
                     <Receipt size={14} aria-hidden="true"/> Ventas
                 </button>
                 <button
                     onClick={() => { triggerHaptic && triggerHaptic(); setActiveTab('expenses'); }}
-                    className={`flex-1 py-2.5 min-h-[44px] text-xs font-bold rounded-lg transition-colors duration-150 flex items-center justify-center gap-1 whitespace-nowrap ${activeTab === 'expenses' ? 'bg-white dark:bg-surface-900 text-brand-dark dark:text-brand shadow-tone-sm' : 'text-slate-600 hover:text-slate-800 dark:text-surface-400'}`}
+                    className={`flex-1 shrink-0 sm:shrink px-3 py-2.5 min-h-[44px] text-xs font-bold rounded-lg transition-colors duration-150 flex items-center justify-center gap-1.5 whitespace-nowrap ${activeTab === 'expenses' ? 'bg-white dark:bg-surface-900 text-brand-dark dark:text-brand shadow-tone-sm' : 'text-slate-600 hover:text-slate-800 dark:text-surface-400'}`}
                 >
                     <TrendingDown size={14} aria-hidden="true"/> Gastos
                 </button>
                 <button
                     onClick={() => { triggerHaptic && triggerHaptic(); setActiveTab('purchases'); }}
-                    className={`flex-1 px-2 py-2.5 min-h-[44px] text-xs font-bold rounded-lg transition-colors duration-150 flex items-center justify-center gap-1 whitespace-nowrap ${activeTab === 'purchases' ? 'bg-white dark:bg-surface-900 text-brand-dark dark:text-brand shadow-tone-sm' : 'text-slate-600 hover:text-slate-800 dark:text-surface-400'}`}
+                    className={`flex-1 shrink-0 sm:shrink px-3 py-2.5 min-h-[44px] text-xs font-bold rounded-lg transition-colors duration-150 flex items-center justify-center gap-1.5 whitespace-nowrap ${activeTab === 'purchases' ? 'bg-white dark:bg-surface-900 text-brand-dark dark:text-brand shadow-tone-sm' : 'text-slate-600 hover:text-slate-800 dark:text-surface-400'}`}
                 >
                     <ShoppingBag size={14} aria-hidden="true"/> Compras
                 </button>
                 <button
                     onClick={() => { triggerHaptic && triggerHaptic(); setActiveTab('history'); }}
-                    className={`flex-1 py-2.5 min-h-[44px] text-xs font-bold rounded-lg transition-colors duration-150 flex items-center justify-center gap-1 whitespace-nowrap ${activeTab === 'history' ? 'bg-white dark:bg-surface-900 text-brand-dark dark:text-brand shadow-tone-sm' : 'text-slate-600 hover:text-slate-800 dark:text-surface-400'}`}
+                    className={`flex-1 shrink-0 sm:shrink px-3 py-2.5 min-h-[44px] text-xs font-bold rounded-lg transition-colors duration-150 flex items-center justify-center gap-1.5 whitespace-nowrap ${activeTab === 'history' ? 'bg-white dark:bg-surface-900 text-brand-dark dark:text-brand shadow-tone-sm' : 'text-slate-600 hover:text-slate-800 dark:text-surface-400'}`}
                 >
                     <LockIcon size={14} aria-hidden="true"/> Cierres
                 </button>
