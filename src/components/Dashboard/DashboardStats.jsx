@@ -156,7 +156,7 @@ export default function DashboardStats({
                         ) : (
                             <>
                                 <p className="text-3xl font-bold text-slate-900 dark:text-white tracking-tight tabular-nums leading-tight">
-                                    $<AnimatedCounter value={todayTotalUsd} />
+                                    $<AnimatedCounter value={Number(todayTotalUsd || 0).toFixed(2)} />
                                 </p>
                                 <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 mt-1 tabular-nums">
                                     {copEnabled && tasaCop > 0
@@ -296,7 +296,7 @@ export default function DashboardStats({
                         ) : (
                             <>
                                 <p className={`text-3xl font-bold tracking-tight tabular-nums leading-tight ${hasExpenses ? 'text-orange-600 dark:text-orange-400' : 'text-slate-800 dark:text-slate-200'}`}>
-                                    {hasExpenses ? '-' : ''}$<AnimatedCounter value={todayExpensesUsd} />
+                                    {hasExpenses ? '-' : ''}$<AnimatedCounter value={Number(todayExpensesUsd || 0).toFixed(2)} />
                                 </p>
                                 <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 mt-1 tabular-nums">
                                     {formatBs(todayExpensesUsd * bcvRate)} Bs

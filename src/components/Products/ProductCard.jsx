@@ -241,46 +241,54 @@ export default function ProductCard({
 
     return (
         <div className={`h-full bg-white dark:bg-slate-900 rounded-2xl shadow-sm border flex flex-col overflow-hidden group ${cardBorderClass} ${isSelected ? 'ring-2 ring-brand border-brand shadow-brand/20 bg-brand/5 dark:bg-brand/10' : ''}`}>
-            {/* Image (oculta en modo lista móvil; compacta en tarjetas móvil cuando no hay foto) */}
-            <div className={`${isListMobile ? 'hidden sm:block' : 'block'} w-full ${photoReady ? 'h-24 lg:h-20' : 'h-8 sm:h-24 lg:h-20'} bg-white dark:bg-slate-900 overflow-hidden relative shrink-0 transition-[height] duration-150`}>
-                {/* Select Checkbox */}
-                <div className="absolute top-1 left-1 z-10 w-6 h-6 flex items-center justify-center bg-white/95 dark:bg-slate-900/95 rounded">
-                    <input type="checkbox" checked={isSelected} onChange={onToggleSelect} className="w-4 h-4 rounded border-slate-300 text-brand focus:ring-brand cursor-pointer shadow-sm" />
+            {/* Cabecera de tarjeta (checkbox + categoría + estado) separada de la foto para no pisar la imagen */}
+            <div className={`${isListMobile ? 'hidden sm:flex' : 'flex'} items-center justify-between gap-1 px-2 pt-2 pb-1 bg-white dark:bg-slate-900 shrink-0`}>
+                <div className="flex items-center gap-1.5 min-w-0">
+                    <input
+                        type="checkbox"
+                        checked={isSelected}
+                        onChange={onToggleSelect}
+                        aria-label={`Seleccionar ${p.name}`}
+                        className="w-4 h-4 rounded border-slate-300 text-brand focus:ring-brand cursor-pointer shadow-2xs shrink-0"
+                    />
+                    {catInfo && catInfo.id !== 'otros' && (
+                        <div className={`text-[9px] font-bold px-1.5 py-0.5 rounded flex items-center gap-0.5 truncate max-w-full ${CATEGORY_COLORS[catInfo.color] || ''}`}>
+                            <span className="shrink-0">{(() => { const CatIcon = CATEGORY_ICONS[catInfo.id]; return CatIcon ? <CatIcon size={9} /> : catInfo.icon; })()}</span>
+                            <span className="truncate">{catInfo.label}</span>
+                        </div>
+                    )}
                 </div>
+                {canViewStock && stockStatus === 'negative' && (
+                    <div className="shrink-0 bg-red-600 text-white text-[9px] font-black px-1.5 py-0.5 rounded flex items-center gap-0.5">
+                        <AlertTriangle size={9} /> Negativo
+                    </div>
+                )}
+                {canViewStock && stockStatus === 'out' && (
+                    <div className="shrink-0 bg-rose-500 text-white text-[9px] font-black px-1.5 py-0.5 rounded flex items-center gap-0.5">
+                        <AlertTriangle size={9} /> Agotado
+                    </div>
+                )}
+                {canViewStock && stockStatus === 'low' && (
+                    <div className="shrink-0 bg-amber-500 text-white text-[9px] font-black px-1.5 py-0.5 rounded flex items-center gap-0.5">
+                        <AlertTriangle size={9} /> Bajo
+                    </div>
+                )}
+            </div>
+
+            {/* Image (oculta en modo lista móvil; compacta en tarjetas móvil cuando no hay foto) */}
+            <div className={`${isListMobile ? 'hidden sm:block' : 'block'} w-full ${photoReady ? 'h-20 lg:h-[72px]' : 'h-2 sm:h-20 lg:h-[72px]'} bg-white dark:bg-slate-900 overflow-hidden relative shrink-0 transition-[height] duration-150`}>
                 <SmartImage
                     src={p.image}
                     product={p}
                     alt={p.name}
                     onLoadStateChange={setPhotoReady}
-                    className="w-full h-full object-contain p-1 bg-white"
+                    className="w-full h-full object-contain px-2 pb-1 bg-white"
                     fallbackIcon={
                         <div className="hidden sm:flex w-full h-full items-center justify-center text-slate-300 dark:text-slate-600">
                             <Tag size={24} />
                         </div>
                     }
                 />
-                {/* Category badge */}
-                {catInfo && catInfo.id !== 'otros' && (
-                    <div className={`absolute top-1 left-8 text-[9px] font-bold px-1.5 py-0.5 rounded flex items-center gap-0.5 ${CATEGORY_COLORS[catInfo.color] || ''}`}>
-                        {(() => { const CatIcon = CATEGORY_ICONS[catInfo.id]; return CatIcon ? <CatIcon size={9} /> : catInfo.icon; })()} {catInfo.label}
-                    </div>
-                )}
-                {/* Stock status alert */}
-                {canViewStock && stockStatus === 'negative' && (
-                    <div className="absolute top-1 right-1 bg-red-600 text-white text-[9px] font-black px-1.5 py-0.5 rounded flex items-center gap-0.5">
-                        <AlertTriangle size={9} /> Negativo
-                    </div>
-                )}
-                {canViewStock && stockStatus === 'out' && (
-                    <div className="absolute top-1 right-1 bg-rose-500 text-white text-[9px] font-black px-1.5 py-0.5 rounded flex items-center gap-0.5">
-                        <AlertTriangle size={9} /> Agotado
-                    </div>
-                )}
-                {canViewStock && stockStatus === 'low' && (
-                    <div className="absolute top-1 right-1 bg-amber-500 text-white text-[9px] font-black px-1.5 py-0.5 rounded flex items-center gap-0.5">
-                        <AlertTriangle size={9} /> Bajo
-                    </div>
-                )}
             </div>
 
             {/* Info */}

@@ -2269,3 +2269,12 @@ Se documentaron [30 propuestas y 15 recorridos](docs/auditorias/AUDITORIA-MOVIL-
   - **Atajos de teclado ocultos en móvil (#6):** Se ocultaron las insignias `F4`, `F7`, `F9` y el pie de atajos en pantallas táctiles (`< lg`) en `src/components/Sales/CategoryBar.jsx` y `src/components/Sales/CartPanel.jsx`, manteniéndolos intactos en escritorio.
   - **Inventario móvil (#10 y #12):** Se permitió `flex-wrap` en la cabecera de `src/components/Products/ProductsToolbar.jsx` para que «Inventario» nunca se corte en 360/390 px, y se separó visual y espacialmente el botón de eliminar con divisor y ancho fijo en `src/components/Products/ProductCard.jsx`.
 - **Verificación:** ESLint en todos los archivos tocados, `bun run docs:check` y suite E2E de checkout móvil (`pre-push`).
+
+## 2026-12-21 — Limpieza visual de tarjetas de Inventario y precisión de Inicio (post-revisión windows-mcp)
+- **Qué cambió:**
+  - `src/components/Products/ProductCard.jsx`: Se separó la cabecera de la tarjeta (checkbox, pastilla de categoría y alerta de stock) en su propia fila arriba de la foto para que las categorías largas (ej. *Granos y Harinas*) no pisen la imagen del producto y las fotos tengan margen limpio.
+  - `src/components/Dashboard/DashboardStats.jsx`: Se aseguró formato con 2 decimales (`$0.00`) en Ventas y Egresos del turno.
+  - `src/components/Dashboard/SalesHistory.jsx`: Cuando el turno activo viene de un día anterior y *Hoy* tiene 0 ventas pero *Mi turno* tiene ventas, el historial abre automáticamente en **Mi turno** en lugar de mostrar una lista vacía.
+- **Verificación:** ESLint en archivos editados y `bun run docs:check`.
+  - `src/components/Dashboard/ArqueoRapidoModal.jsx`: Se agregó cierre con tecla `Escape` para la previsualización de Arqueo Rápido.
+  - `src/components/Products/ProductsTable.jsx`: Se homologó el tope `Dura +90 días (est.)` con la vista de tarjetas.

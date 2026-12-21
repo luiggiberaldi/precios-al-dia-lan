@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
     X,
     Wallet,
@@ -41,6 +41,18 @@ export default function ArqueoRapidoModal({
         () => calcularEfectivoEsperado(paymentBreakdown),
         [paymentBreakdown]
     );
+
+    useEffect(() => {
+        if (!isOpen || !onClose) return;
+        const onKeyDown = (e) => {
+            if (e.key === 'Escape') {
+                e.preventDefault();
+                onClose();
+            }
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [isOpen, onClose]);
 
     if (!isOpen) return null;
 

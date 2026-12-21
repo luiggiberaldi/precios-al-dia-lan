@@ -235,7 +235,7 @@ function ProductsTableRow({
                                         : 'bg-brand-light dark:bg-surface-800/40 text-brand-dark dark:text-brand'
                             }`}
                         >
-                            <Clock size={10} /> Dura ~{daysRemaining} {daysRemaining === 1 ? 'día' : 'días'} (est.)
+                            <Clock size={10} /> {daysRemaining > 90 ? 'Dura +90 días (est.)' : `Dura ~${daysRemaining} ${daysRemaining === 1 ? 'día' : 'días'} (est.)`}
                         </span>
                     )}
                     {stockStatus === 'ok' && (daysRemaining === null || daysRemaining === undefined) && (

@@ -70,14 +70,21 @@ export default function SalesHistory({
     // Solo admin puede ver ventas generales; si el rol cambia, cae a 'turno' sin depender del estado.
     const showDaySales = Boolean(isAdmin) && Array.isArray(daySales);
     const showAllCajas = Boolean(isAdmin) && nubeSyncActive && !showDaySales;
-    const resolvedTab = historyTabState ?? (showDaySales ? 'dia' : 'turno');
+    // Ventas del turno (caja abierta actual, sin gastos internos ni ajustes)
+    const shiftSales = useMemo(() => {
+        const base = (todaySales && todaySales.length > 0) ? todaySales : (recentSales || []);
+        return onlySalesHistory(base).filter(s => !s.cajaCerrada);
+    }, [todaySales, recentSales]);
+
+    const cleanDaySales = useMemo(() => (showDaySales ? onlySalesHistory(daySales) : []), [showDaySales, daySales]);
+    const daySalesCount = useMemo(() => (showDaySales ? filterHistoryByKind(cleanDaySales, 'ventas').length : 0), [showDaySales, cleanDaySales]);
+    const defaultAutoTab = showDaySales && (daySalesCount > 0 || shiftSales.length === 0) ? 'dia' : 'turno';
+    const resolvedTab = historyTabState ?? defaultAutoTab;
     const historyTab = !isAdmin ? 'turno'
         : (resolvedTab === 'cajas' && !showAllCajas ? 'general'
             : resolvedTab === 'dia' && !showDaySales ? 'turno' : resolvedTab);
     const isAllCajas = historyTab === 'cajas';
     const isDaySales = historyTab === 'dia';
-    const cleanDaySales = useMemo(() => (showDaySales ? onlySalesHistory(daySales) : []), [showDaySales, daySales]);
-    const daySalesCount = useMemo(() => (showDaySales ? filterHistoryByKind(cleanDaySales, 'ventas').length : 0), [showDaySales, cleanDaySales]);
     const cajas = useAllCajasSales(isAllCajas);
     // Sin ajustes de inventario, aperturas/cierres ni gastos internos: no son ventas.
     const cajasSales = useMemo(() => onlySalesHistory(cajas.sales), [cajas.sales]);
@@ -89,12 +96,6 @@ export default function SalesHistory({
     const deferredSearchTerm = useDeferredValue(searchTerm);
     const [statusFilter, setStatusFilter] = useState('todas'); // 'todas' | 'fiadas' | 'cashea' | 'anuladas'
     const [cajaFilter, setCajaFilter] = useState('todas');
-
-    // Ventas del turno (caja abierta actual, sin gastos internos ni ajustes)
-    const shiftSales = useMemo(() => {
-        const base = (todaySales && todaySales.length > 0) ? todaySales : (recentSales || []);
-        return onlySalesHistory(base).filter(s => !s.cajaCerrada);
-    }, [todaySales, recentSales]);
 
     // Ventas generales (historial acumulado, sin gastos internos ni ajustes)
     const allSales = useMemo(() => {
